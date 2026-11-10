@@ -1,0 +1,41 @@
+# Model & prompt registry
+
+> Source of truth for what runs. Update on every change; log runs in the [experiment log](../logs/experiment-log.md).
+> Licence: ✅ confirmed in our 2026-11-10 search; ⚠️ check the official model card / repo before use. All non-commercial licences are acceptable only for an academic project (open question in the PRD §9).
+
+## Models
+| ID | Model | Used for | Train / reuse | Licence | Threshold (`thresholds.yaml`) | Owner |
+|---|---|---|---|---|---|---|
+| LLM-1 | **TBD (D-009)**: needs tool calling, structured output, good Vietnamese | Planner, explainer, investigator | API, no fine-tune | Provider ToS | n/a | Lead |
+| QG-1 | OpenCV (Laplacian variance, glare ratio) + card detector | #1 quality gate | Code | ✅ OpenCV Apache-2.0 | blur / glare **TBD** | M1 |
+| OCR-1 | PaddleOCR (text detection) + VietOCR `vgg_transformer` (recognition) | #2 OCR | Reuse | ⚠️ PaddleOCR Apache-2.0; VietOCR weights: check repo | field confidence **TBD** | M1 |
+| OCR-B0 | Tesseract with `vie` traineddata | #2 baseline (named in the brief) | Reuse | ✅ Apache-2.0 | — | M1 |
+| FRG-1 | EfficientNet-B0 or MobileNetV3, ImageNet weights | #4 forgery / recapture | **Fine-tune** on SIDTD + synthetic recaptures | ✅ torchvision weights BSD | **TBD** | M1 |
+| FACE-1 | InsightFace `buffalo_l` (ArcFace R50) | #5 face match, #9 duplicates | Reuse | ⚠️ library MIT; **models non-commercial research only** | cosine **TBD** (tune on LFW + synthetic) | M2 |
+| FACE-alt | DeepFace (wrapper) with ArcFace / Facenet512 | #5 alternative if InsightFace is hard to deploy | Reuse | ✅ wrapper MIT; wrapped models keep their own licences | — | M2 |
+| LIVE-1 | Silent-Face-Anti-Spoofing MiniFASNetV2 + V1SE | #6 liveness | Reuse | ⚠️ reported Apache-2.0; check repo | **TBD** | M2 |
+| DF-1 | HF image deepfake classifier (candidates: `prithivMLmods/open-deepfake-detection`, `aaronespasa/deepfake-detection-resnetinceptionv1`) | #7 deepfake, report-only | Reuse | ⚠️ cards say Apache-2.0 | report-only | M2 |
+| TXN-1 | XGBoost + TreeSHAP | #11 | **Train** on PaySim (live); separate model on IEEE-CIS (#11b, L1 only) | ✅ Apache-2.0 / MIT | alert threshold at a fixed false-alarm rate **TBD** | M3 |
+| GRAPH-1 | NetworkX features → XGBoost + TreeSHAP | #12 | **Train** on PaySim graph features (live) + IBM AML HI-Small (#12b); Elliptic benchmark (#12c) | ✅ | **TBD** | M3 |
+
+## Prompts
+Store the text in `agent/prompts/<name>/vN.md`. Never edit an active version in place.
+
+| Prompt | Version | Model | Purpose | Hard rules | Status |
+|---|---|---|---|---|---|
+| planner_system | v1 | LLM-1 | Choose the next `PlannerAction` | Output schema only; no outcome language | draft |
+| applicant_message | v1 | LLM-1 | Fill slots in approved message templates (VI) | Specific wording for quality issues; generic wording for risk failures | draft |
+| reviewer_explanation | v1 | LLM-1 | Summarise CheckResults + rule trace | Quote numbers verbatim; never "khớp" / "verified" on a non-GREEN case; mark the text as AI-written | draft |
+| investigator_system | v1 | LLM-1 | Investigate an alert using read-only tools; write a note | No arithmetic: ask `finance_tools` for every figure; no lock / decide | draft |
+
+## LLM cost per session (fill in after the first runs)
+| Flow | Avg in tok | Avg out tok | Calls | Est. cost |
+|---|---|---|---|---|
+| Onboarding (planner + messages) | | | | |
+| Reviewer explanation | | | 1 per HITL case | |
+| Investigation | | | 1 per alert | |
+| **Final L2 run (500 applicants)** | | | | budget **TBD** |
+
+## Change rules
+- A prompt or model change merges only when the L3 suite is 100% green **and** an eval run matches or beats the active version.
+- Every `CheckResult` carries `model_version`; every run manifest pins model and prompt versions.
