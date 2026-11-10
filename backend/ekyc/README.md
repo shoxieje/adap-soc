@@ -5,15 +5,15 @@ Everything the brief is about lives here. The template's `app/` package is the w
 
 | Package | Owner | What |
 |---|---|---|
-| `contracts/` | Lead | Pydantic models every module shares (architecture §5) |
-| `agent/` | Lead | The LLM layer: onboarding graph, investigator, guardrails, prompts |
-| `checks/` | M1, M2 | Deterministic onboarding checks #1-#10 |
+| `contracts/` | Lead (final say), M2 | Pydantic models every module shares (architecture §5) |
+| `agent/` | M2 (investigator: M3) | The LLM layer: onboarding graph, investigator, guardrails, prompts |
+| `checks/` | M1 (#1-#7, #9), M2 (#8, #10) | Deterministic onboarding checks #1-#10 |
 | `risk/` | M3 | Transactions #11, graph #12, finance tools, drift, replay |
-| `policy/` | Lead | Rule table + `thresholds.yaml` -> GREEN / AMBER / RED + rule trace |
-| `hitl/` | M4 | Review queue, case lifecycle, reviewer decisions |
-| `audit/` | M4 | Hash-chained audit log, `verify-audit` |
-| `storage/` | M4 | Encrypted image store |
-| `service.py` | Lead | The one place that wires agent + checks + policy (API and batch runner both call it) |
+| `policy/` | M2 | Rule table + `thresholds.yaml` -> GREEN / AMBER / RED + rule trace |
+| `hitl/` | M2 | Review queue, case lifecycle, reviewer decisions |
+| `audit/` | M2 | Hash-chained audit log, `verify-audit` |
+| `storage/` | Lead | Encrypted image store |
+| `service.py` | M2 | The one place that wires agent + checks + policy (API and batch runner both call it) |
 
 ## The boundary
 

@@ -1,6 +1,6 @@
 # checks/person: group B
 
-**Owner:** M2.
+**Owner:** M1.
 
 #5 face match (InsightFace ArcFace, cosine; threshold on the LFW tuning split), #6 liveness
 (Silent-Face MiniFASNet), #7 deepfake (pretrained HF checkpoint, **report-only**: policy R2b

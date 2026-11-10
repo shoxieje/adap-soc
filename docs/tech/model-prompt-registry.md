@@ -6,15 +6,15 @@
 ## Models
 | ID | Model | Used for | Train / reuse | Licence | Threshold (`thresholds.yaml`) | Owner |
 |---|---|---|---|---|---|---|
-| LLM-1 | **TBD (D-009)**: needs tool calling, structured output, good Vietnamese | Planner, explainer, investigator | API, no fine-tune | Provider ToS | n/a | Lead |
+| LLM-1 | **TBD (D-009)**: needs tool calling, structured output, good Vietnamese | Planner, explainer, investigator | API, no fine-tune | Provider ToS | n/a | M2 |
 | QG-1 | OpenCV (Laplacian variance, glare ratio) + card detector | #1 quality gate | Code | ✅ OpenCV Apache-2.0 | blur / glare **TBD** | M1 |
 | OCR-1 | PaddleOCR (text detection) + VietOCR `vgg_transformer` (recognition) | #2 OCR | Reuse | ⚠️ PaddleOCR Apache-2.0; VietOCR weights: check repo | field confidence **TBD** | M1 |
 | OCR-B0 | Tesseract with `vie` traineddata | #2 baseline (named in the brief) | Reuse | ✅ Apache-2.0 | — | M1 |
 | FRG-1 | EfficientNet-B0 or MobileNetV3, ImageNet weights | #4 forgery / recapture | **Fine-tune** on SIDTD + synthetic recaptures | ✅ torchvision weights BSD | **TBD** | M1 |
-| FACE-1 | InsightFace `buffalo_l` (ArcFace R50) | #5 face match, #9 duplicates | Reuse | ⚠️ library MIT; **models non-commercial research only** | cosine **TBD** (tune on LFW + synthetic) | M2 |
-| FACE-alt | DeepFace (wrapper) with ArcFace / Facenet512 | #5 alternative if InsightFace is hard to deploy | Reuse | ✅ wrapper MIT; wrapped models keep their own licences | — | M2 |
-| LIVE-1 | Silent-Face-Anti-Spoofing MiniFASNetV2 + V1SE | #6 liveness | Reuse | ⚠️ reported Apache-2.0; check repo | **TBD** | M2 |
-| DF-1 | HF image deepfake classifier (candidates: `prithivMLmods/open-deepfake-detection`, `aaronespasa/deepfake-detection-resnetinceptionv1`) | #7 deepfake, report-only | Reuse | ⚠️ cards say Apache-2.0 | report-only | M2 |
+| FACE-1 | InsightFace `buffalo_l` (ArcFace R50) | #5 face match, #9 duplicates | Reuse | ⚠️ library MIT; **models non-commercial research only** | cosine **TBD** (tune on LFW + synthetic) | M1 |
+| FACE-alt | DeepFace (wrapper) with ArcFace / Facenet512 | #5 alternative if InsightFace is hard to deploy | Reuse | ✅ wrapper MIT; wrapped models keep their own licences | — | M1 |
+| LIVE-1 | Silent-Face-Anti-Spoofing MiniFASNetV2 + V1SE | #6 liveness | Reuse | ⚠️ reported Apache-2.0; check repo | **TBD** | M1 |
+| DF-1 | HF image deepfake classifier (candidates: `prithivMLmods/open-deepfake-detection`, `aaronespasa/deepfake-detection-resnetinceptionv1`) | #7 deepfake, report-only | Reuse | ⚠️ cards say Apache-2.0 | report-only | M1 |
 | TXN-1 | XGBoost + TreeSHAP | #11 | **Train** on PaySim (live); separate model on IEEE-CIS (#11b, L1 only) | ✅ Apache-2.0 / MIT | alert threshold at a fixed false-alarm rate **TBD** | M3 |
 | GRAPH-1 | NetworkX features → XGBoost + TreeSHAP | #12 | **Train** on PaySim graph features (live) + IBM AML HI-Small (#12b); Elliptic benchmark (#12c) | ✅ | **TBD** | M3 |
 

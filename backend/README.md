@@ -1,6 +1,6 @@
 # Agentic eKYC - Backend
 
-**Owners:** M4 (`app/`: API routes, auth and roles, users, DB models and migrations). Domain
+**Owners:** M2 (`app/`: API routes, DB models and migrations); Lead (auth and roles, users). Domain
 code is in `ekyc/` (see [ekyc/README.md](ekyc/README.md)).
 
 | Path | What |

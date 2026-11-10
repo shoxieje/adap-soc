@@ -1,6 +1,6 @@
 # audit
 
-**Owner:** M4. Not built yet (W2).
+**Owner:** M2. Not built yet (W2).
 
 Append-only, hash-chained `AuditEvent`s for every graph node, tool call, policy run and reviewer
 action; `verify-audit` names the first broken link (S-11, S-15, E6).

@@ -34,27 +34,27 @@ flowchart LR
 
 | Component | Responsibility | Tech | Owner | Path |
 |---|---|---|---|---|
-| Contracts | Pydantic schemas (§5): the only thing modules share | pydantic v2 | Lead | `contracts/` |
-| Web | Applicant wizard, reviewer console, admin | React + Vite + TypeScript | M4 | `web/` |
-| API & auth | Routes, JWT sessions, roles (applicant / reviewer / admin) | FastAPI | M4 | `api/` |
-| Storage | Postgres tables, pgvector, encrypted image store (AES-GCM, key from env / secret manager) | PostgreSQL 18 + pgvector, MinIO or local volume | M4 | `storage/` |
-| Onboarding agent | LangGraph graph, planner + explainer nodes, Postgres checkpointer (= case memory) | LangGraph, LLM API (D-009) | Lead | `agent/onboarding/` |
-| Investigator agent | Alert investigation with read-only deterministic tools | LangGraph | Lead (tools: M3) | `agent/investigator/` |
-| Guardrails | Output schema, claim-vs-status check (VI + EN), number provenance, tool allow-list, import-boundary test | Python | Lead | `agent/guardrails/` |
+| Contracts | Pydantic schemas (§5): the only thing modules share | pydantic v2 | Lead (final say); drafts: M2 | `contracts/` |
+| Web | Applicant wizard, reviewer console, admin | React + Vite + TypeScript | Lead | `web/` |
+| API & auth | Routes, JWT sessions, roles (applicant / reviewer / admin) | FastAPI | M2 (routes, DB models); Lead (auth / roles) | `api/` |
+| Storage | Postgres tables, pgvector, encrypted image store (AES-GCM, key from env / secret manager) | PostgreSQL 18 + pgvector, MinIO or local volume | Lead | `storage/` |
+| Onboarding agent | LangGraph graph, planner + explainer nodes, Postgres checkpointer (= case memory) | LangGraph, LLM API (D-009) | M2 | `agent/onboarding/` |
+| Investigator agent | Alert investigation with read-only deterministic tools | LangGraph | M3 | `agent/investigator/` |
+| Guardrails | Output schema, claim-vs-status check (VI + EN), number provenance, tool allow-list, import-boundary test | Python | M2 | `agent/guardrails/` |
 | Checks A: Document | Quality gate, OCR, CCCD rules, forgery / recapture | OpenCV, PaddleOCR + VietOCR, Tesseract (baseline), EfficientNet / MobileNet, rapidfuzz | M1 | `checks/document/` |
-| Checks B: Person | Face match, liveness, deepfake, duplicate face | InsightFace, Silent-Face (MiniFASNet), HF deepfake checkpoint, pgvector | M2 | `checks/person/` |
-| Blacklist #8 | Simulated sanctions-format list, fuzzy match | rapidfuzz | M1 | `checks/blacklist/` |
+| Checks B: Person | Face match, liveness, deepfake, duplicate face | InsightFace, Silent-Face (MiniFASNet), HF deepfake checkpoint, pgvector | M1 | `checks/person/` |
+| Blacklist #8 | Simulated sanctions-format list, fuzzy match | rapidfuzz | M2 | `checks/blacklist/` |
 | Check: Attempts | Retry / attempt pattern over the profile history | Rules | M2 | `checks/attempts/` |
 | Transactions | PaySim pipeline, XGBoost + SHAP, velocity rules | XGBoost, SHAP, pandas | M3 | `risk/txn/` |
 | Graph | Graph features on PaySim's sender→receiver graph (fan-in/out, hubs) → added to #11; graph model on IBM AML HI-Small; Elliptic benchmark. Features are computed per time window with pandas group-bys; NetworkX only on sampled neighbourhoods (≈5 M edges do not fit a laptop for cycle search; spike in W3) | pandas, NetworkX, XGBoost | M3 | `risk/graph/` |
 | Drift monitor | PSI on features and scores, alert rate per time window (E5) | pandas | M3 | `risk/drift/` |
 | Transaction replay | Replays a transaction window in time order through scoring → alerts (demo and L2 transaction leg) | Python | M3 | `risk/replay/` |
 | Finance tools | Exact arithmetic on money (Decimal), aggregates, account summaries | Python `Decimal`, SQL | M3 | `risk/tools/` |
-| Policy | Deterministic rules + `thresholds.yaml` → outcome + rule trace | Python | Lead | `policy/` |
-| HITL | Queue, case lifecycle, reviewer decisions, reason codes | FastAPI + React | M4 | `hitl/` |
-| Audit | Append-only, hash-chained events; replay script | Postgres | M4 | `audit/` |
-| Eval | Benchmark notebooks (L1), batch runner (L2), red-team suite (L3), report generator | pytest, pandas | All / Lead | `eval/` |
-| Deploy | Docker Compose on one cloud VM, CI/CD, from the template (D-021) | Docker, GitHub Actions | M2 (CI: Lead) | `deploy/` |
+| Policy | Deterministic rules + `thresholds.yaml` → outcome + rule trace | Python | M2 | `policy/` |
+| HITL | Queue, case lifecycle, reviewer decisions, reason codes | FastAPI + React | M2 (API); Lead (screens) | `hitl/` |
+| Audit | Append-only, hash-chained events; replay script | Postgres | M2 | `audit/` |
+| Eval | Benchmark notebooks (L1), batch runner (L2), red-team suite (L3), report generator | pytest, pandas | M2 (L2 runner, L3, report); M3 (L1 harness); each owner (L1 rows) | `eval/` |
+| Deploy | Docker Compose on one cloud VM, CI/CD, from the template (D-021) | Docker, GitHub Actions | Lead | `deploy/` |
 
 ## 3. Onboarding graph (LangGraph)
 ```

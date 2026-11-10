@@ -1,6 +1,6 @@
 # checks: deterministic onboarding checks #1-#10
 
-**Owners:** M1 (document group A, blacklist #8), M2 (person group B, attempt pattern #10).
+**Owners:** M1 (document group A, person group B), M2 (blacklist #8, attempt pattern #10).
 
 Every check implements `Check` in `base.py`: `run(CheckInput, CheckThreshold) -> CheckResult`.
 Same input, same result. Each starts as a `StubCheck` that always passes.
@@ -18,8 +18,8 @@ chosen on a validation split.
 | Subpackage | Checks | Owner |
 |---|---|---|
 | `document/` | #1 quality gate, #2 OCR, #3 CCCD rules, #4 forgery / recapture | M1 |
-| `person/` | #5 face match, #6 liveness, #7 deepfake (report-only), #9 duplicate face | M2 |
-| `blacklist/` | #8 blacklist (simulated list) | M1 |
+| `person/` | #5 face match, #6 liveness, #7 deepfake (report-only), #9 duplicate face | M1 |
+| `blacklist/` | #8 blacklist (simulated list) | M2 |
 | `attempts/` | #10 attempt pattern | M2 |
 
 `registry.py` holds the default order (the fallback order, baseline B3).

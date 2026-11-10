@@ -1,6 +1,6 @@
 # checks/blacklist: #8
 
-**Owner:** M1 (M3 consulted).
+**Owner:** M2.
 
 Fuzzy match (rapidfuzz) of normalised name + DOB (+ ID when present) against a simulated
 sanctions-format list (OFAC / UN format). Normalise: lowercase, strip diacritics, collapse

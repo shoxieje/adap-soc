@@ -4,7 +4,7 @@
 
 ## Slice
 
-<!-- Lead / M1 / M2 / M3 / M4 (docs/team/raci.md). Touching another slice? Name its owner as reviewer. -->
+<!-- Lead / M1 / M2 / M3 (docs/team/raci.md). Touching another slice? Name its owner as reviewer. -->
 
 ## How it was checked
 

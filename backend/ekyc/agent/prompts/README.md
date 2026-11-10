@@ -1,6 +1,6 @@
 # agent/prompts
 
-**Owner:** Lead.
+**Owner:** M2.
 
 Prompt texts, versioned: `<name>/v1.md`, `<name>/v2.md`. Never edit an active version in place;
 add a new one and record it in `docs/tech/model-prompt-registry.md`. Planned: `planner_system`,

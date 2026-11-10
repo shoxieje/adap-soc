@@ -3,7 +3,7 @@
 AI agent for KYC/eKYC and automated identity verification: a 6-week VinUni course project
 (build W1 = 2026-11-16, freeze end of W5). FastAPI + React/Vite/TS + Postgres/pgvector + Docker
 Compose, from `fastapi/full-stack-fastapi-template`. A LangGraph agent runs the onboarding flow
-and an investigator agent explains transaction alerts. Five people, each with their own AI tool,
+and an investigator agent explains transaction alerts. Four people, each with their own AI tool,
 on branches and pull requests.
 
 **The one idea:** LLMs only plan, ask and explain. Every number comes from deterministic code.

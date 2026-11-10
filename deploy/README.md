@@ -1,6 +1,6 @@
 # deploy
 
-**Owner:** M2 (cloud VM, Docker images, CD). CI: Lead.
+**Owner:** Lead (cloud VM, Docker images, CD, CI).
 
 One cloud VM (4 vCPU / 16 GB, CPU only; provider D-013), Docker Compose, HTTPS through Traefik.
 The compose files stay at the repo root, where Docker Compose finds them:

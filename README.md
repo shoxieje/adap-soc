@@ -1,6 +1,6 @@
 # AI Agent for KYC/eKYC & Automated Identity Verification: project docs
 
-**6-week window (W1 Monday = 2026-11-16), done in 5.5 weeks · team of 5 · everything the brief names, plus six proof items (PRD §4.4).**
+**6-week window (W1 Monday = 2026-11-16), done in 5.5 weeks · team of 4 · everything the brief names, plus six proof items (PRD §4.4).**
 
 **Code:** setup and commands are in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Run `make install` and `make hooks` once, then `make check`.
 

@@ -1,6 +1,6 @@
 # Contributing
 
-Five people, one repo, branches and pull requests. The rules every AI coding tool follows are in
+Four people, one repo, branches and pull requests. The rules every AI coding tool follows are in
 [AGENTS.md](AGENTS.md); they apply to humans too.
 
 ## Set up (once)

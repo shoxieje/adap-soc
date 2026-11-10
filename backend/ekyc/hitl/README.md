@@ -1,6 +1,6 @@
 # hitl: human in the loop
 
-**Owner:** M4. Not built yet (W2: queue + case view v0; W3: decisions + reason codes).
+**Owner:** M2 (screens: Lead). Not built yet (W2: queue + case view v0; W3: decisions + reason codes).
 
 Review queue, `Case` lifecycle (open -> in_review -> decided), reviewer decisions with reason
 codes. Routes live in `backend/app/api/routes/`; this package holds the lifecycle logic.

@@ -1,6 +1,6 @@
 # Agentic eKYC - Frontend
 
-**Owner:** M4. Applicant wizard (consent, CCCD upload, selfie, result), reviewer console (HITL
+**Owner:** Lead. Applicant wizard (consent, CCCD upload, selfie, result), reviewer console (HITL
 queue, scores, thresholds, confidence warnings, rule trace), admin and evidence pages.
 `src/client/` is generated from the backend's OpenAPI schema (`bash scripts/generate-client.sh`);
 never edit it by hand.

@@ -1,6 +1,6 @@
 # agent/investigator
 
-**Owner:** Lead. Tools: M3 (`ekyc/risk/tools/`).
+**Owner:** M3. Tools: M3 (`ekyc/risk/tools/`).
 
 Not built yet (skeleton W3, complete W4). Investigates an `Alert` with registered read-only
 tools (account summary, aggregates, graph neighbourhood, SHAP, rule trace) and writes an

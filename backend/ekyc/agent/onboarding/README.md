@@ -1,6 +1,6 @@
 # agent/onboarding
 
-**Owner:** Lead.
+**Owner:** M2.
 
 The LangGraph onboarding graph (architecture §3). Now: a placeholder loop planner -> run_check
 -> planner -> finish, with the fixed fallback order (B3). Next (W1-W2): upload / retake /

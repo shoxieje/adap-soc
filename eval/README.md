@@ -1,6 +1,6 @@
 # eval: the final checkpoint (L1 + L2 + L3)
 
-**Owners:** Lead (L2 batch runner, L3 safety suite, report generator); M3 (shared L1 metrics
+**Owners:** M2 (L2 batch runner, L3 safety suite, report generator); M3 (shared L1 metrics
 harness `metrics.py`: false-alarm rate at fixed recall, bootstrap 95% CIs); each component owner
 (their L1 benchmark). Plan: `docs/tech/eval-plan.md`.
 

@@ -1,6 +1,6 @@
 # Eval plan & results: the final checkpoint
 
-> Owner: Nguyễn Ngọc Quang (system, L2, L3) + each component owner (L1) · Last updated: 2026-11-10
+> Owner: M2 (L2, L3) and M3 (L1 harness, transaction leg) + each component owner (L1); final say: Nguyễn Ngọc Quang · Last updated: 2026-11-10
 > Brief: *"kiểm định chặt chẽ tỷ lệ báo động giả và độ an toàn trên tập dữ liệu chuẩn"*: rigorously test the **false-alarm rate** and **safety** on **standard datasets**.
 > Our reading (to confirm with the PM): the final checkpoint = **L1 + L2 + L3**, run once on frozen versions on **W6 Monday**, and rehearsed nightly from C1 (W2 Wed).
 

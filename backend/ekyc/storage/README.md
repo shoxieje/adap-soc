@@ -1,6 +1,6 @@
 # storage: encrypted image store
 
-**Owner:** M4. Not built yet (W2).
+**Owner:** Lead. Not built yet (W2).
 
 Card and selfie images encrypted at rest (AES-GCM, key from env / secret manager), stored on a
 local volume or MinIO. The database and every contract hold references only. Retention job and

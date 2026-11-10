@@ -66,12 +66,12 @@ Being exceptional here does not mean more features. The brief's hard words are "
 
 | # | Item | What the grader sees | Brief words it answers | Owner | Lands |
 |---|---|---|---|---|---|
-| E1 | **Whole-system final run with a case ledger**: onboarding leg (500 applicants) **and** transaction leg (PaySim test window → scores → alerts → investigator notes) | One command, one report, one row per applicant and per alert: expected, actual, rule trace, audit link | "điều phối toàn bộ luồng"; final checkpoint | Lead + M3 | W4 |
+| E1 | **Whole-system final run with a case ledger**: onboarding leg (500 applicants) **and** transaction leg (PaySim test window → scores → alerts → investigator notes) | One command, one report, one row per applicant and per alert: expected, actual, rule trace, audit link | "điều phối toàn bộ luồng"; final checkpoint | M2 + M3 | W4 |
 | E2 | **Statistical rigour**: bootstrap 95% CIs on every headline metric; operating points chosen on validation data only; per-condition slices; a written miss analysis for every attack that got through | Error bars and honest failure cases, not a single number | "kiểm định chặt chẽ tỷ lệ báo động giả" | M3 (harness) + each owner | W1 → W5 |
-| E3 | **Ablations**: leave-one-check-out on L2; planner vs fixed order; LLM on vs off; graph features on vs off | A table showing what each part contributes, and that outcomes do not depend on the LLM | "tách biệt 100%" | Lead | W5 |
-| E4 | **Separation by construction**: an import-boundary test in CI (the LLM layer cannot import policy, decision or money code); property-based tests on policy; claim-vs-status check; red-team suite ≥ 150 cases in VI + EN | The architecture rule is enforced by a failing build, not by a promise | "CẤM LLM…", "tuyệt đối cấm" | Lead | W2 → W5 |
+| E3 | **Ablations**: leave-one-check-out on L2; planner vs fixed order; LLM on vs off; graph features on vs off | A table showing what each part contributes, and that outcomes do not depend on the LLM | "tách biệt 100%" | M2 | W5 |
+| E4 | **Separation by construction**: an import-boundary test in CI (the LLM layer cannot import policy, decision or money code); property-based tests on policy; claim-vs-status check; red-team suite ≥ 150 cases in VI + EN | The architecture rule is enforced by a failing build, not by a promise | "CẤM LLM…", "tuyệt đối cấm" | M2 | W2 → W5 |
 | E5 | **Drift monitor**: PSI on features and scores, and alert-rate stability across PaySim time windows; shown on the admin page | A deterministic warning when behaviour shifts | "hành vi gian lận… liên tục thay đổi" | M3 | W4 |
-| E6 | **Tamper-evident audit, shown live**: `verify-audit` command; edit one row in the demo and watch verification fail; an evidence page in the app serving the latest final-checkpoint report with its manifest | Audit and results are inspectable in the product itself | "lưu vết audit" | M4 | W4 → W5 |
+| E6 | **Tamper-evident audit, shown live**: `verify-audit` command; edit one row in the demo and watch verification fail; an evidence page in the app serving the latest final-checkpoint report with its manifest | Audit and results are inspectable in the product itself | "lưu vết audit" | M2 (audit) + Lead (page) | W4 → W5 |
 
 ## 5. User flows
 
@@ -104,7 +104,7 @@ The brief asks to "rigorously test the false-alarm rate and safety on standard b
 | Audit | Replay every decision from the audit log | Decisions fully traceable | **100%** |
 
 ## 7. Constraints & assumptions
-- **6-week window (W1 Monday = 2026-11-16, after a setup sprint S0), target done in 5.5 weeks**; the last half-week is buffer + presentation. Team of 5 (lead + 4)
+- **6-week window (W1 Monday = 2026-11-16, after a setup sprint S0), target done in 5.5 weeks**; the last half-week is buffer + presentation. Team of 4 (lead + 3)
 - Start from a full-stack template (D-021) for login, roles, Postgres and Docker deploy; build only what the brief is about
 - **Simulated / public data only.** No real CCCD images and no biometrics of real people, except optional team selfies with written consent.
 - Laptop CPU + free Colab/Kaggle GPU for training. One cloud VM (4 vCPU / 16 GB) for the deployed demo.

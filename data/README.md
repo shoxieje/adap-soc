@@ -1,7 +1,7 @@
 # data
 
-**Owners:** M3 (A, datasets and data doc), M1 (`gen_cccd.py`, document sets), M2
-(`gen_applicants.py`, face sets). Plan: `docs/tech/data.md`.
+**Owners:** M3 (A, datasets and data doc), M1 (`gen_cccd.py`, `gen_applicants.py`, document
+and face sets). Plan: `docs/tech/data.md`.
 
 Holds download scripts, generators and manifests only. **No data in git.**
 

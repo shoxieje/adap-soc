@@ -1,6 +1,6 @@
 # agent: the LLM layer
 
-**Owner:** Lead (investigator tools: M3).
+**Owner:** M2 (investigator agent and its tools: M3).
 
 LLMs only plan, ask and explain. Code here never computes a number, never writes a `Decision`
 and never approves, rejects or locks anything.

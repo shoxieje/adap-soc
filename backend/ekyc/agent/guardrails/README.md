@@ -1,6 +1,6 @@
 # agent/guardrails
 
-**Owner:** Lead.
+**Owner:** M2.
 
 Not built yet (W3). What leaves the LLM layer passes through here (architecture §7):
 

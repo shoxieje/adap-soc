@@ -1,6 +1,6 @@
 # contracts
 
-**Owner:** Lead (A/R). Everyone else: consulted.
+**Owner:** Lead (final say), M2 (drafts and changes). Everyone else: consulted.
 **Status:** DRAFT. Frozen at C0 (W1 Wednesday, 2026-11-18). After that, a change needs the Lead
 and a decision-log row.
 
