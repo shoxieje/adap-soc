@@ -1,0 +1,74 @@
+# Agentic eKYC. `make check` is the gate for every PR: fast, no Docker, no database, no network.
+# Run every target from the repo root.
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+BACKEND := backend
+UV := uv run --directory $(BACKEND)
+
+.PHONY: help install hooks check check-backend check-frontend fmt test-integration compose-config \
+        eval-l1 eval-l1-all eval-l2 eval-l3 final-checkpoint verify-audit
+
+help: ## List the targets
+	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
+
+install: ## Install backend (uv) and frontend (bun) dependencies; create .env files from the examples
+	uv sync --all-packages --frozen
+	bun install --frozen-lockfile
+	@test -f .env || { cp .env.example .env && echo "created .env from .env.example"; }
+	@test -f frontend/.env || { cp frontend/.env.example frontend/.env && echo "created frontend/.env"; }
+
+hooks: ## Install the git hooks (lint on commit, no-AI-attribution check on the message)
+	uv run prek install -f --hook-type pre-commit --hook-type commit-msg
+
+check: check-backend check-frontend ## Lint + types + fast tests (import boundary, policy properties). The PR gate
+
+check-backend:
+	$(UV) ruff check app ekyc tests
+	$(UV) ruff format --check app ekyc tests
+	$(UV) mypy app ekyc tests
+	$(UV) ty check app ekyc
+	$(UV) pytest tests/unit tests/safety -q
+
+check-frontend:
+	cd frontend && bunx biome check --no-errors-on-unmatched --files-ignore-unknown=true ./
+	cd frontend && bunx tsc -p tsconfig.build.json --noEmit
+
+fmt: ## Format and autofix backend and frontend
+	$(UV) ruff check app ekyc tests --fix
+	$(UV) ruff format app ekyc tests
+	cd frontend && bun run lint
+
+test-integration: ## The template's API tests against a disposable Postgres in Docker (builds, runs, tears down)
+	bash scripts/test.sh
+
+compose-config: ## Validate the Docker Compose files (needs .env)
+	docker compose config --quiet
+	DOMAIN=$${DOMAIN:-ekyc.example.invalid} docker compose -f compose.yml -f compose.deploy.yml config --quiet
+
+# ---- Final checkpoint (docs/tech/eval-plan.md §6) -------------------------------------------
+
+eval-l3: ## L3 safety suite. Built: S-13 import boundary, S-14 policy properties, S-2 planner schema
+	$(UV) pytest tests/safety tests/unit/test_contracts.py -v
+	@echo "eval-l3: NOT BUILT YET: red-team cases (eval/redteam/, S-1 S-3 S-4 S-5) and S-6..S-12, S-15."
+
+eval-l1: ## One L1 benchmark: make eval-l1 CHECK=face_match
+	@test -n "$(CHECK)" || { echo "usage: make eval-l1 CHECK=<check name>"; exit 2; }
+	@echo "eval-l1 CHECK=$(CHECK): NOT BUILT YET (owner: the check's owner; harness eval/metrics.py: M3)."
+
+eval-l1-all: ## All L1 benchmarks
+	@echo "eval-l1-all: NOT BUILT YET (one script per benchmark under eval/l1/)."
+
+eval-l2: ## End-to-end batch: make eval-l2 SET=applicants-v1.0
+	@test -n "$(SET)" || { echo "usage: make eval-l2 SET=<applicant set version>"; exit 2; }
+	@echo "eval-l2 SET=$(SET): NOT BUILT YET (eval/run_batch.py v0 is a W1 Lead item; input from data/gen_applicants.py, M2)."
+
+verify-audit: ## Verify the audit hash chain and name the first broken link (S-15)
+	@echo "verify-audit: NOT BUILT YET (owner: M4, W5)."
+
+final-checkpoint: eval-l1-all eval-l2-default eval-l3 verify-audit ## L1 + L2 + L3 + audit replay, one report
+	@echo "final-checkpoint: NOT BUILT YET: the report generator (Lead) combines the parts above."
+
+.PHONY: eval-l2-default
+eval-l2-default:
+	@$(MAKE) --no-print-directory eval-l2 SET=applicants-v1.0

@@ -1,0 +1,49 @@
+{
+    "$schema": "https://json.schemastore.org/claude-code-settings.json",
+    "attribution": {
+        "commit": "",
+        "pr": "",
+        "sessionUrl": false
+    },
+    "permissions": {
+        "allow": [
+            "Bash(make help)",
+            "Bash(make check *)",
+            "Bash(make check-backend *)",
+            "Bash(make check-frontend *)",
+            "Bash(make fmt *)",
+            "Bash(make eval-l3 *)",
+            "Bash(make compose-config *)",
+            "Bash(uv run pytest *)",
+            "Bash(uv run ruff *)",
+            "Bash(uv run mypy *)",
+            "Bash(uv run ty check *)",
+            "Bash(uv run lint-imports *)",
+            "Bash(uv run --directory backend pytest *)",
+            "Bash(uv run --directory backend ruff *)",
+            "Bash(uv run --directory backend mypy *)",
+            "Bash(uv run --directory backend ty check *)",
+            "Bash(uv run --directory backend lint-imports *)",
+            "Bash(uv tree *)",
+            "Bash(bunx biome check *)",
+            "Bash(bunx tsc *)",
+            "Bash(bun run lint *)",
+            "Bash(bun run build *)",
+            "Bash(docker compose config *)",
+            "Bash(docker compose ps *)",
+            "Bash(git status *)",
+            "Bash(git diff *)",
+            "Bash(git log *)",
+            "Bash(git show *)",
+            "Bash(gh pr view *)",
+            "Bash(gh pr diff *)",
+            "Bash(gh pr checks *)",
+            "Bash(gh run view *)"
+        ],
+        "deny": [
+            "Read(./.env)",
+            "Read(./frontend/.env)",
+            "Read(./data/raw/**)"
+        ]
+    }
+}

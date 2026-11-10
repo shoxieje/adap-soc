@@ -1,0 +1,12 @@
+# checks/document: group A
+
+**Owner:** M1.
+
+#1 quality gate (OpenCV blur / glare / crop / card present), #2 OCR (PaddleOCR + VietOCR;
+Tesseract `vie` is baseline B0), #3 CCCD format and ID-number rules (architecture §4.1: no
+official checksum; structure from Circular 59/2021/TT-BCA, verify against the text), #4 forgery /
+recapture classifier (fine-tuned, D-018).
+
+**Contract:** one `CheckResult` per check. #3 emits `hard_fail` on an ID-number rule violation
+(policy R1); low OCR field confidence is `grey` on #2, so policy can ask for a retake (R1b).
+Fields reach the LLM only as typed data, masked (last 3 digits of the ID).

@@ -1,0 +1,126 @@
+# Agentic eKYC
+
+AI agent for KYC/eKYC and automated identity verification: a 6-week VinUni course project
+(build W1 = 2026-11-16, freeze end of W5). FastAPI + React/Vite/TS + Postgres/pgvector + Docker
+Compose, from `fastapi/full-stack-fastapi-template`. A LangGraph agent runs the onboarding flow
+and an investigator agent explains transaction alerts. Five people, each with their own AI tool,
+on branches and pull requests.
+
+**The one idea:** LLMs only plan, ask and explain. Every number comes from deterministic code.
+Every decision comes from the deterministic policy or a human reviewer.
+
+## Read first
+
+- [docs/product/brief.md](docs/product/brief.md): the requirement. **It wins any disagreement**
+  with another doc or with code. If they disagree, say so and follow the brief.
+- [docs/tech/architecture.md](docs/tech/architecture.md): components, the graph, contracts (§5),
+  policy (§6), safety mechanisms (§7).
+- [docs/tech/eval-plan.md](docs/tech/eval-plan.md): what "done" is measured by (L1, L2, L3).
+- [docs/team/raci.md](docs/team/raci.md): who owns which slice.
+- [backend/ekyc/README.md](backend/ekyc/README.md) and the README in the package you touch: its
+  owner, what goes in it, its contract.
+
+## The separation rule
+
+`backend/ekyc/agent/` is the LLM layer. It may import `ekyc.contracts.*` (except
+`contracts.decision`), itself and `langgraph`. It reaches checks and tools only through callables
+that `ekyc/service.py` injects. It never computes a number, never writes a `Decision`, and has
+no approve, reject or lock action.
+
+This is enforced, not trusted: import-linter contracts in `backend/pyproject.toml`
+(`[tool.importlinter]`), checked by `backend/tests/safety/test_import_boundary.py` inside
+`make check`. The policy properties (any `hard_fail` is never GREEN, any non-`pass` never
+activates, the outcome is a pure function) are `tests/safety/test_policy_properties.py`. When a
+change makes either fail, the change is wrong: fix the change, not the contract.
+
+Every LLM call has a deterministic fallback. The default client is `DisabledLLM`, and the system
+must give the same outcomes with the LLM off. The provider is undecided (D-009): code against
+`ekyc.agent.llm.LLMClient` and add no vendor SDK.
+
+## Hard rules
+
+- **Contracts are frozen** from C0 (W1 Wednesday, 2026-11-18): everything in
+  `backend/ekyc/contracts/`, the import-linter contracts and the tool schemas. A change needs the
+  Lead's approval and a decision-log row. Until C0 they are DRAFT.
+- **No real citizen data.** Synthetic or public research data only. No real CCCD images, names,
+  ID numbers or faces in code, tests, fixtures, prompts or logs.
+- **No datasets, weights or large binaries in git.** They live in `data/raw/`, `data/generated/`,
+  `data/weights/` (git-ignored). Commit download scripts, generators and manifests.
+- **Every synthetic CCCD carries a visible "MẪU / SPECIMEN – SYNTHETIC" watermark**, on our own
+  card layout, never a copy of the official design.
+- **No secrets in git.** `.env` stays local; `.env.example` holds placeholders only.
+- **Nothing sensitive reaches the LLM:** no images, full ID numbers, full names or addresses
+  (masked ID = last 3 digits). User and OCR fields go in as typed data, never concatenated into
+  instructions.
+- **Commits and PRs carry no AI attribution**: no AI `Co-Authored-By` trailer, no "Generated
+  with" footer, in any tool. The human who commits is the author. Enforced by
+  `.claude/settings.json` (`attribution`), the commit-msg hook (`make hooks`) and CI
+  (`scripts/check-no-ai-attribution.py`).
+
+## How we work
+
+- **Your slice.** Work in the slice you own (RACI). A change in another slice gets that owner as
+  PR reviewer. Package READMEs name the owner.
+- **Branches and PRs.** Branch from `main` (`<slice>/<topic>`), `make check` green, open a PR, one
+  approval, squash-merge. Never push to `main`. Details: [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Think before coding.** State assumptions. If a request has two readings, say which you took.
+  If something is unclear, name it rather than guess past it.
+- **Simplest thing that works.** No option, flag, abstraction or dependency the docs do not ask
+  for. Where the docs are silent, choose the standard way and say so in the PR.
+- **Surgical.** Every changed line traces to the task. Delete what you replace in the same change.
+- **Verify from raw output.** No "it works" without the command output behind it.
+- **Honest numbers.** Thresholds are chosen on a validation split and reported on a test split.
+  Report weak results as they are.
+- **Logs** (all in `docs/logs/`): a decision → `decision-log.md`; a model, prompt or threshold
+  run → `experiment-log.md`; a deploy → `change-log.md`. Prompt or model changes also go in
+  `docs/tech/model-prompt-registry.md`.
+
+## Skills
+
+Each is `.claude/skills/<name>/SKILL.md`. Claude loads them by itself; other tools read them by
+path.
+
+| When | Skill |
+| --- | --- |
+| Building behaviour, fixing a bug, a regression test | `tdd` |
+| Something broken, failing, flaky or wrong | `diagnosing` |
+| The work moves to another person, tool or session | `handoff` |
+
+## Commands
+
+```bash
+make install                  # uv + bun dependencies; creates .env files from the examples
+make hooks                    # git hooks: lint on commit, no-AI-attribution on the message
+make check                    # the PR gate: ruff, mypy, ty, unit + safety tests, biome, tsc. Seconds, no Docker
+make fmt                      # autofix and format backend and frontend
+make eval-l3                  # L3 safety suite (built: S-13, S-14, S-2)
+make eval-l1 CHECK=<name>     # one L1 benchmark          (not built yet)
+make eval-l2 SET=<version>    # end-to-end batch run       (not built yet)
+make final-checkpoint         # L1 + L2 + L3 + audit       (not built yet)
+make test-integration         # the template's API tests in Docker (builds, runs, tears down)
+make compose-config           # validate the compose files
+
+cd backend && uv run pytest tests/unit -k <name>   # one test
+cd backend && uv run lint-imports                  # the import contracts, with the violation path
+docker compose up -d db mailpit                    # local Postgres + Mailpit for `uv run fastapi dev`
+bash scripts/generate-client.sh                    # regenerate frontend/src/client after an API change
+cd frontend && bunx --bun shadcn@4.23.0 add <component>   # add a shadcn/ui component
+```
+
+## Gotchas
+
+- **`make check` skips `backend/tests/integration/`.** Those are the template's API tests; they
+  need Postgres and run in `make test-integration` and in CI. Put new fast tests in
+  `tests/unit/` or `tests/safety/`.
+- **`ekyc.contracts` re-exports nothing.** Import the submodule
+  (`from ekyc.contracts.check import CheckResult`). A re-export in `__init__` would pull
+  `contracts.decision` into the agent's import graph and fail S-13. The agent may annotate with
+  `Decision` under `if TYPE_CHECKING:` (import-linter ignores those imports).
+- **A change to `thresholds.yaml` changes `Decision.policy_version`** (it carries the thresholds
+  fingerprint). Checks read thresholds from the `cfg` they are given, never from the file.
+- **Anything that imports `app.main` needs `.env`** (`app/core/config.py` reads `../.env`). This
+  includes the `generate-frontend-sdk` pre-commit hook.
+- **Python 3.14:** ruff formats `except (A, B):` as `except A, B:` (PEP 758). That is valid.
+- **Frontend:** `src/client/` and `src/routeTree.gen.ts` are generated; never edit them. shadcn
+  components in `src/components/ui/` import `cn` from the `cn` package, and biome skips that
+  folder. `bun run build` writes to `backend/app/frontend/` (served by FastAPI, git-ignored).

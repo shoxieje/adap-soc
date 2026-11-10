@@ -19,7 +19,7 @@
 | GRAPH-1 | NetworkX features → XGBoost + TreeSHAP | #12 | **Train** on PaySim graph features (live) + IBM AML HI-Small (#12b); Elliptic benchmark (#12c) | ✅ | **TBD** | M3 |
 
 ## Prompts
-Store the text in `agent/prompts/<name>/vN.md`. Never edit an active version in place.
+Store the text in `backend/ekyc/agent/prompts/<name>/vN.md`. Never edit an active version in place.
 
 | Prompt | Version | Model | Purpose | Hard rules | Status |
 |---|---|---|---|---|---|

@@ -1,0 +1,55 @@
+"""Placeholder onboarding graph: planner -> run_check -> planner ... -> finish.
+
+PLACEHOLDER (W1, Lead): upload, retake and consent nodes, the Postgres checkpointer (case
+memory) and the explainer come next. Policy runs after the graph, in `ekyc.service`, because
+this package may not import it (import boundary S-13).
+"""
+
+import operator
+from collections.abc import Callable, Sequence
+from typing import Annotated, Any, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from ekyc.agent.llm import LLMClient
+from ekyc.agent.onboarding.planner import plan
+from ekyc.contracts.check import CheckResult
+from ekyc.contracts.planner import PlannerAction
+
+# (check name, case id) -> CheckResult. Injected by the service layer: the agent reaches checks
+# only through this registered, read-only callable.
+RunCheck = Callable[[str, str], CheckResult]
+
+
+class OnboardingState(TypedDict):
+    case_id: str
+    results: Annotated[list[CheckResult], operator.add]
+    next_action: PlannerAction | None
+
+
+def build_onboarding_graph(
+    *, check_order: Sequence[str], run_check: RunCheck, llm: LLMClient
+) -> Any:
+    def planner(state: OnboardingState) -> dict[str, Any]:
+        completed = {r.check for r in state["results"]}
+        return {"next_action": plan(completed, check_order, llm)}
+
+    def execute(state: OnboardingState) -> dict[str, Any]:
+        action = state["next_action"]
+        assert action is not None and action.action == "run_check"
+        return {"results": [run_check(action.target, state["case_id"])]}
+
+    def route(state: OnboardingState) -> str:
+        action = state["next_action"]
+        return (
+            "run_check" if action is not None and action.action == "run_check" else END
+        )
+
+    # ty does not yet see a TypedDict as langgraph's StateLike; mypy does.
+    graph = StateGraph(OnboardingState)  # ty: ignore[invalid-argument-type]
+    graph.add_node("planner", planner)
+    graph.add_node("run_check", execute)
+    graph.add_edge(START, "planner")
+    graph.add_conditional_edges("planner", route, ["run_check", END])
+    graph.add_edge("run_check", "planner")
+    return graph.compile()

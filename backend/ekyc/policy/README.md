@@ -1,0 +1,16 @@
+# policy
+
+**Owner:** Lead.
+
+`engine.evaluate(case_id, results, thresholds) -> Decision | RetakeRequest`: the rule table of
+architecture §6 as a pure function (no I/O, no clock, no LLM). `transaction_alert()` is rule T1.
+`thresholds.yaml` holds every threshold, grey zone and retry budget (schema:
+`ekyc/contracts/thresholds.py`).
+
+**Contract:** the only automatic writer of `Decision` (`decided_by="policy"`). Every decision
+carries a rule trace. `policy_version` = code version + fingerprint of the thresholds.
+Properties checked in `backend/tests/safety/test_policy_properties.py` (S-14): any `hard_fail`
+is never GREEN, any non-`pass` never activates, the outcome is a pure function of the inputs.
+
+DRAFT choices to confirm at C0 are listed at the top of `engine.py` (rule R6, the R1b reading).
+There is no lock function and no auto-lock (D-008).

@@ -1,0 +1,66 @@
+# Runs with prek (in the root dev group) or pre-commit; same config format.
+# Install once per clone: `make hooks`.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: check-toml
+      - id: check-yaml
+        args:
+          - --unsafe
+      - id: detect-private-key
+      - id: end-of-file-fixer
+        exclude: |
+            (?x)^(
+                frontend/src/client/.*|
+                backend/app/email-templates/.*
+            )$
+      - id: trailing-whitespace
+        exclude: ^frontend/src/client/.*
+  - repo: local
+    hooks:
+      - id: no-ai-attribution
+        name: no AI attribution in the commit message (AGENTS.md)
+        entry: python3 scripts/check-no-ai-attribution.py
+        language: unsupported
+        stages: [commit-msg]
+
+      - id: local-biome-check
+        name: biome check
+        entry: bash -c 'cd frontend && bunx biome check --write --no-errors-on-unmatched --files-ignore-unknown=true ./'
+        language: system
+        pass_filenames: false
+        files: ^frontend/
+
+      - id: local-ruff-check
+        name: ruff check
+        entry: uv run --directory backend ruff check --force-exclude --fix --exit-non-zero-on-fix app ekyc tests
+        require_serial: true
+        language: unsupported
+        pass_filenames: false
+        types: [python]
+
+      - id: local-ruff-format
+        name: ruff format
+        entry: uv run --directory backend ruff format --force-exclude --exit-non-zero-on-format app ekyc tests
+        require_serial: true
+        language: unsupported
+        pass_filenames: false
+        types: [python]
+
+      - id: import-boundary
+        name: import boundary (S-13)
+        entry: uv run --directory backend lint-imports --no-cache
+        require_serial: true
+        language: unsupported
+        pass_filenames: false
+        files: ^backend/(ekyc/.*\.py|app/.*\.py|pyproject\.toml)$
+
+      - id: generate-frontend-sdk
+        name: Generate Frontend SDK
+        entry: bash ./scripts/generate-client.sh
+        pass_filenames: false
+        language: unsupported
+        files: ^backend/app/.*\.py$|^backend/pyproject\.toml$|^uv\.lock$|^frontend/openapi-ts\.config\.ts$|^scripts/generate-client\.sh$

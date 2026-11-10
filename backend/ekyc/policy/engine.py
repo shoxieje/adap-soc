@@ -1,0 +1,148 @@
+"""Policy v1 (architecture §6): CheckResults + thresholds.yaml -> outcome + rule trace.
+
+A pure function. No I/O, no clock, no randomness, no LLM. The outcome does not depend on the
+order of the results (eval-plan S-14).
+
+DRAFT rules the architecture table does not name yet (to confirm at C0):
+- R6: any other non-pass (a `fail` or `error` not covered by R1-R4, or a required check that
+  is missing) -> AMBER. Without it an uncovered failure could fall through to GREEN.
+- R1b reads "OCR confidence below the field threshold" as: the `ocr` result has status `grey`.
+"""
+
+from collections.abc import Sequence
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+from ekyc.contracts.check import CheckResult
+from ekyc.contracts.decision import Decision, Outcome, RuleHit
+from ekyc.contracts.thresholds import Thresholds
+
+POLICY_CODE_VERSION = "v1-draft"
+
+_FACE_OR_LIVENESS = frozenset({"face_match", "liveness"})
+
+
+class RetakeRequest(BaseModel):
+    """R1b: the ID-number / cross-field rules failed on fields OCR read with low confidence."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    case_id: str
+    target: Literal["doc_upload"]
+    rule_trace: list[RuleHit]
+    policy_version: str
+
+
+def _hit(rule: str, r: CheckResult, effect: Outcome) -> RuleHit:
+    return RuleHit(
+        rule=rule, inputs={r.check: r.score, "status": r.status}, effect=effect
+    )
+
+
+def evaluate(
+    case_id: str,
+    results: Sequence[CheckResult],
+    thresholds: Thresholds,
+    policy_version: str = POLICY_CODE_VERSION,
+) -> Decision | RetakeRequest:
+    by_check = {r.check: r for r in results}
+    if len(by_check) != len(results):
+        raise ValueError(
+            "one CheckResult per check: pass the final result of each check"
+        )
+
+    ocr = by_check.get("ocr")
+    cccd = by_check.get("cccd_rules")
+    r1b = (
+        cccd is not None
+        and cccd.status in ("fail", "hard_fail")
+        and ocr is not None
+        and ocr.status == "grey"
+    )
+
+    hits: list[RuleHit] = []
+    for r in sorted(results, key=lambda x: x.check):
+        if r.status == "pass":
+            continue
+        if r1b and r.check == "cccd_rules":
+            continue  # handled by R1b below
+        if r.check == "deepfake":
+            hits.append(_hit("R2b", r, "AMBER"))  # report-only: never RED on its own
+        elif r.status == "hard_fail":
+            hits.append(_hit("R1", r, "RED"))
+        elif r.status == "fail" and r.check in _FACE_OR_LIVENESS:
+            # the graph calls policy only after the retake budget is spent
+            hits.append(_hit("R2", r, "RED"))
+        elif r.check in ("attempt_pattern", "quality_gate"):
+            # attempt pattern flagged, or quality retry budget exhausted
+            hits.append(_hit("R4", r, "AMBER"))
+        elif r.status == "grey":
+            hits.append(_hit("R3", r, "AMBER"))
+        else:
+            hits.append(_hit("R6", r, "AMBER"))
+
+    missing = sorted(set(thresholds.required_checks) - by_check.keys())
+    if missing:
+        hits.append(
+            RuleHit(rule="R6", inputs={"missing": ",".join(missing)}, effect="AMBER")
+        )
+
+    if r1b and not any(h.effect == "RED" for h in hits):
+        assert cccd is not None and ocr is not None
+        trace = [
+            RuleHit(
+                rule="R1b",
+                inputs={"cccd_rules": cccd.status, "ocr": ocr.status},
+                effect="request_retake",
+            ),
+            *hits,
+        ]
+        return RetakeRequest(
+            case_id=case_id,
+            target="doc_upload",
+            rule_trace=trace,
+            policy_version=policy_version,
+        )
+
+    if not hits:
+        hits.append(
+            RuleHit(rule="R5", inputs={"checks_passed": len(results)}, effect="GREEN")
+        )
+
+    effects = {h.effect for h in hits}
+    outcome: Outcome = (
+        "RED" if "RED" in effects else "AMBER" if "AMBER" in effects else "GREEN"
+    )
+    return Decision(
+        case_id=case_id,
+        outcome=outcome,
+        decided_by="policy",
+        rule_trace=hits,
+        policy_version=policy_version,
+    )
+
+
+def transaction_alert(
+    score: float | None,
+    velocity_rule_hits: Sequence[str],
+    graph_flag: bool,
+    thresholds: Thresholds,
+) -> RuleHit | None:
+    """T1: score >= alert threshold, a velocity rule hit or a graph flag opens an alert -> HITL.
+
+    There is no lock function anywhere in the codebase. Only a reviewer locks (D-008).
+    """
+    alert_score = thresholds.transactions.alert_score
+    score_hit = score is not None and alert_score is not None and score >= alert_score
+    if not (score_hit or velocity_rule_hits or graph_flag):
+        return None
+    return RuleHit(
+        rule="T1",
+        inputs={
+            "txn_anomaly": score,
+            "velocity_rules": ",".join(velocity_rule_hits),
+            "graph_flag": graph_flag,
+        },
+        effect="alert",
+    )

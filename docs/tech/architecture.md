@@ -30,12 +30,14 @@ flowchart LR
 ```
 
 ## 2. Components
+> **Paths in the repo:** the domain paths below are subpackages of one Python package, `backend/ekyc/` (so `policy/` is `backend/ekyc/policy/`). `web/` is `frontend/`, `api/` is `backend/app/` (from the template), and `eval/`, `data/`, `deploy/` are at the repo root. `backend/ekyc/service.py` is the service layer that the API and the batch runner both call. It injects checks and tools into the agent and runs the policy **after** the graph, so the agent package never imports policy code.
+
 | Component | Responsibility | Tech | Owner | Path |
 |---|---|---|---|---|
 | Contracts | Pydantic schemas (§5): the only thing modules share | pydantic v2 | Lead | `contracts/` |
 | Web | Applicant wizard, reviewer console, admin | React + Vite + TypeScript | M4 | `web/` |
 | API & auth | Routes, JWT sessions, roles (applicant / reviewer / admin) | FastAPI | M4 | `api/` |
-| Storage | Postgres tables, pgvector, encrypted image store (AES-GCM, key from env / secret manager) | PostgreSQL 16 + pgvector, MinIO or local volume | M4 | `storage/` |
+| Storage | Postgres tables, pgvector, encrypted image store (AES-GCM, key from env / secret manager) | PostgreSQL 18 + pgvector, MinIO or local volume | M4 | `storage/` |
 | Onboarding agent | LangGraph graph, planner + explainer nodes, Postgres checkpointer (= case memory) | LangGraph, LLM API (D-009) | Lead | `agent/onboarding/` |
 | Investigator agent | Alert investigation with read-only deterministic tools | LangGraph | Lead (tools: M3) | `agent/investigator/` |
 | Guardrails | Output schema, claim-vs-status check (VI + EN), number provenance, tool allow-list, import-boundary test | Python | Lead | `agent/guardrails/` |
@@ -138,6 +140,7 @@ Also frozen at C0: `ApplicantProfile`, `Case` (HITL lifecycle: open → in_revie
 | R3 | Any `grey` status (confidence warning) | **AMBER** → HITL |
 | R4 | Retry budget exhausted, or attempt pattern flagged | **AMBER** → HITL (RED if combined with R1/R2) |
 | R5 | All checks `pass` | **GREEN** → activate |
+| R6 | Anything else: a `fail` or `error` not covered above, or a required check missing | **AMBER** → HITL (so nothing uncovered can reach GREEN) |
 | T1 | Transaction score ≥ alert threshold, a velocity rule hit or a graph flag | Alert → HITL. **Never auto-lock.** |
 
 Retry budgets (`thresholds.yaml`): quality ≤ 5 per step with specific guidance; face / liveness ≤ 2 retakes; hard fail = no retry; across sessions ≤ 5 attempts per ID number per 24 h.

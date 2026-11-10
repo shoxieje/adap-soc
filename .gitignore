@@ -1,0 +1,63 @@
+# Secrets: copy .env.example to .env; never commit .env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Datasets, generated data and model weights (data/README.md). No data in git.
+data/raw/
+data/generated/
+data/weights/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+*.h5
+*.joblib
+*.pkl
+*.npy
+*.npz
+*.parquet
+*.feather
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+
+# Eval outputs (generated; the final report is published separately)
+eval/reports/*
+!eval/reports/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.import_linter_cache/
+.coverage
+htmlcov/
+
+# Node / frontend build
+node_modules/
+backend/app/frontend/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+
+# Claude Code: personal settings stay local
+.claude/settings.local.json
