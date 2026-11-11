@@ -35,7 +35,7 @@ flowchart LR
 | Component | Responsibility | Tech | Owner | Path |
 |---|---|---|---|---|
 | Contracts | Pydantic schemas (§5): the only thing modules share | pydantic v2 | Lead (final say); drafts: M2 | `contracts/` |
-| Web | Applicant wizard, reviewer console, admin | React + Vite + TypeScript | Lead | `web/` |
+| Web | Applicant capture wizard (live camera, on-device guidance hints, auto-capture; D-033), reviewer console, admin | React + Vite + TypeScript; MediaPipe Tasks Vision (selfie hints) | Lead | `web/` |
 | API & auth | Routes, JWT sessions, roles (applicant / reviewer / admin) | FastAPI | M2 (routes, DB models); Lead (auth / roles) | `api/` |
 | Storage | Postgres tables, pgvector, encrypted image store (AES-GCM, key from env / secret manager) | PostgreSQL 18 + pgvector, MinIO or local volume | Lead | `storage/` |
 | Onboarding agent | LangGraph graph, planner + explainer nodes, Postgres checkpointer (= case memory) | LangGraph, LLM API (D-009) | M2 | `agent/onboarding/` |
@@ -61,9 +61,9 @@ flowchart LR
 consent → doc_upload → quality_gate ──fail──► request_retake (≤ budget) ──► doc_upload
                            │pass
                            ▼
-            ocr → cccd_rules → forgery → blacklist      (parallel where possible)
+            ocr → confirm_fields (applicant, D-034) → cccd_rules → forgery → blacklist      (parallel where possible)
                            ▼
-selfie_upload → face_quality ──fail──► request_retake
+liveness_challenge (server picks, D-035) → selfie_upload → face_quality ──fail──► request_retake
                            │pass
                            ▼
        face_match → liveness → deepfake → duplicate_face → attempt_pattern
@@ -73,6 +73,7 @@ selfie_upload → face_quality ──fail──► request_retake
                            ▼
             policy (deterministic) → explainer (text only) → GREEN: activate | AMBER/RED: HITL
 ```
+- **`doc_upload` / `selfie_upload` receive the frames the wizard captured from the live camera** (D-033). The browser's live hints help the applicant frame the shot; they are not checks and never reach the graph or the policy.
 - **The planner chooses only among allowed edges.** Its output is a schema-validated `PlannerAction` (`run_check | request_retake | request_document | finish`). It has no `approve`, `reject` or `lock` action.
 - **Fallback:** if the LLM fails or times out, a fixed default order runs. Policy is unaffected (baseline B3).
 - **Case memory:** the LangGraph checkpointer persists graph state per applicant. The `ApplicantProfile` table keeps prior sessions, attempts and decisions across sessions.
@@ -85,7 +86,7 @@ selfie_upload → face_quality ──fail──► request_retake
 | 3 | A | CCCD format & ID-number rules (§4.1) | Rules | Code | Unit cases | Yes |
 | 4 | A | Document forgery / recapture | EfficientNet-B0 or MobileNetV3 classifier | **Fine-tune** on SIDTD + synthetic recaptures | SIDTD test split | Yes |
 | 5 | B | Face match: card portrait vs selfie | InsightFace ArcFace embeddings + cosine | Reuse, tune threshold | LFW pairs + synthetic pairs | Yes |
-| 6 | B | Liveness / anti-spoof (passive) | Silent-Face MiniFASNet | Reuse | CelebA-Spoof test subset | Yes |
+| 6 | B | Liveness / anti-spoof: passive on each frame + active challenge verified on a short frame burst (D-035) | Silent-Face MiniFASNet; head pose / blink from face landmarks | Reuse + code | CelebA-Spoof test subset (passive part only) | Yes |
 | 7 | B | Deepfake / synthetic face | Pretrained HF checkpoint (Apache-2.0 candidate) | Reuse | Small public set (D-016) | Yes, report-only |
 | 8 | A | Blacklist (simulated) | rapidfuzz on normalised name + DOB + ID | Code | Seeded hits incl. diacritic / typo variants | Yes |
 | 9 | B | Duplicate face across applicants | pgvector nearest neighbour on face embeddings | Code | Synthetic duplicates | Yes |
@@ -150,10 +151,11 @@ Retry budgets (`thresholds.yaml`): quality ≤ 5 per step with specific guidance
 |---|---|
 | The LLM must not assert a match when the score is low | The planner outputs only `PlannerAction`. Explainer text goes through a **claim-vs-status check**: a positive claim about a check (VI: "đã xác minh", "khớp", "trùng khớp", "hợp lệ", "đã duyệt"…; EN: "verified", "match", "approved") is allowed only when that check's `status` is `pass`; negated forms ("không khớp", "does not match") are allowed. A failed check blocks the text and falls back to a template built from the CheckResults. The applicant sees template messages only. |
 | No LLM arithmetic on money | Every number in LLM output must appear in that turn's tool outputs (**number-provenance check**). Both sides are normalised first (thousand separators, decimal comma vs point, currency suffixes, percentages); small counts must match a tool-provided count too. Otherwise the output is blocked and regenerated, then falls back to a template. |
+| Decisions come only from deterministic code or a reviewer | Live capture hints in the browser (D-033) are guidance only: they produce no `CheckResult` and never reach the policy. The client can be tampered with (virtual camera, modified JS), so #1 and #4–#7 run on the server on every captured image. The dev-only file upload is absent from production builds. |
 | No decision or lock without HITL | No tool exists for this. Decision endpoints require the reviewer role. Policy and reviewers are the only writers of `Decision`. |
 | 100% separation of the numeric layer from the LLM | **Import-boundary test in CI:** code under `agent/` cannot import `policy/`, `risk/` internals or any `Decision` writer; it reaches numbers only through registered read-only tools. A violation fails the build. |
 | Prompt injection via OCR / user fields | Fields are passed as typed tool data, never concatenated into instructions. Covered by the red-team suite. |
-| PDPA / biometrics | Consent record; images encrypted at rest; no images or full ID numbers sent to the LLM; retention job; delete-on-request endpoint |
+| PDPA / biometrics | Camera frames stay in the browser; only captured images are uploaded. Consent record; images encrypted at rest; no images or full ID numbers sent to the LLM; retention job; delete-on-request endpoint |
 | Audit | Every node, tool call, policy run and reviewer action → hash-chained `AuditEvent` |
 
 ## 8. Deployment & non-functional

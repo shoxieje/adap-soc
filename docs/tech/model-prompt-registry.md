@@ -1,7 +1,7 @@
 # Model & prompt registry
 
 > Source of truth for what runs. Update on every change; log runs in the [experiment log](../logs/experiment-log.md).
-> Licence: ✅ confirmed in our 2026-11-10 search; ⚠️ check the official model card / repo before use. All non-commercial licences are acceptable only for an academic project (open question in the PRD §9).
+> Licence: ✅ confirmed in our 2026-11-10 search; ⚠️ check the official model card / repo before use. All non-commercial licences are acceptable only for an academic project.
 
 ## Models
 | ID | Model | Used for | Train / reuse | Licence | Threshold (`thresholds.yaml`) | Owner |
@@ -13,9 +13,11 @@
 | FRG-1 | EfficientNet-B0 or MobileNetV3, ImageNet weights | #4 forgery / recapture | **Fine-tune** on SIDTD + synthetic recaptures | ✅ torchvision weights BSD | **TBD** | M1 |
 | FACE-1 | InsightFace `buffalo_l` (ArcFace R50) | #5 face match, #9 duplicates | Reuse | ⚠️ library MIT; **models non-commercial research only** | cosine **TBD** (tune on LFW + synthetic) | M1 |
 | FACE-alt | DeepFace (wrapper) with ArcFace / Facenet512 | #5 alternative if InsightFace is hard to deploy | Reuse | ✅ wrapper MIT; wrapped models keep their own licences | — | M1 |
-| LIVE-1 | Silent-Face-Anti-Spoofing MiniFASNetV2 + V1SE | #6 liveness | Reuse | ⚠️ reported Apache-2.0; check repo | **TBD** | M1 |
+| LIVE-1 | Silent-Face-Anti-Spoofing MiniFASNetV2 + V1SE, plus server-side challenge verification (head pose / blink from landmarks, D-035) | #6 liveness | Reuse | ⚠️ reported Apache-2.0; check repo | **TBD** | M1 |
 | DF-1 | HF image deepfake classifier (candidates: `prithivMLmods/open-deepfake-detection`, `aaronespasa/deepfake-detection-resnetinceptionv1`) | #7 deepfake, report-only | Reuse | ⚠️ cards say Apache-2.0 | report-only | M1 |
 | TXN-1 | XGBoost + TreeSHAP | #11 | **Train** on PaySim (live); separate model on IEEE-CIS (#11b, L1 only) | ✅ Apache-2.0 / MIT | alert threshold at a fixed false-alarm rate **TBD** | M3 |
+| CAP-1 | MediaPipe Face Landmarker (`@mediapipe/tasks-vision`), in the browser, model self-hosted | Live selfie guidance hints (position, size, head pose, face count). **Not a check** (D-033) | Reuse | ⚠️ library Apache-2.0; check the model card | hint thresholds in frontend code, not `thresholds.yaml` (UX only) | Lead |
+| CAP-2 | Canvas pixel statistics (brightness, sharpness, glare ratio inside the card outline) | Live card guidance hints + auto-capture. **Not a check** (D-033) | Code | ✅ own code | as CAP-1 | Lead |
 | GRAPH-1 | NetworkX features → XGBoost + TreeSHAP | #12 | **Train** on PaySim graph features (live) + IBM AML HI-Small (#12b); Elliptic benchmark (#12c) | ✅ | **TBD** | M3 |
 
 ## Prompts

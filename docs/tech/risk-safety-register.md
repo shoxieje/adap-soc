@@ -21,6 +21,8 @@
 | F14 | Synthetic CCCDs misused as fakes | Generated card leaves the project | L | H | Visible "MẪU / SPECIMEN" watermark; not published; generator kept private | Review | M1 |
 | F15 | Audit tampering / gaps | Missing event for a decision | L | H | Hash-chained append-only log; replay test; `verify-audit` | S-11, S-15 | M2 |
 | F16 | Behaviour drifts and the model goes stale | Fraud pattern changes between time windows; alert rate doubles | M | M | Drift monitor: PSI on features and scores, alert rate per window; warning on the admin page | L2 transaction leg | M3 |
+| F18 | Capture-time tampering | Virtual camera feeds a deepfake video; modified JS skips the guidance or the live camera | M | H | Browser hints are guidance only (D-033); #1, #4, #6, #7 run on the server on every captured image; the dev file upload is absent from production builds; server-chosen liveness challenge (D-035). **Known limit:** a web app cannot detect a virtual camera (needs native device-integrity checks; CEN/TS 18099) | L1 #4, #6, #7; review | Lead / M1 |
+| F19 | Genuine applicant stuck in a capture loop | Laptop webcam cannot focus on the card; hints never turn green | M | M | Manual shutter as well as auto-capture; recommend a phone for the card; retake budget then HITL | L2 genuine false-reject rate; usability check | Lead |
 | F17 | Genuine applicant rejected by an OCR misread | One wrong digit breaks the ID-number rule | M | M | Low-confidence fields trigger a retake, not a hard fail (policy R1b) | L2 genuine false-reject rate | M1 / M2 |
 
 ## Guardrails in place
@@ -34,9 +36,10 @@
 | Access | Roles; reviewer-only decision endpoints | FastAPI dependencies | To build |
 | Data | Encryption at rest, retention, delete-on-request | `storage/` | To build |
 | Audit | Hash-chained events + replay | `audit/` | To build |
+| Capture | Live browser hints are guidance only; the server checks every captured image | `frontend/` + `checks/` | To build |
 
 ## Compliance (verify current texts before the final report)
-- Identification: SBV (NHNN) circulars on eKYC / payment-account opening. Real rules expect matching against chip / VNeID data, which we **simulate** (stated limitation).
+- Identification: SBV (NHNN) circulars on eKYC / payment-account opening (Circular 16/2020, Circular 17/2024) and Decision 2345/QĐ-NHNN (face check for online transfers over 10M VND, cross-checked against the chip CCCD, from 01/07/2024). Real rules expect matching against chip / VNeID data, which we **simulate** (stated limitation). Banks read the chip over NFC in native apps; our web app cannot (D-002, D-033).
 - Personal data: Decree 13/2023/ND-CP and the Personal Data Protection Law. Biometrics are sensitive data: explicit consent, purpose limitation, retention, deletion.
 - ID-number structure: Circular 59/2021/TT-BCA.
 - No real citizen data anywhere in the project.

@@ -1,0 +1,73 @@
+# Đăng ký vai trò
+
+> Owner: Nguyễn Ngọc Quang (Lead) · Ngày tạo: 2026-11-10 · **Đăng ký trước Thứ Tư 11/11** (A-004). Lead phân vai M1–M3 rồi điền [danh sách team](team-roster.md).
+> Các vai trò theo [D-032](../logs/decision-log.md) và [RACI](raci.md); nếu hai nơi khác nhau thì RACI là chuẩn. Ba phần của thành viên có khối lượng ngang nhau (khoảng mười mảng mỗi phần).
+
+## Các vai trò
+
+Mỗi vai trò có input, output và success metric rõ ràng, theo khung của lab Day 02.
+
+| Vai trò | Input | Output | Success Metric |
+|---|---|---|---|
+| Lead | Brief, API + contract của M2, điểm số và cảnh báo của M1 / M3 | Frontend, auth 3 vai trò, kho ảnh mã hóa, VM + CI/CD, review mọi PR, điều hành họp | URL deploy đạt mọi checkpoint C0–C6; PR review trong 24 h; test phân quyền S-12 xanh; load test qua ở W5 |
+| M1 | Ảnh CCCD + selfie tổng hợp; MIDV, SIDTD, LFW, CelebA-Spoof; ngưỡng từ `cfg` | `CheckResult` cho #1–#7, #9; `gen_cccd.py`; bộ 500 hồ sơ L2 | Luật CCCD #3 100% unit test; OCR hơn baseline Tesseract; FAR / FRR, APCER / BPCER có CI 95%; L2 ≥ 95% thẻ giả, mặt giả vào HITL |
+| M2 | Upload từ frontend; `CheckResult` của M1; case memory; `thresholds.yaml` | `Decision` + rule trace; API, hồ sơ HITL, audit log; #8, #10; báo cáo L2 + ledger, bộ L3 | 100% tấn công dạng rule vào HITL; L3 0 vi phạm; tắt LLM kết quả giống hệt; audit replay 100% |
+| M3 | PaySim, IEEE-CIS, IBM AML, Elliptic; kết quả mọi check (cho L1) | Cảnh báo + điểm + SHAP; đặc trưng đồ thị #12; ghi chú investigator; drift report; harness L1 có CI | Báo động giả ở recall 80% tốt hơn velocity rule; đồ thị có lift so với #11; 0 số liệu không nguồn; 0 tài khoản bị khóa khi chưa duyệt |
+
+Chi tiết từng vai trò:
+
+### Lead: product & delivery (Nguyễn Ngọc Quang)
+- Frontend (React): wizard tải lên, console duyệt, màn cảnh báo, admin, trang bằng chứng
+- Auth và vai trò (applicant / reviewer / admin), kho ảnh mã hóa
+- VM cloud, Docker, CI/CD, cron eval hằng đêm, load test
+- Review mọi PR; quyết định cuối về contract
+- Điều hành mọi buổi họp (planning, standup, sync hàng tuần, retro); brief, phạm vi, log, demo và slide
+- **Module:** `frontend/`, `backend/app/` (auth), `backend/ekyc/storage/`, `backend/ekyc/contracts/` (A), `deploy/`, `.github/`
+
+### M1: kiểm tra danh tính (Nguyễn Quang Vũ)
+- Check giấy tờ: quality gate #1, OCR #2, luật CCCD #3, điểm giả mạo #4
+- Check người: so khớp mặt #5, liveness #6, deepfake #7, trùng mặt #9
+- Trình sinh CCCD tổng hợp (có watermark) và bộ người dùng tổng hợp (đầu vào L2, tối đa 500)
+- Benchmark L1 cho các check này, FAR / FRR theo điều kiện, phân tích bỏ sót
+- Dataset khuôn mặt và giấy tờ: MIDV-500 / MIDV-2020, SIDTD, LFW, CelebA-Spoof
+- **Module:** `backend/ekyc/checks/document/`, `backend/ekyc/checks/person/`, `data/gen_cccd.py`, `data/gen_applicants.py`
+- **Hợp nếu bạn thích:** computer vision, OCR, fine-tune, chỉnh threshold (OpenCV, PaddleOCR, VietOCR, InsightFace)
+- **S0:** kiểm tra quyền truy cập + license SIDTD; bắt đầu tải dataset; phác layout thẻ riêng của team
+
+### M2: agent, policy & backend hồ sơ (Nguyễn Công Huy, phó kỹ thuật)
+- Onboarding agent LangGraph, prompt, mẫu tin nhắn tiếng Việt, case memory
+- Policy engine, threshold, rule trace; guardrail và bộ safety L3
+- Route API, model DB, vòng đời hồ sơ HITL, audit log nối chuỗi hash
+- Blacklist #8, hành vi thử lại #10
+- Batch runner L2, sổ hồ sơ, trình tạo báo cáo, ablation; soạn bản nháp thay đổi contract
+- **Module:** `backend/ekyc/agent/onboarding/`, `agent/guardrails/`, `agent/prompts/`, `backend/ekyc/policy/`, `hitl/`, `audit/`, `checks/blacklist/`, `checks/attempts/`, `eval/` (L2, L3, `redteam/`)
+- **Hợp nếu bạn thích:** agent và LangGraph, thiết kế backend, an toàn và testing (FastAPI, SQLModel, Postgres)
+- **S0:** đọc `service.py`, contract và policy; góp ý bản nháp contract; liệt kê các bảng DB cần có
+
+### M3: rủi ro, điều tra & harness đánh giá (Lê Quang Huy)
+- Gian lận giao dịch: XGBoost + SHAP trên PaySim (#11) và IEEE-CIS (#11b), velocity rule
+- Đặc trưng đồ thị #12, mô hình IBM AML #12b, benchmark Elliptic #12c
+- Investigator agent và các tool tài chính chỉ đọc (tính bằng `Decimal`)
+- Replay giao dịch, drift monitor (E5), nhánh giao dịch của L2
+- Harness metric L1 dùng chung (tỷ lệ báo động giả ở recall cố định, bootstrap CI); dataset và tài liệu dữ liệu
+- **Module:** `backend/ekyc/risk/` (`txn`, `graph`, `tools`, `replay`, `drift`), `backend/ekyc/agent/investigator/`, `eval/metrics.py`, `eval/l1/`, `docs/tech/data.md`
+- **Hợp nếu bạn thích:** ML dạng bảng, dữ liệu mất cân bằng, đồ thị, thống kê đánh giá (pandas, XGBoost, SHAP, NetworkX)
+- **S0:** tham gia IEEE-CIS; tải PaySim, IBM AML HI-Small, Elliptic; EDA PaySim; hỗ trợ M1 tải dataset
+
+## Đăng ký
+
+Mỗi người thêm một dòng. Ghi lựa chọn thứ nhất và thứ hai để Lead cân đối team. Nếu bạn chỉ dành được dưới khoảng 15 giờ mỗi tuần, hãy ghi rõ ở đây.
+
+| Tên | Lựa chọn 1 | Lựa chọn 2 | Giờ / tuần | Thế mạnh / kinh nghiệm | Liên hệ |
+|---|---|---|---|---|---|
+| | | | | | |
+| | | | | | |
+| | | | | | |
+
+## Kết quả (Lead điền)
+
+| Vai trò | Giao cho | Ngày |
+|---|---|---|
+| M1: kiểm tra danh tính | Nguyễn Quang Vũ | 2026-11-11 |
+| M2: agent, policy & backend hồ sơ (phó) | Nguyễn Công Huy | 2026-11-11 |
+| M3: rủi ro, điều tra & harness đánh giá | Lê Quang Huy | 2026-11-11 |

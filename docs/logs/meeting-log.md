@@ -2,4 +2,4 @@
 
 | Date | Type | Facilitator | Notes | Decisions | Actions |
 |---|---|---|---|---|---|
-| | | | `meetings/notes/YYYY-MM-DD-<type>.md` | D-… | A-… |
+| 2026-11-10 | Kickoff (Zoom) | Nguyễn Ngọc Quang | [2026-11-10-kickoff.md](../../meetings/notes/2026-11-10-kickoff.md) | none new | A-004, A-005, A-007, A-008 |
