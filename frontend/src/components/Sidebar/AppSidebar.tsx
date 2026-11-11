@@ -1,4 +1,4 @@
-import { Briefcase, Home, Users } from "lucide-react"
+import { IdCard, LayoutDashboard, Users } from "lucide-react"
 
 import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
@@ -9,20 +9,32 @@ import {
   SidebarHeader,
 } from "@/components/ui/sidebar"
 import useAuth from "@/hooks/useAuth"
+import { type Role, useRole } from "@/lib/role"
+import { DevRoleSwitcher } from "./DevRoleSwitcher"
 import { type Item, Main } from "./Main"
 import { User } from "./User"
 
-const baseItems: Item[] = [
-  { icon: Home, title: "Dashboard", path: "/" },
-  { icon: Briefcase, title: "Items", path: "/items" },
-]
+const onboarding: Item = {
+  icon: IdCard,
+  title: "Onboarding",
+  path: "/onboarding",
+}
+const dashboard: Item = {
+  icon: LayoutDashboard,
+  title: "Dashboard",
+  path: "/dashboard",
+}
+const admin: Item = { icon: Users, title: "Admin", path: "/admin" }
+
+const itemsByRole: Record<Role, Item[]> = {
+  applicant: [onboarding],
+  reviewer: [dashboard],
+  admin: [dashboard, admin],
+}
 
 export function AppSidebar() {
   const { user: currentUser } = useAuth()
-
-  const items = currentUser?.is_superuser
-    ? [...baseItems, { icon: Users, title: "Admin", path: "/admin" }]
-    : baseItems
+  const role = useRole()
 
   return (
     <Sidebar collapsible="icon">
@@ -30,9 +42,10 @@ export function AppSidebar() {
         <Logo variant="responsive" />
       </SidebarHeader>
       <SidebarContent>
-        <Main items={items} />
+        <Main items={role ? itemsByRole[role] : []} />
       </SidebarContent>
       <SidebarFooter>
+        <DevRoleSwitcher />
         <SidebarAppearance />
         <User user={currentUser} />
       </SidebarFooter>
