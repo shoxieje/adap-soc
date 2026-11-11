@@ -76,7 +76,7 @@ Being exceptional here does not mean more features. The brief's hard words are "
 
 **A. Onboarding (applicant)**
 1. Register / log in → biometric data consent screen (PDPA).
-2. Scan CCCD front + back with the live camera. The browser guides the applicant (too dark, glare, blurry, move closer, hold still) and auto-captures a good frame; the frame is uploaded → instant quality gate (blur, glare, crop, card detected). If it fails, the agent asks for a retake with **specific** guidance.
+2. Scan CCCD front + back with the live camera. The browser guides the applicant (too dark, glare, blurry, move closer, hold still) and picks the sharpest good frame by itself, with no confirm screen; the frame is uploaded → instant quality gate (blur, glare, crop, card detected). If it fails, the agent asks for a retake with **specific** guidance.
 3. OCR (#2) reads the card → the applicant sees the fields and confirms or corrects them; a correction is kept next to the OCR value and shown to the reviewer, never in place of it (D-034). In the background: CCCD format & ID-number rules (#3) → forgery / recapture (#4) → blacklist (#8).
 4. Selfie with the live camera, with face-position guidance (move closer / further / left / right, look straight, one face only) → an active liveness challenge chosen by the server (e.g. turn your head left, then blink), captured as a short burst of frames (D-035) → instant one-face check → face match vs the card portrait (#5), liveness (#6), deepfake (#7), duplicate face across applicants (#9).
 5. Attempt pattern (#10) runs on the profile history (case memory).

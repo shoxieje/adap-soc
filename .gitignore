@@ -47,6 +47,8 @@ htmlcov/
 # Node / frontend build
 node_modules/
 backend/app/frontend/
+# MediaPipe runtime + face model, fetched by frontend/scripts/fetch-mediapipe.ts
+frontend/public/mediapipe/
 /test-results/
 /playwright-report/
 /blob-report/

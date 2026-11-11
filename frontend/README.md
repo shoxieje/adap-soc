@@ -86,6 +86,14 @@ VITE_API_URL=https://my-domain.example.com
 
 Then, when you run the frontend, it will use that URL as the base URL for the API.
 
+## Live Camera Capture
+
+The onboarding wizard uses the live camera (D-033). Browsers allow the camera only on `https` or `http://localhost`, so a phone opening the dev server at `http://<laptop-ip>:5173` gets no camera. Test on a laptop at `localhost`, or on the deployed HTTPS URL.
+
+The selfie step uses the MediaPipe face landmarker. `bun run dev` and `bun run build` first run `scripts/fetch-mediapipe.ts`, which copies the WASM runtime from `node_modules` and downloads the model (3.8 MB, checked against a pinned SHA-256) into `public/mediapipe/` (git-ignored). The first run needs network access.
+
+In `bun run dev` only, the capture screen shows the live hint metrics (brightness, glare, sharpness, motion) for tuning the thresholds in `src/components/Onboarding/camera/frameQuality.ts` and `faceHints.ts`, and a file picker for synthetic cards.
+
 ## Code Structure
 
 The frontend code is structured as follows:

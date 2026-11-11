@@ -1,16 +1,15 @@
 import { CircleCheck, Clock } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
-import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
-import { ImageStep } from "./ImageStep"
+import { CaptureStep, type LivenessFrames } from "./CaptureStep"
+import { OnboardingShell, ProgressDots } from "./OnboardingShell"
 
-// MOCK FLOW: nothing is uploaded. The images stay in the browser, the quality gate and the
-// result are simulated. The real flow calls the onboarding API (M2) when it lands.
+// MOCK FLOW: nothing is uploaded. Captured frames stay in the browser, the quality gate and
+// the result are simulated. The real flow calls the onboarding API (M2) when it lands.
 
 type ImageKey = "front" | "back" | "selfie"
 type Step = "consent" | ImageKey | "processing" | "result"
@@ -27,22 +26,24 @@ const ORDER: Step[] = [
 
 const IMAGE_STEPS: Record<
   ImageKey,
-  { title: string; hint: string; capture: "user" | "environment" }
+  { title: string; instruction: string; kind: "card" | "selfie" }
 > = {
   front: {
     title: "ID card: front",
-    hint: "Place the card on a flat, dark surface. All four corners visible, no glare.",
-    capture: "environment",
+    instruction:
+      "Place the card on a flat, dark surface and fit it inside the frame. The photo is taken automatically.",
+    kind: "card",
   },
   back: {
     title: "ID card: back",
-    hint: "Turn the card over. Keep the chip and the QR code sharp.",
-    capture: "environment",
+    instruction: "Turn the card over. Keep the chip and the QR code sharp.",
+    kind: "card",
   },
   selfie: {
     title: "Selfie",
-    hint: "Face the camera in good light. No glasses, hat or mask. Only you in the frame.",
-    capture: "user",
+    instruction:
+      "Fit your face inside the oval, in good light. No glasses, hat or mask. Only you in the frame.",
+    kind: "selfie",
   },
 }
 
@@ -56,6 +57,9 @@ export function Wizard() {
   const [images, setImages] = useState<Partial<Record<ImageKey, string>>>({})
   const [retake, setRetake] = useState<string | null>(null)
   const [retakesUsed, setRetakesUsed] = useState(0)
+  // The selfie sequence frames, for liveness (#6). Uploaded with the selfie once the
+  // onboarding API (M2) exists; the mock flow only keeps them.
+  const liveness = useRef<LivenessFrames | null>(null)
   // Dev-only simulation switches (see DevPanel).
   const [simulateBlur, setSimulateBlur] = useState(false)
   const [simulatedResult, setSimulatedResult] = useState<MockResult>("verified")
@@ -65,22 +69,37 @@ export function Wizard() {
     setStep(ORDER[ORDER.indexOf(step) + offset])
   }
 
-  const pick = (key: ImageKey, file: File) => {
-    if (images[key]) URL.revokeObjectURL(images[key])
-    setImages((prev) => ({ ...prev, [key]: URL.createObjectURL(file) }))
-    setRetake(null)
+  // Works from the latest state: the quality-gate callback runs after a delay.
+  const setImage = (key: ImageKey, image: Blob | undefined) => {
+    const url = image ? URL.createObjectURL(image) : undefined
+    setImages((prev) => {
+      const old = prev[key]
+      if (old) URL.revokeObjectURL(old)
+      return { ...prev, [key]: url }
+    })
   }
 
-  const next = (key: ImageKey) => {
-    // Mock quality gate: the first front photo fails once when the dev switch is on.
-    if (key === "front" && simulateBlur && retakesUsed === 0) {
-      if (images.front) URL.revokeObjectURL(images.front)
-      setImages((prev) => ({ ...prev, front: undefined }))
-      setRetakesUsed(1)
-      setRetake(BLUR_GUIDANCE)
-      return
-    }
-    go(1)
+  // The browser chose a frame: send it to the quality gate (#1). Pass → next step; fail →
+  // the agent asks for a retake with specific guidance and the camera reopens.
+  const captured = (key: ImageKey, image: Blob) => {
+    setImage(key, image)
+    setRetake(null)
+    setTimeout(() => {
+      // MOCK quality gate: the first front photo fails once when the dev switch is on.
+      if (key === "front" && simulateBlur && retakesUsed === 0) {
+        setImage(key, undefined)
+        setRetakesUsed(1)
+        setRetake(BLUR_GUIDANCE)
+      } else go(1)
+    }, 1000)
+  }
+
+  // Going back retakes the previous photo.
+  const back = () => {
+    const previous = ORDER[ORDER.indexOf(step) - 1]
+    if (previous === "front" || previous === "back")
+      setImage(previous, undefined)
+    go(-1)
   }
 
   useEffect(() => {
@@ -98,107 +117,103 @@ export function Wizard() {
     setStep("consent")
   }
 
-  const progress = (ORDER.indexOf(step) / (ORDER.length - 1)) * 100
+  // Five dots: consent, front, back, selfie, result (processing shares the last one).
+  const dots = (inverted = false) => (
+    <ProgressDots
+      at={Math.min(ORDER.indexOf(step), 4)}
+      of={5}
+      inverted={inverted}
+    />
+  )
 
+  if (step === "front" || step === "back" || step === "selfie") {
+    return (
+      <CaptureStep
+        key={step}
+        {...IMAGE_STEPS[step]}
+        progress={dots(true)}
+        image={images[step]}
+        retakeGuidance={retake}
+        onCapture={(image, frames) => {
+          if (frames) liveness.current = frames
+          captured(step, image)
+        }}
+        onBack={back}
+      />
+    )
+  }
+
+  if (step === "consent") {
+    return (
+      <OnboardingShell
+        progress={dots()}
+        title="Verify your identity"
+        lede="You will scan both sides of your CCCD with your camera, then take a selfie. It takes about two minutes."
+      >
+        {/* PLACEHOLDER wording: the PDPA consent text is still to be written. */}
+        <p className="text-sm text-muted-foreground">
+          We use the photos, including your facial biometric data, only to
+          verify your identity. A person may review your application.
+        </p>
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id="consent"
+            checked={consent}
+            onCheckedChange={(v) => setConsent(v === true)}
+          />
+          <Label htmlFor="consent" className="leading-snug">
+            I agree to the processing of my personal and biometric data for
+            identity verification.
+          </Label>
+        </div>
+        <Button size="lg" disabled={!consent} onClick={() => go(1)}>
+          Start
+        </Button>
+        {import.meta.env.DEV && (
+          <DevPanel
+            simulateBlur={simulateBlur}
+            onSimulateBlur={setSimulateBlur}
+            result={simulatedResult}
+            onResult={setSimulatedResult}
+          />
+        )}
+      </OnboardingShell>
+    )
+  }
+
+  if (step === "processing") {
+    return (
+      <OnboardingShell
+        progress={dots()}
+        title="Checking your documents"
+        lede="This usually takes less than a minute."
+      >
+        <Spinner className="size-8" />
+      </OnboardingShell>
+    )
+  }
+
+  // Risk outcomes get generic wording (anti-probing, PRD §3).
+  const verified = simulatedResult === "verified"
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Verify your identity</h1>
-      <Progress value={progress} />
-
-      <Card>
-        <CardContent>
-          {step === "consent" && (
-            <div className="flex flex-col gap-4">
-              <h2 className="text-lg font-semibold">Before you start</h2>
-              {/* PLACEHOLDER wording: the PDPA consent text is still to be written. */}
-              <p className="text-sm text-muted-foreground">
-                We will ask for photos of both sides of your CCCD and a selfie.
-                We use them, including your facial biometric data, only to
-                verify your identity. A person may review your application.
-              </p>
-              <div className="flex items-start gap-2">
-                <Checkbox
-                  id="consent"
-                  checked={consent}
-                  onCheckedChange={(v) => setConsent(v === true)}
-                />
-                <Label htmlFor="consent" className="leading-snug">
-                  I agree to the processing of my personal and biometric data
-                  for identity verification.
-                </Label>
-              </div>
-              <Button
-                className="self-end"
-                disabled={!consent}
-                onClick={() => go(1)}
-              >
-                Start
-              </Button>
-            </div>
-          )}
-
-          {(step === "front" || step === "back" || step === "selfie") && (
-            <ImageStep
-              key={step}
-              {...IMAGE_STEPS[step]}
-              image={images[step]}
-              retakeGuidance={retake}
-              onPick={(file) => pick(step, file)}
-              onBack={() => go(-1)}
-              onNext={() => next(step)}
-            />
-          )}
-
-          {step === "processing" && (
-            <div className="flex flex-col items-center gap-3 py-8 text-center">
-              <Spinner className="size-8" />
-              <p className="font-medium">Checking your documents</p>
-              <p className="text-sm text-muted-foreground">
-                This usually takes less than a minute.
-              </p>
-            </div>
-          )}
-
-          {step === "result" && (
-            <div className="flex flex-col items-center gap-3 py-8 text-center">
-              {simulatedResult === "verified" ? (
-                <>
-                  <CircleCheck className="size-10 text-emerald-600" />
-                  <p className="text-lg font-semibold">You are verified</p>
-                  <p className="text-sm text-muted-foreground">
-                    Your account is active.
-                  </p>
-                </>
-              ) : (
-                // Risk outcomes get generic wording (anti-probing, PRD §3).
-                <>
-                  <Clock className="size-10 text-amber-500" />
-                  <p className="text-lg font-semibold">
-                    Your application is under review
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    A member of our team will check it. We will let you know the
-                    result.
-                  </p>
-                </>
-              )}
-              <Button variant="outline" onClick={restart}>
-                Start again
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {import.meta.env.DEV && (
-        <DevPanel
-          simulateBlur={simulateBlur}
-          onSimulateBlur={setSimulateBlur}
-          result={simulatedResult}
-          onResult={setSimulatedResult}
-        />
+    <OnboardingShell
+      progress={dots()}
+      title={verified ? "You are verified" : "Your application is under review"}
+      lede={
+        verified
+          ? "Your account is active."
+          : "A member of our team will check it. We will let you know the result."
+      }
+    >
+      {verified ? (
+        <CircleCheck className="size-10 text-emerald-600" />
+      ) : (
+        <Clock className="size-10 text-amber-500" />
       )}
-    </div>
+      <Button variant="outline" className="self-start" onClick={restart}>
+        Start again
+      </Button>
+    </OnboardingShell>
   )
 }
 
@@ -209,7 +224,7 @@ function DevPanel(props: {
   onResult: (v: MockResult) => void
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3 text-sm">
+    <div className="mt-6 flex flex-col gap-2 rounded-lg border border-dashed p-3 text-sm">
       <p className="font-medium text-muted-foreground">Dev: simulate</p>
       <div className="flex items-center gap-2">
         <Checkbox

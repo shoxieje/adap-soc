@@ -42,3 +42,11 @@ SOFTWARE.
 
 `frontend/src/components/ui/` holds components added with the shadcn CLI 4.23.0 from the
 shadcn/ui registry (https://ui.shadcn.com, MIT License, Copyright (c) 2023 shadcn).
+
+## MediaPipe Tasks Vision
+
+The onboarding selfie step serves the MediaPipe Tasks Vision WebAssembly runtime
+(`@mediapipe/tasks-vision` 1.1.1, https://github.com/google-ai-edge/mediapipe) and the
+MediaPipe face landmarker model from our own origin. They are fetched at build time by
+`frontend/scripts/fetch-mediapipe.ts` and are not in git. MediaPipe is licensed under the
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).

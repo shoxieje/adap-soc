@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -p tsconfig.build.json && vite build",
+    "dev": "bun scripts/fetch-mediapipe.ts && vite",
+    "build": "bun scripts/fetch-mediapipe.ts && tsc -p tsconfig.build.json && vite build",
     "lint": "biome check --write --unsafe --no-errors-on-unmatched --files-ignore-unknown=true ./",
     "preview": "vite preview",
     "generate-client": "openapi-ts",
@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^6.0.1",
+    "@mediapipe/tasks-vision": "1.1.1",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-query": "^5.105.0",
     "@tanstack/react-query-devtools": "^5.105.0",
