@@ -19,7 +19,7 @@ class Attempt(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     at: datetime
-    step: str  # e.g. "doc_upload", "selfie_upload"
+    step: str  # e.g. "doc_upload", "selfie_clip"
     device_id: str | None = None
     id_number_hash: str | None = None
 

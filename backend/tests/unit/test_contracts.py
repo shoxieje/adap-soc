@@ -1,6 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
+from ekyc.contracts.liveness import LivenessCapture
 from ekyc.contracts.planner import PlannerAction
 
 
@@ -23,3 +24,24 @@ def test_planner_action_rejects_extra_fields() -> None:
                 "outcome": "GREEN",
             }
         )
+
+
+def _capture(t_ms: list[int]) -> dict[str, object]:
+    return {
+        "capture_id": "cap-1",
+        "session_nonce": "nonce-1",
+        "challenge": ["turn_left", "turn_right"],
+        "still": "still.jpg",
+        "frames": [
+            {"t_ms": t, "image": f"frames/{i:06d}.jpg"} for i, t in enumerate(t_ms)
+        ],
+    }
+
+
+def test_liveness_capture_frames_must_be_in_time_order() -> None:
+    """#6 reads the challenge from the frame order (D-035)."""
+    LivenessCapture.model_validate(_capture([0, 100, 200]))
+    with pytest.raises(ValidationError):
+        LivenessCapture.model_validate(_capture([0, 200, 100]))
+    with pytest.raises(ValidationError):
+        LivenessCapture.model_validate(_capture([0, 100, 100]))

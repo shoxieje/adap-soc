@@ -13,5 +13,5 @@
 | A-007 | 2026-11-10 / setup | Circulate draft contracts for comments before the W1 Wed freeze | Lead | Sun 15 Nov | Open | |
 | A-008 | 2026-11-10 / kickoff | Brief the absent member (recording or 1:1) and get their role sign-up | Lead | Thu 12 Nov | Open | |
 | A-009 | 2026-11-11 / design | Confirm D-034 (OCR-confirm step): where field edits live, which value the checks use, whether an edit is a warning | M2 | Wed 18 Nov (C0) | Open | Contracts freeze |
-| A-010 | 2026-11-11 / design | Confirm D-035 (active liveness): #6 input as a frame burst + challenge id; which challenges #6 can verify | M1 | Wed 18 Nov (C0) | Open | Contracts freeze |
+| A-010 | 2026-11-11 / design | Agree the `LivenessCapture` handoff with the Lead (D-035: nonce, challenge order, still, timestamped frames at a fixed rate; images or storage ids) and the challenge pool #6 can verify | M1 | Wed 18 Nov (C0) | Open | Contracts freeze |
 | A-011 | 2026-11-11 / design | Evaluate docuSnap for card corner detection (licence, size, accuracy on synthetic CCCDs) | Lead | Fri 20 Nov | Open | D-033 |

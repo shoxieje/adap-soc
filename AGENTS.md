@@ -42,8 +42,9 @@ must give the same outcomes with the LLM off. The provider is undecided (D-009):
 - **Contracts are frozen** from C0 (W1 Wednesday, 2026-11-18): everything in
   `backend/ekyc/contracts/`, the import-linter contracts and the tool schemas. A change needs the
   Lead's approval and a decision-log row. Until C0 they are DRAFT.
-- **No real citizen data.** Synthetic or public research data only. No real CCCD images, names,
-  ID numbers or faces in code, tests, fixtures, prompts or logs.
+- **No real citizen data.** Synthetic data, public research sets that need no application, and
+  consenting team members' own recordings (D-036, `data/raw/` only) are the only sources. No real
+  CCCD images, names, ID numbers or faces in code, tests, fixtures, prompts or logs.
 - **No datasets, weights or large binaries in git.** They live in `data/raw/`, `data/generated/`,
   `data/weights/` (git-ignored). Commit download scripts, generators and manifests.
 - **Every synthetic CCCD carries a visible "MẪU / SPECIMEN – SYNTHETIC" watermark**, on our own
@@ -67,7 +68,14 @@ must give the same outcomes with the LLM off. The provider is undecided (D-009):
   If something is unclear, name it rather than guess past it.
 - **Simplest thing that works.** No option, flag, abstraction or dependency the docs do not ask
   for. Where the docs are silent, choose the standard way and say so in the PR.
-- **Surgical.** Every changed line traces to the task. Delete what you replace in the same change.
+- **Surgical.** Every changed line traces to the task. Leave unrelated code alone and mention dead
+  code you pass.
+- **No backward compatibility. Delete what you replace, in the same change.** No `_old`, no shim,
+  no dual path, no commented-out block, no `if new … else old`. Grep the old names (types,
+  functions, steps, routes, decision ids) and delete every orphan. After the change, a reader
+  cannot tell there was a previous version, in code or in docs. The one exception is the
+  decision log: an **Accepted** row is history and gets marked Superseded; a **Proposed** row is
+  rewritten in place.
 - **Verify from raw output.** No "it works" without the command output behind it.
 - **Honest numbers.** Thresholds are chosen on a validation split and reported on a test split.
   Report weak results as they are.

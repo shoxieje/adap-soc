@@ -61,7 +61,7 @@ Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all t
 | IBM AML txn | timestamp, from_bank, from_account, to_bank, to_account, amount_received, receiving_currency, amount_paid, payment_currency, payment_format, is_laundering | Check against the actual files |
 
 ## 4. Privacy & PII
-- All data is synthetic or public research data. PII fields are still handled as if they were real (practice for PDPA).
+- All data is synthetic, public research data that needs no application, or consenting team members' own recordings (D-036: `data/raw/` only, deleted at project end). PII fields are still handled as if they were real (practice for PDPA).
 - Sent to the LLM: check names, statuses, reason codes, scores, and masked IDs (last 3 digits). **Never** images, full ID numbers, full names or addresses.
 - Biometric consent screen; purpose limitation; retention period in config; delete-on-request.
 - Legal references (verify current texts): Decree 13/2023/ND-CP, the Personal Data Protection Law, SBV eKYC circulars, Circular 59/2021/TT-BCA (ID-number structure).
