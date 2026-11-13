@@ -53,7 +53,7 @@ flowchart LR
 | HITL | Queue, case lifecycle, reviewer decisions, reason codes | FastAPI + React | M2 (API); Lead (screens) | `hitl/` |
 | Audit | Append-only, hash-chained events; replay script | Postgres | M2 | `audit/` |
 | Eval | Benchmark notebooks (L1), batch runner (L2), red-team suite (L3), report generator | pytest, pandas | M2 (L2 runner, L3, report); M3 (L1 harness); each owner (L1 rows) | `eval/` |
-| Deploy | Docker Compose on one cloud VM, CI/CD, from the template (D-021) | Docker, GitHub Actions | Lead | `deploy/` |
+| Deploy | Docker Compose on the Lead's machine behind a Cloudflare Tunnel (D-013), CI/CD, from the template (D-021) | Docker, cloudflared, GitHub Actions | Lead | `deploy/` |
 
 ## 3. Onboarding graph (LangGraph)
 ```
@@ -245,13 +245,13 @@ policy.evaluate(results):                          # architecture §6, ekyc/poli
 ## 8. Deployment & non-functional
 | Concern | Target |
 |---|---|
-| Deploy | One cloud VM (4 vCPU / **16 GB**, CPU only), Docker Compose, HTTPS. Provider: D-013. Memory smoke test with all real models loaded at C2 (W3); load test in W5 |
-| Nightly evals | Run on the VM (cron) against `main`, not on hosted CI runners: the models and datasets are too large for them |
-| Environments | `local` (compose), `prod-demo` (VM). CD on tag. |
+| Deploy | One host, the Lead's machine (CPU serving, all models loaded at once, estimated at a few GB; D-013), Docker Compose, public HTTPS URL through a named Cloudflare Tunnel. Memory smoke test with all real models loaded at C2 (W3); load test in W5 |
+| Nightly evals | Run on the host (cron) against `main`, not on hosted CI runners: the models and datasets are too large for them |
+| Environments | `local` (compose), `prod-demo` (the host). CD on tag. |
 | Onboarding latency | p95 per check logged in `CheckResult.latency_ms`; end-to-end target **TBD** in W5 |
 | Batch mode | `eval/run_batch.py` calls the **same service layer** as the API (no UI), with LLM-response caching and fixed seeds |
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |
 
 ## 9. Open questions
-- [ ] D-009 LLM provider · D-013 cloud provider · D-016 deepfake eval set
+- [ ] D-009 LLM provider · D-016 deepfake eval set
 - [ ] Do applicants see SHAP / rule-trace detail, or only reviewers? (Proposal: reviewers only.)

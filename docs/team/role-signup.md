@@ -9,7 +9,7 @@ Mỗi vai trò có input, output và success metric rõ ràng, theo khung của 
 
 | Vai trò | Input | Output | Success Metric |
 |---|---|---|---|
-| Lead | Brief, API + contract của M2, điểm số và cảnh báo của M1 / M3 | Frontend, auth 3 vai trò, kho ảnh mã hóa, VM + CI/CD, review mọi PR, điều hành họp | URL deploy đạt mọi checkpoint C0–C6; PR review trong 24 h; test phân quyền S-12 xanh; load test qua ở W5 |
+| Lead | Brief, API + contract của M2, điểm số và cảnh báo của M1 / M3 | Frontend, auth 3 vai trò, kho ảnh mã hóa, máy chủ deploy + CI/CD, review mọi PR, điều hành họp | URL deploy đạt mọi checkpoint C0–C6; PR review trong 24 h; test phân quyền S-12 xanh; load test qua ở W5 |
 | M1 | Ảnh CCCD + selfie tổng hợp; MIDV, SIDTD, LFW, CelebA-Spoof; ngưỡng từ `cfg` | `CheckResult` cho #1–#7, #9; `gen_cccd.py`; bộ 500 hồ sơ L2 | Luật CCCD #3 100% unit test; OCR hơn baseline Tesseract; FAR / FRR, APCER / BPCER có CI 95%; L2 ≥ 95% thẻ giả, mặt giả vào HITL |
 | M2 | Upload từ frontend; `CheckResult` của M1; case memory; `thresholds.yaml` | `Decision` + rule trace; API, hồ sơ HITL, audit log; #8, #10; báo cáo L2 + ledger, bộ L3 | 100% tấn công dạng rule vào HITL; L3 0 vi phạm; tắt LLM kết quả giống hệt; audit replay 100% |
 | M3 | IBM AML, Elliptic, PaySim, IEEE-CIS; kết quả mọi check (cho L1) | Cảnh báo rửa tiền + điểm + SHAP (#12); ghi chú investigator; drift report; harness L1 có CI | Recall ở ngân sách cảnh báo (tỷ lệ báo động giả 0,1%) tốt hơn velocity rule; đặc trưng đồ thị có lift trong #12; 0 số liệu không nguồn; 0 tài khoản bị khóa khi chưa duyệt |
@@ -19,7 +19,7 @@ Chi tiết từng vai trò:
 ### Lead: product & delivery (Nguyễn Ngọc Quang)
 - Frontend (React): wizard tải lên, console duyệt, màn cảnh báo, admin, trang bằng chứng
 - Auth và vai trò (applicant / reviewer / admin), kho ảnh mã hóa
-- VM cloud, Docker, CI/CD, cron eval hằng đêm, load test
+- Máy chủ deploy (máy của Lead, Cloudflare Tunnel), Docker, CI/CD, cron eval hằng đêm, load test
 - Review mọi PR; quyết định cuối về contract
 - Điều hành mọi buổi họp (planning, standup, sync hàng tuần, retro); brief, phạm vi, log, demo và slide
 - **Module:** `frontend/`, `backend/app/` (auth), `backend/ekyc/storage/`, `backend/ekyc/contracts/` (A), `deploy/`, `.github/`

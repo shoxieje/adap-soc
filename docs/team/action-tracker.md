@@ -4,7 +4,7 @@
 
 | ID | Raised (date / meeting) | Action | Owner | Due | Status | Notes |
 |---|---|---|---|---|---|---|
-| A-001 | 2026-11-10 / review | Decide D-009 (LLM), D-013 (cloud provider), D-016 (deepfake set) | Lead | Sun 15 Nov | Open | |
+| A-001 | 2026-11-10 / review | Decide D-009 (LLM), D-013 (cloud provider), D-016 (deepfake set) | Lead | Sun 15 Nov | Open | D-013 decided 13 Nov |
 | A-002 | 2026-11-10 / review | Join the IEEE-CIS competition; start the CelebA-Spoof download | M3 / M1 | Thu 12 Nov | Open | |
 | A-003 | 2026-11-10 / review | Check every ⚠️ licence in data.md and the model registry | M1 / M3 | Fri 20 Nov | Open | |
 | A-004 | 2026-11-10 / setup | Fill the team roster (names, contact, hours per week); assign M1 / M2 / M3 (D-032) | Lead | Wed 11 Nov | Open | |

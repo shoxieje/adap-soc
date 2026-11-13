@@ -189,7 +189,7 @@ The brief asks to "rigorously test the false-alarm rate and safety on standard b
 - **6-week window (W1 Monday = 2026-11-16, after a setup sprint S0), target done in 5.5 weeks**; the last half-week is buffer + presentation. Team of 4 (lead + 3)
 - Start from a full-stack template (D-021) for login, roles, Postgres and Docker deploy; build only what the brief is about
 - **Simulated / public data only** (D-036): public research sets downloadable after accepting their terms, our own generators, and consenting team members' own liveness recordings (written consent, `data/raw/` only, deleted at project end). No real CCCD images and no biometrics of anyone else.
-- Laptop CPU + free Colab/Kaggle GPU for training. One cloud VM (4 vCPU / 16 GB, CPU only) for the deployed demo.
+- Laptop CPU + free Colab/Kaggle GPU for training. The Lead's machine (CPU serving) hosts the deployed demo, published through a Cloudflare Tunnel (D-013).
 - Non-commercial research licences (InsightFace models, CelebA-Spoof) are acceptable for a course project.
 - Compliance: SBV (NHNN) eKYC rules, Decree 13/2023, the Personal Data Protection Law, the Law on Anti-Money Laundering 2022 (verify current texts before the final report; see [risk & safety register](../tech/risk-safety-register.md)). Real SBV rules expect matching against chip / VNeID data. We simulate the identity source and state this as a limitation.
 - **Web-app limits (stated in the final report):** Vietnamese banks read the CCCD chip over NFC in native apps; a browser cannot (Web NFC reads simple NDEF tags only), so we have no chip check (D-002). A web app also cannot detect a virtual camera feeding pre-recorded or deepfake video (that needs device-integrity checks only native apps have; see CEN/TS 18099); our defence is the server-side checks #6 and #7 (D-033, F18).
@@ -202,14 +202,14 @@ The brief asks to "rigorously test the false-alarm rate and safety on standard b
 | Separation | The LLM layer cannot import policy, decision or money code (import-linter contracts, S-13, in `make check`) |
 | Reliability | Every LLM call has a deterministic fallback; with the LLM off (`DisabledLLM`) the outcomes are identical |
 | Explainability | Every outcome has a rule trace; every transaction alert has SHAP; every number in LLM text is traceable to a tool output |
-| Performance | p95 latency per check logged in `CheckResult.latency_ms`; end-to-end onboarding target set in W5 from the load test; all models fit in 16 GB at once (smoke test at C2) |
+| Performance | p95 latency per check logged in `CheckResult.latency_ms`; end-to-end onboarding target set in W5 from the load test; all models fit in memory at once on the host (smoke test at C2) |
 | Reproducibility | Every evaluation run writes a manifest: dataset, model and prompt versions, `thresholds.yaml` hash, git SHA; fixed seeds; cached LLM responses in batch |
 | Language and devices | Applicant UI in Vietnamese (English secondary); the wizard works on a recent phone browser (Chrome Android, Safari iOS) and a laptop webcam |
 
 ## 8. Requirement traceability (brief → feature → proof)
 | # | Brief requirement | Feature | Proved by |
 |---|---|---|---|
-| R1 | Web deploy, login, roles | React + FastAPI + auth, cloud VM | Live URL; role tests (FR-1) |
+| R1 | Web deploy, login, roles | React + FastAPI + auth, Cloudflare Tunnel to the host | Live URL; role tests (FR-1) |
 | R2 | Upload docs + selfie, OCR + face match | Capture wizard; checks #2, #5 | L1 OCR & face; L2 |
 | R3 | Pass / fail with explanation | Policy + rule trace + explainer | L2; demo |
 | R4 | Agent plans steps, asks for more when missing / blurry | LangGraph planner, quality gate | L2 retake scenarios |
@@ -249,12 +249,12 @@ The brief asks to "rigorously test the false-alarm rate and safety on standard b
 | IBM HI-Small spans about 10 days, possibly with a laundering-heavy tail after the nominal end | Thin time split; inflated test recall; meaningless drift | Per-day label count in S0 EDA; cut the tail before freezing the split; present drift as a mechanism demo |
 | LLM claims a match, does maths or decides (F1–F4) | Brief's hard constraints broken | No such tools; claim-vs-status and number-provenance checks; import-boundary test; L3 = 0 violations |
 | Genuine applicant stuck in a capture loop (F17, F19) | High false-reject rate | Manual shutter, specific retake guidance, low-confidence OCR → retake not fail, budget → HITL |
-| Models do not fit the 16 GB VM | Demo cannot run all checks | Memory smoke test with all real models at C2 (W3) |
+| Models do not fit in the host's memory | Demo cannot run all checks | Memory smoke test with all real models at C2 (W3) |
 | AML graph features too slow on ≈5 M transactions | The top-priority detector lands late | Features per time window with pandas group-bys; NetworkX only on sampled neighbourhoods (cycles); memory spike in W2 |
-| Open decisions slip (D-009, D-013, D-016) | Late integration and deploy | `DisabledLLM` default and stub-first skeleton keep work moving; close at the W1 sync |
+| Open decisions slip (D-009, D-016) | Late integration and deploy | `DisabledLLM` default and stub-first skeleton keep work moving; close at the W1 sync |
 
 ## 11. Open questions
-- [ ] D-009 LLM provider · D-013 cloud provider · D-016 deepfake eval set (D-036 rules out sets that need an application)
+- [ ] D-009 LLM provider · D-016 deepfake eval set (D-036 rules out sets that need an application)
 - [ ] D-034, for C0 (M2): where the applicant's field corrections live, which value the checks use, and whether an edit is a confidence warning (R3 → AMBER)
 - [ ] D-035 (M1): which actions go in the liveness challenge pool
 - [ ] Do applicants see SHAP / rule-trace detail, or only reviewers? (Proposal: reviewers only.)
