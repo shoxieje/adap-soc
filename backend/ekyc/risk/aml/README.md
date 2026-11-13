@@ -4,5 +4,5 @@
 Per-account graph features per time window on IBM AML HI-Small (pandas group-bys; NetworkX only
 on sampled neighbourhoods) + velocity rules (`rules.py`, binary features that also show up as
 evidence on the alert) -> XGBoost + TreeSHAP. Amount features use the fixed FX table `fx_v1`
-(data.md §5). Elliptic benchmark (#12b, L1 only).
+(data.md §5). Elliptic benchmark (#12b, L1 only). Training: `train.py` (AML-1), `train_elliptic.py` (AML-1b) (D-038, CONTRIBUTING "Train a model").
 **Contract:** `AML_DETECTOR.run()` -> `CheckResult` (`higher_is_riskier`).

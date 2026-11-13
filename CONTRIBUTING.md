@@ -30,3 +30,66 @@ bun run dev                                                           # frontend
 3. `make check` green, then open a PR. CI runs `make check`, the template's integration tests and
    the attribution check. The Lead reviews and merges every PR.
 4. Squash-merge. Delete the branch.
+
+## Train a model
+
+For the trained models (D-038): FRG-1 (#4, M1), TXN-1 (#11) and AML-1 (#12), and the
+benchmark-only models TXN-1b (#11b, IEEE-CIS) and AML-1b (#12b, Elliptic) (M3). Datasets and
+splits: `docs/tech/data.md`. Model ids: `docs/tech/model-prompt-registry.md`.
+
+1. **Write the script in the check's package:** `ekyc/checks/document/train.py` (FRG-1),
+   `ekyc/risk/txn/train.py` (TXN-1), `ekyc/risk/aml/train.py` (AML-1). Import the feature code
+   from the check, never a copy, so training and serving compute the same features. No check
+   serves the benchmark-only models, so they get their own script next to it:
+   `risk/txn/train_ieeecis.py`, `risk/aml/train_elliptic.py`. A library only training needs goes
+   in the `train` dependency group (`uv add --group train <pkg>`).
+2. **Load the frozen split** from `data/manifests/` (`ibmaml-hismall-split v1`,
+   `paysim-split v1`, `forgery-split v1`, …). Never re-split. Fit on train; choose early
+   stopping and the operating point on validation. Never read test. Compare runs on validation
+   only; run L1 on test (`make eval-l1`) once, for the run you pin.
+3. **Fix the seeds.** One `SEED` constant in the script, passed to `random`, NumPy, XGBoost
+   `random_state` and `torch.manual_seed`. Any sampling in the feature code (e.g. AML
+   neighbourhoods) uses a fixed seed defined in the feature module, so serving computes the same
+   features as training. On GPU (#4):
+   - set `CUBLAS_WORKSPACE_CONFIG=:4096:8` before importing torch
+   - `torch.use_deterministic_algorithms(True, warn_only=True)`: the adaptive pooling in
+     EfficientNet / MobileNetV3 has no deterministic CUDA backward, so the strict setting crashes
+   - `torch.backends.cudnn.benchmark = False`
+   - give the `DataLoader` a seeded `generator` and a `worker_init_fn`
+
+   GPU reruns can still differ slightly; the manifest records the hardware.
+4. **Run it:** `cd backend && uv run --group train python -m ekyc.risk.aml.train`. XGBoost runs
+   on a laptop CPU. For #4 on Colab or Kaggle: clone with a GitHub token (the repo is private),
+   `pip install uv`, run the same module, and upload the data to the session's storage. Never put
+   a dataset in a public Kaggle dataset or notebook.
+5. **Save to `data/weights/<model-id>/<run>/`** (`r01`, `r02`, …). Never overwrite a run folder.
+   - XGBoost: `booster[: booster.best_iteration + 1].save_model("model.json")`. With early
+     stopping the booster keeps the rounds after the best one; the slice saves the model you
+     validated.
+   - torch: `safetensors.torch.save_file(model.state_dict(), "model.safetensors")`. No
+     `torch.save`, no pickle.
+   - `manifest.json`: git SHA, split version, seed, library versions, hardware, the feature list
+     (#4: the architecture, input size and normalisation), `fx_v1` hash (AML-1), validation
+     metrics, the operating point chosen on validation, and the SHA-256 of the model file.
+6. **Upload the run** as a release on our private GitHub repo, one release per run, tag
+   `weights-<model-id>-<run>`:
+   `gh release create weights-AML-1-r01 --title "AML-1/r01" --notes-file manifest.json data/weights/AML-1/r01/*`.
+   Anyone fetches it with `gh release download weights-AML-1-r01 -D data/weights/AML-1/r01`.
+   Never commit the files, and never re-upload with `--clobber`: a new model is a new run.
+7. **Log it:** one row in `docs/logs/experiment-log.md`, Run ID `AML-1/r01`.
+8. **To serve it** (FRG-1, AML-1; TXN-1 in L1), open a PR that:
+   - pins the run and its hash in the subpackage `__init__.py`:
+     `AML_DETECTOR = AmlDetector(run="AML-1/r01", sha256="…")`. The constructor loads nothing.
+     The check loads the model on its first `run()` from `$WEIGHTS_DIR/<run>` (default
+     `../data/weights`, from `backend/`) and returns status `error` if the file is missing,
+     unreadable or has another hash. Every `CheckResult` it returns has `model_version` = the run.
+   - sets the threshold. Live checks (#4 `forgery` with its `hard_threshold`, #12 `aml`): in
+     `ekyc/policy/thresholds.yaml`, which changes `Decision.policy_version` and needs its own
+     experiment-log row. L1-only models (TXN-1, TXN-1b, AML-1b): in the L1 run config. The
+     manifest's operating point is a record; the check reads its threshold from `cfg`.
+   - puts the run in the model's "Active run" cell in the registry. It merges when L3 is 100%
+     green and L1 matches or beats the active run (registry change rules).
+
+   At serving the model runs on CPU, loaded once: XGBoost as is; torch with `model.eval()`,
+   `torch.inference_mode()` and a fixed `torch.set_num_threads`, so the same input gives the same
+   score. The Lead downloads the pinned run to the deploy host the same way.

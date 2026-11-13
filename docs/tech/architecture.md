@@ -52,7 +52,7 @@ flowchart LR
 | Policy | Deterministic rules + `thresholds.yaml` → outcome + rule trace | Python | M2 | `policy/` |
 | HITL | Queue, case lifecycle, reviewer decisions, reason codes | FastAPI + React | M2 (API); Lead (screens) | `hitl/` |
 | Audit | Append-only, hash-chained events; replay script | Postgres | M2 | `audit/` |
-| Eval | Benchmark notebooks (L1), batch runner (L2), red-team suite (L3), report generator | pytest, pandas | M2 (L2 runner, L3, report); M3 (L1 harness); each owner (L1 rows) | `eval/` |
+| Eval | Benchmark scripts (L1, one per benchmark in `eval/l1/`), batch runner (L2), red-team suite (L3), report generator | pytest, pandas | M2 (L2 runner, L3, report); M3 (L1 harness); each owner (L1 rows) | `eval/` |
 | Deploy | Docker Compose on the Lead's machine behind a Cloudflare Tunnel (D-013), CI/CD, from the template (D-021) | Docker, cloudflared, GitHub Actions | Lead | `deploy/` |
 
 ## 3. Onboarding graph (LangGraph)

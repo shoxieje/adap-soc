@@ -50,7 +50,7 @@
 
 Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all ten labels, W3), 500 at C3 (v1.0, W4)**. Fixed seed, versioned.
 
-**Split rules.** Face identities are split once, in W1, into *tuning* (thresholds for #5, #6, #9), *validation applicants* (to set L2 targets) and *final applicants* (v1.0). No identity appears in two groups. CelebA-Spoof and SIDTD images used in L2 come from their test splits and are never used for training or tuning. CelebA-Spoof and IEEE-CIS data are never committed or redistributed.
+**Split rules.** Face identities are split once, in W1, into *tuning* (thresholds for #5, #6, #9), *validation applicants* (to set L2 targets) and *final applicants* (v1.0). No identity appears in two groups. CelebA-Spoof and SIDTD images used in L2 come from their test splits and are never used for training or tuning. Synthetic cards used to train or tune #4 use tuning identities only. CelebA-Spoof and IEEE-CIS data are never committed or redistributed.
 
 ## 3. Schema (key objects)
 | Object | Fields | Notes |
@@ -78,13 +78,14 @@ Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all t
 |---|---|---|---|
 | synth-cccd v0.1 | W1 | First generator | OCR, rules |
 | ibmaml-hismall-split v1 | W1 | Frozen time split | #12 |
+| forgery-split v1 | W2 | SIDTD's own train / val / test + our synthetic forgeries and recaptures, built from tuning identities only | #4 |
 | face-identity-split v1 | W1 | Tuning / validation / final identities, disjoint | #5, #6, #9, L2 |
 | applicants v0.1 | W2 | 100 applicants, stubs | First L2 run (C1) |
 | applicants v0.5 | W3 | ~200 applicants, real images, all labels | First L2 run on real checks (C2) |
 | applicants v1.0 | W4 | 500 applicants, all labels | Final L2 |
 | paysim-split v1 | W3 | Frozen time split | #11 |
 | ieeecis-split v1 | W4 | Frozen time split | #11b |
-| elliptic-split v1 | W5 | Temporal split (paper protocol) | #12b |
+| elliptic-split v1 | W5 | Temporal split (paper protocol: train / test by time step); validation = the last time steps of the train range | #12b |
 
 ## 7. Known issues
 - LFW and CelebA are mostly non-Vietnamese faces → face / liveness error rates may differ on Vietnamese users. Report it as a limitation; use consented team selfies as a sanity check.

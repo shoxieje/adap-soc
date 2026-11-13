@@ -4,21 +4,23 @@
 > Licence: ✅ confirmed in our 2026-11-10 search; ⚠️ check the official model card / repo before use. All non-commercial licences are acceptable only for an academic project.
 
 ## Models
-| ID | Model | Used for | Train / reuse | Licence | Threshold (`thresholds.yaml`) | Owner |
-|---|---|---|---|---|---|---|
-| LLM-1 | **Claude Opus 5.5** (`claude-opus-5-5`): demo and final checkpoint. **Gemini**: nightly runs (model id pinned here when the adapter lands). Development: each member's own choice. D-009 | Planner, explainer, investigator | API, no fine-tune | Provider ToS | n/a | M2 |
-| QG-1 | OpenCV (Laplacian variance, glare ratio) + card detector | #1 quality gate | Code | ✅ OpenCV Apache-2.0 | blur / glare **TBD** | M1 |
-| OCR-1 | PaddleOCR (text detection) + VietOCR `vgg_transformer` (recognition) | #2 OCR | Reuse | ⚠️ PaddleOCR Apache-2.0; VietOCR weights: check repo | field confidence **TBD** | M1 |
-| OCR-B0 | Tesseract with `vie` traineddata | #2 baseline (named in the brief) | Reuse | ✅ Apache-2.0 | — | M1 |
-| FRG-1 | EfficientNet-B0 or MobileNetV3, ImageNet weights | #4 forgery / recapture | **Fine-tune** on SIDTD + synthetic recaptures | ✅ torchvision weights BSD | **TBD** | M1 |
-| FACE-1 | InsightFace `buffalo_l` (ArcFace R50) | #5 face match, #9 duplicates | Reuse | ⚠️ library MIT; **models non-commercial research only** | cosine **TBD** (tune on LFW + synthetic) | M1 |
-| FACE-alt | DeepFace (wrapper) with ArcFace / Facenet512 | #5 alternative if InsightFace is hard to deploy | Reuse | ✅ wrapper MIT; wrapped models keep their own licences | — | M1 |
-| LIVE-1 | Silent-Face-Anti-Spoofing MiniFASNetV2 + V1SE, plus server-side challenge verification (head pose / blink from landmarks over the recorded clip, D-035) | #6 liveness | Reuse | ⚠️ reported Apache-2.0; check repo | **TBD** | M1 |
-| DF-1 | HF image deepfake classifier (candidates: `prithivMLmods/open-deepfake-detection`, `aaronespasa/deepfake-detection-resnetinceptionv1`) | #7 deepfake, report-only | Reuse | ⚠️ cards say Apache-2.0 | report-only | M1 |
-| TXN-1 | XGBoost + TreeSHAP | #11 fraud detector (offline) | **Train** on PaySim; separate model on IEEE-CIS (#11b); both L1 only | ✅ Apache-2.0 / MIT | operating point in the L1 run config, not `thresholds.yaml` **TBD** | M3 |
-| CAP-1 | MediaPipe Face Landmarker (`@mediapipe/tasks-vision` 1.1.1, `face_landmarker.task` float16 v1, SHA-256 `64184e22…bc9ff`), in the browser, runtime and model served from our origin (`frontend/scripts/fetch-mediapipe.ts`) | Live selfie guidance hints (face count, size, position, head turn). **Not a check** (D-033) | Reuse | ✅ library Apache-2.0; ⚠️ check the model card | hint thresholds in `faceHints.ts`, not `thresholds.yaml` (UX only) | Lead |
-| CAP-2 | Canvas pixel statistics (brightness, sharpness, glare ratio inside the card outline) | Live card guidance hints + auto-capture. **Not a check** (D-033) | Code | ✅ own code | as CAP-1 | Lead |
-| AML-1 | Graph features (pandas, NetworkX) + velocity rules → XGBoost + TreeSHAP | #12 AML detector (live, top priority) | **Train** on IBM AML HI-Small; Elliptic benchmark (#12b) | ✅ | `checks.aml`: score at validation false-alarm rate 0.1% (T1); value **TBD** in W5 | M3 |
+| ID | Model | Used for | Train / reuse | Licence | Threshold (`thresholds.yaml`) | Owner | Active run (D-038) |
+|---|---|---|---|---|---|---|---|
+| LLM-1 | **Claude Opus 5.5** (`claude-opus-5-5`): demo and final checkpoint. **Gemini**: nightly runs (model id pinned here when the adapter lands). Development: each member's own choice. D-009 | Planner, explainer, investigator | API, no fine-tune | Provider ToS | n/a | M2 | — |
+| QG-1 | OpenCV (Laplacian variance, glare ratio) + card detector | #1 quality gate | Code | ✅ OpenCV Apache-2.0 | blur / glare **TBD** | M1 | — |
+| OCR-1 | PaddleOCR (text detection) + VietOCR `vgg_transformer` (recognition) | #2 OCR | Reuse | ⚠️ PaddleOCR Apache-2.0; VietOCR weights: check repo | field confidence **TBD** | M1 | — |
+| OCR-B0 | Tesseract with `vie` traineddata | #2 baseline (named in the brief) | Reuse | ✅ Apache-2.0 | — | M1 | — |
+| FRG-1 | EfficientNet-B0 or MobileNetV3, ImageNet weights | #4 forgery / recapture | **Fine-tune** on SIDTD + synthetic recaptures | ✅ torchvision weights BSD | **TBD** | M1 | — |
+| FACE-1 | InsightFace `buffalo_l` (ArcFace R50) | #5 face match, #9 duplicates | Reuse | ⚠️ library MIT; **models non-commercial research only** | cosine **TBD** (tune on LFW + synthetic) | M1 | — |
+| FACE-alt | DeepFace (wrapper) with ArcFace / Facenet512 | #5 alternative if InsightFace is hard to deploy | Reuse | ✅ wrapper MIT; wrapped models keep their own licences | — | M1 | — |
+| LIVE-1 | Silent-Face-Anti-Spoofing MiniFASNetV2 + V1SE, plus server-side challenge verification (head pose / blink from landmarks over the recorded clip, D-035) | #6 liveness | Reuse | ⚠️ reported Apache-2.0; check repo | **TBD** | M1 | — |
+| DF-1 | HF image deepfake classifier (candidates: `prithivMLmods/open-deepfake-detection`, `aaronespasa/deepfake-detection-resnetinceptionv1`) | #7 deepfake, report-only | Reuse | ⚠️ cards say Apache-2.0 | report-only | M1 | — |
+| TXN-1 | XGBoost + TreeSHAP | #11 fraud detector (offline) | **Train** on PaySim; L1 only | ✅ Apache-2.0 / MIT | operating point in the L1 run config, not `thresholds.yaml` **TBD** | M3 | — |
+| TXN-1b | XGBoost + TreeSHAP | #11b fraud benchmark on IEEE-CIS | **Train**; L1 only; data never redistributed | ✅ Apache-2.0 / MIT | operating point in the L1 run config **TBD** | M3 | — |
+| CAP-1 | MediaPipe Face Landmarker (`@mediapipe/tasks-vision` 1.1.1, `face_landmarker.task` float16 v1, SHA-256 `64184e22…bc9ff`), in the browser, runtime and model served from our origin (`frontend/scripts/fetch-mediapipe.ts`) | Live selfie guidance hints (face count, size, position, head turn). **Not a check** (D-033) | Reuse | ✅ library Apache-2.0; ⚠️ check the model card | hint thresholds in `faceHints.ts`, not `thresholds.yaml` (UX only) | Lead | — |
+| CAP-2 | Canvas pixel statistics (brightness, sharpness, glare ratio inside the card outline) | Live card guidance hints + auto-capture. **Not a check** (D-033) | Code | ✅ own code | as CAP-1 | Lead | — |
+| AML-1 | Graph features (pandas, NetworkX) + velocity rules → XGBoost + TreeSHAP | #12 AML detector (live, top priority) | **Train** on IBM AML HI-Small | ✅ | `checks.aml`: score at validation false-alarm rate 0.1% (T1); value **TBD** in W5 | M3 | — |
+| AML-1b | XGBoost on Elliptic's node features | #12b AML graph benchmark | **Train**; L1 only | ✅ | operating point in the L1 run config **TBD** | M3 | — |
 
 ## Prompts
 Store the text in `backend/ekyc/agent/prompts/<name>/vN.md`. Never edit an active version in place.
