@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { CaptureStep, type LivenessFrames } from "./CaptureStep"
-import { OnboardingShell, ProgressDots } from "./OnboardingShell"
+import { OnboardingShell, ProgressDots, STEP_NAMES } from "./OnboardingShell"
 
 // MOCK FLOW: nothing is uploaded. Captured frames stay in the browser, the quality gate and
 // the result are simulated. The real flow calls the onboarding API (M2) when it lands.
@@ -117,21 +117,15 @@ export function Wizard() {
     setStep("consent")
   }
 
-  // Five dots: consent, front, back, selfie, result (processing shares the last one).
-  const dots = (inverted = false) => (
-    <ProgressDots
-      at={Math.min(ORDER.indexOf(step), 4)}
-      of={5}
-      inverted={inverted}
-    />
-  )
+  // Five steps: consent, front, back, selfie, result (processing shares the last one).
+  const at = Math.min(ORDER.indexOf(step), STEP_NAMES.length - 1)
 
   if (step === "front" || step === "back" || step === "selfie") {
     return (
       <CaptureStep
         key={step}
         {...IMAGE_STEPS[step]}
-        progress={dots(true)}
+        progress={<ProgressDots at={at} of={STEP_NAMES.length} />}
         image={images[step]}
         retakeGuidance={retake}
         onCapture={(image, frames) => {
@@ -146,7 +140,7 @@ export function Wizard() {
   if (step === "consent") {
     return (
       <OnboardingShell
-        progress={dots()}
+        at={at}
         title="Verify your identity"
         lede="You will scan both sides of your CCCD with your camera, then take a selfie. It takes about two minutes."
       >
@@ -158,10 +152,11 @@ export function Wizard() {
         <div className="flex items-start gap-2">
           <Checkbox
             id="consent"
+            className="mt-0.5"
             checked={consent}
             onCheckedChange={(v) => setConsent(v === true)}
           />
-          <Label htmlFor="consent" className="leading-snug">
+          <Label htmlFor="consent" className="leading-5">
             I agree to the processing of my personal and biometric data for
             identity verification.
           </Label>
@@ -184,7 +179,7 @@ export function Wizard() {
   if (step === "processing") {
     return (
       <OnboardingShell
-        progress={dots()}
+        at={at}
         title="Checking your documents"
         lede="This usually takes less than a minute."
       >
@@ -197,7 +192,7 @@ export function Wizard() {
   const verified = simulatedResult === "verified"
   return (
     <OnboardingShell
-      progress={dots()}
+      at={at}
       title={verified ? "You are verified" : "Your application is under review"}
       lede={
         verified
@@ -206,9 +201,9 @@ export function Wizard() {
       }
     >
       {verified ? (
-        <CircleCheck className="size-10 text-emerald-600" />
+        <CircleCheck className="size-10" strokeWidth={1.5} />
       ) : (
-        <Clock className="size-10 text-amber-500" />
+        <Clock className="size-10 text-muted-foreground" strokeWidth={1.5} />
       )}
       <Button variant="outline" className="self-start" onClick={restart}>
         Start again
@@ -224,7 +219,7 @@ function DevPanel(props: {
   onResult: (v: MockResult) => void
 }) {
   return (
-    <div className="mt-6 flex flex-col gap-2 rounded-lg border border-dashed p-3 text-sm">
+    <div className="mt-6 flex flex-col gap-2 rounded-md border border-dashed p-3 text-sm">
       <p className="font-medium text-muted-foreground">Dev: simulate</p>
       <div className="flex items-center gap-2">
         <Checkbox

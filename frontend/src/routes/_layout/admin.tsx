@@ -6,9 +6,10 @@ import { type UserPublic, UsersService } from "@/client"
 import AddUser from "@/components/Admin/AddUser"
 import { columns, type UserTableData } from "@/components/Admin/columns"
 import { DataTable } from "@/components/Common/DataTable"
+import { PageHeader } from "@/components/Common/PageHeader"
 import PendingUsers from "@/components/Pending/PendingUsers"
 import useAuth from "@/hooks/useAuth"
-import { requireRole } from "@/lib/role"
+import { requireApp } from "@/lib/role"
 
 function getUsersQueryOptions() {
   return {
@@ -20,11 +21,11 @@ function getUsersQueryOptions() {
 
 export const Route = createFileRoute("/_layout/admin")({
   component: Admin,
-  beforeLoad: requireRole("admin"),
+  beforeLoad: requireApp("staff", { admin: true }),
   head: () => ({
     meta: [
       {
-        title: "Admin - FastAPI Template",
+        title: "Users · Agentic eKYC",
       },
     ],
   }),
@@ -52,16 +53,12 @@ function UsersTable() {
 
 function Admin() {
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Users</h1>
-          <p className="text-muted-foreground">
-            Manage user accounts and permissions
-          </p>
-        </div>
-        <AddUser />
-      </div>
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        title="Users"
+        description="Accounts for applicants, reviewers and admins."
+        actions={<AddUser />}
+      />
       <UsersTable />
     </div>
   )

@@ -42,7 +42,7 @@ export const Route = createFileRoute("/recover-password")({
   head: () => ({
     meta: [
       {
-        title: "Recover Password - FastAPI Template",
+        title: "Recover password · Agentic eKYC",
       },
     ],
   }),
@@ -84,8 +84,13 @@ function RecoverPassword() {
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-6"
         >
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">Password Recovery</h1>
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Recover your password
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              We will email you a link to set a new one.
+            </p>
           </div>
 
           <div className="grid gap-4">
@@ -117,9 +122,12 @@ function RecoverPassword() {
             </LoadingButton>
           </div>
 
-          <div className="text-center text-sm">
+          <div className="text-sm text-muted-foreground">
             Remember your password?{" "}
-            <RouterLink to="/login" className="underline underline-offset-4">
+            <RouterLink
+              to="/login"
+              className="font-medium text-foreground underline underline-offset-4"
+            >
               Log in
             </RouterLink>
           </div>

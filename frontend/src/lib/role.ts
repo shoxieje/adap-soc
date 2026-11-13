@@ -1,69 +1,63 @@
 import { redirect } from "@tanstack/react-router"
-import { useSyncExternalStore } from "react"
 
 import { type UserPublic, UsersService } from "@/client"
-import useAuth from "@/hooks/useAuth"
 
-export type Role = "applicant" | "reviewer" | "admin"
-export const ROLES: Role[] = ["applicant", "reviewer", "admin"]
+/**
+ * One frontend, two apps, told apart by the host (D-037). The staff app (review queue, users)
+ * is served on a host whose first label starts with "admin" (`admin.localhost` in dev,
+ * `admin-<name>` when deployed); every other host is the applicant app. The backend checks the
+ * role on every staff endpoint; the host only decides which screens load.
+ */
+export type App = "applicant" | "staff"
 
-export const HOME = {
-  applicant: "/onboarding",
-  reviewer: "/dashboard",
-  admin: "/admin",
-} as const satisfies Record<Role, string>
+export const APP: App = window.location.hostname
+  .split(".")[0]
+  .startsWith("admin")
+  ? "staff"
+  : "applicant"
 
-// PLACEHOLDER until the backend user has a role (Lead, W1): superuser = admin, everyone else =
-// applicant, so no account can be a reviewer yet. The backend must check the role on every
-// endpoint too; these frontend guards only decide what is shown.
-function roleOf(user: UserPublic): Role {
-  return user.is_superuser ? "admin" : "applicant"
+export const HOME = APP === "staff" ? "/dashboard" : "/onboarding"
+
+/** Whether this account may use the app on this host. */
+export function belongsHere(user: UserPublic): boolean {
+  return APP === "staff"
+    ? user.role === "reviewer"
+    : (user.role ?? "applicant") === "applicant"
 }
 
-// Dev-only role override, set from the sidebar switcher. `import.meta.env.DEV` is false in
-// `bun run build`, so the deployed app ignores it.
-const DEV_ROLE_KEY = "dev_role"
-const DEV_ROLE_EVENT = "dev-role-change"
+/** What a login on the wrong host is told. */
+export const WRONG_APP_MESSAGE =
+  APP === "staff"
+    ? "This is not a staff account."
+    : "This is a staff account. Log in at the staff site."
 
-function readDevRole(): Role | null {
-  if (!import.meta.env.DEV) return null
-  const value = localStorage.getItem(DEV_ROLE_KEY)
-  return ROLES.find((r) => r === value) ?? null
-}
+export const isAdmin = (user: UserPublic | null | undefined) =>
+  user?.role === "reviewer" && user.is_superuser === true
 
-export function setDevRole(role: Role | null) {
-  if (!import.meta.env.DEV) return
-  if (role) localStorage.setItem(DEV_ROLE_KEY, role)
-  else localStorage.removeItem(DEV_ROLE_KEY)
-  window.dispatchEvent(new Event(DEV_ROLE_EVENT))
-}
-
-function subscribe(onChange: () => void) {
-  window.addEventListener(DEV_ROLE_EVENT, onChange)
-  return () => window.removeEventListener(DEV_ROLE_EVENT, onChange)
-}
-
-export function useDevRole(): Role | null {
-  return useSyncExternalStore(subscribe, readDevRole)
-}
-
-export function useRole(): Role | undefined {
-  const { user } = useAuth()
-  const devRole = useDevRole()
-  return devRole ?? (user ? roleOf(user) : undefined)
-}
-
-export async function currentRole(): Promise<Role> {
-  const devRole = readDevRole()
-  if (devRole) return devRole
-  const { data } = await UsersService.readUserMe()
-  return roleOf(data)
-}
-
-/** A route `beforeLoad` guard: other roles go to their own home page. */
-export function requireRole(...allowed: Role[]) {
+/**
+ * A route `beforeLoad` guard: the route exists only in the given app, and, with `admin`, only
+ * for admins. Anyone else goes to their home page.
+ */
+export function requireApp(app: App, { admin = false } = {}) {
   return async () => {
-    const role = await currentRole()
-    if (!allowed.includes(role)) throw redirect({ to: HOME[role] })
+    if (APP !== app) throw redirect({ to: HOME })
+    if (admin) {
+      const { data } = await UsersService.readUserMe()
+      if (!isAdmin(data)) throw redirect({ to: HOME })
+    }
+  }
+}
+
+/**
+ * A route `beforeLoad` guard for every logged-in page: a session from the other app (an old
+ * token, or a role changed by an admin) is ended and sent to this app's login.
+ */
+export async function requireAccount() {
+  if (localStorage.getItem("access_token") === null)
+    throw redirect({ to: "/login" })
+  const { data } = await UsersService.readUserMe()
+  if (!belongsHere(data)) {
+    localStorage.removeItem("access_token")
+    throw redirect({ to: "/login" })
   }
 }

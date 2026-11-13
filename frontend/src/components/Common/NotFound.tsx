@@ -1,31 +1,26 @@
 import { Link } from "@tanstack/react-router"
+
 import { Button } from "@/components/ui/button"
+import { Wordmark } from "./Wordmark"
 
-const NotFound = () => {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center flex-col p-4"
-      data-testid="not-found"
-    >
-      <div className="flex items-center z-10">
-        <div className="flex flex-col ml-4 items-center justify-center p-4">
-          <span className="text-6xl md:text-8xl font-bold leading-none mb-4">
-            404
-          </span>
-          <span className="text-2xl font-bold mb-2">Oops!</span>
-        </div>
-      </div>
-
-      <p className="text-lg text-muted-foreground mb-4 text-center z-10">
-        The page you are looking for was not found.
+const NotFound = () => (
+  <div className="flex min-h-svh flex-col px-4 sm:px-6" data-testid="not-found">
+    <header className="flex h-14 items-center">
+      <Wordmark />
+    </header>
+    <main className="flex flex-1 flex-col justify-center gap-4 py-12 sm:mx-auto sm:w-full sm:max-w-sm">
+      <p className="font-mono text-sm text-muted-foreground">404</p>
+      <h1 className="text-2xl font-semibold tracking-tight">
+        This page does not exist
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        The link may be old, or the address mistyped.
       </p>
-      <div className="z-10">
-        <Link to="/">
-          <Button className="mt-4">Go Back</Button>
-        </Link>
-      </div>
-    </div>
-  )
-}
+      <Button asChild className="w-fit">
+        <Link to="/">Go to your home page</Link>
+      </Button>
+    </main>
+  </div>
+)
 
 export default NotFound

@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 
-import { currentRole, HOME } from "@/lib/role"
+import { HOME } from "@/lib/role"
 
-// "/" has no page of its own: each role lands on its home page.
+// "/" has no page of its own: each app lands on its home page.
 export const Route = createFileRoute("/_layout/")({
-  beforeLoad: async () => {
-    throw redirect({ to: HOME[await currentRole()] })
+  beforeLoad: () => {
+    throw redirect({ to: HOME })
   },
 })

@@ -43,7 +43,7 @@ const ChangePassword = () => {
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     mode: "onSubmit",
-    criteriaMode: "all",
+    reValidateMode: "onChange",
     defaultValues: {
       current_password: "",
       new_password: "",

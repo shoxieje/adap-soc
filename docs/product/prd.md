@@ -15,13 +15,13 @@
 **Why an agent, and why it must not decide.** The flow has many steps, and the next step depends on what went wrong (a blurry card, a missing back side, a grey-zone face score). An LLM can plan those steps, talk to the applicant and explain evidence to a reviewer. It cannot be trusted with numbers or decisions. The brief makes that a hard constraint.
 
 ## 2. Users and roles
-The brief requires login and two roles. We add an admin role for setup.
+The brief requires login and two roles: applicant and reviewer. An admin is a reviewer with one extra permission, for setup (D-037). Applicants use the main site; staff use a separate `admin` site.
 
 | Role | Job to be done | What they see |
 |---|---|---|
 | **Applicant** (người dùng) | Open an account from a phone or laptop | Capture wizard (live camera with on-screen guidance), retake guidance, a "verified" or "under review" result, never the scores or the reasons |
 | **Reviewer** (nhân viên thẩm định) | Decide AMBER/RED onboarding cases and money-laundering alerts | HITL queue, reason flags, scores, confidence warnings, rule trace / SHAP, agent explanation, audit trail |
-| Admin | Configure thresholds, seed the blacklist, run batch evals, watch drift | Admin pages and CLI |
+| Admin (a reviewer with the admin flag) | Manage users, configure thresholds, seed the blacklist, run batch evals, watch drift | Admin pages on the staff site, and the CLI |
 
 ## 3. Solution
 A **LangGraph agent** orchestrates eKYC. It plans the verification steps, asks the applicant for more input when something is missing or blurry, and writes explanations. Every number is produced by **deterministic code**: OCR fields, match scores, forgery scores, transaction scores, money amounts and graph features. Every decision comes from a **deterministic policy** or a **human reviewer**. After onboarding, transaction monitoring scores every transaction with a deterministic money-laundering detector, the project's top transaction priority, and raises alerts; a fraud detector is benchmarked offline. An **investigation agent** then gathers evidence with deterministic read-only tools and explains it. Only a reviewer can lock an account or act on a transaction.
@@ -70,7 +70,7 @@ The applicant sees only "verified" or "under review", never the scores or the re
 ## 4. Scope
 
 ### 4.1 Basic deliverables (required by the brief, all MVP)
-- [ ] Deployed web app (cloud) with login and roles: applicant / reviewer (+ admin)
+- [ ] Deployed web app (cloud) with login and roles: applicant / reviewer (admin = reviewer + flag)
 - [ ] Capture wizard: live camera scan of CCCD front + back, then a selfie liveness clip, with live on-screen guidance and auto-capture (D-033, D-035)
 - [ ] Agent runs OCR + face matching on **simulated data**
 - [ ] Pass / fail outcome **with an explanation**: a specific one for quality problems, a generic one for risk failures (anti-probing: an attacker must not learn which check failed or by how much); the reviewer sees the full explanation
@@ -156,7 +156,7 @@ Each requirement is "done" when its acceptance criteria pass on the deployed URL
 
 | ID | As a… | I can… | Acceptance criteria | Owner |
 |---|---|---|---|---|
-| FR-1 | anyone | register, log in and land on my role's home page | Applicant → wizard; reviewer → queue; admin → admin. A reviewer endpoint called with an applicant token returns 403 (role test) | Lead |
+| FR-1 | anyone | register, log in and land on my role's home page | Applicants sign up and log in on the main site and land on the wizard; reviewers and admins log in on the staff site and land on the queue. A login on the wrong site is refused; a reviewer endpoint called with an applicant token returns 403 (role test) | Lead |
 | FR-2 | applicant | give or refuse biometric consent before any camera step | No frame is uploaded without a stored consent record; refusing ends the flow with a message and nothing is stored | Lead |
 | FR-3 | applicant | scan my card with live guidance and auto-capture | Auto-capture fires on a good frame; manual shutter appears after ~20 s; a failed server quality gate returns a specific retake message within the budget (≤ 5 per step) | Lead + M1 |
 | FR-4 | applicant | confirm or correct the fields OCR read | The OCR value and the correction are both stored; the reviewer sees both; the correction never overwrites the OCR value | Lead + M2 |

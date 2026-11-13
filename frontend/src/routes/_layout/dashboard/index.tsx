@@ -1,11 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { ChevronRight } from "lucide-react"
 
-import {
-  MockDataBadge,
-  OutcomeBadge,
-  StatusBadge,
-} from "@/components/Dashboard/badges"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHeader } from "@/components/Common/PageHeader"
+import { MockDataBadge, OutcomeBadge } from "@/components/Dashboard/badges"
 import {
   Table,
   TableBody,
@@ -14,13 +11,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { requireRole } from "@/lib/role"
-import { CHECKS, MOCK_CASES } from "@/mocks/ekyc"
+import { requireApp } from "@/lib/role"
+import { CHECKS, MOCK_CASES, type Outcome } from "@/mocks/ekyc"
 
 export const Route = createFileRoute("/_layout/dashboard/")({
   component: Dashboard,
-  beforeLoad: requireRole("reviewer", "admin"),
-  head: () => ({ meta: [{ title: "Review queue - Agentic eKYC" }] }),
+  beforeLoad: requireApp("staff"),
+  head: () => ({ meta: [{ title: "Review queue · Agentic eKYC" }] }),
 })
 
 function label(check: string) {
@@ -28,84 +25,85 @@ function label(check: string) {
 }
 
 function Dashboard() {
-  const count = (o: string) =>
+  const count = (o: Outcome) =>
     MOCK_CASES.filter((c) => c.decision.outcome === o).length
-  const stats = [
-    { title: "Open cases", value: MOCK_CASES.length },
-    { title: "AMBER", value: count("AMBER") },
-    { title: "RED", value: count("RED") },
-  ]
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <h1 className="text-2xl font-semibold">Review queue</h1>
-        <MockDataBadge />
-      </div>
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        title="Review queue"
+        meta={<MockDataBadge />}
+        description="Cases the policy did not approve on its own. You make the decision."
+      />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {stats.map((s) => (
-          <Card key={s.title}>
-            <CardHeader>
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                {s.title}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-3xl font-semibold tabular-nums">
-              {s.value}
-            </CardContent>
-          </Card>
+      <dl className="flex flex-wrap gap-x-10 gap-y-4">
+        {[
+          { term: "Open", value: MOCK_CASES.length },
+          { term: "Amber", value: count("AMBER") },
+          { term: "Red", value: count("RED") },
+        ].map((s) => (
+          <div key={s.term} className="flex flex-col gap-0.5">
+            <dt className="text-xs text-muted-foreground">{s.term}</dt>
+            <dd className="text-2xl font-semibold tabular-nums">{s.value}</dd>
+          </div>
         ))}
-      </div>
+      </dl>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Case</TableHead>
-            <TableHead>ID number</TableHead>
-            <TableHead>Outcome</TableHead>
-            <TableHead>Flagged checks</TableHead>
-            <TableHead>Opened</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {MOCK_CASES.map((c) => (
-            <TableRow key={c.case.case_id}>
-              <TableCell>
-                <Link
-                  to="/dashboard/$caseId"
-                  params={{ caseId: c.case.case_id }}
-                  className="font-medium underline-offset-4 hover:underline"
-                >
-                  {c.case.case_id}
-                </Link>
-              </TableCell>
-              <TableCell className="font-mono">{c.maskedId}</TableCell>
-              <TableCell>
-                <OutcomeBadge outcome={c.decision.outcome} />
-              </TableCell>
-              <TableCell>
-                <div className="flex flex-wrap gap-1">
-                  {c.results
-                    .filter((r) => r.status !== "pass")
-                    .map((r) => (
-                      <span key={r.check} className="flex items-center gap-1">
-                        <span className="text-sm">{label(r.check)}</span>
-                        <StatusBadge status={r.status} />
-                      </span>
-                    ))}
-                </div>
-              </TableCell>
-              <TableCell className="text-muted-foreground">
-                {new Date(c.case.opened_at).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </TableCell>
+      {MOCK_CASES.length === 0 ? (
+        <p className="border-y py-12 text-center text-sm text-muted-foreground">
+          Nothing to review. New cases appear here as soon as the policy routes
+          them to a person.
+        </p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Case</TableHead>
+              <TableHead>Outcome</TableHead>
+              <TableHead>Flagged checks</TableHead>
+              <TableHead>ID</TableHead>
+              <TableHead className="text-right">Opened</TableHead>
+              <TableHead className="w-8" />
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {MOCK_CASES.map((c) => {
+              const flagged = c.results.filter((r) => r.status !== "pass")
+              return (
+                <TableRow key={c.case.case_id} className="group relative">
+                  <TableCell className="font-medium">
+                    <Link
+                      to="/dashboard/$caseId"
+                      params={{ caseId: c.case.case_id }}
+                      className="after:absolute after:inset-0 focus-visible:underline focus-visible:outline-none"
+                    >
+                      {c.case.case_id}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <OutcomeBadge outcome={c.decision.outcome} />
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {flagged.map((r) => label(r.check)).join(", ") || "None"}
+                  </TableCell>
+                  <TableCell className="font-mono text-muted-foreground">
+                    {c.maskedId}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
+                    {new Date(c.case.opened_at).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </TableCell>
+                  <TableCell>
+                    <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      )}
     </div>
   )
 }

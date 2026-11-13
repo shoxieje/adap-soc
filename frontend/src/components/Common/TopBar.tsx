@@ -1,0 +1,44 @@
+import { Link } from "@tanstack/react-router"
+
+import useAuth from "@/hooks/useAuth"
+import { APP, isAdmin } from "@/lib/role"
+import { ThemeMenu } from "./ThemeMenu"
+import { UserMenu } from "./UserMenu"
+import { Wordmark } from "./Wordmark"
+
+type NavItem = { to: "/onboarding" | "/dashboard" | "/admin"; label: string }
+
+export function TopBar() {
+  const { user } = useAuth()
+  const nav: NavItem[] =
+    APP === "applicant"
+      ? [{ to: "/onboarding", label: "Verify identity" }]
+      : [
+          { to: "/dashboard", label: "Review queue" },
+          ...(isAdmin(user) ? [{ to: "/admin", label: "Users" } as const] : []),
+        ]
+
+  return (
+    <header className="sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-6">
+        <Wordmark staff={APP === "staff"} />
+        <nav className="flex items-center gap-1 text-sm">
+          {nav.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="rounded-md px-2.5 py-1.5 text-muted-foreground transition-colors hover:text-foreground"
+              activeProps={{ className: "text-foreground font-medium" }}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-1">
+          <ThemeMenu />
+          <UserMenu />
+        </div>
+      </div>
+    </header>
+  )
+}

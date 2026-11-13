@@ -159,6 +159,13 @@ export type PrivateUserCreate = {
 };
 
 /**
+ * Role
+ *
+ * Who the account is (D-037). An admin is a reviewer with `is_superuser`.
+ */
+export type Role = 'applicant' | 'reviewer';
+
+/**
  * Token
  */
 export type Token = {
@@ -198,6 +205,7 @@ export type UserCreate = {
      * Is Active
      */
     is_active?: boolean;
+    role?: Role;
     /**
      * Is Superuser
      */
@@ -224,6 +232,7 @@ export type UserPublic = {
      * Is Active
      */
     is_active?: boolean;
+    role?: Role;
     /**
      * Is Superuser
      */
@@ -272,6 +281,7 @@ export type UserUpdate = {
      * Is Active
      */
     is_active?: boolean | null;
+    role?: Role | null;
     /**
      * Is Superuser
      */

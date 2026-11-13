@@ -35,7 +35,7 @@ flowchart LR
 |---|---|---|---|---|
 | Contracts | Pydantic schemas (§5): the only thing modules share | pydantic v2 | Lead (final say); drafts: M2 | `contracts/` |
 | Web | Applicant capture wizard (live camera, on-device guidance hints, auto-capture; D-033), reviewer console, admin | React + Vite + TypeScript; MediaPipe Tasks Vision (selfie hints) | Lead | `web/` |
-| API & auth | Routes, JWT sessions, roles (applicant / reviewer / admin) | FastAPI | M2 (routes, DB models); Lead (auth / roles) | `api/` |
+| API & auth | Routes, JWT sessions, roles (applicant / reviewer; admin = reviewer + `is_superuser`), staff endpoints behind `ReviewerUser` (D-037) | FastAPI | M2 (routes, DB models); Lead (auth / roles) | `api/` |
 | Storage | Postgres tables, pgvector, encrypted image store (AES-GCM, key from env / secret manager) | PostgreSQL 18 + pgvector, MinIO or local volume | Lead | `storage/` |
 | Onboarding agent | LangGraph graph, planner + explainer nodes, Postgres checkpointer (= case memory) | LangGraph, LLM API (Claude Opus for the demo, Gemini nightly; D-009) | M2 | `agent/onboarding/` |
 | Investigator agent | Alert investigation with read-only deterministic tools | LangGraph | M3 | `agent/investigator/` |

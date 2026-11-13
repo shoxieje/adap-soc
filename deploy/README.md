@@ -4,7 +4,8 @@
 
 One host, the Lead's machine (CPU serving; D-013), Docker Compose. The public HTTPS URL is a named
 Cloudflare Tunnel (`cloudflared`) on a one-level subdomain of the team's domain (`DOMAIN` in `.env`);
-Cloudflare terminates TLS, so no port is opened on the host.
+Cloudflare terminates TLS, so no port is opened on the host. The staff app is a second public
+hostname on the same tunnel, `admin-<name>` (one level deep, D-037), routed to the same service.
 The compose files stay at the repo root, where Docker Compose finds them:
 
 | File | Use |

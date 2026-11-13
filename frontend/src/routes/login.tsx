@@ -21,6 +21,8 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import { APP } from "@/lib/role"
+import { extractErrorMessage } from "@/utils"
 
 const formSchema = z.object({
   username: z.email({ message: "Invalid email address" }),
@@ -44,7 +46,7 @@ export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
       {
-        title: "Log In - FastAPI Template",
+        title: "Log in · Agentic eKYC",
       },
     ],
   }),
@@ -54,8 +56,8 @@ function Login() {
   const { loginMutation } = useAuth()
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
-    mode: "onBlur",
-    criteriaMode: "all",
+    mode: "onSubmit",
+    reValidateMode: "onChange",
     defaultValues: {
       username: "",
       password: "",
@@ -72,10 +74,19 @@ function Login() {
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
+          // A failed login stays on screen until the user edits a field.
+          onChange={() => loginMutation.error && loginMutation.reset()}
           className="flex flex-col gap-6"
         >
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">Login to your account</h1>
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {APP === "staff" ? "Staff log in" : "Log in"}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {APP === "staff"
+                ? "For reviewers. Accounts are created by an admin."
+                : "Use the email and password you signed up with."}
+            </p>
           </div>
 
           <div className="grid gap-4">
@@ -88,7 +99,7 @@ function Login() {
                   <FormControl>
                     <Input
                       data-testid="email-input"
-                      placeholder="user@example.com"
+                      placeholder="you@example.com"
                       type="email"
                       {...field}
                     />
@@ -107,7 +118,7 @@ function Login() {
                     <FormLabel>Password</FormLabel>
                     <RouterLink
                       to="/recover-password"
-                      className="ml-auto text-sm underline-offset-4 hover:underline"
+                      className="ml-auto text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                     >
                       Forgot your password?
                     </RouterLink>
@@ -125,16 +136,30 @@ function Login() {
             />
 
             <LoadingButton type="submit" loading={loginMutation.isPending}>
-              Log In
+              Log in
             </LoadingButton>
+
+            {loginMutation.error && (
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive"
+              >
+                {extractErrorMessage(loginMutation.error)}
+              </p>
+            )}
           </div>
 
-          <div className="text-center text-sm">
-            Don't have an account yet?{" "}
-            <RouterLink to="/signup" className="underline underline-offset-4">
-              Sign up
-            </RouterLink>
-          </div>
+          {APP === "applicant" && (
+            <div className="text-sm text-muted-foreground">
+              No account yet?{" "}
+              <RouterLink
+                to="/signup"
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                Sign up
+              </RouterLink>
+            </div>
+          )}
         </form>
       </Form>
     </AuthLayout>

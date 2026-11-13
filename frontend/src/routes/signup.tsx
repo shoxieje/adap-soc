@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import { APP } from "@/lib/role"
 
 const formSchema = z
   .object({
@@ -42,6 +43,8 @@ type FormData = z.infer<typeof formSchema>
 export const Route = createFileRoute("/signup")({
   component: SignUp,
   beforeLoad: async () => {
+    // Staff accounts are created by an admin, never by sign-up (D-037).
+    if (APP === "staff") throw redirect({ to: "/login" })
     if (isLoggedIn()) {
       throw redirect({
         to: "/",
@@ -51,7 +54,7 @@ export const Route = createFileRoute("/signup")({
   head: () => ({
     meta: [
       {
-        title: "Sign Up - FastAPI Template",
+        title: "Sign up · Agentic eKYC",
       },
     ],
   }),
@@ -61,8 +64,8 @@ function SignUp() {
   const { signUpMutation } = useAuth()
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
-    mode: "onBlur",
-    criteriaMode: "all",
+    mode: "onSubmit",
+    reValidateMode: "onChange",
     defaultValues: {
       email: "",
       full_name: "",
@@ -86,8 +89,13 @@ function SignUp() {
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-6"
         >
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">Create an account</h1>
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Create an account
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              You will verify your identity right after.
+            </p>
           </div>
 
           <div className="grid gap-4">
@@ -174,9 +182,12 @@ function SignUp() {
             </LoadingButton>
           </div>
 
-          <div className="text-center text-sm">
+          <div className="text-sm text-muted-foreground">
             Already have an account?{" "}
-            <RouterLink to="/login" className="underline underline-offset-4">
+            <RouterLink
+              to="/login"
+              className="font-medium text-foreground underline underline-offset-4"
+            >
               Log in
             </RouterLink>
           </div>

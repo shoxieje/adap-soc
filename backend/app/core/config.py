@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     # 60 minutes * 24 hours * 8 days = 8 days
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
     FRONTEND_HOST: str = "http://localhost:5173"
+    # The staff app (review queue, admin): the same frontend on an "admin" host (D-037).
+    STAFF_FRONTEND_HOST: str = "http://admin.localhost:5173"
     FASTAPI_ENV: Literal["development"] | None = None
 
     PROJECT_NAME: str

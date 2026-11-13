@@ -519,3 +519,51 @@ def test_delete_user_without_privileges(
     )
     assert r.status_code == 403
     assert r.json()["detail"] == "The user doesn't have enough privileges"
+
+
+def test_signup_always_creates_an_applicant(client: TestClient) -> None:
+    data = {
+        "email": random_email(),
+        "password": random_lower_string(),
+        "role": "reviewer",  # ignored: sign-up cannot choose a role
+    }
+    r = client.post(f"{settings.API_V1_STR}/users/signup", json=data)
+    assert r.status_code == 200
+    assert r.json()["role"] == "applicant"
+
+
+def test_the_first_superuser_is_a_reviewer(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    r = client.get(f"{settings.API_V1_STR}/users/me", headers=superuser_token_headers)
+    assert r.json()["role"] == "reviewer"
+
+
+def test_an_admin_must_be_a_reviewer(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    data = {
+        "email": random_email(),
+        "password": random_lower_string(),
+        "role": "applicant",
+        "is_superuser": True,
+    }
+    r = client.post(
+        f"{settings.API_V1_STR}/users/", headers=superuser_token_headers, json=data
+    )
+    assert r.status_code == 422
+
+
+def test_an_admin_can_make_a_reviewer(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    data = {
+        "email": random_email(),
+        "password": random_lower_string(),
+        "role": "reviewer",
+    }
+    r = client.post(
+        f"{settings.API_V1_STR}/users/", headers=superuser_token_headers, json=data
+    )
+    assert r.status_code == 200
+    assert r.json()["role"] == "reviewer"

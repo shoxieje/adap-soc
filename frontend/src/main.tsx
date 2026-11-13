@@ -11,7 +11,6 @@ import ReactDOM from "react-dom/client"
 import { client } from "./client/client.gen"
 import { ThemeProvider } from "./components/theme-provider"
 import { Toaster } from "./components/ui/sonner"
-import { TooltipProvider } from "./components/ui/tooltip"
 import "./index.css"
 import { routeTree } from "./routeTree.gen"
 
@@ -47,12 +46,10 @@ declare module "@tanstack/react-router" {
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
+    <ThemeProvider defaultTheme="system" storageKey="vite-ui-theme">
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <RouterProvider router={router} />
-        </TooltipProvider>
-        <Toaster richColors closeButton />
+        <RouterProvider router={router} />
+        <Toaster closeButton />
       </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>,

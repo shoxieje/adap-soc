@@ -193,7 +193,7 @@ function CameraSurface({
           className={cn(
             "absolute shadow-[0_0_0_9999px_rgba(0,0,0,0.6)] transition-[left,top,width,height,border-color] duration-500 ease-out",
             oval ? "rounded-[50%] border-4" : "border-[3px]",
-            met ? "border-emerald-400" : "border-white/90",
+            met ? "border-white" : "border-white/45",
           )}
           style={{
             left: guide.x,
@@ -251,7 +251,7 @@ function Instruction({
   retakeGuidance: string | null
 }) {
   return retakeGuidance ? (
-    <p className="max-w-sm rounded-lg bg-amber-500/90 px-4 py-2 text-sm font-medium text-black">
+    <p className="max-w-sm rounded-md bg-white px-4 py-2 text-sm font-medium text-black">
       {retakeGuidance}
     </p>
   ) : (
@@ -664,7 +664,11 @@ function StepDots({ at, of }: { at: number; of: number }) {
           key={i}
           className={cn(
             "size-2.5 rounded-full transition-colors duration-300",
-            i < at ? "bg-emerald-400" : i === at ? "bg-white" : "bg-white/25",
+            i < at
+              ? "bg-white/70"
+              : i === at
+                ? "bg-white ring-2 ring-white/40 ring-offset-2 ring-offset-black"
+                : "bg-white/25",
           )}
         />
       ))}

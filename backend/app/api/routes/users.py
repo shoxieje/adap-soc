@@ -15,6 +15,7 @@ from app.core.security import get_password_hash, verify_password
 from app.models import (
     Item,
     Message,
+    Role,
     UpdatePassword,
     User,
     UserCreate,
@@ -206,6 +207,12 @@ def update_user(
             raise HTTPException(
                 status_code=409, detail="User with this email already exists"
             )
+    role = user_in.role or db_user.role
+    is_superuser = (
+        db_user.is_superuser if user_in.is_superuser is None else user_in.is_superuser
+    )
+    if is_superuser and role is not Role.reviewer:
+        raise HTTPException(status_code=422, detail="An admin must be a reviewer")
 
     db_user = crud.update_user(session=session, db_user=db_user, user_in=user_in)
     return db_user

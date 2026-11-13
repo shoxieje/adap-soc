@@ -60,7 +60,7 @@ export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
       {
-        title: "Reset Password - FastAPI Template",
+        title: "Reset password · Agentic eKYC",
       },
     ],
   }),
@@ -73,8 +73,8 @@ function ResetPassword() {
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
-    mode: "onBlur",
-    criteriaMode: "all",
+    mode: "onSubmit",
+    reValidateMode: "onChange",
     defaultValues: {
       new_password: "",
       confirm_password: "",
@@ -103,8 +103,13 @@ function ResetPassword() {
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-6"
         >
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">Reset Password</h1>
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Set a new password
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              At least 8 characters.
+            </p>
           </div>
 
           <div className="grid gap-4">
@@ -153,9 +158,12 @@ function ResetPassword() {
             </LoadingButton>
           </div>
 
-          <div className="text-center text-sm">
+          <div className="text-sm text-muted-foreground">
             Remember your password?{" "}
-            <RouterLink to="/login" className="underline underline-offset-4">
+            <RouterLink
+              to="/login"
+              className="font-medium text-foreground underline underline-offset-4"
+            >
               Log in
             </RouterLink>
           </div>
