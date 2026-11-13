@@ -108,7 +108,7 @@ exclude_type_checking_imports = true
 
 [[tool.importlinter.contracts]]
 id = "S-13-llm-layer"
-name = "S-13: the LLM layer (ekyc.agent) reaches no policy, risk, check, HITL, storage, API or Decision code"
+name = "S-13: the LLM layer (ekyc.agent) reaches no policy, risk, check, HITL, storage, weights, API or Decision code"
 type = "forbidden"
 source_modules = ["ekyc.agent"]
 forbidden_modules = [
@@ -118,6 +118,7 @@ forbidden_modules = [
     "ekyc.hitl",
     "ekyc.storage",
     "ekyc.service",
+    "ekyc.weights",
     "ekyc.contracts.decision",
     "app",
 ]

@@ -13,6 +13,7 @@ Everything the brief is about lives here. The template's `app/` package is the w
 | `hitl/` | M2 | Review queue, case lifecycle, reviewer decisions |
 | `audit/` | M2 | Hash-chained audit log, `verify-audit` |
 | `storage/` | Lead | Encrypted image store |
+| `weights.py` | Lead | `weights_dir()`: where trained model weights live (D-038) |
 | `service.py` | M2 | The one place that wires agent + checks + policy (API and batch runner both call it) |
 
 ## The boundary

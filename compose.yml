@@ -66,6 +66,9 @@ services:
       EMAILS_FROM_EMAIL: ${EMAILS_FROM_EMAIL}
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/ekyc
       SENTRY_DSN: ${SENTRY_DSN:-}
+    volumes:
+      # Trained model weights (D-038), read-only; ekyc.weights finds them here by default
+      - ./data/weights:/app/data/weights:ro
 
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/utils/health-check/"]

@@ -80,8 +80,8 @@ splits: `docs/tech/data.md`. Model ids: `docs/tech/model-prompt-registry.md`.
 8. **To serve it** (FRG-1, AML-1; TXN-1 in L1), open a PR that:
    - pins the run and its hash in the subpackage `__init__.py`:
      `AML_DETECTOR = AmlDetector(run="AML-1/r01", sha256="…")`. The constructor loads nothing.
-     The check loads the model on its first `run()` from `$WEIGHTS_DIR/<run>` (default
-     `../data/weights`, from `backend/`) and returns status `error` if the file is missing,
+     The check loads the model on its first `run()` from `weights_dir() / <run>`
+     (`ekyc/weights.py`: `$WEIGHTS_DIR`, else `data/weights/` at the repo root) and returns status `error` if the file is missing,
      unreadable or has another hash. Every `CheckResult` it returns has `model_version` = the run.
    - sets the threshold. Live checks (#4 `forgery` with its `hard_threshold`, #12 `aml`): in
      `ekyc/policy/thresholds.yaml`, which changes `Decision.policy_version` and needs its own
