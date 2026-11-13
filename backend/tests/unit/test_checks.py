@@ -5,23 +5,28 @@ from ekyc.checks.registry import ONBOARDING_CHECKS
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.policy.thresholds import load_thresholds
-from ekyc.risk.graph import GRAPH_FEATURES
+from ekyc.risk.aml import AML_DETECTOR
 from ekyc.risk.txn import TXN_ANOMALY
 
-ALL_CHECKS: list[Check] = [*ONBOARDING_CHECKS.values(), TXN_ANOMALY, GRAPH_FEATURES]
+LIVE_CHECKS: list[Check] = [*ONBOARDING_CHECKS.values(), AML_DETECTOR]
+ALL_CHECKS: list[Check] = [*LIVE_CHECKS, TXN_ANOMALY]  # #11 is offline (L1 only)
+# #11 has no entry in thresholds.yaml: its operating point lives in the L1 run config
+OFFLINE_CFG = {
+    "txn_anomaly": CheckThreshold(direction="higher_is_riskier", threshold=None)
+}
 
 
 def test_one_check_per_number_1_to_12() -> None:
     assert sorted(c.number for c in ALL_CHECKS) == list(range(1, 13))
 
 
-def test_every_check_has_thresholds() -> None:
-    assert {c.name for c in ALL_CHECKS} == set(load_thresholds().checks)
+def test_every_live_check_has_thresholds_and_nothing_else_does() -> None:
+    assert {c.name for c in LIVE_CHECKS} == set(load_thresholds().checks)
 
 
 @pytest.mark.parametrize("check", ALL_CHECKS, ids=lambda c: c.name)
 def test_every_check_returns_a_valid_check_result(check: Check) -> None:
-    cfg = load_thresholds().checks[check.name]
+    cfg = {**load_thresholds().checks, **OFFLINE_CFG}[check.name]
     res = check.run(CheckInput(subject_id="case-1"), cfg)
     assert isinstance(res, CheckResult)
     assert CheckResult.model_validate(res.model_dump()) == res

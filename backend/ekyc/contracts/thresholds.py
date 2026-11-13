@@ -27,18 +27,12 @@ class RetryBudgets(BaseModel):
     attempts_per_id_number_24h: int = Field(ge=0)
 
 
-class TransactionThresholds(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    # #11 score at the chosen operating point; None = not chosen yet
-    alert_score: float | None
-
-
 class Thresholds(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     # onboarding checks that must all be present and pass for GREEN (R5)
     required_checks: list[str]
+    # live checks only: onboarding #1-#10 and the AML detector #12 (T1 reads `aml`).
+    # The offline fraud detector #11 keeps its operating point in the L1 run config.
     checks: dict[str, CheckThreshold]
     retry_budgets: RetryBudgets
-    transactions: TransactionThresholds

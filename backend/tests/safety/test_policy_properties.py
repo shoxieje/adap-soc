@@ -17,7 +17,7 @@ from ekyc.policy.engine import RetakeRequest, evaluate
 from ekyc.policy.thresholds import load_thresholds
 
 THRESHOLDS = load_thresholds()
-CHECKS = sorted(THRESHOLDS.checks)
+CHECKS = sorted(THRESHOLDS.required_checks)  # onboarding checks only
 STATUSES: list[CheckStatus] = ["pass", "grey", "fail", "hard_fail", "error"]
 
 
@@ -67,6 +67,15 @@ def test_green_needs_every_required_check_passed(results: list[CheckResult]) -> 
     if activates(evaluate("case", results, THRESHOLDS)):
         passed = {r.check for r in results if r.status == "pass"}
         assert set(THRESHOLDS.required_checks) <= passed
+
+
+@given(check_results())
+def test_every_amber_or_red_says_why_and_green_has_no_flags(
+    results: list[CheckResult],
+) -> None:
+    d = evaluate("case", results, THRESHOLDS)
+    if isinstance(d, Decision):
+        assert (d.outcome == "GREEN") == (d.flags == [])
 
 
 @given(check_results(), st.randoms(use_true_random=False))

@@ -193,7 +193,7 @@ export function Wizard() {
     )
   }
 
-  // Risk outcomes get generic wording (anti-probing, PRD §3).
+  // Risk outcomes get generic wording (anti-probing, PRD §4.1).
   const verified = simulatedResult === "verified"
   return (
     <OnboardingShell

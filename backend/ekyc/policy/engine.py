@@ -9,18 +9,32 @@ DRAFT rules the architecture table does not name yet (to confirm at C0):
 - R1b reads "OCR confidence below the field threshold" as: the `ocr` result has status `grey`.
 """
 
+import math
 from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from ekyc.contracts.check import CheckResult
-from ekyc.contracts.decision import Decision, Outcome, RuleHit
+from ekyc.contracts.decision import Decision, Flag, Outcome, RuleHit
 from ekyc.contracts.thresholds import Thresholds
 
 POLICY_CODE_VERSION = "v1-draft"
 
 _FACE_OR_LIVENESS = frozenset({"face_match", "liveness"})
+
+_FLAG_BY_CHECK: dict[str, Flag] = {
+    "quality_gate": "RETRY_EXHAUSTED",
+    "ocr": "OCR_UNCERTAIN",
+    "cccd_rules": "ID_RULE_VIOLATION",
+    "forgery": "FORGED_DOCUMENT",
+    "face_match": "FACE_MISMATCH",
+    "liveness": "SPOOF_SUSPECTED",
+    "deepfake": "DEEPFAKE_SUSPECTED",
+    "blacklist": "BLACKLISTED",
+    "duplicate_face": "DUPLICATE_IDENTITY",
+    "attempt_pattern": "SUSPICIOUS_ATTEMPTS",
+}
 
 
 class RetakeRequest(BaseModel):
@@ -34,10 +48,25 @@ class RetakeRequest(BaseModel):
     policy_version: str
 
 
+def _flag(r: CheckResult) -> Flag:
+    return "CHECK_ERROR" if r.status == "error" else _FLAG_BY_CHECK[r.check]
+
+
 def _hit(rule: str, r: CheckResult, effect: Outcome) -> RuleHit:
     return RuleHit(
-        rule=rule, inputs={r.check: r.score, "status": r.status}, effect=effect
+        rule=rule,
+        inputs={r.check: r.score, "status": r.status},
+        effect=effect,
+        flag=_flag(r),
     )
+
+
+def _flags(hits: Sequence[RuleHit]) -> list[Flag]:
+    """One flag per reason, RED reasons first, then in rule-trace order."""
+    ordered = [h for h in hits if h.effect == "RED"] + [
+        h for h in hits if h.effect != "RED"
+    ]
+    return list(dict.fromkeys(h.flag for h in ordered if h.flag is not None))
 
 
 def evaluate(
@@ -51,6 +80,9 @@ def evaluate(
         raise ValueError(
             "one CheckResult per check: pass the final result of each check"
         )
+    unknown = sorted(by_check.keys() - set(thresholds.required_checks))
+    if unknown:
+        raise ValueError(f"not onboarding checks: {', '.join(unknown)}")
 
     ocr = by_check.get("ocr")
     cccd = by_check.get("cccd_rules")
@@ -65,8 +97,6 @@ def evaluate(
     for r in sorted(results, key=lambda x: x.check):
         if r.status == "pass":
             continue
-        if r1b and r.check == "cccd_rules":
-            continue  # handled by R1b below
         if r.check == "deepfake":
             hits.append(_hit("R2b", r, "AMBER"))  # report-only: never RED on its own
         elif r.status == "hard_fail":
@@ -85,10 +115,18 @@ def evaluate(
     missing = sorted(set(thresholds.required_checks) - by_check.keys())
     if missing:
         hits.append(
-            RuleHit(rule="R6", inputs={"missing": ",".join(missing)}, effect="AMBER")
+            RuleHit(
+                rule="R6",
+                inputs={"missing": ",".join(missing)},
+                effect="AMBER",
+                flag="CHECK_MISSING",
+            )
         )
 
-    if r1b and not any(h.effect == "RED" for h in hits):
+    # R1b: the ID rules failed on fields OCR read with low confidence -> retake, unless
+    # another check already makes the case RED (then the ID-rule hit stays in the trace).
+    others = [h for h in hits if "cccd_rules" not in h.inputs]
+    if r1b and not any(h.effect == "RED" for h in others):
         assert cccd is not None and ocr is not None
         trace = [
             RuleHit(
@@ -96,7 +134,7 @@ def evaluate(
                 inputs={"cccd_rules": cccd.status, "ocr": ocr.status},
                 effect="request_retake",
             ),
-            *hits,
+            *others,
         ]
         return RetakeRequest(
             case_id=case_id,
@@ -119,30 +157,33 @@ def evaluate(
         outcome=outcome,
         decided_by="policy",
         rule_trace=hits,
+        flags=_flags(hits),
         policy_version=policy_version,
     )
 
 
-def transaction_alert(
-    score: float | None,
-    velocity_rule_hits: Sequence[str],
-    graph_flag: bool,
-    thresholds: Thresholds,
-) -> RuleHit | None:
-    """T1: score >= alert threshold, a velocity rule hit or a graph flag opens an alert -> HITL.
+def transaction_alert(aml: CheckResult, thresholds: Thresholds) -> RuleHit | None:
+    """T1: an AML score (#12) at or above its threshold opens an alert -> HITL.
+
+    Velocity rules are features of #12 and evidence on the alert, never a separate trigger, so
+    the live false-alarm rate is the one measured at the operating point. A #12 error, or a
+    score that is not a finite number, also opens an alert (CHECK_ERROR): it is never dropped.
 
     There is no lock function anywhere in the codebase. Only a reviewer locks (D-008).
     """
-    alert_score = thresholds.transactions.alert_score
-    score_hit = score is not None and alert_score is not None and score >= alert_score
-    if not (score_hit or velocity_rule_hits or graph_flag):
+    if aml.check != "aml":
+        raise ValueError(f"T1 takes the #12 AML result, not {aml.check!r}")
+    score = aml.score
+    if aml.status == "error" or score is None or not math.isfinite(score):
+        return RuleHit(
+            rule="T1",
+            inputs={"aml": None, "status": aml.status},
+            effect="alert",
+            flag="CHECK_ERROR",
+        )
+    threshold = thresholds.checks["aml"].threshold
+    if threshold is None or score < threshold:
         return None
     return RuleHit(
-        rule="T1",
-        inputs={
-            "txn_anomaly": score,
-            "velocity_rules": ",".join(velocity_rule_hits),
-            "graph_flag": graph_flag,
-        },
-        effect="alert",
+        rule="T1", inputs={"aml": score, "threshold": threshold}, effect="alert"
     )

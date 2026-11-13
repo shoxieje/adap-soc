@@ -1,16 +1,18 @@
-# AI Agent for KYC/eKYC & Automated Identity Verification: project docs
+# Agentic KYC/AML: project docs
+
+eKYC onboarding and anti-money-laundering investigation, with an AI agent that plans, asks and explains but never decides.
 
 **6-week window (W1 Monday = 2026-11-16), done in 5.5 weeks · team of 4 · everything the brief names, plus six proof items (PRD §4.4).**
 
 **Code:** setup and commands are in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Run `make install` and `make hooks` once, then `make check`.
 
-**Start here:** [Brief](docs/product/brief.md) (source of truth) → [PRD](docs/product/one-pager-prd.md) → [Roadmap](docs/team/roadmap.md) → [Architecture](docs/tech/architecture.md) → [Eval plan](docs/tech/eval-plan.md)
+**Start here:** [Brief](docs/product/brief.md) (source of truth) → [PRD](docs/product/prd.md) → [Roadmap](docs/team/roadmap.md) → [Architecture](docs/tech/architecture.md) → [Eval plan](docs/tech/eval-plan.md)
 
 ## Product
 | Doc | What it's for |
 |---|---|
 | [Brief](docs/product/brief.md) | The PM's requirement, verbatim (VI) + our translation. **Wins any disagreement.** |
-| [One-pager / PRD](docs/product/one-pager-prd.md) | Scope, flows, success metrics, brief → feature → test traceability |
+| [PRD](docs/product/prd.md) | Scope, flows, success metrics, brief → feature → test traceability |
 
 ## Tech
 | Doc | What it's for |

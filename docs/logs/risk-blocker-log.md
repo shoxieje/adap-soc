@@ -19,6 +19,6 @@
 | R-012 | 2026-11-10 | Risk | Forgery model overfits SIDTD (non-Vietnamese layouts) | M | M | Add synthetic-CCCD forgeries to training and test; report separately | M1 | W5 | Open |
 | R-015 | 2026-11-10 | Risk | The Lead reviews every PR and owns frontend + deploy: review becomes the bottleneck | H | H | Small PRs; two review windows a day; 24 h rule with peer approval outside contracts / policy / guardrails (roadmap); M2 is technical deputy | Lead | W1 | Open |
 | R-016 | 2026-11-10 | Risk | SIDTD access or licence blocks the forgery model | M | H | Verify in S0; fallback = own forgeries on synthetic cards + phone recaptures | M1 | S0 | Open |
-| R-017 | 2026-11-10 | Risk | Graph features on ~5 M edges do not fit a laptop | M | M | Windowed pandas features; W3 spike before W4 build | M3 | W3 | Open |
+| R-017 | 2026-11-10 | Risk | Graph features on ~5 M edges do not fit a laptop | M | M | Windowed pandas features; W2 spike before the W3 build | M3 | W2 | Open |
 | R-019 | 2026-11-10 | Risk | Roster empty: capacity per person unknown, so the allocation is unproven | H | H | Fill the roster in S0; first sprint planning does a capacity check | Lead | S0 | Open |
 | R-020 | 2026-11-10 | Risk | The agent, policy and case backend all sit with M2: the critical path runs through one member | M | H | Skeleton already runs end to end; C1 work starts in W1; the Lead pairs on integration; M3 can take the batch runner if M2 slips | Lead | W2 | Open |

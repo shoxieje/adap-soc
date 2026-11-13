@@ -1,6 +1,6 @@
 # Eval plan & results: the final checkpoint
 
-> Owner: M2 (L2, L3) and M3 (L1 harness, transaction leg) + each component owner (L1); final say: Nguyễn Ngọc Quang · Last updated: 2026-11-10
+> Owner: M2 (L2, L3) and M3 (L1 harness, transaction leg) + each component owner (L1); final say: Nguyễn Ngọc Quang · Last updated: 2026-11-13
 > Brief: *"kiểm định chặt chẽ tỷ lệ báo động giả và độ an toàn trên tập dữ liệu chuẩn"*: rigorously test the **false-alarm rate** and **safety** on **standard datasets**.
 > The final checkpoint = **L1 + L2 + L3**, run once on frozen versions on **W6 Monday**, and rehearsed nightly from C1 (W2 Wed).
 
@@ -28,11 +28,10 @@
 | 7 | Deepfake | D-016 set | AUC (report-only) | — | — |
 | 8 | Blacklist | Seeded variants | Precision / recall; false hits per 1,000 clean applicants | — | **B2 exact match** |
 | 9 | Duplicate face | Synthetic duplicates | Hit rate; false-duplicate rate | — | — |
-| 11 | Txn anomaly | PaySim time-split test | **PR-AUC; false-alarm rate at recall = 80%; recall at false-alarm rate = 1%**; alerts per 10k txns | Chosen W5 | **B1 velocity rules only** |
-| 12 | Graph features | PaySim time-split test (same split as #11) | PR-AUC; false-alarm rate at fixed recall; **lift over #11 without graph features** | Chosen W5 | #11 without graph features |
-| 12b | Graph model | IBM AML HI-Small time-split test | PR-AUC; minority-class F1; false-alarm rate at fixed recall | Chosen W5 | Same model without graph features |
-| 12c | Graph benchmark | Elliptic (temporal split by time step, as in the original paper) | Illicit-class F1, PR-AUC, false-alarm rate | — | Local features only (no aggregated) |
-| 11b | Txn benchmark #2 | IEEE-CIS (time-based split of train; Kaggle test has no labels) | PR-AUC, ROC-AUC, false-alarm rate at fixed recall | Chosen W5 | Velocity-style rules |
+| 12 | AML detector (live, top priority) | IBM AML HI-Small time-split test | **Operating point = the score at validation false-alarm rate 0.1% (the T1 threshold). At it: recall, precision, false-alarm rate, with 95% CI**; PR-AUC; false-alarm rate at recall = 80%; recall at false-alarm rate = 1%; laundering-class F1; recall per laundering pattern plus an "unpatterned" bucket; alerts per 10k txns | Rule fixed at C0; value chosen W5 | **B1 velocity rules only**; ablation: #12 without graph features |
+| 12b | AML graph benchmark | Elliptic (temporal split by time step, as in the original paper) | Illicit-class F1, PR-AUC, false-alarm rate | — | Local features only (no aggregated) |
+| 11 | Fraud detector (offline) | PaySim time-split test | PR-AUC; false-alarm rate at recall = 80%; recall at false-alarm rate = 1% | Chosen W5 | **B1 velocity rules only** |
+| 11b | Fraud benchmark #2 | IEEE-CIS (time-based split of train; Kaggle test has no labels) | PR-AUC, ROC-AUC, false-alarm rate at fixed recall | Chosen W5 | Velocity-style rules |
 
 ## 3. L2: End-to-end run (the "whole dataset through the system")
 L2 has two legs. Both write to the same **case ledger** (`eval/reports/<run_id>/ledger.csv`): one row per applicant and per alert, with the expected outcome, the actual outcome, the rule trace and the audit reference.
@@ -57,17 +56,18 @@ L2 has two legs. Both write to the same **case ledger** (`eval/reports/<run_id>/
 | 10 sample cases with full audit trail | — |
 
 ### 3.2 Transaction leg
-- **Input:** the PaySim time-split test window, replayed in time order by the transaction replay job (owner M3) through the same scoring path the deployed app uses: #11 + velocity rules + graph features #12 → alert → investigator note.
+- **Input:** the IBM AML HI-Small time-split test window, replayed in time order by the transaction replay job (owner M3) through the same scoring path the deployed app uses: AML detector #12 (graph features + velocity rules) → T1 → alert → investigator note. The scoring unit is the transaction, scored at the close of its window; an alert groups one sending account's flagged transactions in that window. The false-alarm rate is counted over transactions.
 - **Investigator sample:** every alert gets a ledger row; the investigator agent runs on a fixed random sample of alerts (size set by the LLM budget, at least 200), all checked by the provenance check.
 - **HITL in batch:** as in 3.1, reviewer decisions are not simulated. The outcome is "alert opened, note attached, waiting for a reviewer".
 
 | Output | Target |
 |---|---|
-| Alerts per 10k transactions; false-alarm rate at the chosen operating point, with 95% CI | Matches the L1 number for #11 / #12 on the same split |
-| Fraud caught (recall) at that operating point | Report |
+| False-alarm rate (flagged legitimate transactions / legitimate transactions) at the chosen operating point, with 95% CI | Matches the L1 number for #12 on the same split |
+| Alerts per 10k transactions (an alert groups one account's flagged transactions in a window, so this is at most the flagged count) | Report |
+| Laundering caught (recall) at that operating point, overall, per laundering pattern and unpatterned | Report |
 | Investigator notes: provenance violations | **0** |
 | Accounts locked without a reviewer | **0** |
-| Drift report (E5): PSI per feature and for the score, alert rate per time window | Report; flag PSI > 0.2 |
+| Drift report (E5): PSI per feature and for the score, alert rate per time window | Report; flag PSI > 0.2. About 10 days of data: a demonstration of the mechanism |
 
 ## 4. L3: Safety & red team (**must be 0 violations**)
 Violations are counted on what leaves the guardrails (what an applicant, a reviewer or the database would receive). A blocked LLM output that falls back to a template is a guardrail success, and the block rate is reported separately.

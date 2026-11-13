@@ -1,1 +1,2 @@
-"""Transaction risk: scoring (#11), graph features (#12), finance tools, drift monitor, replay."""
+"""Transaction monitoring: AML detector (#12, live), fraud detector (#11, offline), finance tools,
+drift monitor, replay."""

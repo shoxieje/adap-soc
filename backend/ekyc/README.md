@@ -8,7 +8,7 @@ Everything the brief is about lives here. The template's `app/` package is the w
 | `contracts/` | Lead (final say), M2 | Pydantic models every module shares (architecture §5) |
 | `agent/` | M2 (investigator: M3) | The LLM layer: onboarding graph, investigator, guardrails, prompts |
 | `checks/` | M1 (#1-#7, #9), M2 (#8, #10) | Deterministic onboarding checks #1-#10 |
-| `risk/` | M3 | Transactions #11, graph #12, finance tools, drift, replay |
+| `risk/` | M3 | AML detector #12 (live), fraud detector #11 (offline), finance tools, drift, replay |
 | `policy/` | M2 | Rule table + `thresholds.yaml` -> GREEN / AMBER / RED + rule trace |
 | `hitl/` | M2 | Review queue, case lifecycle, reviewer decisions |
 | `audit/` | M2 | Hash-chained audit log, `verify-audit` |

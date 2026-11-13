@@ -1,17 +1,17 @@
 # Data doc
 
-> Owner: M3 (risk & data) with M1 (documents and faces) · Last updated: 2026-11-10
+> Owner: M3 (risk & data) with M1 (documents and faces) · Last updated: 2026-11-13
 > Rules: **no real citizen data, no raw data in git.** `data/` holds download scripts, generators and manifests only. Licence column: ✅ = confirmed from a primary or near-primary source in our 2026-11-10 search; ⚠️ = **must check the official page before use**.
 
 ## 1. Datasets
 ### 1.1 Named in the brief
 | Dataset | Use (check #) | Size | Access | Licence | Owner | Status |
 |---|---|---|---|---|---|---|
-| **PaySim** (Kaggle `ealaxi/paysim1`) | #11 txn model, L1 | ~6.36 M txns, 0.13% fraud (8,213) | Kaggle download | ⚠️ check Kaggle page | M3 | |
-| **IEEE-CIS Fraud Detection** (Kaggle competition) | #11b second benchmark, L1 | ~590 k train txns | Must join the competition to download | ⚠️ competition rules; reported as non-commercial research, **no redistribution** | M3 | |
-| IBM Transactions for AML (Kaggle; generator successor of AMLSim). Use **HI-Small** | #12b graph model, L1 | HI-Small ≈ 5 M txns | Kaggle download | ✅ CDLA-Sharing-1.0 | M3 | |
+| **PaySim** (Kaggle `ealaxi/paysim1`) | #11 fraud detector, L1 only | ~6.36 M txns, 0.13% fraud (8,213) | Kaggle download | ⚠️ check Kaggle page | M3 | |
+| **IEEE-CIS Fraud Detection** (Kaggle competition) | #11b second fraud benchmark, L1 only | ~590 k train txns, 3.5% fraud (20,663) | Must join the competition to download | ⚠️ competition rules; reported as non-commercial research, **no redistribution** | M3 | |
+| **IBM Transactions for AML** (Kaggle; IBM's AMLworld generator, Altman et al. 2023; our reading of the brief's "IBM AMLSim"). Use **HI-Small** | **#12 AML detector: the live transaction data** (replay, L2 transaction leg) and L1 | HI-Small ≈ 5.08 M txns, ≈ 515 k accounts, ≈ 0.10% laundering (1 in 981); nominal span 10 days | Kaggle download | ✅ CDLA-Sharing-1.0 | M3 | |
 | IBM AMLSim (simulator code) | Optional: generate more graphs | — | GitHub | ⚠️ | M3 | Not needed if HI-Small is enough |
-| Elliptic (Kaggle `ellipticco/elliptic-data-set`) | #12c graph benchmark, L1 only | 203,769 nodes, 4,545 illicit | Kaggle | ⚠️ | M3 (W5) | Features are anonymised, so SHAP is reported but not interpretable |
+| Elliptic (Kaggle `ellipticco/elliptic-data-set`) | #12b AML graph benchmark, L1 only | 203,769 nodes, 4,545 illicit (2.2% of all nodes, ≈ 9.8% of labelled nodes) | Kaggle | ⚠️ | M3 (W5) | Features are anonymised, so SHAP is reported but not interpretable |
 | **CelebA-Spoof** | #6 liveness, L1 | 625,537 images, 10,177 subjects | GitHub / CUHK page → Google Drive | ✅ non-commercial research; **no redistribution** | M1 | **Download W1** (large) |
 | **MIDV-500** | #2 OCR (Latin-script docs), #1 quality | 500 clips, 50 doc types | Smart Engines FTP | ⚠️ source images public domain / open licences; check readme | M1 | |
 
@@ -32,7 +32,7 @@
 | Augmentations | Blur, glare, rotation, crop, low light; **recapture** (screen moiré, print, photocopy) | #1 quality, #4 recapture |
 | **Synthetic applicant set** (L2) | `data/gen_applicants.py` (owner **M1**; cards come from `gen_cccd` used as a library): card + selfie (another image of identity *k*) + device id + attempt script + ground-truth label + expected outcome | Final L2 run |
 | Simulated blacklist | Sanctions-format rows + seeded entries matching some synthetic applicants (exact, no diacritics, typo, swapped name order) | #8 |
-| Transaction links | A sample of PaySim accounts mapped to synthetic applicants, for the demo only | Demo C |
+| Transaction links | A sample of IBM AML accounts mapped to synthetic applicants, for the demo only | Demo C |
 
 ## 2. Synthetic applicant set (L2) design
 | Label | Share (draft) | Built how | Expected |
@@ -67,9 +67,9 @@ Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all t
 - Legal references (verify current texts): Decree 13/2023/ND-CP, the Personal Data Protection Law, SBV eKYC circulars, Circular 59/2021/TT-BCA (ID-number structure).
 
 ## 5. Processing
-- PaySim: **time-based split** by `step` (train ≤ 70%, val, test); class imbalance via `scale_pos_weight`; velocity features per account; no balance-column features.
-- PaySim graph (#12): sender→receiver graph built from the train window only; features per account: in/out degree, fan-in/out within a window, distinct counterparties, mule-like hub score, amount statistics (all via `finance_tools`).
-- IBM AML HI-Small (#12b): same features plus cycle membership and scatter-gather, on its own time split.
+- IBM AML HI-Small (#12): **time-based split** by timestamp (train, val, test); features for window W use only transactions up to the end of W (no look-ahead), and the model is fitted on the train window; features per account and time window: in/out degree, fan-in/out, distinct counterparties, scatter-gather, cycle membership (sampled neighbourhoods), mule-like hub score, amount statistics, `n_currencies`, `cross_currency_share`; class imbalance via `scale_pos_weight`. Recall is also reported per laundering pattern from the dataset's patterns file, plus an "unpatterned" bucket, because the file does not tag every laundering transaction (count both in S0).
+- Currencies (IBM AML has payment and receiving currencies): `finance_tools` return exact `Decimal` totals **per currency** and never add across currencies; that is what reviewers and the investigator see. Model features convert with `fx_v1`, a fixed FX table in the repo whose hash goes in the run manifest, into `*_usd_equiv` floats that are model inputs only, never quoted as amounts. Check in S0 whether the rates implied by cross-currency rows are constant; if so, derive `fx_v1` from them.
+- PaySim (#11): **time-based split** by `step` (train ≤ 70%, val, test); class imbalance via `scale_pos_weight`; velocity features per account; no balance-column features.
 - Faces: InsightFace detect + align → 512-d embedding → pgvector.
 - Blacklist: lowercase, strip diacritics, collapse whitespace; match on name + DOB (+ ID when present).
 
@@ -77,17 +77,18 @@ Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all t
 | Version | Week | Change | Used by |
 |---|---|---|---|
 | synth-cccd v0.1 | W1 | First generator | OCR, rules |
-| paysim-split v1 | W1 | Frozen time split | #11, #12 |
+| ibmaml-hismall-split v1 | W1 | Frozen time split | #12 |
 | face-identity-split v1 | W1 | Tuning / validation / final identities, disjoint | #5, #6, #9, L2 |
 | applicants v0.1 | W2 | 100 applicants, stubs | First L2 run (C1) |
 | applicants v0.5 | W3 | ~200 applicants, real images, all labels | First L2 run on real checks (C2) |
 | applicants v1.0 | W4 | 500 applicants, all labels | Final L2 |
-| ieeecis-split v1 | W3 | Frozen time split | #11b |
-| ibmaml-hismall-split v1 | W4 | Frozen time split | #12b |
-| elliptic-split v1 | W5 | Temporal split (paper protocol) | #12c |
+| paysim-split v1 | W3 | Frozen time split | #11 |
+| ieeecis-split v1 | W4 | Frozen time split | #11b |
+| elliptic-split v1 | W5 | Temporal split (paper protocol) | #12b |
 
 ## 7. Known issues
 - LFW and CelebA are mostly non-Vietnamese faces → face / liveness error rates may differ on Vietnamese users. Report it as a limitation; use consented team selfies as a sanity check.
 - Synthetic CCCDs are cleaner than real photos → also report OCR on MIDV-500, and on augmented cards.
 - No public Vietnamese CCCD dataset was found. One paper (IJACSA 2022) reports a 3,256-card set, but its availability is unconfirmed.
-- PaySim (and IBM AML) are simulated, not Vietnamese e-wallet data.
+- IBM AML and PaySim are simulated, not Vietnamese e-wallet data.
+- IBM HI-Small nominally spans 10 days (1–10 Sep 2022): a time split gives about 6 / 2 / 2 days and drift (E5) has few windows. Rows past the nominal end may be almost all laundering (patterns completing): check a per-day label count in S0 and cut that tail before freezing `ibmaml-hismall-split v1`. Count the laundering transactions from the file; published counts differ.

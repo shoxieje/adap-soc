@@ -1,0 +1,113 @@
+"""Reason flags: why a case is AMBER or RED, set by policy from the check that fired the rule."""
+
+import pytest
+from pydantic import ValidationError
+
+from ekyc.contracts.check import CheckResult, CheckStatus
+from ekyc.contracts.decision import Decision
+from ekyc.policy.engine import evaluate
+from ekyc.policy.thresholds import load_thresholds
+
+THRESHOLDS = load_thresholds()
+
+
+def result(check: str, status: CheckStatus) -> CheckResult:
+    cfg = THRESHOLDS.checks[check]
+    return CheckResult(
+        check=check,
+        score=None,
+        direction=cfg.direction,
+        threshold=cfg.threshold,
+        grey_zone=cfg.grey_zone,
+        status=status,
+        reasons=[],
+        evidence={},
+        model_version="test",
+        latency_ms=0,
+    )
+
+
+def decide(**statuses: CheckStatus) -> Decision:
+    results = {c: result(c, "pass") for c in THRESHOLDS.required_checks}
+    for check, status in statuses.items():
+        results[check] = result(check, status)
+    d = evaluate("case", list(results.values()), THRESHOLDS)
+    assert isinstance(d, Decision)
+    return d
+
+
+def test_all_pass_is_green_with_no_flags() -> None:
+    d = decide()
+    assert (d.outcome, d.flags) == ("GREEN", [])
+
+
+def test_blacklist_hit_is_red_and_flagged_blacklisted() -> None:
+    d = decide(blacklist="hard_fail")
+    assert (d.outcome, d.flags) == ("RED", ["BLACKLISTED"])
+
+
+def test_duplicate_face_is_red_and_flagged() -> None:
+    d = decide(duplicate_face="hard_fail")
+    assert (d.outcome, d.flags) == ("RED", ["DUPLICATE_IDENTITY"])
+
+
+def test_deepfake_is_amber_and_flagged() -> None:
+    d = decide(deepfake="fail")
+    assert (d.outcome, d.flags) == ("AMBER", ["DEEPFAKE_SUSPECTED"])
+
+
+def test_grey_face_match_is_amber_and_flagged_face_mismatch() -> None:
+    d = decide(face_match="grey")
+    assert (d.outcome, d.flags) == ("AMBER", ["FACE_MISMATCH"])
+
+
+def test_red_flags_come_before_amber_flags() -> None:
+    d = decide(attempt_pattern="fail", forgery="hard_fail")
+    assert (d.outcome, d.flags) == ("RED", ["FORGED_DOCUMENT", "SUSPICIOUS_ATTEMPTS"])
+
+
+def test_a_check_error_is_flagged_check_error() -> None:
+    d = decide(liveness="error")
+    assert (d.outcome, d.flags) == ("AMBER", ["CHECK_ERROR"])
+
+
+def test_a_missing_required_check_is_flagged_check_missing() -> None:
+    results = [result(c, "pass") for c in THRESHOLDS.required_checks if c != "liveness"]
+    d = evaluate("case", results, THRESHOLDS)
+    assert isinstance(d, Decision)
+    assert (d.outcome, d.flags) == ("AMBER", ["CHECK_MISSING"])
+
+
+def test_r1b_with_another_red_keeps_the_id_rule_reason() -> None:
+    d = decide(cccd_rules="fail", ocr="grey", blacklist="hard_fail")
+    assert d.outcome == "RED"
+    assert d.flags == ["BLACKLISTED", "ID_RULE_VIOLATION", "OCR_UNCERTAIN"]
+    assert "cccd_rules" in {k for h in d.rule_trace for k in h.inputs}
+
+
+def test_a_check_outside_onboarding_is_rejected() -> None:
+    results = [result(c, "pass") for c in THRESHOLDS.required_checks]
+    results.append(result("aml", "hard_fail"))
+    with pytest.raises(ValueError):
+        evaluate("case", results, THRESHOLDS)
+
+
+def test_a_policy_decision_must_flag_exactly_its_non_green_outcomes() -> None:
+    with pytest.raises(ValidationError):
+        Decision(
+            case_id="c",
+            outcome="GREEN",
+            decided_by="policy",
+            rule_trace=[],
+            flags=["BLACKLISTED"],
+            policy_version="v",
+        )
+    with pytest.raises(ValidationError):
+        Decision(
+            case_id="c",
+            outcome="AMBER",
+            decided_by="policy",
+            rule_trace=[],
+            flags=[],
+            policy_version="v",
+        )

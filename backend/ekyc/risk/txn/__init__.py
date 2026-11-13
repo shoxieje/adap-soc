@@ -1,4 +1,4 @@
-"""Check #11: transaction anomaly (XGBoost + SHAP + velocity rules)."""
+"""Check #11: fraud / transaction anomaly (XGBoost + SHAP + velocity rules), offline (L1 only)."""
 
 from ekyc.checks.base import StubCheck
 

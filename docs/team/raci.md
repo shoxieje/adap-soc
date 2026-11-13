@@ -25,8 +25,8 @@
 | Audit log (hash-chained), `verify-audit` | C | I | A/R | I |
 | Blacklist #8, attempt pattern #10 | C | C | A/R | I |
 | Batch runner (L2), case ledger, report generator, ablations | C | C | A/R | C |
-| PaySim #11 + IEEE-CIS #11b, SHAP, velocity rules, finance tools | C | I | I | A/R |
-| Graph features #12, IBM AML #12b, Elliptic #12c | C | I | I | A/R |
+| AML detector #12 (IBM AML HI-Small: graph features, velocity rules, SHAP), Elliptic #12b | C | I | I | A/R |
+| Fraud detector #11 (PaySim) + IEEE-CIS #11b, finance tools | C | I | I | A/R |
 | Investigator agent + its read-only tools | C | I | C | A/R |
 | Transaction replay, transaction leg of L2, drift monitor (E5) | C | I | C | A/R |
 | Shared L1 metrics harness (fixed-recall false-alarm rate, CIs) | C | C | C | A/R |

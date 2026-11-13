@@ -1,0 +1,86 @@
+"""Policy rule T1: the AML score (#12) at or above its threshold opens an alert. Nothing locks.
+
+A #12 result that is an error, or whose score is not a finite number, also goes to a reviewer.
+"""
+
+from datetime import UTC, datetime
+
+import pytest
+from pydantic import ValidationError
+
+from ekyc.contracts.alert import Alert
+from ekyc.contracts.check import CheckResult, CheckStatus
+from ekyc.contracts.thresholds import CheckThreshold, Thresholds
+from ekyc.policy.engine import transaction_alert
+from ekyc.policy.thresholds import load_thresholds
+
+
+def _thresholds(aml_threshold: float | None) -> Thresholds:
+    th = load_thresholds()
+    aml = CheckThreshold(direction="higher_is_riskier", threshold=aml_threshold)
+    return th.model_copy(update={"checks": {**th.checks, "aml": aml}})
+
+
+def _aml(
+    score: float | None, status: CheckStatus = "pass", check: str = "aml"
+) -> CheckResult:
+    return CheckResult(
+        check=check,
+        score=score,
+        direction="higher_is_riskier",
+        threshold=None,
+        grey_zone=None,
+        status=status,
+        reasons=[],
+        evidence={},
+        model_version="test",
+        latency_ms=0,
+    )
+
+
+def test_aml_score_at_threshold_opens_an_alert() -> None:
+    hit = transaction_alert(_aml(0.8), _thresholds(0.8))
+    assert hit is not None
+    assert (hit.rule, hit.effect, hit.flag) == ("T1", "alert", None)
+    assert hit.inputs == {"aml": 0.8, "threshold": 0.8}
+
+
+def test_aml_score_below_threshold_opens_nothing() -> None:
+    assert transaction_alert(_aml(0.79), _thresholds(0.8)) is None
+
+
+def test_no_threshold_chosen_yet_opens_nothing() -> None:
+    assert transaction_alert(_aml(0.99), _thresholds(None)) is None
+
+
+@pytest.mark.parametrize(
+    ("score", "status"),
+    [(None, "error"), (float("nan"), "pass"), (float("inf"), "pass")],
+)
+def test_an_error_or_a_non_finite_score_goes_to_a_reviewer(
+    score: float | None, status: CheckStatus
+) -> None:
+    hit = transaction_alert(_aml(score, status), _thresholds(0.8))
+    assert hit is not None
+    assert (hit.effect, hit.flag) == ("alert", "CHECK_ERROR")
+
+
+def test_t1_takes_only_the_aml_result() -> None:
+    with pytest.raises(ValueError):
+        transaction_alert(_aml(0.9, check="txn_anomaly"), _thresholds(0.8))
+
+
+def test_an_alert_window_cannot_end_before_it_starts() -> None:
+    t0 = datetime(2022, 9, 2, tzinfo=UTC)
+    t1 = datetime(2022, 9, 1, tzinfo=UTC)
+    with pytest.raises(ValidationError):
+        Alert(
+            alert_id="a",
+            account_id="acc",
+            window_start=t0,
+            window_end=t1,
+            opened_at=t0,
+            transaction_ids=["t"],
+            score=0.9,
+            threshold=0.8,
+        )

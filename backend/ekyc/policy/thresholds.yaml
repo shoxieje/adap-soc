@@ -1,7 +1,8 @@
 # Policy thresholds (architecture §6). Schema: ekyc/contracts/thresholds.py.
 #
 # Every threshold is chosen on a VALIDATION split and reported on a TEST split (eval-plan §1.1).
-# A change here changes the policy version (the file hash is part of Decision.policy_version)
+# A change here changes the policy version (a hash of the validated values is part of
+# Decision.policy_version)
 # and needs an experiment-log row. `null` = not tuned yet.
 
 required_checks:  # all must be present and `pass` for GREEN (R5)
@@ -21,19 +22,15 @@ checks:
   ocr:            {direction: higher_is_safer,   threshold: null}  # #2  M1, W2: field confidence
   cccd_rules:     {direction: higher_is_safer,   threshold: null}  # #3  M1, W3: rules, no score
   forgery:        {direction: higher_is_riskier, threshold: null, hard_threshold: null}  # #4 M1, W4
-  face_match:     {direction: higher_is_safer,   threshold: null}  # #5  M2, W2: LFW tuning split
-  liveness:       {direction: higher_is_safer,   threshold: null}  # #6  M2, W3: CelebA-Spoof
-  deepfake:       {direction: higher_is_riskier, threshold: null}  # #7  M2, report-only (R2b)
-  blacklist:      {direction: higher_is_riskier, threshold: null}  # #8  M1, W3: fuzzy match score
-  duplicate_face: {direction: higher_is_riskier, threshold: null}  # #9  M2, W3: cosine to nearest other applicant
+  face_match:     {direction: higher_is_safer,   threshold: null}  # #5  M1, W2: LFW tuning split
+  liveness:       {direction: higher_is_safer,   threshold: null}  # #6  M1, W3: CelebA-Spoof
+  deepfake:       {direction: higher_is_riskier, threshold: null}  # #7  M1, report-only (R2b)
+  blacklist:      {direction: higher_is_riskier, threshold: null}  # #8  M2, W3: fuzzy match score
+  duplicate_face: {direction: higher_is_riskier, threshold: null}  # #9  M1, W3: cosine to nearest other applicant
   attempt_pattern: {direction: higher_is_riskier, threshold: null} # #10 M2, W3
-  txn_anomaly:    {direction: higher_is_riskier, threshold: null}  # #11 M3, W2
-  graph_features: {direction: higher_is_riskier, threshold: null}  # #12 M3, W4
+  aml:            {direction: higher_is_riskier, threshold: null}  # #12 M3: T1 threshold = score at validation false-alarm rate 0.1%, chosen W5
 
 retry_budgets:  # architecture §6; hard fail = no retry
   quality_per_step: 5
   face_liveness_retakes: 2
   attempts_per_id_number_24h: 5
-
-transactions:
-  alert_score: null  # T1: #11 score at the operating point chosen in W5

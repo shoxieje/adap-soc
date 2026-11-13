@@ -1,6 +1,6 @@
 # Architecture overview
 
-> Owner: Nguyễn Ngọc Quang · Last updated: 2026-11-10 · Status: **Draft v2** (rebuilt from [brief](../product/brief.md))
+> Owner: Nguyễn Ngọc Quang · Last updated: 2026-11-13 · Status: **Draft v1** (from the [brief](../product/brief.md))
 > Stack follows the brief's suggestions unless a decision in the [decision log](../logs/decision-log.md) says otherwise.
 
 ## 1. System context
@@ -19,9 +19,8 @@ flowchart LR
   G -- explanation text only --> HQ
   POL -->|GREEN| ACT[Activate account]
   POL -->|AMBER/RED| HQ[HITL queue]
-  TX[Transactions] --> TM[#11 XGBoost+SHAP + velocity rules]
-  TX --> GR[#12 graph features]
-  TM & GR --> ALERT[Alert] --> INV[Investigator agent] -- tools --> FIN[Deterministic finance/graph tools]
+  TX[Transactions] --> AML[#12 AML detector: graph features + velocity rules, XGBoost+SHAP]
+  AML --> ALERT[Alert] --> INV[Investigator agent] -- tools --> FIN[Deterministic finance/graph tools]
   INV -- note only --> HQ
   RV --> HQ -->|reviewer decision| ACT2[Activate / reject / lock]
   CK & POL & G & INV & HQ --> AUD[(Audit log, hash-chained)]
@@ -45,8 +44,8 @@ flowchart LR
 | Checks B: Person | Face match, liveness, deepfake, duplicate face | InsightFace, Silent-Face (MiniFASNet), HF deepfake checkpoint, pgvector | M1 | `checks/person/` |
 | Blacklist #8 | Simulated sanctions-format list, fuzzy match | rapidfuzz | M2 | `checks/blacklist/` |
 | Check: Attempts | Retry / attempt pattern over the profile history | Rules | M2 | `checks/attempts/` |
-| Transactions | PaySim pipeline, XGBoost + SHAP, velocity rules | XGBoost, SHAP, pandas | M3 | `risk/txn/` |
-| Graph | Graph features on PaySim's sender→receiver graph (fan-in/out, hubs) → added to #11; graph model on IBM AML HI-Small; Elliptic benchmark. Features are computed per time window with pandas group-bys; NetworkX only on sampled neighbourhoods (≈5 M edges do not fit a laptop for cycle search; spike in W3) | pandas, NetworkX, XGBoost | M3 | `risk/graph/` |
+| AML detector | #12, the live transaction model and the top priority: per-account graph features per time window on IBM AML HI-Small (fan-in/out, scatter-gather, cycles, hubs) + velocity rules (`rules.py`) → XGBoost + SHAP; Elliptic benchmark #12b. Features are computed per time window with pandas group-bys; NetworkX only on sampled neighbourhoods (≈5 M edges do not fit a laptop for cycle search; spike in W2) | pandas, NetworkX, XGBoost | M3 | `risk/aml/` |
+| Fraud detector | #11, offline (L1 only): PaySim pipeline, XGBoost + SHAP, the velocity rules from `risk/aml/rules.py` that apply; IEEE-CIS benchmark #11b | XGBoost, SHAP, pandas | M3 | `risk/txn/` |
 | Drift monitor | PSI on features and scores, alert rate per time window (E5) | pandas | M3 | `risk/drift/` |
 | Transaction replay | Replays a transaction window in time order through scoring → alerts (demo and L2 transaction leg) | Python | M3 | `risk/replay/` |
 | Finance tools | Exact arithmetic on money (Decimal), aggregates, account summaries | Python `Decimal`, SQL | M3 | `risk/tools/` |
@@ -91,8 +90,8 @@ liveness_challenge (server picks, D-035) → selfie_clip → face_quality ──
 | 8 | A | Blacklist (simulated) | rapidfuzz on normalised name + DOB + ID | Code | Seeded hits incl. diacritic / typo variants | Yes |
 | 9 | B | Duplicate face across applicants | pgvector nearest neighbour on face embeddings | Code | Synthetic duplicates | Yes |
 | 10 | — | Attempt pattern | Rules on profile history | Code | Scenario cases | Yes |
-| 11 | D | Transaction anomaly | XGBoost + SHAP + velocity rules | **Train** | PaySim test split; IEEE-CIS | Yes |
-| 12 | D | Money-laundering graph features | NetworkX features → XGBoost + SHAP | **Train** | PaySim (lift over #11); IBM AML HI-Small; Elliptic | Yes |
+| 11 | D | Fraud / transaction anomaly (offline, L1 only) | XGBoost + SHAP + velocity rules | **Train** | PaySim test split; IEEE-CIS | Yes |
+| 12 | D | Money laundering (AML): the live transaction detector, top priority | Graph features (pandas, NetworkX) + velocity rules → XGBoost + SHAP | **Train** | IBM AML HI-Small; Elliptic | Yes |
 
 ### 4.1 CCCD ID-number rules (check #3)
 The 12-digit number has **no official checksum**. We validate its structure (Circular 59/2021/TT-BCA, **verify against the original text**):
@@ -121,7 +120,8 @@ class Decision(BaseModel):     # produced ONLY by policy/ or a reviewer
     case_id: str
     outcome: Literal["GREEN", "AMBER", "RED"]
     decided_by: Literal["policy", "reviewer"]
-    rule_trace: list[RuleHit]   # e.g. RuleHit(rule="R3", inputs={"face_match": 0.41}, effect="AMBER")
+    rule_trace: list[RuleHit]   # e.g. RuleHit(rule="R3", inputs={"face_match": 0.41}, effect="AMBER", flag="FACE_MISMATCH")
+    flags: list[Flag]           # why AMBER / RED (§6.1), RED reasons first; empty exactly when GREEN
     policy_version: str
 
 class PlannerAction(BaseModel):  # the ONLY thing the planner LLM may output
@@ -142,9 +142,93 @@ Also frozen at C0: `ApplicantProfile`, `Case` (HITL lifecycle: open → in_revie
 | R4 | Retry budget exhausted, or attempt pattern flagged | **AMBER** → HITL (RED if combined with R1/R2) |
 | R5 | All checks `pass` | **GREEN** → activate |
 | R6 | Anything else: a `fail` or `error` not covered above, or a required check missing | **AMBER** → HITL (so nothing uncovered can reach GREEN) |
-| T1 | Transaction score ≥ alert threshold, a velocity rule hit or a graph flag | Alert → HITL. **Never auto-lock.** |
+| T1 | AML score (#12) ≥ its threshold (`checks.aml`: the score at validation false-alarm rate 0.1%), or a #12 error / non-finite score (`CHECK_ERROR`); one alert per sending account per scoring window, listing the receiving accounts. Velocity-rule hits are #12 features and evidence on the alert, not a trigger | Alert → HITL. **Never auto-lock.** |
 
 Retry budgets (`thresholds.yaml`): quality ≤ 5 per step with specific guidance; face / liveness ≤ 2 retakes; hard fail = no retry; across sessions ≤ 5 attempts per ID number per 24 h.
+
+**Three outcomes, on purpose.** GREEN is the only outcome that activates an account. AMBER and RED both go to a reviewer, but they tell the reviewer different things: RED = **evidence of fraud** (confirm and reject), AMBER = **uncertain** (look and decide). Folding AMBER into GREEN would activate borderline cases without a human (the brief forbids it); folding it into RED would label genuine applicants with a dim selfie as fraud and hide real fraud in the noise.
+
+### 6.1 Reason flags
+Policy sets one flag per rule hit, from the check that fired it (a check that hard-fails is RED under R1 whatever its flag). `Decision.flags` lists each flag once, so several errors show as one `CHECK_ERROR`; the rule trace keeps each one. `evaluate` rejects any check that is not an onboarding check. The reviewer sees the flags with the rule trace; the applicant never does (anti-probing, F6). Code: `ekyc/contracts/decision.py` (`Flag`), `ekyc/policy/engine.py`.
+
+| Flag | From | Typical effect |
+|---|---|---|
+| `BLACKLISTED` | #8 blacklist | RED (R1) |
+| `DUPLICATE_IDENTITY` | #9 same face under another ID | RED (R1); AMBER if grey |
+| `FORGED_DOCUMENT` | #4 forgery / recapture | RED (R1); AMBER if grey |
+| `ID_RULE_VIOLATION` | #3 CCCD rules | RED (R1) on hard_fail; AMBER (R6) on fail; a retake under R1b when OCR is grey and nothing else is RED |
+| `FACE_MISMATCH` | #5 face match | RED after the retakes (R2); AMBER if grey |
+| `SPOOF_SUSPECTED` | #6 liveness | RED after the retakes (R2); AMBER if grey |
+| `DEEPFAKE_SUSPECTED` | #7 deepfake | AMBER only (R2b) |
+| `SUSPICIOUS_ATTEMPTS` | #10 attempt pattern | AMBER (R4) |
+| `RETRY_EXHAUSTED` | #1 quality gate, budget used up | AMBER (R4); RED (R1) on hard_fail |
+| `OCR_UNCERTAIN` | #2 OCR | AMBER (R3, R6); RED (R1) on hard_fail |
+| `CHECK_ERROR` | any check returning `error` (under R2b, R4 or R6), and a #12 error or non-finite score in T1 | AMBER; T1: alert |
+| `CHECK_MISSING` | a required check that never ran | AMBER (R6) |
+
+### 6.2 Pseudocode: from the last upload to the outcome
+Everything below runs on the server after the card stills and the liveness clip are uploaded. Only the steps marked LLM call a language model, and none of them sets a number, a flag or the outcome.
+
+```text
+on capture_uploaded(case):                        # card stills (D-033) or liveness clip (D-035)
+    results = {}
+    loop:
+        step = planner.next(case, results)         # LLM: picks only among allowed edges (§3);
+                                                   #      fallback = fixed default order
+        match step.action:
+            run_check(c):
+                results[c] = CHECKS[c].run(input, thresholds.checks[c])   # deterministic:
+                                                   #   score, status, reasons, evidence
+                if results[c].status needs a retake and budget(c) left:
+                    ask_applicant(template(step.user_message_key))         # specific guidance
+                    wait for the new capture; continue
+            request_retake(c) | request_document(d):
+                ask_applicant(template(...)); wait; continue
+            finish:
+                break
+
+    verdict = policy.evaluate(case.id, results.values(), thresholds)       # pure function
+    audit.append(results, verdict)                                         # hash-chained
+
+    if verdict is RetakeRequest:                   # R1b: low-confidence OCR broke a rule
+        ask_applicant(template("retake_card")); restart from the card step
+        return
+
+    text = explainer(results, verdict)             # LLM: text only; claim-vs-status and
+           or template(results, verdict)           #   number-provenance checks, else template
+
+    if verdict.outcome == GREEN:
+        activate(case)                             # the only automatic activation
+        show_applicant("verified")
+    else:                                          # AMBER or RED
+        hitl.open_case(case, verdict.outcome, verdict.flags, verdict.rule_trace, text)
+        show_applicant("under review")             # same words for AMBER and RED (F6)
+
+policy.evaluate(results):                          # architecture §6, ekyc/policy/engine.py
+    if any check in results is not an onboarding check (#1-#10): raise error
+    hits = []
+    for r in results (sorted by check name):       # order never changes the outcome (S-14)
+        if r.status == pass: skip
+        flag = CHECK_ERROR if r.status == error else FLAG_BY_CHECK[r.check]   # one per check
+        if r.check == deepfake:                 hits += (R2b, AMBER, flag)
+        elif r.status == hard_fail:             hits += (R1,  RED,   flag)
+        elif r.status == fail and r.check in {face_match, liveness}:
+                                                hits += (R2,  RED,   flag)
+        elif r.check in {attempt_pattern, quality_gate}:
+                                                hits += (R4,  AMBER, flag)
+        elif r.status == grey:                  hits += (R3,  AMBER, flag)
+        else:                                   hits += (R6,  AMBER, flag)
+    for c in required_checks missing from results:
+        hits += (R6, AMBER, CHECK_MISSING)
+    others = hits without the cccd_rules hit
+    if cccd_rules failed and ocr is grey and no RED hit in others:
+        return RetakeRequest(trace = [R1b] + others)  # R1b; otherwise the cccd_rules hit stays
+    if no hits:
+        hits = [(R5, GREEN)]
+    outcome = RED if any RED else AMBER if any AMBER else GREEN
+    flags   = unique(flags of RED hits, then of AMBER hits)    # empty exactly when GREEN
+    return Decision(outcome, flags, rule_trace = hits, decided_by = policy)
+```
 
 ## 7. Safety mechanisms (enforcing the brief)
 | Brief constraint | Mechanism |

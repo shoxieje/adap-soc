@@ -12,7 +12,7 @@ Mỗi vai trò có input, output và success metric rõ ràng, theo khung của 
 | Lead | Brief, API + contract của M2, điểm số và cảnh báo của M1 / M3 | Frontend, auth 3 vai trò, kho ảnh mã hóa, VM + CI/CD, review mọi PR, điều hành họp | URL deploy đạt mọi checkpoint C0–C6; PR review trong 24 h; test phân quyền S-12 xanh; load test qua ở W5 |
 | M1 | Ảnh CCCD + selfie tổng hợp; MIDV, SIDTD, LFW, CelebA-Spoof; ngưỡng từ `cfg` | `CheckResult` cho #1–#7, #9; `gen_cccd.py`; bộ 500 hồ sơ L2 | Luật CCCD #3 100% unit test; OCR hơn baseline Tesseract; FAR / FRR, APCER / BPCER có CI 95%; L2 ≥ 95% thẻ giả, mặt giả vào HITL |
 | M2 | Upload từ frontend; `CheckResult` của M1; case memory; `thresholds.yaml` | `Decision` + rule trace; API, hồ sơ HITL, audit log; #8, #10; báo cáo L2 + ledger, bộ L3 | 100% tấn công dạng rule vào HITL; L3 0 vi phạm; tắt LLM kết quả giống hệt; audit replay 100% |
-| M3 | PaySim, IEEE-CIS, IBM AML, Elliptic; kết quả mọi check (cho L1) | Cảnh báo + điểm + SHAP; đặc trưng đồ thị #12; ghi chú investigator; drift report; harness L1 có CI | Báo động giả ở recall 80% tốt hơn velocity rule; đồ thị có lift so với #11; 0 số liệu không nguồn; 0 tài khoản bị khóa khi chưa duyệt |
+| M3 | IBM AML, Elliptic, PaySim, IEEE-CIS; kết quả mọi check (cho L1) | Cảnh báo rửa tiền + điểm + SHAP (#12); ghi chú investigator; drift report; harness L1 có CI | Recall ở ngân sách cảnh báo (tỷ lệ báo động giả 0,1%) tốt hơn velocity rule; đặc trưng đồ thị có lift trong #12; 0 số liệu không nguồn; 0 tài khoản bị khóa khi chưa duyệt |
 
 Chi tiết từng vai trò:
 
@@ -45,14 +45,14 @@ Chi tiết từng vai trò:
 - **S0:** đọc `service.py`, contract và policy; góp ý bản nháp contract; liệt kê các bảng DB cần có
 
 ### M3: rủi ro, điều tra & harness đánh giá (Lê Quang Huy)
-- Gian lận giao dịch: XGBoost + SHAP trên PaySim (#11) và IEEE-CIS (#11b), velocity rule
-- Đặc trưng đồ thị #12, mô hình IBM AML #12b, benchmark Elliptic #12c
+- Phát hiện rửa tiền (ưu tiên cao nhất, chạy live): mô hình AML #12 trên IBM AML HI-Small (đặc trưng đồ thị + velocity rule → XGBoost + SHAP); benchmark Elliptic #12b
+- Gian lận giao dịch (chỉ đánh giá offline, L1): XGBoost + SHAP trên PaySim (#11) và IEEE-CIS (#11b)
 - Investigator agent và các tool tài chính chỉ đọc (tính bằng `Decimal`)
 - Replay giao dịch, drift monitor (E5), nhánh giao dịch của L2
 - Harness metric L1 dùng chung (tỷ lệ báo động giả ở recall cố định, bootstrap CI); dataset và tài liệu dữ liệu
-- **Module:** `backend/ekyc/risk/` (`txn`, `graph`, `tools`, `replay`, `drift`), `backend/ekyc/agent/investigator/`, `eval/metrics.py`, `eval/l1/`, `docs/tech/data.md`
+- **Module:** `backend/ekyc/risk/` (`aml`, `txn`, `tools`, `replay`, `drift`), `backend/ekyc/agent/investigator/`, `eval/metrics.py`, `eval/l1/`, `docs/tech/data.md`
 - **Hợp nếu bạn thích:** ML dạng bảng, dữ liệu mất cân bằng, đồ thị, thống kê đánh giá (pandas, XGBoost, SHAP, NetworkX)
-- **S0:** tham gia IEEE-CIS; tải PaySim, IBM AML HI-Small, Elliptic; EDA PaySim; hỗ trợ M1 tải dataset
+- **S0:** tải IBM AML HI-Small, Elliptic, PaySim; tham gia IEEE-CIS; EDA IBM AML; hỗ trợ M1 tải dataset
 
 ## Đăng ký
 

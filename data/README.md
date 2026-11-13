@@ -12,7 +12,7 @@ Holds download scripts, generators and manifests only. **No data in git.**
 | `gen_applicants.py` | Synthetic L2 applicant set (M2) | yes |
 | `make_capture.py` | A `LivenessCapture` folder from a clip or a folder of frames, for #6 before the real upload exists (D-035) | yes |
 | `manifests/` | Split definitions and dataset versions (small text files) | yes |
-| `raw/` | Downloaded datasets (PaySim, IEEE-CIS, CelebA-Spoof, MIDV-500, SIDTD, LFW...) | **no** (git-ignored) |
+| `raw/` | Downloaded datasets (IBM AML, Elliptic, PaySim, IEEE-CIS, CelebA-Spoof, MIDV-500, SIDTD, LFW...) | **no** (git-ignored) |
 | `generated/` | Generated cards, applicants, augmentations | **no** (git-ignored) |
 | `weights/` | Model weights and checkpoints | **no** (git-ignored) |
 
