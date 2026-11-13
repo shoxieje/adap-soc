@@ -37,7 +37,7 @@ flowchart LR
 | Web | Applicant capture wizard (live camera, on-device guidance hints, auto-capture; D-033), reviewer console, admin | React + Vite + TypeScript; MediaPipe Tasks Vision (selfie hints) | Lead | `web/` |
 | API & auth | Routes, JWT sessions, roles (applicant / reviewer / admin) | FastAPI | M2 (routes, DB models); Lead (auth / roles) | `api/` |
 | Storage | Postgres tables, pgvector, encrypted image store (AES-GCM, key from env / secret manager) | PostgreSQL 18 + pgvector, MinIO or local volume | Lead | `storage/` |
-| Onboarding agent | LangGraph graph, planner + explainer nodes, Postgres checkpointer (= case memory) | LangGraph, LLM API (D-009) | M2 | `agent/onboarding/` |
+| Onboarding agent | LangGraph graph, planner + explainer nodes, Postgres checkpointer (= case memory) | LangGraph, LLM API (Claude Opus for the demo, Gemini nightly; D-009) | M2 | `agent/onboarding/` |
 | Investigator agent | Alert investigation with read-only deterministic tools | LangGraph | M3 | `agent/investigator/` |
 | Guardrails | Output schema, claim-vs-status check (VI + EN), number provenance, tool allow-list, import-boundary test | Python | M2 | `agent/guardrails/` |
 | Checks A: Document | Quality gate, OCR, CCCD rules, forgery / recapture | OpenCV, PaddleOCR + VietOCR, Tesseract (baseline), EfficientNet / MobileNet, rapidfuzz | M1 | `checks/document/` |
@@ -253,5 +253,5 @@ policy.evaluate(results):                          # architecture §6, ekyc/poli
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |
 
 ## 9. Open questions
-- [ ] D-009 LLM provider · D-016 deepfake eval set
+- [ ] D-016 deepfake eval set
 - [ ] Do applicants see SHAP / rule-trace detail, or only reviewers? (Proposal: reviewers only.)

@@ -6,7 +6,7 @@
 ## Models
 | ID | Model | Used for | Train / reuse | Licence | Threshold (`thresholds.yaml`) | Owner |
 |---|---|---|---|---|---|---|
-| LLM-1 | **TBD (D-009)**: needs tool calling, structured output, good Vietnamese | Planner, explainer, investigator | API, no fine-tune | Provider ToS | n/a | M2 |
+| LLM-1 | **Claude Opus 5.5** (`claude-opus-5-5`): demo and final checkpoint. **Gemini**: nightly runs (model id pinned here when the adapter lands). Development: each member's own choice. D-009 | Planner, explainer, investigator | API, no fine-tune | Provider ToS | n/a | M2 |
 | QG-1 | OpenCV (Laplacian variance, glare ratio) + card detector | #1 quality gate | Code | ✅ OpenCV Apache-2.0 | blur / glare **TBD** | M1 |
 | OCR-1 | PaddleOCR (text detection) + VietOCR `vgg_transformer` (recognition) | #2 OCR | Reuse | ⚠️ PaddleOCR Apache-2.0; VietOCR weights: check repo | field confidence **TBD** | M1 |
 | OCR-B0 | Tesseract with `vie` traineddata | #2 baseline (named in the brief) | Reuse | ✅ Apache-2.0 | — | M1 |

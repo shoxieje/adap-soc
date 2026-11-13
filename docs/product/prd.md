@@ -251,10 +251,10 @@ The brief asks to "rigorously test the false-alarm rate and safety on standard b
 | Genuine applicant stuck in a capture loop (F17, F19) | High false-reject rate | Manual shutter, specific retake guidance, low-confidence OCR → retake not fail, budget → HITL |
 | Models do not fit in the host's memory | Demo cannot run all checks | Memory smoke test with all real models at C2 (W3) |
 | AML graph features too slow on ≈5 M transactions | The top-priority detector lands late | Features per time window with pandas group-bys; NetworkX only on sampled neighbourhoods (cycles); memory spike in W2 |
-| Open decisions slip (D-009, D-016) | Late integration and deploy | `DisabledLLM` default and stub-first skeleton keep work moving; close at the W1 sync |
+| Open decisions slip (D-016) | Late integration and deploy | `DisabledLLM` default and stub-first skeleton keep work moving; close at the W1 sync |
 
 ## 11. Open questions
-- [ ] D-009 LLM provider · D-016 deepfake eval set (D-036 rules out sets that need an application)
+- [ ] D-016 deepfake eval set (D-036 rules out sets that need an application)
 - [ ] D-034, for C0 (M2): where the applicant's field corrections live, which value the checks use, and whether an edit is a confidence warning (R3 → AMBER)
 - [ ] D-035 (M1): which actions go in the liveness challenge pool
 - [ ] Do applicants see SHAP / rule-trace detail, or only reviewers? (Proposal: reviewers only.)

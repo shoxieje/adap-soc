@@ -1,6 +1,7 @@
-"""The thin LLM interface. The provider is undecided (D-009); no vendor SDK is imported here.
+"""The thin LLM interface. No vendor SDK is imported here.
 
-A provider adapter implements `LLMClient` in its own module once D-009 is decided. Every
+Each provider (D-009: Claude Opus for the demo and the final checkpoint, Gemini for the nightly
+runs, each member's own choice in development) is an adapter that implements `LLMClient` in its own module. Every
 caller handles `LLMUnavailable` by falling back to a fixed, deterministic path, so the
 system runs end to end with the LLM switched off (eval-plan S-6, ablation "LLM off").
 """
@@ -32,7 +33,7 @@ class LLMClient(Protocol):
 
 
 class DisabledLLM:
-    """LLM switched off: every call falls back. The default until D-009 is decided."""
+    """LLM switched off: every call falls back. The default (`LLM_PROVIDER=disabled`)."""
 
     def structured(
         self, *, prompt_id: str, data: Mapping[str, Any], schema: type[T]
