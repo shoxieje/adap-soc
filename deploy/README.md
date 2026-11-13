@@ -12,7 +12,7 @@ The compose files stay at the repo root, where Docker Compose finds them:
 | `compose.yml` | Shared stack: Traefik, Postgres + pgvector, Adminer, backend (serves the built frontend) |
 | `compose.override.yml` | Local development, loaded automatically: ports, live reload, Mailpit, Playwright |
 | `compose.deploy.yml` | The host: the stack behind `cloudflared` (the tunnel service replaces Traefik's Let's Encrypt setup in the W1 deploy). `docker compose -f compose.yml -f compose.deploy.yml up -d` |
-| `.github/workflows/deploy-docker-compose.yml` | Manual deploy on a self-hosted runner on the host (from the template). CD on tag: M2, W2 |
+| `.github/workflows/deploy-docker-compose.yml` | Manual deploy on a self-hosted runner on the host (from the template). CD on tag: Lead, W2 |
 
 Upstream guides kept from the template: [development.md](development.md),
 [docker-compose.md](docker-compose.md). Nightly evals run on the host by cron against `main`,

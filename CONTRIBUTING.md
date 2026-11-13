@@ -25,9 +25,8 @@ bun run dev                                                           # frontend
 ## Work
 
 1. Branch from `main`: `<slice>/<short-topic>`, e.g. `m2/face-match-threshold`.
-2. Stay in your slice (`docs/team/raci.md`). A change in someone else's slice gets that owner as a
-   reviewer.
+2. Stay in your slice (`docs/team/raci.md`). A change in someone else's slice: say so in the PR and
+   tell that owner.
 3. `make check` green, then open a PR. CI runs `make check`, the template's integration tests and
-   the attribution check. One approval to merge; the Lead approves anything under
-   `backend/ekyc/contracts/`, the import-linter contracts or `.github/`.
+   the attribution check. The Lead reviews and merges every PR.
 4. Squash-merge. Delete the branch.

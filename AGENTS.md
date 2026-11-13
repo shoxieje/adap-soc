@@ -60,10 +60,10 @@ must give the same outcomes with the LLM off. The provider is undecided (D-009):
 
 ## How we work
 
-- **Your slice.** Work in the slice you own (RACI). A change in another slice gets that owner as
-  PR reviewer. Package READMEs name the owner.
-- **Branches and PRs.** Branch from `main` (`<slice>/<topic>`), `make check` green, open a PR, one
-  approval, squash-merge. Never push to `main`. Details: [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Your slice.** Work in the slice you own (RACI). A change in another slice: say so in the PR and
+  tell that owner. Package READMEs name the owner.
+- **Branches and PRs.** Branch from `main` (`<slice>/<topic>`), `make check` green, open a PR; the
+  Lead reviews and squash-merges. Never push to `main`. Details: [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Think before coding.** State assumptions. If a request has two readings, say which you took.
   If something is unclear, name it rather than guess past it.
 - **Simplest thing that works.** No option, flag, abstraction or dependency the docs do not ask

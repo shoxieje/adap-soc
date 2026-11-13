@@ -17,7 +17,7 @@
 | R-013 | 2026-11-10 | Risk | Only 6 weeks; any slipped week has no slack | H | H | Checkpoints C0–C4 are hard; raise slips at the Friday sync; rebalance people; half-week buffer in W6 | Lead | ongoing | Open |
 | R-014 | 2026-11-10 | Risk | M1 carries all seven image-based checks and both generators; W3 is the heaviest week | H | M | Pretrained reuse for #5–#7; M3 helps with dataset preparation in S0–W2; forgery training starts W3; check hours at each sprint planning | Lead | W1 | Open |
 | R-012 | 2026-11-10 | Risk | Forgery model overfits SIDTD (non-Vietnamese layouts) | M | M | Add synthetic-CCCD forgeries to training and test; report separately | M1 | W5 | Open |
-| R-015 | 2026-11-10 | Risk | The Lead reviews every PR and owns frontend + deploy: review becomes the bottleneck | H | H | Small PRs; two review windows a day; 24 h rule with peer approval outside contracts / policy / guardrails (roadmap); M2 is technical deputy | Lead | W1 | Open |
+| R-015 | 2026-11-10 | Risk | The Lead reviews every PR and owns frontend + deploy: review becomes the bottleneck | H | H | Small PRs; two review windows a day (roadmap); M2 is technical deputy | Lead | W1 | Open |
 | R-016 | 2026-11-10 | Risk | SIDTD access or licence blocks the forgery model | M | H | Verify in S0; fallback = own forgeries on synthetic cards + phone recaptures | M1 | S0 | Open |
 | R-017 | 2026-11-10 | Risk | Graph features on ~5 M edges do not fit a laptop | M | M | Windowed pandas features; W2 spike before the W3 build | M3 | W2 | Open |
 | R-019 | 2026-11-10 | Risk | Roster empty: capacity per person unknown, so the allocation is unproven | H | H | Fill the roster in S0; first sprint planning does a capacity check | Lead | S0 | Open |
