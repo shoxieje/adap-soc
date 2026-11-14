@@ -16,7 +16,8 @@ The only thing modules share. One module per object; nothing is re-exported from
 | `case.py` | `Case` | first draft: open -> in_review -> decided |
 | `audit.py` | `AuditEvent` | first draft: prev_hash, hash, actor, type, payload_ref |
 | `alert.py` | `Alert`, `InvestigationNote` | first draft |
-| `liveness.py` | `LivenessCapture`, `LivenessFrame` | D-035: the Lead -> M1 handoff for #6 |
+| `capture.py` | `CardCapture` | D-033: one card side as uploaded, the Lead -> M1 handoff for #1-#4 |
+| `liveness.py` | `LivenessCapture`, `LivenessFrame` | D-035: the Lead -> M1 handoff for #5-#7, #9 |
 | `thresholds.py` | `Thresholds` (schema of `policy/thresholds.yaml`) | first draft |
 
 Rules: models are frozen and reject unknown fields. They carry references, never raw images or

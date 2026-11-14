@@ -72,7 +72,7 @@ liveness_challenge (server picks, D-035) → selfie_clip → face_quality ──
                            ▼
             policy (deterministic) → explainer (text only) → GREEN: activate | AMBER/RED: HITL
 ```
-- **`doc_upload` receives the card stills the wizard captured from the live camera** (D-033). **`selfie_clip` receives the recorded challenge clip and one full-resolution still** (D-035); the server picks the frames it analyses and keeps the still plus at most 4 audit frames. The browser's live hints help the applicant frame the shot; they are not checks and never reach the graph or the policy.
+- **`doc_upload` receives the card stills the wizard captured from the live camera** (D-033). **`selfie_clip` receives the recorded challenge clip and one still grabbed from inside the recording** (D-035); the server picks the frames it analyses and keeps the still plus at most 4 audit frames. The browser's live hints help the applicant frame the shot; they are not checks and never reach the graph or the policy.
 - **The planner chooses only among allowed edges.** Its output is a schema-validated `PlannerAction` (`run_check | request_retake | request_document | finish`). It has no `approve`, `reject` or `lock` action.
 - **Fallback:** if the LLM fails or times out, a fixed default order runs. Policy is unaffected (baseline B3).
 - **Case memory:** the LangGraph checkpointer persists graph state per applicant. The `ApplicantProfile` table keeps prior sessions, attempts and decisions across sessions.
@@ -248,6 +248,7 @@ policy.evaluate(results):                          # architecture §6, ekyc/poli
 | Deploy | One host, the Lead's machine (CPU serving, all models loaded at once, estimated at a few GB; D-013), Docker Compose, public HTTPS URL through a named Cloudflare Tunnel, deployed in W5 for the rehearsal and the demo; until then the same compose stack runs locally. Memory smoke test with all real models loaded at C2 (W3); load test in W5 |
 | Nightly evals | Run on the host (cron) against `main`, not on hosted CI runners: the models and datasets are too large for them |
 | Environments | `local` (compose) until W5; `prod-demo` (the host) from W5, deployed by the manual workflow. |
+| Retries | Every write is idempotent (D-039): a route that changes state takes an `Idempotency-Key` and runs through `app.api.idempotency.once()`; the browser sends it through `sendOnce()`, which retries a lost answer with the same key. A retry replays the first answer and never does the work twice. `tests/safety/test_idempotent_writes.py` fails on a write route without the key |
 | Onboarding latency | p95 per check logged in `CheckResult.latency_ms`; end-to-end target **TBD** in W5 |
 | Batch mode | `eval/run_batch.py` calls the **same service layer** as the API (no UI), with LLM-response caching and fixed seeds |
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |

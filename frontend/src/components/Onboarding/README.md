@@ -1,0 +1,34 @@
+# Onboarding wizard
+
+**Owner:** Lead.
+
+Consent → card front → card back → liveness selfie → result. The captures are real: each goes
+to `/api/v1/captures` (backend `ekyc/capture/`) and comes back as a capture id. The processing
+and the result are simulated until the onboarding API (M2) runs the checks on those ids.
+
+Everything computed in the browser is **guidance only** (D-033): it never becomes a check and
+is never uploaded. The server re-derives everything (#1, #4-#7).
+
+| Module (`camera/`)               | What                                                                                                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cardDetect.ts`                  | The card's four corners: Sobel → oriented Hough → quads scored on the ID-1 aspect, edge support and consistent edge contrast                             |
+| `cardQuality.ts`                 | On the straightened card: sharpness of the text tiles at 10 px/mm, exposure, glare blobs                                                                 |
+| `cardHints.ts`                   | Corner tracking, the one hint to show (in priority order), the best-frame score                                                                          |
+| `faceHints.ts`, `faceMeasure.ts` | Selfie: pose (matrix size, landmark direction), framing, light on the face, sharpness, soft glasses / mask cues                                          |
+| `liveness.ts`                    | The challenge as the browser runs it: pre-roll, the server's steps, completion (advances the prompt only), discards; a timed mode without the face model |
+| `recorder.ts`                    | `MediaRecorder`: VP8 WebM on Chrome, H.264 MP4 on Safari                                                                                                 |
+| `sampler.ts`, `debounce.ts`      | ~8 samples a second tied to video frames; hints shown after 2 samples and held 600 ms                                                                    |
+
+Card: the whole card must sit inside the on-screen rectangle (every corner, within 5% of its
+width) and fill 80-105% of its width; otherwise "Move the card into the frame", "Move closer" or
+"Move back". After ~1.25 s of hint-free samples the best-scored frame is uploaded whole
+(uncropped, JPEG 0.95). The shutter appears after 20 s. Selfie: when framed, the server opens a
+session (`{nonce, challenge, cap_ms}`), the challenge is recorded as one clip with a still
+grabbed at "look straight", and both are uploaded against the nonce.
+
+**Tuning:** every threshold is an initial guess. In a dev build the overlay shows the numbers
+and "save log" downloads a JSONL of per-sample measures (numbers only). Tune on a mid-range
+Android phone, an iPhone and a 720p laptop webcam. `bun test src` runs the unit tests.
+
+Not verified yet on a real device: the card detector on real backgrounds, the head-pose
+directions, Safari's MP4 rotation on the server.

@@ -52,6 +52,13 @@ the final checkpoint, Gemini for the nightly runs, your own choice in developmen
   `data/weights/` (git-ignored). Commit download scripts, generators and manifests.
 - **Every synthetic CCCD carries a visible "MẪU / SPECIMEN – SYNTHETIC" watermark**, on our own
   card layout, never a copy of the official design.
+- **Every write is idempotent (D-039).** A route that changes state (an upload, the onboarding
+  run, a reviewer decision, an alert action) takes `key: IdempotencyKey`, does its work in a
+  function that does not commit, and returns `once(session, owner_id=..., scope="<area>.<action>",
+  key=key, request=request_hash(...), work=...)` from `app/api/idempotency.py`. The frontend
+  calls it through `sendOnce()` (`src/lib/idempotent.ts`). `tests/safety/test_idempotent_writes.py`
+  fails on a write route without the key. A lock on the `user` row inside the work is `FOR NO KEY
+  UPDATE`: the claim already holds the row's key-share lock, and `FOR UPDATE` deadlocks.
 - **No secrets in git.** `.env` stays local; `.env.example` holds placeholders only.
 - **Nothing sensitive reaches the LLM:** no images, full ID numbers, full names or addresses
   (masked ID = last 3 digits). User and OCR fields go in as typed data, never concatenated into

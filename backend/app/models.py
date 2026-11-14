@@ -1,8 +1,10 @@
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 from pydantic import EmailStr, model_validator
+from sqlalchemy import JSON, Column, DateTime
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -121,6 +123,63 @@ class ItemsPublic(SQLModel):
     count: int
 
 
+class CaptureKind(StrEnum):
+    card_front = "card_front"
+    card_back = "card_back"
+    liveness = "liveness"
+
+
+class Capture(SQLModel, table=True):
+    """Which captures an applicant uploaded. The record itself (`CardCapture` or
+    `LivenessCapture`) and its images are in the encrypted image store under the same id."""
+
+    id: str = Field(primary_key=True, max_length=32)  # the capture_id
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    kind: CaptureKind
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+
+class LivenessSession(SQLModel, table=True):
+    """One liveness challenge (D-035). The id is the nonce; it is consumed by the first
+    upload, accepted or not."""
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    # [{"action": "turn_left", "gap_ms": 700}, ..., {"action": "straight", "gap_ms": 0}]
+    challenge: list[dict[str, str | int]] = Field(
+        sa_column=Column(JSON, nullable=False)
+    )
+    cap_ms: int
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    consumed_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    capture_id: str | None = Field(default=None, max_length=32)
+    rejection: str | None = Field(default=None, max_length=64)  # CaptureRejected.code
+
+
+class ChallengeStepPublic(SQLModel):
+    action: str
+    gap_ms: int
+
+
+class LivenessSessionPublic(SQLModel):
+    nonce: uuid.UUID
+    challenge: list[ChallengeStepPublic]
+    cap_ms: int
+
+
+class CapturePublic(SQLModel):
+    capture_id: str
+    kind: CaptureKind
+
+
 # Generic message
 class Message(SQLModel):
     message: str
@@ -140,3 +199,24 @@ class TokenPayload(SQLModel):
 class NewPassword(SQLModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
+
+
+class IdempotencyRecord(SQLModel, table=True):
+    """One write done once (D-039): the answer a retry with the same key gets back.
+    Written only through `app.api.idempotency.once()`."""
+
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id", primary_key=True, ondelete="CASCADE"
+    )
+    scope: str = Field(
+        primary_key=True, max_length=64
+    )  # the action, e.g. "capture.card"
+    key: str = Field(primary_key=True, max_length=128)
+    request_hash: str = Field(max_length=64)  # sha256 hex of the request
+    status_code: int | None = None  # null only inside the claiming transaction
+    response: dict[str, Any] | list[Any] | None = Field(
+        default=None, sa_column=Column(JSON)
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )

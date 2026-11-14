@@ -21,6 +21,9 @@ dependencies = [
     # ekyc domain package
     "pyyaml>=6.0.2,<7.0.0",
     "langgraph>=1.0.0,<2.0.0",
+    "av>=15",
+    "pillow>=11",
+    "cryptography>=44",
 ]
 
 [dependency-groups]
@@ -108,7 +111,7 @@ exclude_type_checking_imports = true
 
 [[tool.importlinter.contracts]]
 id = "S-13-llm-layer"
-name = "S-13: the LLM layer (ekyc.agent) reaches no policy, risk, check, HITL, storage, weights, API or Decision code"
+name = "S-13: the LLM layer (ekyc.agent) reaches no policy, risk, check, HITL, storage, capture, weights, API or Decision code"
 type = "forbidden"
 source_modules = ["ekyc.agent"]
 forbidden_modules = [
@@ -117,6 +120,7 @@ forbidden_modules = [
     "ekyc.checks",
     "ekyc.hitl",
     "ekyc.storage",
+    "ekyc.capture",
     "ekyc.service",
     "ekyc.weights",
     "ekyc.contracts.decision",
@@ -134,6 +138,7 @@ source_modules = [
     "ekyc.hitl",
     "ekyc.audit",
     "ekyc.storage",
+    "ekyc.capture",
 ]
 forbidden_modules = ["ekyc.agent"]
 
@@ -157,6 +162,7 @@ forbidden_modules = [
     "ekyc.hitl",
     "ekyc.audit",
     "ekyc.storage",
+    "ekyc.capture",
     "ekyc.service",
     "app",
 ]

@@ -10,7 +10,9 @@ let loading: Promise<FaceLandmarker> | null = null
 /**
  * One FaceLandmarker for the page, created on first use. GPU when the browser offers it,
  * otherwise CPU. Runs on the main thread at the sampling rate (~8 fps); move it to a web
- * worker if low-end phones stutter.
+ * worker only if the dev overlay shows the need (tasks-vision loads its wasm glue with
+ * `importScripts`, so it needs a classic worker under Vite). The card's back step also uses
+ * it once, to see whether a face is printed on the card (the front shown by mistake).
  */
 export function loadFaceLandmarker(): Promise<FaceLandmarker> {
   loading ??= (async () => {
@@ -20,6 +22,8 @@ export function loadFaceLandmarker(): Promise<FaceLandmarker> {
         baseOptions: { modelAssetPath: MODEL_PATH, delegate },
         runningMode: "VIDEO",
         numFaces: 2, // enough to tell "only you in the frame"
+        outputFacialTransformationMatrixes: true, // head pose
+        outputFaceBlendshapes: true, // eyes open, mouth
       })
     try {
       return await create("GPU")

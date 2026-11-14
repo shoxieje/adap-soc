@@ -1,0 +1,446 @@
+// The liveness challenge as the browser runs it (D-035). The SERVER draws the challenge and
+// its nonce, and decides; the browser records the challenge as one clip and only GUIDES:
+// detecting that a step is done advances the instruction and is never uploaded.
+//
+// Pure: the component feeds samples and the times, this returns what to show and do.
+
+import {
+  FACE_THRESHOLDS,
+  type FaceHint,
+  type FaceSample,
+  faceHint,
+} from "./faceHints"
+
+export interface ChallengeStep {
+  action: string // turn_left, turn_right, look_up, near, straight (the pool is M1's call)
+  gap_ms: number
+}
+
+export type DiscardReason =
+  | "cap"
+  | "face_lost"
+  | "many_faces"
+  | "wrong_direction"
+  | "camera"
+  | "hidden"
+  | "recorder"
+
+export type Command = "open_session" | "grab_still" | "stop"
+
+export interface View {
+  phase: "preroll" | "armed" | "recording" | "finishing" | "tips"
+  step: number | null // index into the challenge while recording
+  text: string
+  hint: FaceHint | null
+  arrow: "left" | "right" | "up" | null
+}
+
+export const ACTION_TEXT: Record<string, string> = {
+  turn_left: "Slowly turn your head to the left.",
+  turn_right: "Slowly turn your head to the right.",
+  look_up: "Slowly look up.",
+  near: "Bring the phone closer.",
+  straight: "Look straight at the camera and hold still.",
+}
+
+export const LIVENESS = {
+  armSamples: 6, // good framing in a row before the session opens (~0.75 s)
+  leadInMs: 300,
+  minShownMs: 700, // a step is shown at least this long
+  straightShownMs: 800,
+  repeatAfterMs: 4000,
+  capMarginMs: 500, // an honest client never uploads an over-cap clip, tail included
+  retryMs: 2000, // after a failed session open; doubles each time, up to maxRetryMs
+  maxRetryMs: 30_000,
+  minShortSide: 480, // liveness_clip.min_short_side in thresholds.yaml
+  faceLostMs: 1000,
+  turnDeg: 20,
+  lookUpDeg: 12,
+  nearRatio: 1.3,
+  straightYaw: 8,
+  straightPitch: 10,
+  straightRoll: 10,
+  holdSamples: { turn: 2, look_up: 2, near: 3, straight: 4 },
+  tailMs: 300,
+  tipsAfterDiscards: 2,
+  // Timed mode (no face model): each action is shown for a fixed time.
+  timedActionMs: 1800,
+  timedStraightMs: 1500,
+  timedStillAtMs: 1000,
+  countdownMs: 3000,
+}
+
+interface Baseline {
+  pitch: number
+  noseHeight: number
+  width: number
+  blink: number
+}
+
+/** The server would reject this camera's clip and still on every attempt (CLIP_RESOLUTION). */
+export function cameraTooSmall(width: number, height: number): boolean {
+  return Math.min(width, height) < LIVENESS.minShortSide
+}
+
+function median(values: number[]): number {
+  const s = [...values].sort((a, b) => a - b)
+  return s[Math.floor(s.length / 2)] ?? 0
+}
+
+export class LivenessRun {
+  private phase: View["phase"] = "preroll"
+  private good: FaceSample[] = []
+  private baseline: Baseline | null = null
+  private challenge: ChallengeStep[] = []
+  private capMs = 0
+  private t0 = 0
+  private index = 0
+  private shownAt = 0
+  private gapUntil = 0
+  private held = 0
+  private lostSince: number | null = null
+  private discards = 0
+  private softSince: number | null = null
+  private prerollStarted: number | null = null
+  private failedOpens = 0
+  private retryAt = 0
+
+  constructor(readonly timed: boolean) {}
+
+  get discardCount(): number {
+    return this.discards
+  }
+
+  /** The server's challenge arrived and the recorder fired its `start` event at `t0`. */
+  begin(challenge: ChallengeStep[], capMs: number, t0: number): void {
+    this.challenge = challenge
+    this.capMs = capMs
+    this.t0 = t0
+    this.index = 0
+    this.shownAt = t0 + LIVENESS.leadInMs
+    this.gapUntil = 0
+    this.held = 0
+    this.lostSince = null
+    this.failedOpens = 0
+    this.phase = "recording"
+  }
+
+  /** Something outside the samples broke the recording; start again from the pre-roll. */
+  discard(_reason: DiscardReason): void {
+    this.discards++
+    this.good = []
+    this.baseline = null
+    this.prerollStarted = null
+    this.phase =
+      this.discards >= LIVENESS.tipsAfterDiscards &&
+      this.discards % LIVENESS.tipsAfterDiscards === 0
+        ? "tips"
+        : "preroll"
+  }
+
+  /** The applicant read the tips screen. */
+  dismissTips(): void {
+    if (this.phase === "tips") this.phase = "preroll"
+  }
+
+  /** The session could not be opened (network, server): back to the pre-roll after a wait
+   * that doubles with each failure in a row, no discard. */
+  sessionFailed(now: number): void {
+    this.phase = "preroll"
+    this.good = []
+    this.prerollStarted = null
+    this.retryAt =
+      now +
+      Math.min(LIVENESS.retryMs * 2 ** this.failedOpens, LIVENESS.maxRetryMs)
+    this.failedOpens++
+  }
+
+  /**
+   * One sample. `s` is null in timed mode (no face model). Returns the view and the commands
+   * to run now; a discard reason when the recording must be thrown away.
+   */
+  sample(
+    s: FaceSample | null,
+    now: number,
+  ): { view: View; commands: Command[]; discard: DiscardReason | null } {
+    if (this.phase === "tips")
+      return this.out({
+        phase: "tips",
+        step: null,
+        text: "",
+        hint: null,
+        arrow: null,
+      })
+    if (this.phase === "finishing")
+      return this.out({
+        phase: "finishing",
+        step: null,
+        text: "Checking…",
+        hint: null,
+        arrow: null,
+      })
+    if (this.phase === "preroll" || this.phase === "armed")
+      return this.preroll(s, now)
+    return this.recording(s, now)
+  }
+
+  private out(
+    view: View,
+    commands: Command[] = [],
+    discard: DiscardReason | null = null,
+  ) {
+    return { view, commands, discard }
+  }
+
+  private preroll(s: FaceSample | null, now: number) {
+    if (this.phase === "armed")
+      return this.out({
+        phase: "armed",
+        step: null,
+        text: "Get ready…",
+        hint: null,
+        arrow: null,
+      })
+    if (now < this.retryAt)
+      return this.out({
+        phase: "preroll",
+        step: null,
+        text: "Get ready…",
+        hint: null,
+        arrow: null,
+      })
+
+    if (this.timed) {
+      this.prerollStarted ??= now
+      const left = LIVENESS.countdownMs - (now - this.prerollStarted)
+      if (left > 0) {
+        const text = `Fit your face in the oval and look at the camera. Starting in ${Math.ceil(left / 1000)}…`
+        return this.out({
+          phase: "preroll",
+          step: null,
+          text,
+          hint: null,
+          arrow: null,
+        })
+      }
+      this.phase = "armed"
+      return this.out(
+        {
+          phase: "armed",
+          step: null,
+          text: "Get ready…",
+          hint: null,
+          arrow: null,
+        },
+        ["open_session"],
+      )
+    }
+
+    const hint = s
+      ? faceHint(s, {
+          pitchBaseline: null,
+          still: false,
+          softShownMs: this.softShown(s, now),
+        })
+      : "no_face"
+    if (hint !== null || !s) {
+      this.good = []
+      return this.out({
+        phase: "preroll",
+        step: null,
+        text: "Get ready…",
+        hint,
+        arrow: null,
+      })
+    }
+    this.good.push(s)
+    if (this.good.length < LIVENESS.armSamples)
+      return this.out({
+        phase: "preroll",
+        step: null,
+        text: "Get ready…",
+        hint: null,
+        arrow: null,
+      })
+
+    this.baseline = {
+      pitch: median(this.good.map((g) => g.pose?.pitch ?? 0)),
+      noseHeight: median(this.good.map((g) => g.pose?.noseHeight ?? 0)),
+      width: median(this.good.map((g) => g.framing?.width ?? 0)),
+      blink: median(this.good.map((g) => g.blink ?? 0)),
+    }
+    this.phase = "armed"
+    return this.out(
+      {
+        phase: "armed",
+        step: null,
+        text: "Get ready…",
+        hint: null,
+        arrow: null,
+      },
+      ["open_session"],
+    )
+  }
+
+  private softShown(s: FaceSample, now: number): number {
+    if (!s.sunglasses && !s.mask) {
+      this.softSince = null
+      return 0
+    }
+    this.softSince ??= now
+    return now - this.softSince
+  }
+
+  private recording(s: FaceSample | null, now: number) {
+    if (now - this.t0 > this.capMs - LIVENESS.capMarginMs - LIVENESS.tailMs)
+      return this.fail("cap")
+    if (s) {
+      if (s.faces === 0) {
+        this.lostSince ??= now
+        if (now - this.lostSince > LIVENESS.faceLostMs)
+          return this.fail("face_lost")
+      } else this.lostSince = null
+      if (s.secondFace) return this.fail("many_faces")
+    }
+
+    const step = this.challenge[this.index]
+    const arrow = arrowFor(step.action)
+    const base = {
+      phase: "recording" as const,
+      step: this.index,
+      hint: null,
+      arrow,
+    }
+    if (now < this.shownAt)
+      return this.out({ ...base, text: "Get ready…", arrow: null })
+    if (now < this.gapUntil)
+      return this.out({ ...base, text: "…", arrow: null })
+
+    const shownFor = now - this.shownAt
+    const text =
+      shownFor > LIVENESS.repeatAfterMs
+        ? `Keep going. ${ACTION_TEXT[step.action] ?? step.action}`
+        : (ACTION_TEXT[step.action] ?? step.action)
+
+    // Timed mode: the step ends by the clock.
+    if (this.timed) {
+      const isStraight = step.action === "straight"
+      const duration = isStraight
+        ? LIVENESS.timedStraightMs
+        : LIVENESS.timedActionMs
+      if (
+        isStraight &&
+        shownFor >= LIVENESS.timedStillAtMs &&
+        this.held === 0
+      ) {
+        this.held = 1
+        return this.out({ ...base, text }, ["grab_still"])
+      }
+      if (shownFor < duration) return this.out({ ...base, text })
+      return this.advance(now, base, text)
+    }
+
+    if (!s || s.faces === 0 || !s.pose || !s.framing) {
+      this.held = 0
+      return this.out({ ...base, text })
+    }
+    const p = s.pose
+    const b = this.baseline!
+    const L = LIVENESS
+    let done = false
+    let need = L.holdSamples.turn
+    switch (step.action) {
+      case "turn_left":
+      case "turn_right": {
+        const wanted = step.action === "turn_left" ? 1 : -1
+        if (p.yawLeft * -wanted >= L.turnDeg)
+          return this.fail("wrong_direction")
+        done = p.yawLeft * wanted >= L.turnDeg
+        break
+      }
+      case "look_up":
+        need = L.holdSamples.look_up
+        // Size from the matrix, direction from the landmarks (the nose rises towards the eyes).
+        done =
+          Math.abs(p.pitch - b.pitch) >= L.lookUpDeg &&
+          p.noseHeight < b.noseHeight
+        break
+      case "near":
+        need = L.holdSamples.near
+        done = s.framing.width >= b.width * L.nearRatio
+        break
+      case "straight": {
+        need = L.holdSamples.straight
+        const eyesOpen =
+          (s.blink ?? 0) <= Math.max(FACE_THRESHOLDS.blink, b.blink + 0.3)
+        const sharp =
+          s.sharpness === null || s.sharpness >= FACE_THRESHOLDS.minSharpness
+        done =
+          Math.abs(p.yawLeft) <= L.straightYaw &&
+          Math.abs(p.pitch - b.pitch) <= L.straightPitch &&
+          Math.abs(p.roll) <= L.straightRoll &&
+          eyesOpen &&
+          sharp
+        if (!eyesOpen) return this.out({ ...base, text, hint: "open_eyes" })
+        break
+      }
+    }
+    this.held = done ? this.held + 1 : 0
+    const minShown =
+      step.action === "straight" ? L.straightShownMs : L.minShownMs
+    if (this.held < need || shownFor < minShown)
+      return this.out({ ...base, text })
+    if (step.action === "straight") {
+      this.phase = "finishing"
+      return this.out(
+        {
+          phase: "finishing",
+          step: this.index,
+          text: "Checking…",
+          hint: null,
+          arrow: null,
+        },
+        ["grab_still", "stop"],
+      )
+    }
+    return this.advance(now, base, text)
+  }
+
+  private advance(now: number, base: Omit<View, "text">, text: string) {
+    const step = this.challenge[this.index]
+    if (this.index === this.challenge.length - 1) {
+      this.phase = "finishing"
+      return this.out(
+        { ...base, phase: "finishing", text: "Checking…", arrow: null },
+        ["stop"],
+      )
+    }
+    this.index++
+    this.held = 0
+    this.gapUntil = now + step.gap_ms
+    this.shownAt = this.gapUntil
+    return this.out({ ...base, text, arrow: null })
+  }
+
+  private fail(reason: DiscardReason) {
+    this.discard(reason)
+    return this.out(
+      {
+        phase: this.phase,
+        step: null,
+        text: "Let's start again.",
+        hint: null,
+        arrow: null,
+      },
+      [],
+      reason,
+    )
+  }
+}
+
+function arrowFor(action: string): View["arrow"] {
+  if (action === "turn_left") return "left"
+  if (action === "turn_right") return "right"
+  if (action === "look_up") return "up"
+  return null
+}

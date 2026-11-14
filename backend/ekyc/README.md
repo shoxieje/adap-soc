@@ -17,7 +17,8 @@ owner's PR, with that slice told.
 | `policy/` | M2 | Rule table + `thresholds.yaml` -> GREEN / AMBER / RED + rule trace |
 | `hitl/` | M2 | Review queue, case lifecycle, reviewer decisions |
 | `audit/` | M2 | Hash-chained audit log, `verify-audit` |
-| `storage/` | Lead | Encrypted image store |
+| `capture/` | Lead | Receiving the wizard's uploads: card sides, the liveness challenge and clip (D-033, D-035) |
+| `storage/` | Lead | Encrypted image store; `load_card` / `load_liveness` for the checks |
 | `weights.py` | Lead | `weights_dir()`: where trained model weights live (D-038) |
 | `service.py` | M2 | The one place that wires agent + checks + policy (API and batch runner both call it) |
 

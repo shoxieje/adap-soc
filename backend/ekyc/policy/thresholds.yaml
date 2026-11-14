@@ -34,3 +34,14 @@ retry_budgets:  # architecture §6; hard fail = no retry
   quality_per_step: 5
   face_liveness_retakes: 2
   attempts_per_id_number_24h: 5
+
+liveness_clip:  # D-035: the challenge and the bounds of the recorded clip (Lead; pool: M1, A-010)
+  challenge_pool: [turn_left, turn_right, look_up]
+  challenge_actions: 3        # then "straight"; 3 actions give 12 orders, a 5-8 s clip
+  gap_ms: [300, 1500]
+  cap_s: 15
+  min_s: 2
+  decode_fps: 10
+  min_short_side: 480
+  upload_grace_s: 60
+  max_sessions_24h: 6

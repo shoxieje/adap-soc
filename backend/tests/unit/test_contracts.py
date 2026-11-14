@@ -31,10 +31,12 @@ def _capture(t_ms: list[int]) -> dict[str, object]:
         "capture_id": "cap-1",
         "session_nonce": "nonce-1",
         "challenge": ["turn_left", "turn_right"],
-        "still": "still.jpg",
-        "frames": [
-            {"t_ms": t, "image": f"frames/{i:06d}.jpg"} for i, t in enumerate(t_ms)
-        ],
+        "still": "img-still",
+        "frames": [{"t_ms": t, "image": f"img-{i}"} for i, t in enumerate(t_ms)],
+        "decode_fps": 10,
+        "duration_ms": 1000,
+        "width": 640,
+        "height": 480,
     }
 
 

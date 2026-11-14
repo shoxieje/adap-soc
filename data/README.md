@@ -10,7 +10,7 @@ Holds download scripts, generators and manifests only. **No data in git.**
 | `download/` | One script per dataset; prints the licence and where it saved the files | yes |
 | `gen_cccd.py` | Synthetic CCCD generator, a library (M1). Our own layout; every card carries a visible "MẪU / SPECIMEN – SYNTHETIC" watermark | yes |
 | `gen_applicants.py` | Synthetic L2 applicant set (M2) | yes |
-| `make_capture.py` | A `LivenessCapture` folder from a clip or a folder of frames, for #6 before the real upload exists (D-035) | yes |
+| `make_capture.py` | Puts a card image, a liveness clip or a folder of frames into the image store through the same ingest as the upload routes; prints the `CardCapture` / `LivenessCapture` (D-033, D-035) | yes |
 | `manifests/` | Split definitions and dataset versions (small text files) | yes |
 | `raw/` | Downloaded datasets (IBM AML, Elliptic, PaySim, IEEE-CIS, CelebA-Spoof, MIDV-500, SIDTD, LFW...) | **no** (git-ignored) |
 | `generated/` | Generated cards, applicants, augmentations | **no** (git-ignored) |

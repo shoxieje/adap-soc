@@ -1,11 +1,33 @@
 # storage: encrypted image store
 
-**Owner:** Lead. Not built yet (W2).
+**Owner:** Lead.
 
-Card and selfie images encrypted at rest (AES-GCM, key from env / secret manager), stored on a
-local volume or MinIO. The database and every contract hold references only. Retention job and
-delete-on-request (PDPA). Tables and migrations stay in the template's `app/models.py` +
-Alembic.
+Card images, liveness frames and stills, encrypted at rest with AES-256-GCM on a local volume
+(`data/store/` locally, the `app-image-store` volume in Docker). The key comes from
+`IMAGE_STORE_KEY`; the backend refuses the `changethis` placeholder outside development. The
+database and every contract hold references (`img-…`), never bytes.
+
+| Module | What |
+|---|---|
+| `store.py` | `ImageStore.put / get / delete` by reference; `open_store()` from the environment |
+| `captures.py` | `load_card(store, capture_id)`, `load_liveness(store, capture_id)`: the record a check starts from |
+
+How a check reads its input:
+
+```python
+from ekyc.storage.captures import load_card, load_liveness
+from ekyc.storage.store import open_store
+
+store = open_store()
+card = load_card(store, check_input.refs["card_front"])  # CardCapture
+jpeg = store.get(card.image)  # bytes, the full camera frame
+live = load_liveness(store, check_input.refs["liveness_capture"])
+frames = [store.get(f.image) for f in live.frames]  # JPEGs at ~decode_fps
+```
+
+To make captures without the wizard: `data/make_capture.py` (same ingest as the upload routes).
+Outside the app, load the settings with `uv run --env-file ../.env …`.
 
 **Contract:** nothing outside this package sees raw image bytes except the checks that need them.
-Never reachable from `ekyc.agent` (import boundary).
+Never reachable from `ekyc.agent` (import boundary). Not built yet: the retention job and
+delete-on-request (PDPA); the clip itself is never stored, only its frames.

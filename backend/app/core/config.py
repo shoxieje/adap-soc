@@ -67,6 +67,11 @@ class Settings(BaseSettings):
     FIRST_SUPERUSER: EmailStr
     FIRST_SUPERUSER_PASSWORD: str
 
+    # Encrypted image store (ekyc.storage): any secret string; the directory defaults to
+    # data/store/ at the repo root (/app/data/store in the backend container).
+    IMAGE_STORE_KEY: str = "changethis"
+    IMAGE_STORE_DIR: str | None = None
+
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
         if value == "changethis":
             message = (
@@ -86,6 +91,7 @@ class Settings(BaseSettings):
         self._check_default_secret(
             "FIRST_SUPERUSER_PASSWORD", self.FIRST_SUPERUSER_PASSWORD
         )
+        self._check_default_secret("IMAGE_STORE_KEY", self.IMAGE_STORE_KEY)
 
         return self
 

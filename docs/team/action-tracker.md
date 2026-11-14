@@ -14,5 +14,5 @@
 | A-008 | 2026-11-10 / kickoff | Brief the absent member (recording or 1:1) and get their role sign-up | Lead | Thu 12 Nov | Done | M2 attended the 13 Nov sync; role in the roster |
 | A-009 | 2026-11-11 / design | Decide the open points of D-034 (OCR-confirm step): where field edits live, which value the checks use, whether an edit is a warning | M2 | Wed 18 Nov (C0) | Open | |
 | A-010 | 2026-11-11 / design | Agree the `LivenessCapture` handoff with the Lead (D-035: nonce, challenge order, still, timestamped frames at a fixed rate; images or storage ids) and the challenge pool #6 can verify | M1 | Wed 18 Nov (C0) | Open | |
-| A-011 | 2026-11-11 / design | Evaluate docuSnap for card corner detection (licence, size, accuracy on synthetic CCCDs) | Lead | Fri 20 Nov | Open | D-033 |
+| A-011 | 2026-11-11 / design | Evaluate docuSnap for card corner detection (licence, size, accuracy on synthetic CCCDs) | Lead | Fri 20 Nov | Open | D-033. Not found on npm; own detector built instead (CAP-2). Close, or name the source to compare |
 | A-012 | 2026-11-13 / ownership audit | Decide D-016: pick the #7 deepfake eval set (public, no application, D-036); M3 checks the licence for data.md | M1 | Wed 18 Nov (C0) | Open | |

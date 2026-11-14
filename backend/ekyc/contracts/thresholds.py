@@ -27,6 +27,23 @@ class RetryBudgets(BaseModel):
     attempts_per_id_number_24h: int = Field(ge=0)
 
 
+class LivenessClip(BaseModel):
+    """The liveness challenge and the bounds of the recorded clip (D-035)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    challenge_pool: list[str] = Field(min_length=2)  # M1's call (A-010)
+    challenge_actions: int = Field(ge=1)  # drawn from the pool, then "straight"
+    gap_ms: tuple[int, int]  # random pause range between two actions
+    cap_s: float = Field(gt=0)  # a longer clip is rejected before any check runs
+    min_s: float = Field(gt=0)
+    decode_fps: int = Field(gt=0)
+    min_short_side: int = Field(gt=0)  # pixels
+    upload_grace_s: float = Field(ge=0)  # after the cap, for a slow uplink
+    # per applicant: otherwise one could redraw the challenge until it fits a recorded clip
+    max_sessions_24h: int = Field(ge=1)
+
+
 class Thresholds(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -36,3 +53,4 @@ class Thresholds(BaseModel):
     # The offline fraud detector #11 keeps its operating point in the L1 run config.
     checks: dict[str, CheckThreshold]
     retry_budgets: RetryBudgets
+    liveness_clip: LivenessClip

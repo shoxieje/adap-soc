@@ -1,18 +1,19 @@
 import { CircleCheck, Clock } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
-import { CaptureStep, type LivenessFrames } from "./CaptureStep"
+import { CaptureStep } from "./CaptureStep"
 import { OnboardingShell, ProgressDots, STEP_NAMES } from "./OnboardingShell"
 
-// MOCK FLOW: nothing is uploaded. Captured frames stay in the browser, the quality gate and
-// the result are simulated. The real flow calls the onboarding API (M2) when it lands.
+// The captures are real: each card side and the liveness challenge are uploaded to
+// /captures (D-033, D-035) and come back as capture ids. MOCK from there: the processing and
+// the result are simulated until the onboarding API (M2) runs the checks on those ids.
 
-type ImageKey = "front" | "back" | "selfie"
-type Step = "consent" | ImageKey | "processing" | "result"
+type CaptureKey = "front" | "back" | "selfie"
+type Step = "consent" | CaptureKey | "processing" | "result"
 type MockResult = "verified" | "under_review"
 
 const ORDER: Step[] = [
@@ -24,82 +25,33 @@ const ORDER: Step[] = [
   "result",
 ]
 
-const IMAGE_STEPS: Record<
-  ImageKey,
-  { title: string; instruction: string; kind: "card" | "selfie" }
-> = {
+const CARD_STEPS = {
   front: {
     title: "ID card: front",
     instruction:
       "Place the card on a flat, dark surface and fit it inside the frame. The photo is taken automatically.",
-    kind: "card",
   },
   back: {
     title: "ID card: back",
     instruction: "Turn the card over. Keep the chip and the QR code sharp.",
-    kind: "card",
-  },
-  selfie: {
-    title: "Selfie",
-    instruction:
-      "Fit your face inside the oval, in good light. No glasses, hat or mask. Only you in the frame.",
-    kind: "selfie",
   },
 }
-
-// What the real quality gate (#1) would say for a blurry front photo: specific guidance.
-const BLUR_GUIDANCE =
-  "The photo is blurry. Hold the phone still, about 20 cm from the card, in good light."
 
 export function Wizard() {
   const [step, setStep] = useState<Step>("consent")
   const [consent, setConsent] = useState(false)
-  const [images, setImages] = useState<Partial<Record<ImageKey, string>>>({})
-  const [retake, setRetake] = useState<string | null>(null)
-  const [retakesUsed, setRetakesUsed] = useState(0)
-  // The selfie sequence frames, for liveness (#6). Uploaded with the selfie once the
-  // onboarding API (M2) exists; the mock flow only keeps them.
-  const liveness = useRef<LivenessFrames | null>(null)
-  // Dev-only simulation switches (see DevPanel).
-  const [simulateBlur, setSimulateBlur] = useState(false)
+  // Capture ids from the server: what the onboarding API (M2) will run the checks on.
+  const [captures, setCaptures] = useState<Partial<Record<CaptureKey, string>>>(
+    {},
+  )
+  // Dev-only simulation switch (see DevPanel).
   const [simulatedResult, setSimulatedResult] = useState<MockResult>("verified")
 
-  const go = (offset: number) => {
-    setRetake(null)
-    setStep(ORDER[ORDER.indexOf(step) + offset])
-  }
+  const go = (offset: number) => setStep(ORDER[ORDER.indexOf(step) + offset])
 
-  // Works from the latest state: the quality-gate callback runs after a delay.
-  const setImage = (key: ImageKey, image: Blob | undefined) => {
-    const url = image ? URL.createObjectURL(image) : undefined
-    setImages((prev) => {
-      const old = prev[key]
-      if (old) URL.revokeObjectURL(old)
-      return { ...prev, [key]: url }
-    })
-  }
-
-  // The browser chose a frame: send it to the quality gate (#1). Pass → next step; fail →
-  // the agent asks for a retake with specific guidance and the camera reopens.
-  const captured = (key: ImageKey, image: Blob) => {
-    setImage(key, image)
-    setRetake(null)
-    setTimeout(() => {
-      // MOCK quality gate: the first front photo fails once when the dev switch is on.
-      if (key === "front" && simulateBlur && retakesUsed === 0) {
-        setImage(key, undefined)
-        setRetakesUsed(1)
-        setRetake(BLUR_GUIDANCE)
-      } else go(1)
-    }, 1000)
-  }
-
-  // Going back retakes the previous photo.
-  const back = () => {
-    const previous = ORDER[ORDER.indexOf(step) - 1]
-    if (previous === "front" || previous === "back")
-      setImage(previous, undefined)
-    go(-1)
+  const captured = (key: CaptureKey, captureId: string) => {
+    setCaptures((prev) => ({ ...prev, [key]: captureId }))
+    go(1)
   }
 
   useEffect(() => {
@@ -109,30 +61,37 @@ export function Wizard() {
   }, [step])
 
   const restart = () => {
-    for (const url of Object.values(images)) if (url) URL.revokeObjectURL(url)
-    setImages({})
+    setCaptures({})
     setConsent(false)
-    setRetakesUsed(0)
-    setRetake(null)
     setStep("consent")
   }
 
   // Five steps: consent, front, back, selfie, result (processing shares the last one).
   const at = Math.min(ORDER.indexOf(step), STEP_NAMES.length - 1)
+  const progress = <ProgressDots at={at} of={STEP_NAMES.length} />
 
-  if (step === "front" || step === "back" || step === "selfie") {
+  if (step === "front" || step === "back") {
     return (
       <CaptureStep
         key={step}
-        {...IMAGE_STEPS[step]}
-        progress={<ProgressDots at={at} of={STEP_NAMES.length} />}
-        image={images[step]}
-        retakeGuidance={retake}
-        onCapture={(image, frames) => {
-          if (frames) liveness.current = frames
-          captured(step, image)
-        }}
-        onBack={back}
+        kind="card"
+        side={step}
+        {...CARD_STEPS[step]}
+        progress={progress}
+        onDone={(id) => captured(step, id)}
+        onBack={() => go(-1)}
+      />
+    )
+  }
+
+  if (step === "selfie") {
+    return (
+      <CaptureStep
+        kind="selfie"
+        title="Selfie"
+        progress={progress}
+        onDone={(id) => captured("selfie", id)}
+        onBack={() => go(-1)}
       />
     )
   }
@@ -142,12 +101,12 @@ export function Wizard() {
       <OnboardingShell
         at={at}
         title="Verify your identity"
-        lede="You will scan both sides of your CCCD with your camera, then take a selfie. It takes about two minutes."
+        lede="You will scan both sides of your CCCD with your camera, then record a short video of your face. It takes about two minutes."
       >
         {/* PLACEHOLDER wording: the PDPA consent text is still to be written. */}
         <p className="text-sm text-muted-foreground">
-          We use the photos, including your facial biometric data, only to
-          verify your identity. A person may review your application.
+          We use the photos and the video, including your facial biometric data,
+          only to verify your identity. A person may review your application.
         </p>
         <div className="flex items-start gap-2">
           <Checkbox
@@ -166,10 +125,9 @@ export function Wizard() {
         </Button>
         {import.meta.env.DEV && (
           <DevPanel
-            simulateBlur={simulateBlur}
-            onSimulateBlur={setSimulateBlur}
             result={simulatedResult}
             onResult={setSimulatedResult}
+            captures={captures}
           />
         )}
       </OnboardingShell>
@@ -213,24 +171,13 @@ export function Wizard() {
 }
 
 function DevPanel(props: {
-  simulateBlur: boolean
-  onSimulateBlur: (v: boolean) => void
   result: MockResult
   onResult: (v: MockResult) => void
+  captures: Partial<Record<CaptureKey, string>>
 }) {
   return (
     <div className="mt-6 flex flex-col gap-2 rounded-md border border-dashed p-3 text-sm">
       <p className="font-medium text-muted-foreground">Dev: simulate</p>
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id="sim-blur"
-          checked={props.simulateBlur}
-          onCheckedChange={(v) => props.onSimulateBlur(v === true)}
-        />
-        <Label htmlFor="sim-blur">
-          First front photo fails the quality gate
-        </Label>
-      </div>
       <div className="flex items-center gap-2">
         <Checkbox
           id="sim-review"
@@ -241,6 +188,13 @@ function DevPanel(props: {
         />
         <Label htmlFor="sim-review">Result: under review (AMBER / RED)</Label>
       </div>
+      {Object.keys(props.captures).length > 0 && (
+        <p className="font-mono text-xs text-muted-foreground">
+          {Object.entries(props.captures)
+            .map(([k, v]) => `${k} ${v}`)
+            .join(" · ")}
+        </p>
+      )}
     </div>
   )
 }

@@ -14,7 +14,9 @@ class CheckInput(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     subject_id: str  # case_id for onboarding checks, account id for transaction checks
-    # References only (image ids, profile id, transaction window id). Never raw images.
+    # References only, never raw images. Onboarding: "card_front", "card_back" and
+    # "liveness_capture" hold capture ids (load them with ekyc.storage.captures); a
+    # transaction check gets its window id.
     refs: dict[str, str] = Field(default_factory=dict)
     # Typed field data, e.g. OCR fields. Passed as data, never concatenated into a prompt.
     fields: dict[str, str] = Field(default_factory=dict)

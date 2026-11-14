@@ -21,7 +21,7 @@ install: ## Install backend (uv) and frontend (bun) dependencies; create .env fi
 hooks: ## Install the git hooks (lint on commit, no-AI-attribution check on the message)
 	uv run prek install -f --hook-type pre-commit --hook-type commit-msg
 
-check: check-backend check-frontend ## Lint + types + fast tests (import boundary, policy properties). The PR gate
+check: check-backend check-frontend ## Lint + types + fast tests (import boundary, policy properties, capture algorithms). The PR gate
 
 check-backend:
 	$(UV) ruff check app ekyc tests
@@ -33,6 +33,7 @@ check-backend:
 check-frontend:
 	cd frontend && bunx biome check --no-errors-on-unmatched --files-ignore-unknown=true ./
 	cd frontend && bunx tsc -p tsconfig.build.json --noEmit
+	cd frontend && bun test src
 
 fmt: ## Format and autofix backend and frontend
 	$(UV) ruff check app ekyc tests --fix

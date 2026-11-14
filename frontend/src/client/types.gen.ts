@@ -5,6 +5,30 @@ export type ClientOptions = {
 };
 
 /**
+ * Body_captures-upload_card
+ */
+export type Body_captures_upload_card = {
+    /**
+     * Image
+     */
+    image: Blob | File;
+};
+
+/**
+ * Body_captures-upload_liveness
+ */
+export type Body_captures_upload_liveness = {
+    /**
+     * Clip
+     */
+    clip: Blob | File;
+    /**
+     * Still
+     */
+    still: Blob | File;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -32,6 +56,36 @@ export type Body_login_login_access_token = {
      * Client Secret
      */
     client_secret?: string | null;
+};
+
+/**
+ * CaptureKind
+ */
+export type CaptureKind = 'card_front' | 'card_back' | 'liveness';
+
+/**
+ * CapturePublic
+ */
+export type CapturePublic = {
+    /**
+     * Capture Id
+     */
+    capture_id: string;
+    kind: CaptureKind;
+};
+
+/**
+ * ChallengeStepPublic
+ */
+export type ChallengeStepPublic = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Gap Ms
+     */
+    gap_ms: number;
 };
 
 /**
@@ -110,6 +164,24 @@ export type ItemsPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * LivenessSessionPublic
+ */
+export type LivenessSessionPublic = {
+    /**
+     * Nonce
+     */
+    nonce: string;
+    /**
+     * Challenge
+     */
+    challenge: Array<ChallengeStepPublic>;
+    /**
+     * Cap Ms
+     */
+    cap_ms: number;
 };
 
 /**
@@ -930,6 +1002,115 @@ export type itemsUpdateItemResponses = {
 };
 
 export type itemsUpdateItemResponse = itemsUpdateItemResponses[keyof itemsUpdateItemResponses];
+
+export type capturesUploadCardData = {
+    body: Body_captures_upload_card;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Side
+         */
+        side: 'front' | 'back';
+    };
+    query?: never;
+    url: '/api/v1/captures/card/{side}';
+};
+
+export type capturesUploadCardErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type capturesUploadCardError = capturesUploadCardErrors[keyof capturesUploadCardErrors];
+
+export type capturesUploadCardResponses = {
+    /**
+     * Successful Response
+     */
+    200: CapturePublic;
+};
+
+export type capturesUploadCardResponse = capturesUploadCardResponses[keyof capturesUploadCardResponses];
+
+export type capturesOpenLivenessSessionData = {
+    body?: never;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/captures/liveness/sessions';
+};
+
+export type capturesOpenLivenessSessionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type capturesOpenLivenessSessionError = capturesOpenLivenessSessionErrors[keyof capturesOpenLivenessSessionErrors];
+
+export type capturesOpenLivenessSessionResponses = {
+    /**
+     * Successful Response
+     */
+    200: LivenessSessionPublic;
+};
+
+export type capturesOpenLivenessSessionResponse = capturesOpenLivenessSessionResponses[keyof capturesOpenLivenessSessionResponses];
+
+export type capturesUploadLivenessData = {
+    body: Body_captures_upload_liveness;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Nonce
+         */
+        nonce: string;
+    };
+    query?: never;
+    url: '/api/v1/captures/liveness/sessions/{nonce}';
+};
+
+export type capturesUploadLivenessErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type capturesUploadLivenessError = capturesUploadLivenessErrors[keyof capturesUploadLivenessErrors];
+
+export type capturesUploadLivenessResponses = {
+    /**
+     * Successful Response
+     */
+    200: CapturePublic;
+};
+
+export type capturesUploadLivenessResponse = capturesUploadLivenessResponses[keyof capturesUploadLivenessResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

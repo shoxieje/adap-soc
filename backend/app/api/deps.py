@@ -65,3 +65,13 @@ def get_current_reviewer(current_user: CurrentUser) -> User:
 
 
 ReviewerUser = Annotated[User, Depends(get_current_reviewer)]
+
+
+def get_current_applicant(current_user: CurrentUser) -> User:
+    """Onboarding endpoints (captures) take `ApplicantUser`."""
+    if current_user.role is not Role.applicant:
+        raise HTTPException(status_code=403, detail="Applicants only")
+    return current_user
+
+
+ApplicantUser = Annotated[User, Depends(get_current_applicant)]
