@@ -48,7 +48,7 @@ Templates are in [`meetings/templates/`](meetings/templates/). Filled notes go i
 | Template | When |
 |---|---|
 | [Standup](meetings/templates/standup.md) | Daily, 15 min (async is fine) |
-| [Weekly sync](meetings/templates/weekly-sync.md) | Fridays = sprint review, with a demo on the deployed URL |
+| [Weekly sync](meetings/templates/weekly-sync.md) | Fridays = sprint review, with a demo on the full stack |
 | [Sprint planning](meetings/templates/sprint-planning.md) | Every Monday, 30 min |
 | [Retro](meetings/templates/retro.md) | End of W3, and a short one after the W5 freeze |
 | [Demo / stakeholder review](meetings/templates/demo-stakeholder-review.md) | Checkpoints with the PM |

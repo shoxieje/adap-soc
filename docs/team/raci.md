@@ -11,7 +11,7 @@
 | Contracts (`contracts/`): each model filled in by the slice that builds against it | A | R | R | R |
 | Web app (React): wizard, reviewer console, alert view, admin, evidence page | A/R | I | C | C |
 | Auth / roles, encrypted image store | A/R | I | C | I |
-| Deploy host + Cloudflare Tunnel, Docker images, CD, CI, nightly cron, load test | A/R | I | C | I |
+| Deploy host + Cloudflare Tunnel (W5), Docker images, CI, nightly cron, load test | A/R | I | C | I |
 | Vietnamese wording, demo script, slides | A/R | C | C | C |
 | Quality gate #1, OCR #2, CCCD rules #3, forgery score #4 | C | A/R | I | I |
 | Face match #5, liveness #6, deepfake #7, duplicate face #9 | C | A/R | I | I |

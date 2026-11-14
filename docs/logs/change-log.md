@@ -4,4 +4,4 @@
 
 | Version / tag | Date | Changes | Checkpoint | Deployed by |
 |---|---|---|---|---|
-| v0.1 | | Template deployed with login | C0 | |
+| v1.0 | | First deploy on the host, for the rehearsal and the demo | C4 | |

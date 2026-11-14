@@ -152,7 +152,7 @@ Being exceptional here does not mean more features. The brief's hard words are "
 12. Reviewer decides: dismiss / monitor / lock account. Nothing is locked automatically.
 
 ### 5.D Functional requirements and acceptance criteria
-Each requirement is "done" when its acceptance criteria pass on the deployed URL and in the named test (S-n = L3 safety test, [eval plan §4](../tech/eval-plan.md#4-l3-safety--red-team-must-be-0-violations)). Priorities: every row is MVP (D-023); the order is the build order.
+Each requirement is "done" when its acceptance criteria pass on the full stack (Docker Compose; the public URL from C4) and in the named test (S-n = L3 safety test, [eval plan §4](../tech/eval-plan.md#4-l3-safety--red-team-must-be-0-violations)). Priorities: every row is MVP (D-023); the order is the build order.
 
 | ID | As a… | I can… | Acceptance criteria | Owner |
 |---|---|---|---|---|
@@ -189,7 +189,7 @@ The brief asks to "rigorously test the false-alarm rate and safety on standard b
 - **6-week window (W1 Monday = 2026-11-16, after a setup sprint S0), target done in 5.5 weeks**; the last half-week is buffer + presentation. Team of 4 (lead + 3)
 - Start from a full-stack template (D-021) for login, roles, Postgres and Docker deploy; build only what the brief is about
 - **Simulated / public data only** (D-036): public research sets downloadable after accepting their terms, our own generators, and consenting team members' own liveness recordings (written consent, `data/raw/` only, deleted at project end). No real CCCD images and no biometrics of anyone else.
-- Laptop CPU + free Colab/Kaggle GPU for training. The Lead's machine (CPU serving) hosts the deployed demo, published through a Cloudflare Tunnel (D-013).
+- Laptop CPU + free Colab/Kaggle GPU for training. The Lead's machine (CPU serving) hosts the deployed demo, published through a Cloudflare Tunnel (D-013); it is deployed in W5, for the rehearsal and the presentation.
 - Non-commercial research licences (InsightFace models, CelebA-Spoof) are acceptable for a course project.
 - Compliance: SBV (NHNN) eKYC rules, Decree 13/2023, the Personal Data Protection Law, the Law on Anti-Money Laundering 2022 (verify current texts before the final report; see [risk & safety register](../tech/risk-safety-register.md)). Real SBV rules expect matching against chip / VNeID data. We simulate the identity source and state this as a limitation.
 - **Web-app limits (stated in the final report):** Vietnamese banks read the CCCD chip over NFC in native apps; a browser cannot (Web NFC reads simple NDEF tags only), so we have no chip check (D-002). A web app also cannot detect a virtual camera feeding pre-recorded or deepfake video (that needs device-integrity checks only native apps have; see CEN/TS 18099); our defence is the server-side checks #6 and #7 (D-033, F18).
@@ -232,11 +232,11 @@ The brief asks to "rigorously test the false-alarm rate and safety on standard b
 | # | When | Exit criteria |
 |---|---|---|
 | G0 | S0, Sun 15 Nov | Roster, decisions D-009 / D-013, repo, downloads started, contract skeleton |
-| C0 | W1 Wed | Contract skeleton shared; template app with login deployed |
-| C1 | W2 Wed | Walking skeleton end to end on the deployed URL, with stub checks; batch runner on 100 stub applicants |
+| C0 | W1 Wed | Contract skeleton shared; template app with login running |
+| C1 | W2 Wed | Walking skeleton end to end, with stub checks; batch runner on 100 stub applicants |
 | C2 | W3 Fri | Core checks real; AML detector v0 (#12); guardrails in CI; every W4 item started; first L2 run on real checks |
 | C3 | W4 Fri | All MVP real (forgery, AML graph features, investigator, drift monitor); PaySim + IEEE-CIS fraud models; applicant set v1.0; full L2 run (both legs) on Wed, fixed by Fri |
-| C4 | W5 Fri | Freeze; all L1 with CIs; ablations; full L3 green; rehearsal passed |
+| C4 | W5 Fri | Freeze; deployed on the public URL; all L1 with CIs; ablations; full L3 green; rehearsal passed |
 | C5 | W6 Mon–Tue | Final checkpoint run (L1 + L2 + L3) → results report; dry run |
 | C6 | W6 Wed | Report, slides, video: **done**. Rest of W6 = buffer + presentation |
 

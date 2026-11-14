@@ -53,7 +53,7 @@ flowchart LR
 | HITL | Queue, case lifecycle, reviewer decisions, reason codes | FastAPI + React | M2 (API); Lead (screens) | `hitl/` |
 | Audit | Append-only, hash-chained events; replay script | Postgres | M2 | `audit/` |
 | Eval | Benchmark scripts (L1, one per benchmark in `eval/l1/`), batch runner (L2), red-team suite (L3), report generator | pytest, pandas | M2 (L2 runner, L3, report); M3 (L1 harness); each owner (L1 rows) | `eval/` |
-| Deploy | Docker Compose on the Lead's machine behind a Cloudflare Tunnel (D-013), CI/CD, from the template (D-021) | Docker, cloudflared, GitHub Actions | Lead | `deploy/` |
+| Deploy | Docker Compose on the Lead's machine behind a Cloudflare Tunnel (D-013), CI, from the template (D-021) | Docker, cloudflared, GitHub Actions | Lead | `deploy/` |
 
 ## 3. Onboarding graph (LangGraph)
 ```
@@ -245,9 +245,9 @@ policy.evaluate(results):                          # architecture §6, ekyc/poli
 ## 8. Deployment & non-functional
 | Concern | Target |
 |---|---|
-| Deploy | One host, the Lead's machine (CPU serving, all models loaded at once, estimated at a few GB; D-013), Docker Compose, public HTTPS URL through a named Cloudflare Tunnel. Memory smoke test with all real models loaded at C2 (W3); load test in W5 |
+| Deploy | One host, the Lead's machine (CPU serving, all models loaded at once, estimated at a few GB; D-013), Docker Compose, public HTTPS URL through a named Cloudflare Tunnel, deployed in W5 for the rehearsal and the demo; until then the same compose stack runs locally. Memory smoke test with all real models loaded at C2 (W3); load test in W5 |
 | Nightly evals | Run on the host (cron) against `main`, not on hosted CI runners: the models and datasets are too large for them |
-| Environments | `local` (compose), `prod-demo` (the host). CD on tag. |
+| Environments | `local` (compose) until W5; `prod-demo` (the host) from W5, deployed by the manual workflow. |
 | Onboarding latency | p95 per check logged in `CheckResult.latency_ms`; end-to-end target **TBD** in W5 |
 | Batch mode | `eval/run_batch.py` calls the **same service layer** as the API (no UI), with LLM-response caching and fixed seeds |
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |
