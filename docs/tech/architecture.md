@@ -102,7 +102,7 @@ The 12-digit number has **no official checksum**. We validate its structure (Cir
 
 Cross-field rules: the ID number agrees with the OCR'd DOB and sex; dates are valid; the card has not expired; the expiry date matches the age milestones (to verify); the applicant meets the minimum age (config); names contain only valid Vietnamese characters.
 
-## 5. Contracts (to freeze by W1 Wed, C0)
+## 5. Contracts (the skeleton; owners fill them in as they build)
 ```python
 class CheckResult(BaseModel):
     check: str                 # "face_match"
@@ -129,7 +129,7 @@ class PlannerAction(BaseModel):  # the ONLY thing the planner LLM may output
     target: str
     user_message_key: str       # pick from approved message templates; the LLM fills only allowed slots
 ```
-Also frozen at C0: `ApplicantProfile`, `Case` (HITL lifecycle: open → in_review → decided), `AuditEvent` (prev_hash, hash, actor, type, payload_ref), `Alert`, `InvestigationNote`, and every tool's input/output schema.
+Also in the skeleton: `ApplicantProfile`, `Case` (HITL lifecycle: open → in_review → decided), `AuditEvent` (prev_hash, hash, actor, type, payload_ref), `Alert`, `InvestigationNote`, and every tool's input/output schema.
 
 ## 6. Policy (v1, deterministic)
 | Rule | Condition | Outcome |

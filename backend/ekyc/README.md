@@ -3,9 +3,14 @@
 Everything the brief is about lives here. The template's `app/` package is the web layer
 (routes, auth, users, DB session); it calls `ekyc.service`.
 
+Each package's stubs and README are a skeleton. Its owner shapes the inside as they see fit
+(design, libraries, files, internal functions), keeping the docs and the boundary below. What
+another slice reads (the package's **Contract** line, the models in `contracts/`) changes in the
+owner's PR, with that slice told.
+
 | Package | Owner | What |
 |---|---|---|
-| `contracts/` | Lead (final say), M2 | Pydantic models every module shares (architecture §5) |
+| `contracts/` | The slice that builds against each model; Lead (final say) | Pydantic models every module shares (architecture §5) |
 | `agent/` | M2 (investigator: M3) | The LLM layer: onboarding graph, investigator, guardrails, prompts |
 | `checks/` | M1 (#1-#7, #9), M2 (#8, #10) | Deterministic onboarding checks #1-#10 |
 | `risk/` | M3 | AML detector #12 (live), fraud detector #11 (offline), finance tools, drift, replay |

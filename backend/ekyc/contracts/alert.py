@@ -1,4 +1,4 @@
-"""Alert and InvestigationNote: the transaction leg. FIRST DRAFT until C0.
+"""Alert and InvestigationNote: the transaction leg.
 
 An alert opens a HITL case. Nothing locks an account automatically (policy T1, D-008).
 """

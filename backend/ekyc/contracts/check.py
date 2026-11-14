@@ -1,4 +1,4 @@
-"""CheckResult: the output of every deterministic check #1-#12. DRAFT until C0."""
+"""CheckResult: the output of every deterministic check #1-#12."""
 
 from typing import Any, Literal
 
@@ -9,7 +9,7 @@ Direction = Literal["higher_is_safer", "higher_is_riskier"]
 
 
 class CheckInput(BaseModel):
-    """What a check receives. DRAFT: each check's own input schema is frozen at C0."""
+    """What a check receives. Each check's owner adds its own input schema here."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

@@ -1,4 +1,4 @@
-"""PlannerAction: the ONLY thing the planner LLM may output. DRAFT until C0.
+"""PlannerAction: the ONLY thing the planner LLM may output.
 
 There is no approve, reject or lock action, and there never will be (eval-plan S-2).
 """

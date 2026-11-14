@@ -1,5 +1,5 @@
 // MOCK DATA, synthetic only: no real names, ID numbers or faces.
-// The types mirror backend/ekyc/contracts (check.py, decision.py, case.py; DRAFT until C0).
+// The types mirror backend/ekyc/contracts (check.py, decision.py, case.py).
 // When the HITL API lands they are replaced by the generated client in src/client/.
 
 export type CheckStatus = "pass" | "grey" | "fail" | "hard_fail" | "error"

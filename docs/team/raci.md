@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | Brief interpretation, PRD, scope, PM communication | A/R | C | C | C |
 | Code review (every PR), sprint planning, logs | A/R | I | I | I |
-| Contracts (`contracts/`) | A | C | R | C |
+| Contracts (`contracts/`): each model filled in by the slice that builds against it | A | R | R | R |
 | Web app (React): wizard, reviewer console, alert view, admin, evidence page | A/R | I | C | C |
 | Auth / roles, encrypted image store | A/R | I | C | I |
 | Deploy host + Cloudflare Tunnel, Docker images, CD, CI, nightly cron, load test | A/R | I | C | I |

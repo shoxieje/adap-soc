@@ -12,5 +12,6 @@ carries a rule trace. `policy_version` = code version + fingerprint of the thres
 Properties checked in `backend/tests/safety/test_policy_properties.py` (S-14): any `hard_fail`
 is never GREEN, any non-`pass` never activates, the outcome is a pure function of the inputs.
 
-DRAFT choices to confirm at C0 are listed at the top of `engine.py` (rule R6, the R1b reading).
+Choices the architecture table leaves open are listed at the top of `engine.py` (rule R6, the R1b
+reading); they are M2's call.
 There is no lock function and no auto-lock (D-008).

@@ -14,7 +14,7 @@ Holds download scripts, generators and manifests only. **No data in git.**
 | `manifests/` | Split definitions and dataset versions (small text files) | yes |
 | `raw/` | Downloaded datasets (IBM AML, Elliptic, PaySim, IEEE-CIS, CelebA-Spoof, MIDV-500, SIDTD, LFW...) | **no** (git-ignored) |
 | `generated/` | Generated cards, applicants, augmentations | **no** (git-ignored) |
-| `weights/` | Model weights: `<model-id>/<run>/` with the model file and `manifest.json` (D-038); shared as one GitHub release per run on our private repo, tag `weights-<model-id>-<run>` (`gh release download`). Mounted read-only into the backend container; `WEIGHTS_DIR` overrides the path | **no** (git-ignored) |
+| `weights/` | Model weights: `<model-id>/<run>/` with the model file and `manifest.json` (D-038); shared outside git, for example as one GitHub release per run on our private repo, tag `weights-<model-id>-<run>` (`gh release download`). Mounted read-only into the backend container; `WEIGHTS_DIR` overrides the path | **no** (git-ignored) |
 
 Never commit or redistribute CelebA-Spoof or IEEE-CIS data. No real citizen data, ever. Team
 selfies and liveness clips (D-036) need written consent, stay out of git and are deleted at project end.

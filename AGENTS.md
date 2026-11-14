@@ -40,9 +40,11 @@ the final checkpoint, Gemini for the nightly runs, your own choice in developmen
 
 ## Hard rules
 
-- **Contracts are frozen** from C0 (W1 Wednesday, 2026-11-18): everything in
-  `backend/ekyc/contracts/`, the import-linter contracts and the tool schemas. A change needs the
-  Lead's approval and a decision-log row. Until C0 they are DRAFT.
+- **Contracts are a skeleton the team fills in.** `backend/ekyc/contracts/` and the tool schemas
+  show the shapes so everyone can start; the member who builds against a model fills it in and
+  changes it in their own PR. A change to a model another slice reads: say so in the PR and tell
+  that owner. The import-linter contracts are not part of this: they are the separation rule and
+  change only with the Lead.
 - **No real citizen data.** Synthetic data, public research sets that need no application, and
   consenting team members' own recordings (D-036, `data/raw/` only) are the only sources. No real
   CCCD images, names, ID numbers or faces in code, tests, fixtures, prompts or logs.
@@ -61,14 +63,20 @@ the final checkpoint, Gemini for the nightly runs, your own choice in developmen
 
 ## How we work
 
-- **Your slice.** Work in the slice you own (RACI). A change in another slice: say so in the PR and
-  tell that owner. Package READMEs name the owner.
+- **Your slice, your way.** Work in the slice you own. The RACI and the roadmap set what you
+  deliver and by when. The repo gives each slice a skeleton (stub modules, contract models, a
+  README per package); it is a starting point, not a spec. How you build is yours: the design,
+  the libraries, the file layout, the internal functions and the order. What binds is what the
+  docs fix: the brief, the architecture's components and boundaries, the eval plan, the decision
+  log and the hard rules above. If your approach changes something a doc states, update that doc in
+  the same PR (a Proposed decision is rewritten in place; an Accepted one needs the Lead). A
+  change in another slice: say so in the PR and tell that owner. Package READMEs name the owner.
 - **Branches and PRs.** Branch from `main` (`<slice>/<topic>`), `make check` green, open a PR; the
   Lead reviews and squash-merges. Never push to `main`. Details: [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Think before coding.** State assumptions. If a request has two readings, say which you took.
   If something is unclear, name it rather than guess past it.
-- **Simplest thing that works.** No option, flag, abstraction or dependency the docs do not ask
-  for. Where the docs are silent, choose the standard way and say so in the PR.
+- **Simplest thing that works.** No option, flag, abstraction or dependency your slice does not
+  need. Where the docs are silent, choose what you think best and say why in the PR.
 - **Surgical.** Every changed line traces to the task. Leave unrelated code alone and mention dead
   code you pass.
 - **No backward compatibility. Delete what you replace, in the same change.** No `_old`, no shim,

@@ -3,7 +3,7 @@
 A pure function. No I/O, no clock, no randomness, no LLM. The outcome does not depend on the
 order of the results (eval-plan S-14).
 
-DRAFT rules the architecture table does not name yet (to confirm at C0):
+Rules the architecture table does not name yet (M2's call):
 - R6: any other non-pass (a `fail` or `error` not covered by R1-R4, or a required check that
   is missing) -> AMBER. Without it an uncovered failure could fall through to GREEN.
 - R1b reads "OCR confidence below the field threshold" as: the `ocr` result has status `grey`.

@@ -52,7 +52,7 @@ Templates are in [`meetings/templates/`](meetings/templates/). Filled notes go i
 | [Sprint planning](meetings/templates/sprint-planning.md) | Every Monday, 30 min |
 | [Retro](meetings/templates/retro.md) | End of W3, and a short one after the W5 freeze |
 | [Demo / stakeholder review](meetings/templates/demo-stakeholder-review.md) | Checkpoints with the PM |
-| [Tech design review](meetings/templates/tech-design-review.md) | Contracts freeze (W1) and before big components |
+| [Tech design review](meetings/templates/tech-design-review.md) | Before big components |
 | [Incident postmortem](meetings/templates/incident-postmortem.md) | Within 48 h of a Sev1/2 |
 
 ## The flow

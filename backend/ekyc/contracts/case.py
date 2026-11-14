@@ -1,4 +1,4 @@
-"""Case: one HITL item, onboarding or transaction alert. FIRST DRAFT until C0."""
+"""Case: one HITL item, onboarding or transaction alert."""
 
 from datetime import datetime
 from typing import Literal

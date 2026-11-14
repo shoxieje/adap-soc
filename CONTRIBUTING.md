@@ -25,17 +25,37 @@ bun run dev                                                           # frontend
 ## Work
 
 1. Branch from `main`: `<slice>/<short-topic>`, e.g. `m2/face-match-threshold`.
-2. Stay in your slice (`docs/team/raci.md`). A change in someone else's slice: say so in the PR and
-   tell that owner.
+2. Stay in your slice (`docs/team/raci.md`). The stubs, contract models, package READMEs and
+   roadmap tasks are a skeleton. The RACI and roadmap set what you deliver and by when; inside
+   your slice, build it the way you think best, as long as it
+   agrees with the docs (brief, architecture, eval plan, decision log, AGENTS.md hard rules). When
+   your approach changes what a doc says, update the doc in the same PR. A change in someone
+   else's slice: say so in the PR and tell that owner.
 3. `make check` green, then open a PR. CI runs `make check`, the template's integration tests and
    the attribution check. The Lead reviews and merges every PR.
 4. Squash-merge. Delete the branch.
 
 ## Train a model
 
-For the trained models (D-038): FRG-1 (#4, M1), TXN-1 (#11) and AML-1 (#12), and the
-benchmark-only models TXN-1b (#11b, IEEE-CIS) and AML-1b (#12b, Elliptic) (M3). Datasets and
-splits: `docs/tech/data.md`. Model ids: `docs/tech/model-prompt-registry.md`.
+For the trained models: FRG-1 (#4, M1), TXN-1 (#11) and AML-1 (#12), and the benchmark-only
+models TXN-1b (#11b, IEEE-CIS) and AML-1b (#12b, Elliptic) (M3). Datasets and splits:
+`docs/tech/data.md`. Model ids: `docs/tech/model-prompt-registry.md`.
+
+**Fixed** (D-038). Whatever way you train, these hold:
+
+- Only the frozen split in `data/manifests/`. Fit on train; choose early stopping and the
+  operating point on validation; read test once, in L1, for the run you serve.
+- Training and serving use the same feature code, never a copy. Any sampling in it is seeded.
+- A format that loads without executing code: no pickle, joblib or `torch.save`.
+- Each run in `data/weights/<model-id>/<run>/`, never overwritten, with a `manifest.json` that is
+  enough to rerun it (git SHA, split version, seed, library versions, hardware, features,
+  validation metrics, operating point, the model file's SHA-256). Weights never go in git; share
+  them so the Lead can fetch the served run to the host.
+- A served model is pinned by run and SHA-256 in a PR and in the registry's Active run column. A
+  missing, unreadable or mismatched file gives status `error`, never a pass.
+- Every run is an experiment-log row, Run ID `<model-id>/<run>`.
+
+**A way that works.** The steps below meet all of the above. Use them, or your own way.
 
 1. **Write the script in the check's package:** `ekyc/checks/document/train.py` (FRG-1),
    `ekyc/risk/txn/train.py` (TXN-1), `ekyc/risk/aml/train.py` (AML-1). Import the feature code

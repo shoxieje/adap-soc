@@ -231,8 +231,8 @@ The brief asks to "rigorously test the false-alarm rate and safety on standard b
 ## 9. Checkpoints (details in the [roadmap](../team/roadmap.md))
 | # | When | Exit criteria |
 |---|---|---|
-| G0 | S0, Sun 15 Nov | Roster, decisions D-009 / D-013, repo, downloads started, draft contracts |
-| C0 | W1 Wed | Contracts frozen; template app with login deployed |
+| G0 | S0, Sun 15 Nov | Roster, decisions D-009 / D-013, repo, downloads started, contract skeleton |
+| C0 | W1 Wed | Contract skeleton shared; template app with login deployed |
 | C1 | W2 Wed | Walking skeleton end to end on the deployed URL, with stub checks; batch runner on 100 stub applicants |
 | C2 | W3 Fri | Core checks real; AML detector v0 (#12); guardrails in CI; every W4 item started; first L2 run on real checks |
 | C3 | W4 Fri | All MVP real (forgery, AML graph features, investigator, drift monitor); PaySim + IEEE-CIS fraud models; applicant set v1.0; full L2 run (both legs) on Wed, fixed by Fri |

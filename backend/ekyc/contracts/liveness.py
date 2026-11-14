@@ -1,4 +1,4 @@
-"""LivenessCapture: the Lead -> M1 handoff for #6 (D-035). DRAFT until C0.
+"""LivenessCapture: the Lead -> M1 handoff for #6 (D-035).
 
 The Lead's slice records the challenge as a clip, decodes it at a fixed rate and writes one of
 these; M1's checks pick the frames they analyse. A check receives it through
@@ -22,7 +22,7 @@ class LivenessCapture(BaseModel):
 
     capture_id: str
     session_nonce: str
-    # The steps the server asked for, in order. The pool is M1's call at C0 (A-010).
+    # The steps the server asked for, in order. The pool is M1's call (A-010).
     challenge: list[str] = Field(min_length=1)
     still: str  # reference to the full-resolution "look straight" image, used by #5
     frames: list[LivenessFrame] = Field(min_length=1)

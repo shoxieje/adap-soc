@@ -1,4 +1,4 @@
-"""Schema of ekyc/policy/thresholds.yaml. DRAFT until C0.
+"""Schema of ekyc/policy/thresholds.yaml.
 
 The file is loaded by `ekyc.policy.thresholds.load_thresholds()`. Checks receive their own
 `CheckThreshold` from the caller; they do not read the file.

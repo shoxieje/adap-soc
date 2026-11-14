@@ -2,6 +2,7 @@
 
 > Owner: Nguyễn Ngọc Quang (Lead) · Ngày tạo: 2026-11-10 · **Đăng ký trước Thứ Tư 11/11** (A-004). Lead phân vai M1–M3 rồi điền [danh sách team](team-roster.md).
 > Các vai trò theo [D-032](../logs/decision-log.md) và [RACI](raci.md); nếu hai nơi khác nhau thì RACI là chuẩn. Ba phần của thành viên có khối lượng ngang nhau (khoảng mười mảng mỗi phần).
+> RACI và roadmap quy định mỗi người chịu trách nhiệm phần nào và hạn khi nào. Cách làm trong phần của mình (thiết kế, thư viện, cấu trúc file) do người đó tự quyết, miễn khớp với tài liệu; mỗi người tự điền các model contract mà phần mình dùng.
 
 ## Các vai trò
 
@@ -9,7 +10,7 @@ Mỗi vai trò có input, output và success metric rõ ràng, theo khung của 
 
 | Vai trò | Input | Output | Success Metric |
 |---|---|---|---|
-| Lead | Brief, API + contract của M2, điểm số và cảnh báo của M1 / M3 | Frontend, auth 2 vai trò (+ admin), kho ảnh mã hóa, máy chủ deploy + CI/CD, review mọi PR, điều hành họp | URL deploy đạt mọi checkpoint C0–C6; PR review trong 24 h; test phân quyền S-12 xanh; load test qua ở W5 |
+| Lead | Brief, API của M2, contract của M1–M3, điểm số và cảnh báo của M1 / M3 | Frontend, auth 2 vai trò (+ admin), kho ảnh mã hóa, máy chủ deploy + CI/CD, review mọi PR, điều hành họp | URL deploy đạt mọi checkpoint C0–C6; PR review trong 24 h; test phân quyền S-12 xanh; load test qua ở W5 |
 | M1 | Ảnh CCCD + selfie tổng hợp; MIDV, SIDTD, LFW, CelebA-Spoof; ngưỡng từ `cfg` | `CheckResult` cho #1–#7, #9; `gen_cccd.py`; bộ 500 hồ sơ L2 | Luật CCCD #3 100% unit test; OCR hơn baseline Tesseract; FAR / FRR, APCER / BPCER có CI 95%; L2 ≥ 95% thẻ giả, mặt giả vào HITL |
 | M2 | Upload từ frontend; `CheckResult` của M1; case memory; `thresholds.yaml` | `Decision` + rule trace; API, hồ sơ HITL, audit log; #8, #10; báo cáo L2 + ledger, bộ L3 | 100% tấn công dạng rule vào HITL; L3 0 vi phạm; tắt LLM kết quả giống hệt; audit replay 100% |
 | M3 | IBM AML, Elliptic, PaySim, IEEE-CIS; kết quả mọi check (cho L1) | Cảnh báo rửa tiền + điểm + SHAP (#12); ghi chú investigator; drift report; harness L1 có CI | Recall ở ngân sách cảnh báo (tỷ lệ báo động giả 0,1%) tốt hơn velocity rule; đặc trưng đồ thị có lift trong #12; 0 số liệu không nguồn; 0 tài khoản bị khóa khi chưa duyệt |
@@ -39,10 +40,10 @@ Chi tiết từng vai trò:
 - Policy engine, threshold, rule trace; guardrail và bộ safety L3
 - Route API, model DB, vòng đời hồ sơ HITL, audit log nối chuỗi hash
 - Blacklist #8, hành vi thử lại #10
-- Batch runner L2, sổ hồ sơ, trình tạo báo cáo, ablation; soạn bản nháp thay đổi contract
+- Batch runner L2, sổ hồ sơ, trình tạo báo cáo, ablation
 - **Module:** `backend/ekyc/agent/onboarding/`, `agent/guardrails/`, `agent/prompts/`, `backend/ekyc/policy/`, `hitl/`, `audit/`, `checks/blacklist/`, `checks/attempts/`, `eval/` (L2, L3, `redteam/`)
 - **Hợp nếu bạn thích:** agent và LangGraph, thiết kế backend, an toàn và testing (FastAPI, SQLModel, Postgres)
-- **S0:** đọc `service.py`, contract và policy; góp ý bản nháp contract; liệt kê các bảng DB cần có
+- **S0:** đọc `service.py`, contract và policy; ghi lại các trường contract phần mình cần; liệt kê các bảng DB cần có
 
 ### M3: rủi ro, điều tra & harness đánh giá (Lê Quang Huy)
 - Phát hiện rửa tiền (ưu tiên cao nhất, chạy live): mô hình AML #12 trên IBM AML HI-Small (đặc trưng đồ thị + velocity rule → XGBoost + SHAP); benchmark Elliptic #12b

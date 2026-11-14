@@ -1,8 +1,9 @@
 # contracts
 
-**Owner:** Lead (final say), M2 (drafts and changes). Everyone else: consulted.
-**Status:** DRAFT. Frozen at C0 (W1 Wednesday, 2026-11-18). After that, a change needs the Lead
-and a decision-log row.
+**Owner:** the slice that builds against a model fills it in; the Lead has the final say when
+two slices disagree.
+**Status:** a skeleton. The member who builds against a model fills it in and changes it in their
+own PR; a change to a model another slice reads is called out in the PR and that owner is told.
 
 The only thing modules share. One module per object; nothing is re-exported from `__init__`.
 
@@ -19,4 +20,4 @@ The only thing modules share. One module per object; nothing is re-exported from
 | `thresholds.py` | `Thresholds` (schema of `policy/thresholds.yaml`) | first draft |
 
 Rules: models are frozen and reject unknown fields. They carry references, never raw images or
-full ID numbers. Every tool's input/output schema also lands here before C0.
+full ID numbers. Every tool's input/output schema also lands here when the tool is built.

@@ -1,4 +1,4 @@
-"""AuditEvent: one link of the hash-chained audit log. FIRST DRAFT until C0."""
+"""AuditEvent: one link of the hash-chained audit log."""
 
 from datetime import datetime
 

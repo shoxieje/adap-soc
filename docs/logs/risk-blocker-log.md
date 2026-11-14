@@ -8,7 +8,7 @@
 | R-002 | 2026-11-10 | Risk | No public Vietnamese CCCD data | H | M | Synthetic generator in W1; also report OCR on MIDV-500 | M1 | W1 | Open |
 | R-003 | 2026-11-10 | Risk | Pretrained face / liveness models weak on Vietnamese faces | M | M | Per-condition metrics; consented team selfies; report honestly | M1 | W4 | Open |
 | R-004 | 2026-11-10 | Risk | LLM output drifts into decisions, match claims or arithmetic | M | H | Schema-only planner; templates; provenance check; L3 in CI | M2 | W3 | Open |
-| R-005 | 2026-11-10 | Risk | Integration or deploy breaks late | M | H | Contracts frozen W1 Wed; template deployed W1; nightly L2 on `main` from W2 | Lead | W2 | Open |
+| R-005 | 2026-11-10 | Risk | Integration or deploy breaks late | M | H | Contract changes called out in the PR and the affected owner told; template deployed W1; nightly L2 on `main` from W2 | Lead | W2 | Open |
 | R-006 | 2026-11-10 | Risk | A member drops out | M | M | README per module; lead can run any module | Lead | ongoing | Open |
 | R-007 | 2026-11-10 | Risk | Dataset access / size (CelebA-Spoof is large; IEEE-CIS needs competition join; licences unconfirmed) | M | M | Start W1; use a stratified subset; licence check list in [data](../tech/data.md) | M1 / M3 | W1 | Open |
 | R-008 | 2026-11-10 | Risk | Team mostly part-time | M | M | Capacity check every sprint; rebalance people across slices | Lead | ongoing | Open |
@@ -20,5 +20,5 @@
 | R-015 | 2026-11-10 | Risk | The Lead reviews every PR and owns frontend + deploy: review becomes the bottleneck | H | H | Small PRs; two review windows a day (roadmap); M2 is technical deputy | Lead | W1 | Open |
 | R-016 | 2026-11-10 | Risk | SIDTD access or licence blocks the forgery model | M | H | Verify in S0; fallback = own forgeries on synthetic cards + phone recaptures | M1 | S0 | Open |
 | R-017 | 2026-11-10 | Risk | Graph features on ~5 M edges do not fit a laptop | M | M | Windowed pandas features; W2 spike before the W3 build | M3 | W2 | Open |
-| R-019 | 2026-11-10 | Risk | Roster empty: capacity per person unknown, so the allocation is unproven | H | H | Fill the roster in S0; first sprint planning does a capacity check | Lead | S0 | Open |
+| R-019 | 2026-11-10 | Risk | Roster empty: capacity per person unknown, so the allocation is unproven | H | H | Fill the roster in S0; first sprint planning does a capacity check | Lead | S0 | Closed |
 | R-020 | 2026-11-10 | Risk | The agent, policy and case backend all sit with M2: the critical path runs through one member | M | H | Skeleton already runs end to end; C1 work starts in W1; the Lead pairs on integration; M3 can take the batch runner if M2 slips | Lead | W2 | Open |

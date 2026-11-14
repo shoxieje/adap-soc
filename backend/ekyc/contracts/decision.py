@@ -1,4 +1,4 @@
-"""Decision and RuleHit. DRAFT until C0.
+"""Decision and RuleHit.
 
 Only `ekyc.policy` and a reviewer (through `ekyc.hitl`) write a Decision. The import-boundary
 contracts in backend/pyproject.toml keep this module out of `ekyc.agent`, `ekyc.checks` and

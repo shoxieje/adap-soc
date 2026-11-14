@@ -1,4 +1,4 @@
-"""ApplicantProfile: case memory across sessions (data.md §3). FIRST DRAFT until C0."""
+"""ApplicantProfile: case memory across sessions (data.md §3)."""
 
 from datetime import datetime
 
