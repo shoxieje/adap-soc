@@ -1,6 +1,6 @@
 # Data doc
 
-> Owner: M3 (risk & data) with M1 (documents and faces) · Last updated: 2026-11-13
+> Owner: M3 (risk & data) with M1 (documents and faces) · Last updated: 2026-11-15
 > Rules: **no real citizen data, no raw data in git.** `data/` holds download scripts, generators and manifests only. Licence column: ✅ = confirmed from a primary or near-primary source in our 2026-11-10 search; ⚠️ = **must check the official page before use**.
 
 ## 1. Datasets
@@ -59,6 +59,7 @@ Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all t
 | ApplicantProfile | applicant_id, user_id, id_number_hash, face_embedding (pgvector), sessions[], attempts[], decisions[] | Case memory |
 | PaySim txn | step, type, amount, nameOrig, oldbalanceOrg, newbalanceOrig, nameDest, oldbalanceDest, newbalanceDest, isFraud, isFlaggedFraud | **Do not use balance columns as features** (fraudulent txns were cancelled → leakage). Fraud occurs only in TRANSFER / CASH_OUT. |
 | IBM AML txn | timestamp, from_bank, from_account, to_bank, to_account, amount_received, receiving_currency, amount_paid, payment_currency, payment_format, is_laundering | Check against the actual files |
+| Transaction (normalised) | txn_id, at, from_account, to_account, amount_paid, payment_currency, amount_received, receiving_currency, payment_format | `contracts/transaction.py`, what the finance tools, replay and `Alert.transaction_ids` share. `txn_id` = the row's position in the frozen split, as a string (the file has no id column). An account id is `<bank>/<account>` (an account number is unique only within its bank). Money is `Decimal`, never negative, and a float is rejected; currency names are whitespace-stripped; the label never rides on the transaction |
 
 ## 4. Privacy & PII
 - All data is synthetic, public research data that needs no application, or consenting team members' own recordings (D-036: `data/raw/` only, deleted at project end). PII fields are still handled as if they were real (practice for PDPA).

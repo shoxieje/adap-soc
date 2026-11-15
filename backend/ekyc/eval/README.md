@@ -1,0 +1,24 @@
+# ekyc/eval: the shared L1 metrics harness
+
+**Owner:** M3. Built: `metrics.py`. Every L1 benchmark (M1's #4-#7, M3's #11, #12) and the L2
+transaction leg (M2's batch runner) report their numbers through it, so one definition holds
+everywhere (eval-plan §1.1, §2).
+
+| Function | What |
+|---|---|
+| `at_threshold(y_true, score, threshold, direction)` | Flag by `status_from_score`'s rule; recall, false-alarm rate, precision and the counts |
+| `false_alarm_rate_at_recall(y_true, score, recall, direction)` | The strictest threshold that still catches `recall` of the positives |
+| `recall_at_false_alarm_rate(y_true, score, false_alarm_rate, direction)` | The loosest threshold whose false-alarm rate stays within the budget |
+| `bootstrap_ci(metric, y_true, score, seed=...)` | Percentile bootstrap, 1,000 resamples, 95% by default; stratified by class |
+
+**Contract:** `direction` is the check's `CheckThreshold.direction` (default
+`higher_is_riskier`) and a row is flagged exactly as `status_from_score` fails it: score >=
+threshold when riskier, score < threshold when safer. Pass the raw score, never a flipped one;
+the threshold that comes back goes into `thresholds.yaml` as is. The false-alarm rate is flagged
+legitimate / legitimate. `y_true` is 0/1 (int or bool), `score` is finite, both are 1-d and need
+both classes. A rate that times the row count lands within float error of a whole count is
+that count (`0.29` of 100 allows 29 alarms; `k / n` of n rows is k). The threshold is `inf`
+when nothing (riskier) or everything (safer) is flagged. Pure functions of their inputs: no
+file, no dataset, no model. Lives under
+`backend/ekyc/` so `make check` (ruff, mypy, ty, pytest) covers it; the scripts under `eval/`
+import it as `ekyc.eval.metrics`.

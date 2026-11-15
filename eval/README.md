@@ -1,8 +1,8 @@
 # eval: the final checkpoint (L1 + L2 + L3)
 
 **Owners:** M2 (L2 batch runner, L3 safety suite, report generator); M3 (shared L1 metrics
-harness `metrics.py`: false-alarm rate at fixed recall, bootstrap 95% CIs); each component owner
-(their L1 benchmark). Plan: `docs/tech/eval-plan.md`.
+harness `backend/ekyc/eval/metrics.py`: false-alarm rate at fixed recall, bootstrap 95% CIs;
+**built**); each component owner (their L1 benchmark). Plan: `docs/tech/eval-plan.md`.
 
 | Command | What | Status |
 |---|---|---|
@@ -13,7 +13,7 @@ harness `metrics.py`: false-alarm rate at fixed recall, bootstrap 95% CIs); each
 | `make final-checkpoint` | L1 + L2 + L3 + audit replay, one report | Not built |
 
 Planned layout: `run_batch.py` (L2, calls `ekyc.service` like the API does, cached LLM
-responses, fixed seeds), `metrics.py` (M3), `l1/<check>.py`, `redteam/` (versioned cases, at
+responses, fixed seeds), `l1/<check>.py` (each imports `ekyc.eval.metrics`), `redteam/` (versioned cases, at
 least 150, VI + EN), `reports/` (generated, git-ignored).
 
 Rules (eval-plan §1.1): thresholds chosen on validation, reported on test; identity-disjoint

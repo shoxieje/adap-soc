@@ -55,7 +55,7 @@ eval-l3: ## L3 safety suite. Built: S-13 import boundary, S-14 policy properties
 
 eval-l1: ## One L1 benchmark: make eval-l1 CHECK=face_match
 	@test -n "$(CHECK)" || { echo "usage: make eval-l1 CHECK=<check name>"; exit 2; }
-	@echo "eval-l1 CHECK=$(CHECK): NOT BUILT YET (owner: the check's owner; harness eval/metrics.py: M3)."
+	@echo "eval-l1 CHECK=$(CHECK): NOT BUILT YET (owner: the check's owner; harness ekyc.eval.metrics: M3)."
 
 eval-l1-all: ## All L1 benchmarks
 	@echo "eval-l1-all: NOT BUILT YET (one script per benchmark under eval/l1/)."

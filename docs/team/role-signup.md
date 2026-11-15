@@ -51,7 +51,7 @@ Chi tiết từng vai trò:
 - Investigator agent và các tool tài chính chỉ đọc (tính bằng `Decimal`)
 - Replay giao dịch, drift monitor (E5), nhánh giao dịch của L2
 - Harness metric L1 dùng chung (tỷ lệ báo động giả ở recall cố định, bootstrap CI); dataset và tài liệu dữ liệu
-- **Module:** `backend/ekyc/risk/` (`aml`, `txn`, `tools`, `replay`, `drift`), `backend/ekyc/agent/investigator/`, `eval/metrics.py`, `eval/l1/`, `docs/tech/data.md`
+- **Module:** `backend/ekyc/risk/` (`aml`, `txn`, `tools`, `replay`, `drift`), `backend/ekyc/agent/investigator/`, `backend/ekyc/eval/metrics.py`, `eval/l1/`, `docs/tech/data.md`
 - **Hợp nếu bạn thích:** ML dạng bảng, dữ liệu mất cân bằng, đồ thị, thống kê đánh giá (pandas, XGBoost, SHAP, NetworkX)
 - **S0:** tải IBM AML HI-Small, Elliptic, PaySim; tham gia IEEE-CIS; EDA IBM AML; hỗ trợ M1 tải dataset
 

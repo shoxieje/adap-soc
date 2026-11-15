@@ -1,0 +1,186 @@
+"""Operating points on a check's score (eval-plan §2, §3.2).
+
+A row is flagged by the same rule as `status_from_score`: score >= threshold for
+`higher_is_riskier`, score < threshold for `higher_is_safer` (a safer score passes at the
+threshold itself). Every rate is a plain ratio of counts; the false-alarm rate is flagged
+legitimate / legitimate.
+"""
+
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+import numpy.typing as npt
+
+from ekyc.contracts.check import Direction
+
+Metric = Callable[[npt.NDArray[np.bool_], npt.NDArray[np.float64]], float]
+
+
+@dataclass(frozen=True)
+class OperatingPoint:
+    threshold: float
+    recall: float
+    false_alarm_rate: float
+    precision: float | None  # None when nothing is flagged
+    flagged: int
+    positives: int
+    negatives: int
+
+
+@dataclass(frozen=True)
+class ConfidenceInterval:
+    point: float
+    lower: float
+    upper: float
+    level: float
+    resamples: int
+
+
+def _arrays(
+    y_true: npt.ArrayLike, score: npt.ArrayLike
+) -> tuple[npt.NDArray[np.bool_], npt.NDArray[np.float64]]:
+    labels = np.asarray(y_true)
+    s = np.asarray(score, dtype=np.float64)
+    if labels.shape != s.shape or labels.ndim != 1:
+        raise ValueError("y_true and score must be 1-d and the same length")
+    if labels.dtype.kind not in "biu" or not np.isin(labels, [0, 1]).all():
+        raise ValueError("y_true must be 0/1 integers or booleans")
+    if not np.isfinite(s).all():
+        raise ValueError("score must be finite (no NaN or inf)")
+    y = labels.astype(bool)
+    if not y.any():
+        raise ValueError("no positive rows: recall is undefined")
+    if not (~y).any():
+        raise ValueError("no negative rows: the false-alarm rate is undefined")
+    return y, s
+
+
+def _count(n: int, rate: float) -> float:
+    """rate * n, snapped to the whole count it rounds from.
+
+    0.29 * 100 is 28.999999999999996 and (1/3) * 3 can land off 1 in binary float; both mean a
+    whole count, and ceil/floor must not move it by one row.
+    """
+    x = rate * n
+    whole = round(x)
+    return whole if math.isclose(x, whole, rel_tol=1e-9, abs_tol=1e-9) else x
+
+
+def at_threshold(
+    y_true: npt.ArrayLike,
+    score: npt.ArrayLike,
+    threshold: float,
+    direction: Direction = "higher_is_riskier",
+) -> OperatingPoint:
+    """Flag by `status_from_score`'s rule and count."""
+    y, s = _arrays(y_true, score)
+    flagged = s >= threshold if direction == "higher_is_riskier" else s < threshold
+    tp = int((flagged & y).sum())
+    fp = int((flagged & ~y).sum())
+    n_pos, n_neg = int(y.sum()), int((~y).sum())
+    return OperatingPoint(
+        threshold=float(threshold),
+        recall=tp / n_pos,
+        false_alarm_rate=fp / n_neg,
+        precision=tp / (tp + fp) if tp + fp else None,
+        flagged=tp + fp,
+        positives=n_pos,
+        negatives=n_neg,
+    )
+
+
+def false_alarm_rate_at_recall(
+    y_true: npt.ArrayLike,
+    score: npt.ArrayLike,
+    recall: float,
+    direction: Direction = "higher_is_riskier",
+) -> OperatingPoint:
+    """The threshold that flags the fewest rows while catching at least `recall` of the positives.
+
+    The threshold sits at the k-th positive: the k-th highest score when riskier, and the
+    smallest float above the k-th lowest score when safer (flagged at <).
+    """
+    if not 0 < recall <= 1:
+        raise ValueError("recall must be in (0, 1]")
+    y, s = _arrays(y_true, score)
+    k = math.ceil(_count(int(y.sum()), recall))
+    if direction == "higher_is_riskier":
+        # the k-th highest positive sets the threshold (flagged at >=)
+        threshold = float(np.sort(s[y])[::-1][k - 1])
+    else:
+        threshold = float(np.nextafter(np.sort(s[y])[k - 1], np.inf))
+    return at_threshold(y, s, threshold, direction)
+
+
+def recall_at_false_alarm_rate(
+    y_true: npt.ArrayLike,
+    score: npt.ArrayLike,
+    false_alarm_rate: float,
+    direction: Direction = "higher_is_riskier",
+) -> OperatingPoint:
+    """The threshold that flags the most rows while the false-alarm rate stays within budget.
+
+    Ties with the first legitimate row over budget are not flagged, so the rate never
+    exceeds the budget. Riskier returns the lowest observed score above that row (the
+    conservative end of the equivalent thresholds), or inf when none is above it (nothing
+    flagged). Safer returns that row's score; at full budget it is inf (everything flagged).
+    """
+    if not 0 <= false_alarm_rate <= 1:
+        raise ValueError("false_alarm_rate must be in [0, 1]")
+    y, s = _arrays(y_true, score)
+    n_neg = int((~y).sum())
+    allowed = math.floor(_count(n_neg, false_alarm_rate))  # false alarms allowed
+    riskier = direction == "higher_is_riskier"
+    if allowed >= n_neg:
+        return at_threshold(y, s, float(s.min()) if riskier else math.inf, direction)
+    neg_scores = np.sort(s[~y])
+    if riskier:
+        # the first legitimate row that must stay unflagged
+        cutoff = neg_scores[::-1][allowed]
+        above = s[s > cutoff]
+        threshold = float(above.min()) if above.size else math.inf
+    else:
+        # flagged at <, so that legitimate row stays unflagged
+        threshold = float(neg_scores[allowed])
+    return at_threshold(y, s, threshold, direction)
+
+
+def bootstrap_ci(
+    metric: Metric,
+    y_true: npt.ArrayLike,
+    score: npt.ArrayLike,
+    *,
+    seed: int,
+    resamples: int = 1000,
+    level: float = 0.95,
+) -> ConfidenceInterval:
+    """Percentile bootstrap of `metric` (eval-plan §1.1: 1,000 resamples, 95%).
+
+    Stratified: the positive and the legitimate rows are resampled separately, so every
+    resample keeps both classes and the class balance of the test split.
+    """
+    if not 0 < level < 1:
+        raise ValueError("level must be in (0, 1)")
+    if resamples < 1:
+        raise ValueError("resamples must be at least 1")
+    y, s = _arrays(y_true, score)
+    pos, neg = s[y], s[~y]
+    rng = np.random.default_rng(seed)
+    y_resampled = np.concatenate([np.ones(len(pos), bool), np.zeros(len(neg), bool)])
+    values = np.empty(resamples)
+    for i in range(resamples):
+        s_resampled = np.concatenate(
+            [rng.choice(pos, len(pos)), rng.choice(neg, len(neg))]
+        )
+        values[i] = metric(y_resampled, s_resampled)
+    alpha = (1 - level) / 2
+    lower, upper = np.quantile(values, [alpha, 1 - alpha])
+    return ConfidenceInterval(
+        point=metric(y, s),
+        lower=float(lower),
+        upper=float(upper),
+        level=level,
+        resamples=resamples,
+    )
