@@ -16,7 +16,7 @@ everywhere (eval-plan §1.1, §2).
 threshold when riskier, score < threshold when safer. Pass the raw score, never a flipped one;
 the threshold that comes back goes into `thresholds.yaml` as is. The false-alarm rate is flagged
 legitimate / legitimate. `y_true` is 0/1 (int or bool), `score` is finite, both are 1-d and need
-both classes. A rate that times the row count lands within float error of a whole count is
+both classes. An unknown `direction` or a NaN threshold raises `ValueError`. A rate that times the row count lands within float error of a whole count is
 that count (`0.29` of 100 allows 29 alarms; `k / n` of n rows is k). The threshold is `inf`
 when nothing (riskier) or everything (safer) is flagged. Pure functions of their inputs: no
 file, no dataset, no model. Lives under

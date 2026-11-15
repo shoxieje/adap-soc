@@ -8,10 +8,13 @@ The worked example: 10 transactions, 2 laundering (scores 0.9 and 0.6), 8 legiti
 (0.95, 0.7, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05). Expected values are counted by hand.
 """
 
+from typing import Any
+
 import numpy as np
 import numpy.typing as npt
 import pytest
 
+from ekyc.contracts.check import Direction
 from ekyc.eval.metrics import (
     at_threshold,
     bootstrap_ci,
@@ -165,3 +168,26 @@ def test_a_rate_computed_as_k_over_n_round_trips(n: int) -> None:
         s = [*range(2 * n, n, -1), *range(n, 0, -1)]
         assert false_alarm_rate_at_recall(y, s, k / n).recall == k / n
         assert recall_at_false_alarm_rate(y, s, k / n).false_alarm_rate == k / n
+
+
+def test_an_unknown_direction_is_refused_not_read_as_safer() -> None:
+    y, s = [0, 1], [0.1, 0.9]
+    typo: Any = "higher_is_risky"
+    with pytest.raises(ValueError, match="direction"):
+        at_threshold(y, s, 0.5, typo)
+    with pytest.raises(ValueError, match="direction"):
+        false_alarm_rate_at_recall(y, s, 0.9, typo)
+    with pytest.raises(ValueError, match="direction"):
+        recall_at_false_alarm_rate(y, s, 0.1, typo)
+
+
+def test_a_nan_threshold_is_refused() -> None:
+    with pytest.raises(ValueError, match="NaN"):
+        at_threshold([0, 1], [0.1, 0.9], float("nan"))
+
+
+def test_a_recall_too_small_for_one_positive_still_needs_one_catch() -> None:
+    directions: tuple[Direction, ...] = ("higher_is_riskier", "higher_is_safer")
+    for direction in directions:
+        point = false_alarm_rate_at_recall([0, 1, 1], [0.5, 0.1, 0.9], 1e-12, direction)
+        assert (point.flagged, point.recall) == (1, 0.5)

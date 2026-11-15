@@ -9,6 +9,7 @@ legitimate / legitimate.
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import get_args
 
 import numpy as np
 import numpy.typing as npt
@@ -57,6 +58,12 @@ def _arrays(
     return y, s
 
 
+def _riskier(direction: Direction) -> bool:
+    if direction not in get_args(Direction):
+        raise ValueError(f"direction must be one of {get_args(Direction)}")
+    return direction == "higher_is_riskier"
+
+
 def _count(n: int, rate: float) -> float:
     """rate * n, snapped to the whole count it rounds from.
 
@@ -75,8 +82,10 @@ def at_threshold(
     direction: Direction = "higher_is_riskier",
 ) -> OperatingPoint:
     """Flag by `status_from_score`'s rule and count."""
+    if math.isnan(threshold):
+        raise ValueError("threshold must not be NaN")
     y, s = _arrays(y_true, score)
-    flagged = s >= threshold if direction == "higher_is_riskier" else s < threshold
+    flagged = s >= threshold if _riskier(direction) else s < threshold
     tp = int((flagged & y).sum())
     fp = int((flagged & ~y).sum())
     n_pos, n_neg = int(y.sum()), int((~y).sum())
@@ -105,8 +114,10 @@ def false_alarm_rate_at_recall(
     if not 0 < recall <= 1:
         raise ValueError("recall must be in (0, 1]")
     y, s = _arrays(y_true, score)
-    k = math.ceil(_count(int(y.sum()), recall))
-    if direction == "higher_is_riskier":
+    k = max(
+        1, math.ceil(_count(int(y.sum()), recall))
+    )  # any recall > 0 needs one catch
+    if _riskier(direction):
         # the k-th highest positive sets the threshold (flagged at >=)
         threshold = float(np.sort(s[y])[::-1][k - 1])
     else:
@@ -132,7 +143,7 @@ def recall_at_false_alarm_rate(
     y, s = _arrays(y_true, score)
     n_neg = int((~y).sum())
     allowed = math.floor(_count(n_neg, false_alarm_rate))  # false alarms allowed
-    riskier = direction == "higher_is_riskier"
+    riskier = _riskier(direction)
     if allowed >= n_neg:
         return at_threshold(y, s, float(s.min()) if riskier else math.inf, direction)
     neg_scores = np.sort(s[~y])
