@@ -53,6 +53,9 @@ COPY ./backend/app /app/backend/app
 
 COPY ./backend/ekyc /app/backend/ekyc
 
+# Frozen split definitions, read by ekyc.risk.aml.data.load_manifest
+COPY ./data/manifests /app/data/manifests
+
 COPY --from=frontend-build /app/backend/app/frontend /app/backend/app/frontend
 
 # Sync the project

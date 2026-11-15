@@ -5,8 +5,8 @@ its own currency, because a cross-currency row has two amounts. Money is `Decima
 `float`; a float is rejected here, not rounded. The label (`is_laundering`) never rides on the
 transaction: the model and the policy see only what the account did.
 
-`txn_id` is the row's position in the frozen split (`ibmaml-hismall-split v1`), as a string;
-the file has no id column. `Alert.transaction_ids`, replay and the finance tools all use it.
+`txn_id` is the 0-based row index in `HI-Small_Trans.csv`, as a string; the file has no id
+column. `Alert.transaction_ids`, replay and the finance tools all use it.
 
 An account id is `<bank>/<account>`: the file names an account by its bank and its account
 number together, so an account number alone could merge two banks' accounts.

@@ -1,0 +1,129 @@
+{
+  "name": "ibmaml-hismall-split",
+  "version": "v1",
+  "source": {
+    "file": "HI-Small_Trans.csv",
+    "sha256": "b19d39f515523373f991b689c07e11e7b0b95c17a2c27a87d91584ae16c5b040",
+    "rows": 5078345
+  },
+  "timestamp_format": "%Y/%m/%d %H:%M",
+  "txn_id": "0-based row index in the source file, as a string",
+  "parts": {
+    "train": {
+      "start": "2022-09-01T00:00:00",
+      "end": "2022-09-07T00:00:00",
+      "rows": 3248921,
+      "laundering": 2530
+    },
+    "val": {
+      "start": "2022-09-07T00:00:00",
+      "end": "2022-09-09T00:00:00",
+      "rows": 965524,
+      "laundering": 1036
+    },
+    "test": {
+      "start": "2022-09-09T00:00:00",
+      "end": "2022-09-11T00:00:00",
+      "rows": 862792,
+      "laundering": 956
+    }
+  },
+  "dropped_tail": {
+    "from": "2022-09-11T00:00:00",
+    "rows": 1108,
+    "laundering": 655
+  },
+  "per_day": [
+    {
+      "day": "2022-09-01",
+      "rows": 1114921,
+      "laundering": 322
+    },
+    {
+      "day": "2022-09-02",
+      "rows": 754449,
+      "laundering": 408
+    },
+    {
+      "day": "2022-09-03",
+      "rows": 207382,
+      "laundering": 391
+    },
+    {
+      "day": "2022-09-04",
+      "rows": 207430,
+      "laundering": 407
+    },
+    {
+      "day": "2022-09-05",
+      "rows": 482650,
+      "laundering": 471
+    },
+    {
+      "day": "2022-09-06",
+      "rows": 482089,
+      "laundering": 531
+    },
+    {
+      "day": "2022-09-07",
+      "rows": 482751,
+      "laundering": 497
+    },
+    {
+      "day": "2022-09-08",
+      "rows": 482773,
+      "laundering": 539
+    },
+    {
+      "day": "2022-09-09",
+      "rows": 654467,
+      "laundering": 514
+    },
+    {
+      "day": "2022-09-10",
+      "rows": 208325,
+      "laundering": 442
+    },
+    {
+      "day": "2022-09-11",
+      "rows": 396,
+      "laundering": 232
+    },
+    {
+      "day": "2022-09-12",
+      "rows": 281,
+      "laundering": 170
+    },
+    {
+      "day": "2022-09-13",
+      "rows": 184,
+      "laundering": 106
+    },
+    {
+      "day": "2022-09-14",
+      "rows": 121,
+      "laundering": 70
+    },
+    {
+      "day": "2022-09-15",
+      "rows": 46,
+      "laundering": 28
+    },
+    {
+      "day": "2022-09-16",
+      "rows": 46,
+      "laundering": 26
+    },
+    {
+      "day": "2022-09-17",
+      "rows": 23,
+      "laundering": 15
+    },
+    {
+      "day": "2022-09-18",
+      "rows": 11,
+      "laundering": 8
+    }
+  ],
+  "created_at": "2026-11-15T04:05:24+00:00"
+}
