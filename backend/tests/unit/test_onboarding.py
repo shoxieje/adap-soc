@@ -49,10 +49,11 @@ def test_planner_may_choose_another_allowed_check() -> None:
     )
 
 
-def test_walking_skeleton_stub_applicant_is_green() -> None:
+def test_walking_skeleton_stub_applicant_goes_to_review() -> None:
     d = run_onboarding("case-1")
     assert isinstance(d, Decision)
-    assert (d.outcome, d.decided_by) == ("GREEN", "policy")
+    assert (d.outcome, d.decided_by) == ("AMBER", "policy")
+    assert d.flags == ["CHECK_ERROR"]
 
 
 def test_llm_on_and_off_give_the_same_outcome() -> None:

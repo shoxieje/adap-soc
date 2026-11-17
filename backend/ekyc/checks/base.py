@@ -48,7 +48,11 @@ def status_from_score(score: float, cfg: CheckThreshold) -> CheckStatus:
 
 @dataclass(frozen=True)
 class StubCheck:
-    """Placeholder until the owner swaps in the real check. Always passes, scores nothing."""
+    """Placeholder until the owner swaps in the real check. Scores nothing, so it never passes.
+
+    `error` is a non-pass status: the policy sends the case to review with CHECK_ERROR, and a
+    run on stubs can never come out GREEN.
+    """
 
     name: str
     number: int
@@ -61,7 +65,7 @@ class StubCheck:
             direction=cfg.direction,
             threshold=cfg.threshold,
             grey_zone=cfg.grey_zone,
-            status="pass",
+            status="error",
             reasons=["STUB_NOT_IMPLEMENTED"],
             evidence={"stub": True, "subject_id": inp.subject_id},
             model_version="stub-0",

@@ -3,7 +3,8 @@
 **Owners:** M1 (document group A, person group B), M2 (blacklist #8, attempt pattern #10).
 
 Every check implements `Check` in `base.py`: `run(CheckInput, CheckThreshold) -> CheckResult`.
-Same input, same result. Each starts as a `StubCheck` that always passes.
+Same input, same result. Each starts as a `StubCheck` that returns `error`, so a case on stubs goes to review, never GREEN.
+A real check never reports `pass` for input it did not score: missing or unreadable input is `error`.
 
 **To replace a stub:** bind the real object to the same name in the subpackage's
 `__init__.py` (e.g. `FACE_MATCH = ArcFaceMatch(...)`). Keep `name` and `number`. Use
