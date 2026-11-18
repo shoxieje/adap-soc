@@ -13,4 +13,8 @@ Features: `features.py` (`window_features`: per transaction, its sending and rec
 degree, fan-in/out, counterparties, transactions, currencies and cross-currency share over its
 24 h window, computed at the window's close, D-040). Training and replay call it, never a copy.
 Next: amount statistics after `fx_v1` and `payment_format` (W2); scatter-gather, cycles and hub score (W3).
+FX: `fx.py` derives `fx_v1` from the train part (`python -m ekyc.risk.aml.fx --write`, write-once,
+refused unless every row agrees with one rate per currency within rounding plus 0.01%) into
+`data/manifests/fx-v1.json`; `load_fx` reads it, `fx_sha256` is its hash for the run manifest, and
+`usd_equiv` turns amounts into US Dollar floats for features (an unknown currency raises).
 **Contract:** `AML_DETECTOR.run()` -> `CheckResult` (`higher_is_riskier`).
