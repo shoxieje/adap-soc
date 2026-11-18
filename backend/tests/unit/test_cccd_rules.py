@@ -11,7 +11,7 @@ from ekyc.contracts.thresholds import CheckThreshold
 
 CFG = CheckThreshold(direction="higher_is_safer", threshold=None)
 TODAY = date(2026, 11, 18)
-CHECK = CCCDRules(today=lambda: TODAY)
+CHECK = CCCDRules()
 # 079 = HCMC, 3 = female born 2000-2099, 04 = born 2004
 VALID = {
     "id_number": "079304000123",
@@ -23,7 +23,7 @@ VALID = {
 
 def run(**changes: str) -> tuple[str, list[str], dict[str, object]]:
     fields = {**VALID, **changes}
-    r = CHECK.run(CheckInput(subject_id="case-1", fields=fields), CFG)
+    r = CHECK.run(CheckInput(subject_id="case-1", as_of=TODAY, fields=fields), CFG)
     return r.status, r.reasons, r.evidence
 
 
@@ -45,13 +45,30 @@ def test_a_consistent_card_passes() -> None:
         ({"dob": "15/06/1904"}, "CENTURY_SEX_MISMATCH"),
         ({"dob": "01/01/2027"}, "INVALID_DOB"),
         ({"id_number": "079399000123", "dob": "01/01/1899"}, "INVALID_DOB"),
-        ({"expiry_date": "17/11/2026"}, "EXPIRED_DOCUMENT"),
     ],
 )
 def test_a_rule_violation_is_a_hard_fail(changes: dict[str, str], reason: str) -> None:
     status, reasons, _ = run(**changes)
     assert status == "hard_fail"
     assert reason in reasons
+
+
+def test_an_expired_card_alone_is_a_fail_not_a_hard_fail() -> None:
+    """An honest applicant who has not renewed: AMBER (R6), not RED (R1)."""
+    assert run(expiry_date="17/11/2026")[:2] == ("fail", ["EXPIRED_DOCUMENT"])
+
+
+def test_an_expired_card_with_a_contradiction_is_still_a_hard_fail() -> None:
+    status, reasons, _ = run(sex="Nam", expiry_date="17/11/2026")
+    assert status == "hard_fail"
+    assert reasons == ["CENTURY_SEX_MISMATCH", "EXPIRED_DOCUMENT"]
+
+
+def test_expiry_is_checked_against_the_capture_day_not_the_clock() -> None:
+    """A card valid on the day it was captured stays valid when the case is rerun."""
+    inp = CheckInput(subject_id="case-1", as_of=date(2026, 11, 17), fields=VALID)
+    expiring = inp.model_copy(update={"fields": VALID | {"expiry_date": "17/11/2026"}})
+    assert CHECK.run(expiring, CFG).status == "pass"
 
 
 def test_female_is_not_read_as_male() -> None:
@@ -121,7 +138,7 @@ def test_a_missing_field_is_an_error_not_a_pass(missing: str) -> None:
 
 
 def test_no_fields_at_all_is_an_error() -> None:
-    r = CHECK.run(CheckInput(subject_id="case-1"), CFG)
+    r = CHECK.run(CheckInput(subject_id="case-1", as_of=TODAY), CFG)
     assert r.status == "error"
     assert r.score is None
 

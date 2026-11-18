@@ -164,28 +164,53 @@ def bootstrap_ci(
     score: npt.ArrayLike,
     *,
     seed: int,
+    groups: npt.ArrayLike | None = None,
     resamples: int = 1000,
     level: float = 0.95,
 ) -> ConfidenceInterval:
     """Percentile bootstrap of `metric` (eval-plan §1.1: 1,000 resamples, 95%).
 
     Stratified: the positive and the legitimate rows are resampled separately, so every
-    resample keeps both classes and the class balance of the test split.
+    resample keeps both classes and (without `groups`) the class balance of the test split.
+
+    `groups` is for rows that are not independent (one laundering pattern, one account's
+    transactions, one face identity): rows sharing a group id are resampled together, which
+    is what keeps the interval honest. The strata are then groups that hold a positive row and
+    groups that hold none.
     """
     if not 0 < level < 1:
         raise ValueError("level must be in (0, 1)")
     if resamples < 1:
         raise ValueError("resamples must be at least 1")
     y, s = _arrays(y_true, score)
-    pos, neg = s[y], s[~y]
+    if groups is None:
+        group = np.arange(len(y))  # every row its own group
+    else:
+        g = np.asarray(groups)
+        if g.shape != y.shape:
+            raise ValueError("groups must be 1-d and the same length as y_true")
+        group = np.unique(g, return_inverse=True)[1]
+    size = np.bincount(group)
+    start = np.cumsum(size) - size  # where each group begins in `order`
+    order = np.argsort(group, kind="stable")
+    has_positive = np.bincount(group, weights=y) > 0
+    pos_groups, neg_groups = np.flatnonzero(has_positive), np.flatnonzero(~has_positive)
+    if len(neg_groups) == 0:
+        raise ValueError("every group holds a positive row: no legitimate-only group")
     rng = np.random.default_rng(seed)
-    y_resampled = np.concatenate([np.ones(len(pos), bool), np.zeros(len(neg), bool)])
     values = np.empty(resamples)
     for i in range(resamples):
-        s_resampled = np.concatenate(
-            [rng.choice(pos, len(pos)), rng.choice(neg, len(neg))]
+        picks = np.concatenate(
+            [
+                rng.choice(pos_groups, len(pos_groups)),
+                rng.choice(neg_groups, len(neg_groups)),
+            ]
         )
-        values[i] = metric(y_resampled, s_resampled)
+        n = size[picks]
+        # the rows of every picked group, in one vectorised gather
+        offset = np.repeat(start[picks] - (np.cumsum(n) - n), n)
+        rows = order[np.arange(n.sum()) + offset]
+        values[i] = metric(y[rows], s[rows])
     alpha = (1 - level) / 2
     lower, upper = np.quantile(values, [alpha, 1 - alpha])
     return ConfidenceInterval(

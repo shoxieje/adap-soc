@@ -13,7 +13,7 @@
 ### 1.1 Rules that keep the numbers honest
 - **Three-way splits everywhere.** Thresholds and operating points are chosen on a *validation* split and reported on a *test* split nobody tuned on. This applies to faces (LFW identities), liveness (CelebA-Spoof), forgery (SIDTD + synthetic) as well as the transaction sets.
 - **Identity-disjoint data.** The identities used to tune face thresholds never appear in the L2 applicant set.
-- **Confidence intervals.** Bootstrap, 1,000 resamples, 95%, from the shared harness (`backend/ekyc/eval/metrics.py`, owner M3; under `backend/ekyc/` so `make check` covers it). Small test sets get wide intervals; we show them.
+- **Confidence intervals.** Bootstrap, 1,000 resamples, 95%, from the shared harness (`backend/ekyc/eval/metrics.py`, owner M3; under `backend/ekyc/` so `make check` covers it). Rows that are not independent are resampled as whole groups (`groups=`): AML transactions by account or laundering pattern, face pairs by identity. Resampling single rows would make the interval too narrow. Small test sets get wide intervals; we show them.
 - **Frozen before measured.** Final numbers come from the frozen versions in the run manifest. No change after C4 without a logged decision.
 
 ## 2. L1: Benchmarks (public test splits, deterministic models)

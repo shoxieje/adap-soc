@@ -10,7 +10,7 @@ from ekyc.contracts.check import Direction
 
 
 class CheckThreshold(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
     direction: Direction
     threshold: float | None  # None = not tuned yet
@@ -20,7 +20,7 @@ class CheckThreshold(BaseModel):
 
 
 class RetryBudgets(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
     quality_per_step: int = Field(ge=0)
     face_liveness_retakes: int = Field(ge=0)
@@ -30,7 +30,7 @@ class RetryBudgets(BaseModel):
 class LivenessClip(BaseModel):
     """The liveness challenge and the bounds of the recorded clip (D-035)."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
     challenge_pool: list[str] = Field(min_length=2)  # M1's call (A-010)
     challenge_actions: int = Field(ge=1)  # drawn from the pool, then "straight"
@@ -45,7 +45,7 @@ class LivenessClip(BaseModel):
 
 
 class Thresholds(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
     # onboarding checks that must all be present and pass for GREEN (R5)
     required_checks: list[str]

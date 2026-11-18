@@ -62,13 +62,13 @@ eval-l1-all: ## All L1 benchmarks
 
 eval-l2: ## End-to-end batch: make eval-l2 SET=applicants-v1.0
 	@test -n "$(SET)" || { echo "usage: make eval-l2 SET=<applicant set version>"; exit 2; }
-	@echo "eval-l2 SET=$(SET): NOT BUILT YET (eval/run_batch.py v0 is a W1 Lead item; input from data/gen_applicants.py, M2)."
+	@echo "eval-l2 SET=$(SET): NOT BUILT YET (eval/run_batch.py v0 is a W1 M2 item; input from data/gen_applicants.py, M1)."
 
 verify-audit: ## Verify the audit hash chain and name the first broken link (S-15)
-	@echo "verify-audit: NOT BUILT YET (owner: M4, W5)."
+	@echo "verify-audit: NOT BUILT YET (owner: M2, W4)."
 
 final-checkpoint: eval-l1-all eval-l2-default eval-l3 verify-audit ## L1 + L2 + L3 + audit replay, one report
-	@echo "final-checkpoint: NOT BUILT YET: the report generator (Lead) combines the parts above."
+	@echo "final-checkpoint: NOT BUILT YET: the report generator (M2) combines the parts above."
 
 .PHONY: eval-l2-default
 eval-l2-default:

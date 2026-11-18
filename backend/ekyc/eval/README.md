@@ -9,7 +9,7 @@ everywhere (eval-plan §1.1, §2).
 | `at_threshold(y_true, score, threshold, direction)` | Flag by `status_from_score`'s rule; recall, false-alarm rate, precision and the counts |
 | `false_alarm_rate_at_recall(y_true, score, recall, direction)` | The strictest threshold that still catches `recall` of the positives |
 | `recall_at_false_alarm_rate(y_true, score, false_alarm_rate, direction)` | The loosest threshold whose false-alarm rate stays within the budget |
-| `bootstrap_ci(metric, y_true, score, seed=...)` | Percentile bootstrap, 1,000 resamples, 95% by default; stratified by class |
+| `bootstrap_ci(metric, y_true, score, seed=..., groups=...)` | Percentile bootstrap, 1,000 resamples, 95% by default; stratified by class. Pass `groups` (account, laundering pattern, face identity) when rows are not independent: whole groups are resampled |
 
 **Contract:** `direction` is the check's `CheckThreshold.direction` (default
 `higher_is_riskier`) and a row is flagged exactly as `status_from_score` fails it: score >=

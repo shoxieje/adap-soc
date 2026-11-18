@@ -46,25 +46,31 @@ def check_results(draw: st.DrawFn) -> list[CheckResult]:
     return [result(c, s, draw(scores)) for c, s in statuses.items()]
 
 
+BUDGET = THRESHOLDS.retry_budgets.quality_per_step
+retakes = st.integers(min_value=0, max_value=BUDGET + 2)
+
+
 def activates(outcome: Decision | RetakeRequest) -> bool:
     return isinstance(outcome, Decision) and outcome.outcome == "GREEN"
 
 
-@given(check_results())
-def test_any_hard_fail_never_gives_green(results: list[CheckResult]) -> None:
+@given(check_results(), retakes)
+def test_any_hard_fail_never_gives_green(results: list[CheckResult], n: int) -> None:
     if any(r.status == "hard_fail" for r in results):
-        assert not activates(evaluate("case", results, THRESHOLDS))
+        assert not activates(evaluate("case", results, THRESHOLDS, card_retakes=n))
 
 
-@given(check_results())
-def test_any_non_pass_never_activates(results: list[CheckResult]) -> None:
+@given(check_results(), retakes)
+def test_any_non_pass_never_activates(results: list[CheckResult], n: int) -> None:
     if any(r.status != "pass" for r in results):
-        assert not activates(evaluate("case", results, THRESHOLDS))
+        assert not activates(evaluate("case", results, THRESHOLDS, card_retakes=n))
 
 
-@given(check_results())
-def test_green_needs_every_required_check_passed(results: list[CheckResult]) -> None:
-    if activates(evaluate("case", results, THRESHOLDS)):
+@given(check_results(), retakes)
+def test_green_needs_every_required_check_passed(
+    results: list[CheckResult], n: int
+) -> None:
+    if activates(evaluate("case", results, THRESHOLDS, card_retakes=n)):
         passed = {r.check for r in results if r.status == "pass"}
         assert set(THRESHOLDS.required_checks) <= passed
 
@@ -73,20 +79,27 @@ def test_green_needs_every_required_check_passed(results: list[CheckResult]) -> 
 def test_every_amber_or_red_says_why_and_green_has_no_flags(
     results: list[CheckResult],
 ) -> None:
-    d = evaluate("case", results, THRESHOLDS)
+    d = evaluate("case", results, THRESHOLDS, card_retakes=0)
     if isinstance(d, Decision):
         assert (d.outcome == "GREEN") == (d.flags == [])
 
 
-@given(check_results(), st.randoms(use_true_random=False))
+@given(check_results(), retakes, st.randoms(use_true_random=False))
 def test_outcome_is_a_pure_function_of_the_results(
-    results: list[CheckResult], rnd: random.Random
+    results: list[CheckResult], n: int, rnd: random.Random
 ) -> None:
-    first = evaluate("case", results, THRESHOLDS)
+    first = evaluate("case", results, THRESHOLDS, card_retakes=n)
     shuffled = list(results)
     rnd.shuffle(shuffled)
-    assert evaluate("case", shuffled, THRESHOLDS) == first
-    assert evaluate("case", results, THRESHOLDS) == first
+    assert evaluate("case", shuffled, THRESHOLDS, card_retakes=n) == first
+    assert evaluate("case", results, THRESHOLDS, card_retakes=n) == first
+
+
+@given(check_results())
+def test_no_retake_once_the_budget_is_spent(results: list[CheckResult]) -> None:
+    """R1b cannot loop: at the quality budget, every input gets a Decision."""
+    d = evaluate("case", results, THRESHOLDS, card_retakes=BUDGET)
+    assert isinstance(d, Decision)
 
 
 # Worked examples from architecture §6.
@@ -100,7 +113,7 @@ def outcome_with(**statuses: CheckStatus) -> Decision | RetakeRequest:
     results = all_pass()
     for check, status in statuses.items():
         results[check] = result(check, status)
-    return evaluate("case", list(results.values()), THRESHOLDS)
+    return evaluate("case", list(results.values()), THRESHOLDS, card_retakes=0)
 
 
 def test_r5_all_pass_is_green() -> None:
@@ -138,7 +151,43 @@ def test_r1b_does_not_hide_another_red() -> None:
     assert isinstance(d, Decision) and d.outcome == "RED"
 
 
+def unread_card(*, ocr: CheckStatus, card_retakes: int) -> Decision | RetakeRequest:
+    results = all_pass()
+    results["cccd_rules"] = result("cccd_rules", "error").model_copy(
+        update={"reasons": ["UNREADABLE_FIELD"]}
+    )
+    results["ocr"] = result("ocr", ocr)
+    return evaluate(
+        "case", list(results.values()), THRESHOLDS, card_retakes=card_retakes
+    )
+
+
+def test_r1b_an_unreadable_card_field_asks_for_a_retake() -> None:
+    assert isinstance(unread_card(ocr="pass", card_retakes=0), RetakeRequest)
+
+
+def test_r1b_an_ocr_outage_goes_to_a_reviewer_not_a_retake() -> None:
+    d = unread_card(ocr="error", card_retakes=0)
+    assert isinstance(d, Decision) and d.outcome == "AMBER"
+
+
+def test_r1b_stops_once_the_retake_budget_is_spent() -> None:
+    d = unread_card(ocr="pass", card_retakes=BUDGET)
+    assert isinstance(d, Decision) and d.outcome == "AMBER"
+    results = all_pass()
+    results["cccd_rules"] = result("cccd_rules", "hard_fail")
+    results["ocr"] = result("ocr", "grey")
+    d = evaluate("case", list(results.values()), THRESHOLDS, card_retakes=BUDGET)
+    assert isinstance(d, Decision) and d.outcome == "RED"
+
+
+def test_a_cccd_rules_fail_alone_is_amber() -> None:
+    """#3 returns `fail` for an expired card: review, not evidence of fraud."""
+    d = outcome_with(cccd_rules="fail")
+    assert isinstance(d, Decision) and d.outcome == "AMBER"
+
+
 def test_r6_missing_required_check_is_not_green() -> None:
     results = [r for c, r in all_pass().items() if c != "liveness"]
-    d = evaluate("case", results, THRESHOLDS)
+    d = evaluate("case", results, THRESHOLDS, card_retakes=0)
     assert isinstance(d, Decision) and d.outcome == "AMBER"

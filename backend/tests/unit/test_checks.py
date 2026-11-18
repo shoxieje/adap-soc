@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from ekyc.checks.base import Check, status_from_score
@@ -27,7 +29,7 @@ def test_every_live_check_has_thresholds_and_nothing_else_does() -> None:
 @pytest.mark.parametrize("check", ALL_CHECKS, ids=lambda c: c.name)
 def test_every_check_returns_a_valid_check_result(check: Check) -> None:
     cfg = {**load_thresholds().checks, **OFFLINE_CFG}[check.name]
-    res = check.run(CheckInput(subject_id="case-1"), cfg)
+    res = check.run(CheckInput(subject_id="case-1", as_of=date(2026, 11, 18)), cfg)
     assert isinstance(res, CheckResult)
     assert CheckResult.model_validate(res.model_dump()) == res
     assert res.check == check.name

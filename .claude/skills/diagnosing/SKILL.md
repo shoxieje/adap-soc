@@ -15,7 +15,7 @@ One command, already run, that drives the real code path and shows the exact sym
 roughly in order:
 
 1. A failing pytest at the seam that reaches it (`cd backend && uv run pytest tests/unit -k <name>`).
-2. A direct call through the service layer: `uv run python -c "from ekyc.service import run_onboarding; print(run_onboarding('case-1'))"`.
+2. A direct call through the service layer: `uv run python -c "from datetime import date; from ekyc.service import run_onboarding; print(run_onboarding('case-1', as_of=date(2026, 11, 18), card_retakes=0))"`.
 3. `curl` against the running API (`:8000`) with the request the frontend sends.
 4. A failing `lint-imports` (`cd backend && uv run lint-imports`), which prints the import chain.
 5. A bisection: `git bisect run` a script when it worked at a known commit.

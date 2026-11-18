@@ -3,15 +3,18 @@
 No official checksum exists. The rules check the structure from Circular 59/2021/TT-BCA and that
 the number agrees with the OCR'd date of birth and sex, and that the card has not expired.
 
-A contradiction is `hard_fail` (policy R1). A field that is missing or cannot be read (a date in
-an unknown format, an unknown sex value) is `error`: nothing was scored, so a human looks.
+A contradiction is `hard_fail` (policy R1). An expired card on its own is `fail` (R6, AMBER): it
+is what an honest applicant who has not renewed shows, not evidence of fraud. A field that is
+missing or cannot be read (a date in an unknown format, an unknown sex value) is `error`, and
+policy R1b asks for a retake of the card.
+
+Dates are checked against `CheckInput.as_of`, the day of the capture, never the clock.
 """
 
 import re
 import time
 import unicodedata
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime
 
 from ekyc.contracts.check import CheckInput, CheckResult, CheckStatus
@@ -37,6 +40,8 @@ ID_FORMAT = re.compile(
 )  # ASCII digits only; str.isdigit() accepts "²" and "٣"
 REQUIRED = ("id_number", "dob", "sex", "expiry_date")
 MODEL_VERSION = "cccd-rules-v1"
+# not a contradiction between fields: alone, it makes the result `fail`, not `hard_fail`
+EXPIRED = "EXPIRED_DOCUMENT"
 
 
 def clean(text: str) -> str:
@@ -78,7 +83,7 @@ def violations(
         if int(id_number[3]) != century + sex_offset:
             reasons.append("CENTURY_SEX_MISMATCH")
     if expiry is not None and expiry < today:
-        reasons.append("EXPIRED_DOCUMENT")
+        reasons.append(EXPIRED)
     if expiry is None and _age(dob, today) < 60:
         reasons.append("EXPIRY_AGE_MISMATCH")
     return reasons
@@ -86,9 +91,8 @@ def violations(
 
 @dataclass(frozen=True)
 class CCCDRules:
-    """Deterministic for a given `today`; the clock is injected so tests pin it."""
+    """Deterministic: the same fields and `as_of` give the same result."""
 
-    today: Callable[[], date] = field(default=date.today)
     name: str = "cccd_rules"
     number: int = 3
 
@@ -123,8 +127,13 @@ class CCCDRules:
             status, score = "error", None
             evidence = {"missing": missing, "unreadable": unreadable}
         else:
-            reasons = violations(f["id_number"], dob, sex_offset, expiry, self.today())
-            status, score = ("hard_fail", 0.0) if reasons else ("pass", 1.0)
+            reasons = violations(f["id_number"], dob, sex_offset, expiry, inp.as_of)
+            if not reasons:
+                status, score = "pass", 1.0
+            elif reasons == [EXPIRED]:
+                status, score = "fail", 0.0
+            else:
+                status, score = "hard_fail", 0.0
             evidence = {"id_masked": "***" + f["id_number"][-3:]}
         return CheckResult(
             check=self.name,

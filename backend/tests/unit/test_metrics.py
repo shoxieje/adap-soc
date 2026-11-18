@@ -191,3 +191,33 @@ def test_a_recall_too_small_for_one_positive_still_needs_one_catch() -> None:
     for direction in directions:
         point = false_alarm_rate_at_recall([0, 1, 1], [0.5, 0.1, 0.9], 1e-12, direction)
         assert (point.flagged, point.recall) == (1, 0.5)
+
+
+def _far(y: npt.NDArray[np.bool_], s: npt.NDArray[np.float64]) -> float:
+    return at_threshold(y, s, 0.6).false_alarm_rate
+
+
+def test_one_row_per_group_is_the_plain_bootstrap() -> None:
+    plain = bootstrap_ci(_far, Y_TRUE, SCORE, seed=3)
+    assert bootstrap_ci(_far, Y_TRUE, SCORE, seed=3, groups=list("abcdefghij")) == plain
+
+
+def test_rows_that_move_together_widen_the_interval() -> None:
+    """One account's transactions are not independent: resampling rows hides that."""
+    # 4 legitimate accounts of 10 transactions each; one account is flagged on every row
+    y = [1, 1] + [0] * 40
+    score = [0.9, 0.9] + [0.8] * 10 + [0.1] * 30
+    account = ["p1", "p2"] + [f"a{i // 10}" for i in range(40)]
+    rows = bootstrap_ci(_far, y, score, seed=0)
+    accounts = bootstrap_ci(_far, y, score, seed=0, groups=account)
+    assert rows.point == accounts.point == 0.25
+    assert accounts.upper - accounts.lower > rows.upper - rows.lower
+
+
+def test_groups_must_match_the_rows_and_leave_a_legitimate_only_group() -> None:
+    with pytest.raises(ValueError):
+        bootstrap_ci(_far, Y_TRUE, SCORE, seed=0, groups=["a"] * 9)
+    with pytest.raises(ValueError):
+        bootstrap_ci(
+            _far, [1, 0, 1, 0], [0.9, 0.1, 0.8, 0.2], seed=0, groups=[1, 1, 2, 2]
+        )

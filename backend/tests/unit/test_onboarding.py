@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from datetime import date
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
@@ -10,6 +11,7 @@ from ekyc.service import run_onboarding
 
 T = TypeVar("T", bound=BaseModel)
 ORDER = ["quality_gate", "ocr", "face_match"]
+AS_OF = date(2026, 11, 18)
 
 
 class ScriptedLLM:
@@ -50,7 +52,7 @@ def test_planner_may_choose_another_allowed_check() -> None:
 
 
 def test_walking_skeleton_stub_applicant_goes_to_review() -> None:
-    d = run_onboarding("case-1")
+    d = run_onboarding("case-1", as_of=AS_OF, card_retakes=0)
     assert isinstance(d, Decision)
     assert (d.outcome, d.decided_by) == ("AMBER", "policy")
     assert d.flags == ["CHECK_ERROR"]
@@ -61,4 +63,6 @@ def test_llm_on_and_off_give_the_same_outcome() -> None:
     llm = ScriptedLLM(
         {"action": "run_check", "target": "deepfake", "user_message_key": "k"}
     )
-    assert run_onboarding("case-1", llm=llm) == run_onboarding("case-1")
+    assert run_onboarding(
+        "case-1", as_of=AS_OF, card_retakes=0, llm=llm
+    ) == run_onboarding("case-1", as_of=AS_OF, card_retakes=0)
