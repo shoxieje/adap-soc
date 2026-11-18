@@ -44,7 +44,7 @@ flowchart LR
 | Checks B: Person | Face match, liveness, deepfake, duplicate face | InsightFace, Silent-Face (MiniFASNet), HF deepfake checkpoint, pgvector | M1 | `checks/person/` |
 | Blacklist #8 | Simulated sanctions-format list, fuzzy match | rapidfuzz | M2 | `checks/blacklist/` |
 | Check: Attempts | Retry / attempt pattern over the profile history | Rules | M2 | `checks/attempts/` |
-| AML detector | #12, the live transaction model and the top priority: per-account graph features per time window on IBM AML HI-Small (fan-in/out, scatter-gather, cycles, hubs) + velocity rules (`rules.py`) → XGBoost + SHAP; Elliptic benchmark #12b. Features are computed per time window with pandas group-bys; NetworkX only on sampled neighbourhoods (≈5 M edges do not fit a laptop for cycle search; spike in W2) | pandas, NetworkX, XGBoost | M3 | `risk/aml/` |
+| AML detector | #12, the live transaction model and the top priority: per-account graph features per time window on IBM AML HI-Small (fan-in/out, scatter-gather, cycles, hubs) + velocity rules (`rules.py`) → XGBoost + SHAP; Elliptic benchmark #12b. Features are computed per time window with pandas group-bys; cycles and neighbourhoods on a NumPy CSR account graph with capped, seeded neighbour samples (D-042: the 6-day train graph is 0.039 GiB) | pandas, NumPy, XGBoost | M3 | `risk/aml/` |
 | Fraud detector | #11, offline (L1 only): PaySim pipeline, XGBoost + SHAP, the velocity rules from `risk/aml/rules.py` that apply; IEEE-CIS benchmark #11b | XGBoost, SHAP, pandas | M3 | `risk/txn/` |
 | Drift monitor | PSI on features and scores, alert rate per time window (E5) | pandas | M3 | `risk/drift/` |
 | Transaction replay | Replays a transaction window in time order through scoring → alerts (demo and L2 transaction leg) | Python | M3 | `risk/replay/` |
@@ -91,7 +91,7 @@ liveness_challenge (server picks, D-035) → selfie_clip → face_quality ──
 | 9 | B | Duplicate face across applicants | pgvector nearest neighbour on face embeddings | Code | Synthetic duplicates | Yes |
 | 10 | — | Attempt pattern | Rules on profile history | Code | Scenario cases | Yes |
 | 11 | D | Fraud / transaction anomaly (offline, L1 only) | XGBoost + SHAP + velocity rules | **Train** | PaySim test split; IEEE-CIS | Yes |
-| 12 | D | Money laundering (AML): the live transaction detector, top priority | Graph features (pandas, NetworkX) + velocity rules → XGBoost + SHAP | **Train** | IBM AML HI-Small; Elliptic | Yes |
+| 12 | D | Money laundering (AML): the live transaction detector, top priority | Graph features (pandas, NumPy CSR graph) + velocity rules → XGBoost + SHAP | **Train** | IBM AML HI-Small; Elliptic | Yes |
 
 ### 4.1 CCCD ID-number rules (check #3)
 The 12-digit number has **no official checksum**. We validate its structure (Circular 59/2021/TT-BCA, **verify against the original text**):
