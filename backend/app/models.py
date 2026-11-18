@@ -220,3 +220,72 @@ class IdempotencyRecord(SQLModel, table=True):
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
     )
+
+
+class CaseKind(StrEnum):
+    onboarding = "onboarding"
+    transaction_alert = "transaction_alert"
+
+
+class CaseStatus(StrEnum):
+    open = "open"
+    in_review = "in_review"
+    decided = "decided"
+
+
+class ApplicantProfile(SQLModel, table=True):
+    __tablename__ = "ekyc_applicant_profile"
+
+    applicant_id: str = Field(primary_key=True, max_length=64)
+    user_id: uuid.UUID = Field(foreign_key="user.id", nullable=False, index=True)
+    id_number_hash: str | None = Field(default=None, max_length=64)
+    face_embedding_ref: str | None = Field(default=None, max_length=256)
+    sessions: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False, default=list),
+    )
+    attempts: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False, default=list),
+    )
+    decision_ids: list[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False, default=list),
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+
+class AuditEvent(SQLModel, table=True):
+    __tablename__ = "ekyc_audit_event"
+
+    seq: int = Field(primary_key=True)
+    at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    actor: str = Field(max_length=128)
+    type: str = Field(max_length=128)
+    payload_ref: str = Field(max_length=256)
+    prev_hash: str = Field(max_length=64)
+    hash: str = Field(max_length=64, unique=True, index=True)
+
+
+class Case(SQLModel, table=True):
+    __tablename__ = "ekyc_case"
+
+    case_id: str = Field(primary_key=True, max_length=64)
+    kind: CaseKind
+    status: CaseStatus
+    opened_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    applicant_id: str | None = Field(
+        default=None,
+        foreign_key="ekyc_applicant_profile.applicant_id",
+        max_length=64,
+        index=True,
+    )
+    alert_id: str | None = Field(default=None, max_length=64)
+    assigned_to: uuid.UUID | None = Field(default=None, foreign_key="user.id")
+    decision_id: str | None = Field(default=None, max_length=64)

@@ -1,14 +1,14 @@
-"""Placeholder onboarding graph: planner -> run_check -> planner ... -> finish.
+"""Onboarding graph: planner -> run_check -> planner ... -> finish.
 
-PLACEHOLDER (W1, Lead): upload, retake and consent nodes, the Postgres checkpointer (case
-memory) and the explainer come next. Policy runs after the graph, in `ekyc.service`, because
-this package may not import it (import boundary S-13).
+Upload, retake and consent nodes are added in W2. Policy runs after the graph, in
+`ekyc.service`, because this package may not import it (import boundary S-13).
 """
 
 import operator
 from collections.abc import Callable, Sequence
 from typing import Annotated, Any, TypedDict
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 
 from ekyc.agent.llm import LLMClient
@@ -28,7 +28,11 @@ class OnboardingState(TypedDict):
 
 
 def build_onboarding_graph(
-    *, check_order: Sequence[str], run_check: RunCheck, llm: LLMClient
+    *,
+    check_order: Sequence[str],
+    run_check: RunCheck,
+    llm: LLMClient,
+    checkpointer: BaseCheckpointSaver[str] | None = None,
 ) -> Any:
     def planner(state: OnboardingState) -> dict[str, Any]:
         completed = {r.check for r in state["results"]}
@@ -52,4 +56,4 @@ def build_onboarding_graph(
     graph.add_edge(START, "planner")
     graph.add_conditional_edges("planner", route, ["run_check", END])
     graph.add_edge("run_check", "planner")
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)

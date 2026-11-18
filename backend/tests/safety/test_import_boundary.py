@@ -11,6 +11,15 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[2]
 
 
+def test_legacy_agent_outside_the_import_boundary_is_not_present() -> None:
+    legacy_files = [
+        BACKEND / "Proj_test" / "agent.py",
+        BACKEND / "Proj_test" / "registration.py",
+    ]
+    present = [str(path.relative_to(BACKEND)) for path in legacy_files if path.exists()]
+    assert not present, f"Unchecked legacy agent files remain: {present}"
+
+
 def test_import_contracts_hold() -> None:
     proc = subprocess.run(
         [

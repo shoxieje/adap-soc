@@ -24,10 +24,10 @@ hooks: ## Install the git hooks (lint on commit, no-AI-attribution check on the 
 check: check-backend check-frontend ## Lint + types + fast tests (import boundary, policy properties, capture algorithms). The PR gate
 
 check-backend:
-	$(UV) ruff check app ekyc tests
-	$(UV) ruff format --check app ekyc tests
-	$(UV) mypy app ekyc tests
-	$(UV) ty check app ekyc
+	$(UV) ruff check app ekyc tests ../eval/run_batch.py
+	$(UV) ruff format --check app ekyc tests ../eval/run_batch.py
+	$(UV) mypy app ekyc tests ../eval/run_batch.py
+	$(UV) ty check app ekyc ../eval/run_batch.py
 	$(UV) pytest tests/unit tests/safety -q
 
 check-frontend:
@@ -62,7 +62,7 @@ eval-l1-all: ## All L1 benchmarks
 
 eval-l2: ## End-to-end batch: make eval-l2 SET=applicants-v1.0
 	@test -n "$(SET)" || { echo "usage: make eval-l2 SET=<applicant set version>"; exit 2; }
-	@echo "eval-l2 SET=$(SET): NOT BUILT YET (eval/run_batch.py v0 is a W1 Lead item; input from data/gen_applicants.py, M2)."
+	@echo "eval-l2 SET=$(SET): NOT BUILT YET (the W1 service-backed runner is available; dataset ledger and report are W4)."
 
 verify-audit: ## Verify the audit hash chain and name the first broken link (S-15)
 	@echo "verify-audit: NOT BUILT YET (owner: M4, W5)."

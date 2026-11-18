@@ -1,8 +1,8 @@
 # ekyc/eval: the shared L1 metrics harness
 
-**Owner:** M3. Built: `metrics.py`. Every L1 benchmark (M1's #4-#7, M3's #11, #12) and the L2
-transaction leg (M2's batch runner) report their numbers through it, so one definition holds
-everywhere (eval-plan §1.1, §2).
+**Owner:** M3 for the L1 metrics harness; M2 owns the L2 onboarding runner in `batch.py`. Every L1
+benchmark (M1's #4-#7, M3's #11, #12) and the L2 transaction leg report their numbers through
+`metrics.py`, so one definition holds everywhere (eval-plan §1.1, §2).
 
 | Function | What |
 |---|---|
@@ -22,3 +22,16 @@ when nothing (riskier) or everything (safer) is flagged. Pure functions of their
 file, no dataset, no model. Lives under
 `backend/ekyc/` so `make check` (ruff, mypy, ty, pytest) covers it; the scripts under `eval/`
 import it as `ekyc.eval.metrics`.
+
+## W1 onboarding batch runner
+
+From `backend/`, run explicit synthetic case ids against the same `ekyc.service` path used by the
+API. It initializes a Postgres checkpointer, uses the case id as the thread id, and emits JSON
+outcomes; reviewer decisions are not simulated.
+
+```console
+uv run python ..\eval\run_batch.py --case-id synthetic-case-1 --case-id synthetic-case-2
+```
+
+The runner currently uses stub checks. Dataset loading, the case ledger, and report generation
+remain later L2 work.

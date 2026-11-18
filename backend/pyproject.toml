@@ -21,6 +21,7 @@ dependencies = [
     # ekyc domain package
     "pyyaml>=6.0.2,<7.0.0",
     "langgraph>=1.0.0,<2.0.0",
+    "langgraph-checkpoint-postgres>=3.2.1,<4.0.0",
     "av>=15",
     "pillow>=11",
     "cryptography>=44",

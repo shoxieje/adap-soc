@@ -13,7 +13,7 @@ owner's PR, with that slice told.
 | `contracts/` | The slice that builds against each model; Lead (final say) | Pydantic models every module shares (architecture §5) |
 | `agent/` | M2 (investigator: M3) | The LLM layer: onboarding graph, investigator, guardrails, prompts |
 | `checks/` | M1 (#1-#7, #9), M2 (#8, #10) | Deterministic onboarding checks #1-#10 |
-| `eval/` | M3 | The shared L1 metrics harness: operating points and bootstrap intervals (eval-plan §1.1) |
+| `eval/` | M3 (onboarding batch runner: M2) | The shared L1 metrics harness: operating points and bootstrap intervals (eval-plan §1.1) |
 | `risk/` | M3 | AML detector #12 (live), fraud detector #11 (offline), finance tools, drift, replay |
 | `policy/` | M2 | Rule table + `thresholds.yaml` -> GREEN / AMBER / RED + rule trace |
 | `hitl/` | M2 | Review queue, case lifecycle, reviewer decisions |
@@ -29,3 +29,7 @@ LLMs only plan, ask and explain. `ekyc.agent` may import `ekyc.contracts` (excep
 `contracts.decision`) and itself. It reaches checks and tools only through callables the
 service layer injects. The rules are import-linter contracts in `backend/pyproject.toml`,
 checked by `tests/safety/test_import_boundary.py` in `make check`.
+
+The W1 onboarding graph accepts a checkpointer from `ekyc.service`; `eval/run_batch.py` wires a
+Postgres checkpointer for runs, while unit tests use an in-memory saver. The SQLModel records for
+`Case`, `AuditEvent`, and `ApplicantProfile` are migrated with Alembic.

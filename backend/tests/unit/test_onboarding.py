@@ -1,11 +1,15 @@
 from collections.abc import Mapping
 from typing import Any, TypeVar
 
+from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
+from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
 from ekyc.agent.onboarding.planner import fallback_action, plan
+from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.planner import PlannerAction
+from ekyc.eval.batch import run_batch
 from ekyc.service import run_onboarding
 
 T = TypeVar("T", bound=BaseModel)
@@ -61,3 +65,47 @@ def test_llm_on_and_off_give_the_same_outcome() -> None:
         {"action": "run_check", "target": "deepfake", "user_message_key": "k"}
     )
     assert run_onboarding("case-1", llm=llm) == run_onboarding("case-1")
+
+
+def test_run_onboarding_persists_to_the_case_thread() -> None:
+    checkpointer = InMemorySaver()
+    run_onboarding("case-1", checkpointer=checkpointer)
+    assert checkpointer.get_tuple({"configurable": {"thread_id": "case-1"}}) is not None
+
+
+def test_postgres_checkpoint_serializer_restores_agent_state_models() -> None:
+    serializer = onboarding_checkpoint_serializer()
+    values = [
+        CheckResult(
+            check="ocr",
+            score=None,
+            direction="higher_is_safer",
+            threshold=None,
+            grey_zone=None,
+            status="error",
+            reasons=["STUB"],
+            evidence={},
+            model_version="stub",
+            latency_ms=0,
+        ),
+        PlannerAction(
+            action="run_check",
+            target="ocr",
+            user_message_key="progress.checking",
+        ),
+    ]
+    for value in values:
+        assert serializer.loads_typed(serializer.dumps_typed(value)) == value
+
+
+def test_batch_runner_reports_the_policy_outcome() -> None:
+    assert [
+        row.model_dump() for row in run_batch(["case-1"], run_case=run_onboarding)
+    ] == [
+        {
+            "case_id": "case-1",
+            "outcome": "AMBER",
+            "decided_by": "policy",
+            "flags": ["CHECK_ERROR"],
+        }
+    ]
