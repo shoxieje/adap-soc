@@ -9,4 +9,8 @@ Data: `data.py` reads `HI-Small_Trans.csv` (`load_hismall`: `txn_id` = source ro
 `<bank>/<account>`) and cuts it by the frozen split (`load_manifest`, then `rows_in`, which fails on a
 frame that is not the frozen file); `python -m ekyc.risk.aml.split --write` froze
 `data/manifests/ibmaml-hismall-split-v1.json` and refuses to overwrite it.
+Features: `features.py` (`window_features`: per transaction, its sending and receiving account's
+degree, fan-in/out, counterparties, transactions, currencies and cross-currency share over its
+24 h window, computed at the window's close, D-040). Training and replay call it, never a copy.
+Next: amount statistics after `fx_v1` and `payment_format` (W2); scatter-gather, cycles and hub score (W3).
 **Contract:** `AML_DETECTOR.run()` -> `CheckResult` (`higher_is_riskier`).
