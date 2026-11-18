@@ -17,4 +17,7 @@ FX: `fx.py` derives `fx_v1` from the train part (`python -m ekyc.risk.aml.fx --w
 refused unless every row agrees with one rate per currency within rounding plus 0.01%) into
 `data/manifests/fx-v1.json`; `load_fx` reads it, `fx_sha256` is its hash for the run manifest, and
 `usd_equiv` turns amounts into US Dollar floats for features (an unknown currency raises).
+Velocity rules: `rules.py` (`velocity_rules`: `RAPID_FAN_OUT`, `RAPID_FAN_IN`, `BURST_OUT`,
+`PASS_THROUGH` as 0 / 1 per transaction, per account per clock hour, D-041; `rule_hits`: the codes an
+alert's transactions hit, for `Alert.velocity_rule_hits`). Minimums are constants in `rules.py`.
 **Contract:** `AML_DETECTOR.run()` -> `CheckResult` (`higher_is_riskier`).
