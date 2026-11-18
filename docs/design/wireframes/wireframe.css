@@ -1,0 +1,251 @@
+/*
+ * Layout for the wireframes. Every colour and font is a token from tokens.css; this file
+ * defines none. Mid-fidelity: real layout and copy, grey placeholders for cameras and photos.
+ */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 32px 16px;
+  background: var(--muted);
+  color: var(--foreground);
+  font: 15px/1.5 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The page around the screen: what it is and which requirements it serves. */
+.sheet {
+  max-width: 1280px;
+  margin: 0 auto 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.sheet strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.req {
+  font: 12px/1 var(--font-mono);
+  padding: 4px 6px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+}
+
+/* The screen itself. .phone for the applicant, .desktop for staff. */
+.screen {
+  margin: 0 auto;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.screen.phone {
+  width: 390px;
+  max-width: 100%;
+  min-height: 760px;
+}
+.screen.desktop {
+  width: 1280px;
+  max-width: 100%;
+  min-height: 720px;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.wordmark {
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.steps {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.body {
+  flex: 1;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.actions {
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 360px 1fr;
+}
+.split > * + * {
+  border-left: 1px solid var(--border);
+}
+
+h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 600;
+  text-wrap: balance;
+}
+h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+p {
+  margin: 0;
+}
+.muted {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+ul.plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+ul.plain li {
+  padding-left: 18px;
+  position: relative;
+}
+ul.plain li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.6em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--foreground);
+}
+
+.btn {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  text-align: center;
+  text-decoration: none;
+}
+.btn.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+.btn.destructive {
+  border-color: var(--destructive);
+  color: var(--destructive);
+}
+
+.card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.field label {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.field .input {
+  padding: 10px 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+}
+
+/* A camera view, photo or chart that is not drawn. The label says what goes there. */
+.placeholder {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  padding: 16px;
+  border: 1px dashed var(--input);
+  border-radius: var(--radius);
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* A drawn CCCD is our own layout and always carries the watermark (brand.md, Images). */
+.id-card {
+  position: relative;
+  aspect-ratio: 85.6 / 54;
+  padding: 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--secondary);
+}
+.id-card .watermark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 600 13px/1 var(--font-mono);
+  color: var(--muted-foreground);
+  transform: rotate(-12deg);
+}
+
+/* An outcome is a dot and its word, never a dot alone. */
+.outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.outcome::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.outcome.green::before {
+  background: var(--outcome-green);
+}
+.outcome.amber::before {
+  background: var(--outcome-amber);
+}
+.outcome.red::before {
+  background: var(--outcome-red);
+}
+
+/* Where this screen sits in the flow. */
+.flow {
+  max-width: 1280px;
+  margin: 16px auto 0;
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.flow a {
+  color: var(--foreground);
+}

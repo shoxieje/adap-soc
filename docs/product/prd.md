@@ -120,7 +120,7 @@ The product has two feature groups that share the HITL queue, the audit log and 
 - A deterministic financial optimisation solver
 
 ### 4.4 What makes it exceptional: six proof items (all in scope)
-Being exceptional here does not mean more features. The brief's hard words are "100% separation", "rigorous", "false-alarm rate", "safety" and "fraud keeps changing". These six items turn each of those into evidence a grader can check. Each one reuses something we already build.
+The bar for this project is an exceptional result, not a passing one. That means two things. First, every advanced ("Nâng cao") item the brief names is built, not only the basic ones: §4.2 lists each with its feature, and scope is never cut to fit a week (the [roadmap](../team/roadmap.md) says what gets thinner first). Second, the six proof items below. They add no features. The brief's hard words are "100% separation", "rigorous", "false-alarm rate", "safety" and "fraud keeps changing". These six items turn each of those into evidence a grader can check. Each one reuses something we already build.
 
 | # | Item | What the grader sees | Brief words it answers | Owner | Lands |
 |---|---|---|---|---|---|
