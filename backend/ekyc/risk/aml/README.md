@@ -10,16 +10,20 @@ Data: `data.py` reads `HI-Small_Trans.csv` (`load_hismall`: `txn_id` = source ro
 frame that is not the frozen file); `python -m ekyc.risk.aml.split --write` froze
 `data/manifests/ibmaml-hismall-split-v1.json` and refuses to overwrite it.
 Features: `features.py` (`window_features`: per transaction, its sending and receiving account's
-degree, fan-in/out, counterparties, transactions, currencies and cross-currency share over its
-24 h window, computed at the window's close, D-040). Training and replay call it, never a copy.
-Next: amount statistics after `fx_v1` and `payment_format` (W2); scatter-gather, cycles and hub score (W3).
+degree, fan-in/out, counterparties, transactions, currencies, cross-currency share and the sum,
+mean and max in US Dollars of what it sent and received over its 24 h window, computed at the
+window's close, D-040, plus the transaction's own `amount_usd_equiv`; `window_features(df, usd)`
+takes `usd_amounts(df, load_fx())`, the US Dollar paid and received per row, which the caller computes once). Training and replay call it, never a copy.
+Next: `payment_format` (W2); scatter-gather, cycles and hub score (W3).
 FX: `fx.py` derives `fx_v1` from the train part (`python -m ekyc.risk.aml.fx --write`, write-once,
 refused unless every row agrees with one rate per currency within rounding plus 0.01%) into
 `data/manifests/fx-v1.json`; `load_fx` reads it, `fx_sha256` is its hash for the run manifest, and
-`usd_equiv` turns amounts into US Dollar floats for features (an unknown currency raises).
+`usd_equiv` turns amounts into US Dollar floats for features and `usd_amounts(df, fx)` does it once for a frame, paid and received (an unknown currency raises, an unused category included).
 Velocity rules: `rules.py` (`velocity_rules`: `RAPID_FAN_OUT`, `RAPID_FAN_IN`, `BURST_OUT`,
-`PASS_THROUGH` as 0 / 1 per transaction, per account per clock hour, D-041; `rule_hits`: the codes an
-alert's transactions hit, for `Alert.velocity_rule_hits`). Minimums are constants in `rules.py`.
+`PASS_THROUGH` as 0 / 1 per transaction, per account per clock hour, D-041; `PASS_THROUGH` is by the
+US Dollar ratio sent on / received, summed in whole cents so the edge of the band does not depend on row order, and `velocity_rules(df, usd)` takes the same `usd_amounts` as `window_features`; `rule_hits`: the
+codes an alert's transactions hit, for `Alert.velocity_rule_hits`). Minimums are constants in
+`rules.py`.
 Graph: `graph.py` (`build_graph`: one edge per ordered pair of accounts in `[end - lookback_days,
 end)`, NumPy CSR; `k_hop` and `on_short_cycle` with at most `cap` seeded neighbour samples per node;
 D-042: lookback 3 days by default, cap 50; replay keeps the 2 days before the window it scores). Scatter-gather and the W3 features build on it.

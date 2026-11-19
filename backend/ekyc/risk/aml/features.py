@@ -13,7 +13,10 @@ Per account and window: `out_degree` / `in_degree` count the transactions it sen
 distinct accounts on the other side either way, `n_txns` its transactions (a self-transfer
 counts once), `n_currencies` the distinct currencies it paid in or received in, and
 `cross_currency_share` the share of its transactions whose paid and received currencies
-differ. An account with nothing on one side gets 0 there, never NaN.
+differ, and `out_amount_*` / `in_amount_*` the sum, mean and max in US Dollars of what it
+sent (the paid amounts) / received (the received amounts). An account with nothing on one
+side gets 0 there, never NaN. `amount_usd_equiv` is what the transaction itself paid. Every
+`*_usd_equiv` is a float through the FX table, a model input only, never quoted as money.
 """
 
 import pandas as pd
@@ -27,16 +30,25 @@ ACCOUNT_FEATURES = (
     "n_txns",
     "n_currencies",
     "cross_currency_share",
+    "out_amount_sum_usd_equiv",
+    "out_amount_mean_usd_equiv",
+    "out_amount_max_usd_equiv",
+    "in_amount_sum_usd_equiv",
+    "in_amount_mean_usd_equiv",
+    "in_amount_max_usd_equiv",
 )
+AMOUNTS = ("sum", "mean", "max")
 SIDES = ("from", "to")
-FEATURES: tuple[str, ...] = tuple(
-    f"{side}_{name}" for side in SIDES for name in ACCOUNT_FEATURES
+FEATURES: tuple[str, ...] = (
+    *(f"{side}_{name}" for side in SIDES for name in ACCOUNT_FEATURES),
+    "amount_usd_equiv",  # what the transaction paid, in US Dollars
 )
 KEYS = ["window", "account"]
 
 
-def _legs(df: pd.DataFrame) -> pd.DataFrame:
-    """Each transaction twice: as its sender sees it and as its receiver sees it."""
+def _legs(df: pd.DataFrame, usd: pd.DataFrame) -> pd.DataFrame:
+    """Each transaction twice: as its sender sees it (what it paid) and as its receiver sees
+    it (what it received), each amount in US Dollars."""
     window = df["at"].dt.floor("D")
     paid_in = df["payment_currency"].astype(str)
     received_in = df["receiving_currency"].astype(str)
@@ -49,6 +61,7 @@ def _legs(df: pd.DataFrame) -> pd.DataFrame:
             "currency": paid_in,
             "txn_id": df["txn_id"],
             "cross": cross,
+            "usd": usd["paid_usd"],
             "sent": True,
         }
     )
@@ -56,6 +69,7 @@ def _legs(df: pd.DataFrame) -> pd.DataFrame:
         account=df["to_account"],
         counterparty=df["from_account"],
         currency=received_in,
+        usd=usd["received_usd"],
         sent=False,
     )
     return pd.concat([sent, received], ignore_index=True)
@@ -71,6 +85,7 @@ def _account_stats(legs: pd.DataFrame) -> pd.DataFrame:
                 f"{side}_degree": ("txn_id", "size"),
                 f"fan_{side}": ("counterparty", "nunique"),
             }
+            | {f"{side}_amount_{a}_usd_equiv": ("usd", a) for a in AMOUNTS}
         )
         for side, sent in (("out", True), ("in", False))
     }
@@ -85,19 +100,22 @@ def _account_stats(legs: pd.DataFrame) -> pd.DataFrame:
         .agg(n_txns=("txn_id", "size"), cross_currency_share=("cross", "mean"))
     )
     stats = both.join([one_way["out"], one_way["in"], txns]).fillna(0)
-    counts = [c for c in ACCOUNT_FEATURES if c != "cross_currency_share"]
-    return stats.astype(dict.fromkeys(counts, "int64")).astype(
-        {"cross_currency_share": "float64"}
-    )[list(ACCOUNT_FEATURES)]
+    shares = {
+        c for c in ACCOUNT_FEATURES if c == "cross_currency_share" or "_usd_" in c
+    }
+    dtypes = {c: "float64" if c in shares else "int64" for c in ACCOUNT_FEATURES}
+    return stats[list(ACCOUNT_FEATURES)].astype(dtypes)
 
 
-def window_features(df: pd.DataFrame) -> pd.DataFrame:
+def window_features(df: pd.DataFrame, usd: pd.DataFrame) -> pd.DataFrame:
     """The `FEATURES` of each transaction in `df`, indexed by `txn_id`, in `df`'s row order.
 
     `df` has the columns of `load_hismall` (the label is not needed) and holds whole windows:
-    a window cut short gives features of the part it holds.
+    a window cut short gives features of the part it holds. `usd` is `fx.usd_amounts(df, fx)`
+    (`fx.load_fx()` for `fx_v1`), computed once by the caller and shared with
+    `velocity_rules`; a currency missing from the table raised there.
     """
-    stats = _account_stats(_legs(df))
+    stats = _account_stats(_legs(df, usd))
     window = df["at"].dt.floor("D")
     sides = [
         stats.reindex(pd.MultiIndex.from_arrays([window, df[f"{side}_account"]]))
@@ -105,4 +123,9 @@ def window_features(df: pd.DataFrame) -> pd.DataFrame:
         .add_prefix(f"{side}_")
         for side in SIDES
     ]
-    return pd.concat(sides, axis=1)
+    txn = (
+        usd["paid_usd"]
+        .set_axis(pd.Index(df["txn_id"], name="txn_id"))
+        .rename("amount_usd_equiv")
+    )
+    return pd.concat([*sides, txn], axis=1)
