@@ -13,6 +13,10 @@ Every decision comes from the deterministic policy or a human reviewer.
 
 - [docs/product/brief.md](docs/product/brief.md): the requirement. **It wins any disagreement**
   with another doc or with code. If they disagree, say so and follow the brief.
+- [docs/product/prd.md](docs/product/prd.md): what we build from it. §4 is the scope (every basic and
+  advanced item of the brief), §4.4 what an exceptional result means here, §5.D the requirements.
+- [docs/team/roadmap.md](docs/team/roadmap.md) and [team-roster.md](docs/team/team-roster.md): the
+  dates, the scope rule (scope stays; depth is what slips) and the team of four.
 - [docs/tech/architecture.md](docs/tech/architecture.md): components, the graph, contracts (§5),
   policy (§6), safety mechanisms (§7).
 - [docs/tech/eval-plan.md](docs/tech/eval-plan.md): what "done" is measured by (L1, L2, L3).

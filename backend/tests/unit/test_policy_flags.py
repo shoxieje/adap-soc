@@ -31,7 +31,7 @@ def decide(**statuses: CheckStatus) -> Decision:
     results = {c: result(c, "pass") for c in THRESHOLDS.required_checks}
     for check, status in statuses.items():
         results[check] = result(check, status)
-    d = evaluate("case", list(results.values()), THRESHOLDS)
+    d = evaluate("case", list(results.values()), THRESHOLDS, card_retakes=0)
     assert isinstance(d, Decision)
     return d
 
@@ -73,7 +73,7 @@ def test_a_check_error_is_flagged_check_error() -> None:
 
 def test_a_missing_required_check_is_flagged_check_missing() -> None:
     results = [result(c, "pass") for c in THRESHOLDS.required_checks if c != "liveness"]
-    d = evaluate("case", results, THRESHOLDS)
+    d = evaluate("case", results, THRESHOLDS, card_retakes=0)
     assert isinstance(d, Decision)
     assert (d.outcome, d.flags) == ("AMBER", ["CHECK_MISSING"])
 
@@ -89,7 +89,7 @@ def test_a_check_outside_onboarding_is_rejected() -> None:
     results = [result(c, "pass") for c in THRESHOLDS.required_checks]
     results.append(result("aml", "hard_fail"))
     with pytest.raises(ValueError):
-        evaluate("case", results, THRESHOLDS)
+        evaluate("case", results, THRESHOLDS, card_retakes=0)
 
 
 def test_a_policy_decision_must_flag_exactly_its_non_green_outcomes() -> None:

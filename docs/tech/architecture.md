@@ -44,7 +44,7 @@ flowchart LR
 | Checks B: Person | Face match, liveness, deepfake, duplicate face | InsightFace, Silent-Face (MiniFASNet), HF deepfake checkpoint, pgvector | M1 | `checks/person/` |
 | Blacklist #8 | Simulated sanctions-format list, fuzzy match | rapidfuzz | M2 | `checks/blacklist/` |
 | Check: Attempts | Retry / attempt pattern over the profile history | Rules | M2 | `checks/attempts/` |
-| AML detector | #12, the live transaction model and the top priority: per-account graph features per time window on IBM AML HI-Small (fan-in/out, scatter-gather, cycles, hubs) + velocity rules (`rules.py`) → XGBoost + SHAP; Elliptic benchmark #12b. Features are computed per time window with pandas group-bys; NetworkX only on sampled neighbourhoods (≈5 M edges do not fit a laptop for cycle search; spike in W2) | pandas, NetworkX, XGBoost | M3 | `risk/aml/` |
+| AML detector | #12, the live transaction model and the top priority: per-account graph features per time window on IBM AML HI-Small (fan-in/out, scatter-gather, cycles, hubs) + velocity rules (`rules.py`) → XGBoost + SHAP; Elliptic benchmark #12b. Features are computed per time window with pandas group-bys; cycles and neighbourhoods on a NumPy CSR account graph with capped, seeded neighbour samples (D-042: the 6-day train graph is 0.039 GiB) | pandas, NumPy, XGBoost | M3 | `risk/aml/` |
 | Fraud detector | #11, offline (L1 only): PaySim pipeline, XGBoost + SHAP, the velocity rules from `risk/aml/rules.py` that apply; IEEE-CIS benchmark #11b | XGBoost, SHAP, pandas | M3 | `risk/txn/` |
 | Drift monitor | PSI on features and scores, alert rate per time window (E5) | pandas | M3 | `risk/drift/` |
 | Transaction replay | Replays a transaction window in time order through scoring → alerts (demo and L2 transaction leg) | Python | M3 | `risk/replay/` |
@@ -91,7 +91,7 @@ liveness_challenge (server picks, D-035) → selfie_clip → face_quality ──
 | 9 | B | Duplicate face across applicants | pgvector nearest neighbour on face embeddings | Code | Synthetic duplicates | Yes |
 | 10 | — | Attempt pattern | Rules on profile history | Code | Scenario cases | Yes |
 | 11 | D | Fraud / transaction anomaly (offline, L1 only) | XGBoost + SHAP + velocity rules | **Train** | PaySim test split; IEEE-CIS | Yes |
-| 12 | D | Money laundering (AML): the live transaction detector, top priority | Graph features (pandas, NetworkX) + velocity rules → XGBoost + SHAP | **Train** | IBM AML HI-Small; Elliptic | Yes |
+| 12 | D | Money laundering (AML): the live transaction detector, top priority | Graph features (pandas, NumPy CSR graph) + velocity rules → XGBoost + SHAP | **Train** | IBM AML HI-Small; Elliptic | Yes |
 
 ### 4.1 CCCD ID-number rules (check #3)
 The 12-digit number has **no official checksum**. We validate its structure (Circular 59/2021/TT-BCA, **verify against the original text**):
@@ -100,7 +100,7 @@ The 12-digit number has **no official checksum**. We validate its structure (Cir
 - Digits 5–6: last two digits of the birth year
 - Digits 7–12: random
 
-Cross-field rules: the ID number agrees with the OCR'd DOB and sex; dates are valid; the card has not expired; the expiry date matches the age milestones (to verify); the applicant meets the minimum age (config); names contain only valid Vietnamese characters.
+Cross-field rules: the ID number agrees with the OCR'd DOB and sex; dates are valid; the card has not expired on the day it was captured (`CheckInput.as_of`, never the clock, so a rerun gives the same result); the expiry date matches the age milestones (to verify); the applicant meets the minimum age (config); names contain only valid Vietnamese characters. A contradiction between fields is `hard_fail`; an expired card on its own is `fail` (AMBER: usually an applicant who has not renewed, not fraud); a field that is missing or unreadable is `error`.
 
 ## 5. Contracts (the skeleton; owners fill them in as they build)
 ```python
@@ -137,7 +137,7 @@ Also in the skeleton: `ApplicantProfile`, `Case` (HITL lifecycle: open → in_re
 | R1 | Any `hard_fail`: blacklist hit, duplicate face with a different ID, forgery score ≥ hard threshold, ID-number rule violation | **RED** → HITL |
 | R2 | Any `fail` on face match or liveness after the retake budget | **RED** → HITL |
 | R2b | Deepfake #7 is **report-only**: a high deepfake score adds a confidence warning | **AMBER** → HITL (never RED on its own) |
-| R1b | An ID-number or cross-field rule fails **and** the OCR confidence of a field it used is below the field threshold | `request_retake` (counts against the quality budget), not a hard fail. Once the fields are read with confidence, R1 applies |
+| R1b | The card's fields may be misread: an ID-number or cross-field rule fails **and** the OCR confidence of a field it used is below the field threshold, or #3 could not read a field at all while OCR ran (an OCR `error` is an outage and goes to review) | `request_retake`, not a hard fail. Counts against the quality budget: policy takes `card_retakes` and, at `quality_per_step`, the hits stand, so no input retakes forever. Once the fields are read with confidence, R1 applies |
 | R3 | Any `grey` status (confidence warning) | **AMBER** → HITL |
 | R4 | Retry budget exhausted, or attempt pattern flagged | **AMBER** → HITL (RED if combined with R1/R2) |
 | R5 | All checks `pass` | **GREEN** → activate |
@@ -156,7 +156,7 @@ Policy sets one flag per rule hit, from the check that fired it (a check that ha
 | `BLACKLISTED` | #8 blacklist | RED (R1) |
 | `DUPLICATE_IDENTITY` | #9 same face under another ID | RED (R1); AMBER if grey |
 | `FORGED_DOCUMENT` | #4 forgery / recapture | RED (R1); AMBER if grey |
-| `ID_RULE_VIOLATION` | #3 CCCD rules | RED (R1) on hard_fail; AMBER (R6) on fail; a retake under R1b when OCR is grey and nothing else is RED |
+| `ID_RULE_VIOLATION` | #3 CCCD rules | RED (R1) on hard_fail; AMBER (R6) on fail (an expired card); a retake under R1b when OCR is grey or a field is unreadable, `card_retakes` is under the quality budget and nothing else is RED |
 | `FACE_MISMATCH` | #5 face match | RED after the retakes (R2); AMBER if grey |
 | `SPOOF_SUSPECTED` | #6 liveness | RED after the retakes (R2); AMBER if grey |
 | `DEEPFAKE_SUSPECTED` | #7 deepfake | AMBER only (R2b) |
@@ -190,7 +190,7 @@ on capture_uploaded(case):                        # card stills (D-033) or liven
     verdict = policy.evaluate(case.id, results.values(), thresholds)       # pure function
     audit.append(results, verdict)                                         # hash-chained
 
-    if verdict is RetakeRequest:                   # R1b: low-confidence OCR broke a rule
+    if verdict is RetakeRequest:                   # R1b: the card's fields may be misread
         ask_applicant(template("retake_card")); restart from the card step
         return
 
@@ -204,7 +204,7 @@ on capture_uploaded(case):                        # card stills (D-033) or liven
         hitl.open_case(case, verdict.outcome, verdict.flags, verdict.rule_trace, text)
         show_applicant("under review")             # same words for AMBER and RED (F6)
 
-policy.evaluate(results):                          # architecture §6, ekyc/policy/engine.py
+policy.evaluate(results, card_retakes):            # architecture §6, ekyc/policy/engine.py
     if any check in results is not an onboarding check (#1-#10): raise error
     hits = []
     for r in results (sorted by check name):       # order never changes the outcome (S-14)
@@ -221,7 +221,8 @@ policy.evaluate(results):                          # architecture §6, ekyc/poli
     for c in required_checks missing from results:
         hits += (R6, AMBER, CHECK_MISSING)
     others = hits without the cccd_rules hit
-    if cccd_rules failed and ocr is grey and no RED hit in others:
+    if card_retakes < quality_per_step and no RED hit in others and
+       (cccd_rules failed and ocr is grey  or  cccd_rules could not read a field and ocr ran):
         return RetakeRequest(trace = [R1b] + others)  # R1b; otherwise the cccd_rules hit stays
     if no hits:
         hits = [(R5, GREEN)]

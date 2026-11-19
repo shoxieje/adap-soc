@@ -19,10 +19,26 @@ export interface CheckResult {
   latency_ms: number
 }
 
+/** Why a case is AMBER or RED, for the reviewer (decision.py `Flag`). */
+export type Flag =
+  | "BLACKLISTED"
+  | "DUPLICATE_IDENTITY"
+  | "FORGED_DOCUMENT"
+  | "ID_RULE_VIOLATION"
+  | "FACE_MISMATCH"
+  | "SPOOF_SUSPECTED"
+  | "DEEPFAKE_SUSPECTED"
+  | "SUSPICIOUS_ATTEMPTS"
+  | "RETRY_EXHAUSTED"
+  | "OCR_UNCERTAIN"
+  | "CHECK_ERROR"
+  | "CHECK_MISSING"
+
 export interface RuleHit {
   rule: string
   inputs: Record<string, number | string | boolean | null>
   effect: Outcome | "request_retake" | "alert"
+  flag: Flag | null
 }
 
 export interface Decision {
@@ -30,6 +46,7 @@ export interface Decision {
   outcome: Outcome
   decided_by: "policy" | "reviewer"
   rule_trace: RuleHit[]
+  flags: Flag[] // one per reason, RED reasons first; empty exactly when GREEN
   policy_version: string
 }
 
@@ -64,6 +81,21 @@ export const CHECKS: { name: string; number: number; label: string }[] = [
   { name: "duplicate_face", number: 9, label: "Duplicate face" },
   { name: "attempt_pattern", number: 10, label: "Attempt pattern" },
 ]
+
+export const FLAG_LABEL: Record<Flag, string> = {
+  BLACKLISTED: "Blacklisted",
+  DUPLICATE_IDENTITY: "Duplicate identity",
+  FORGED_DOCUMENT: "Forged document",
+  ID_RULE_VIOLATION: "ID rule violation",
+  FACE_MISMATCH: "Face mismatch",
+  SPOOF_SUSPECTED: "Spoof suspected",
+  DEEPFAKE_SUSPECTED: "Deepfake suspected",
+  SUSPICIOUS_ATTEMPTS: "Suspicious attempts",
+  RETRY_EXHAUSTED: "Retakes used up",
+  OCR_UNCERTAIN: "OCR uncertain",
+  CHECK_ERROR: "Check error",
+  CHECK_MISSING: "Check missing",
+}
 
 const POLICY_VERSION = "v1-draft+mock"
 
@@ -130,6 +162,15 @@ function mockCase(
       outcome,
       decided_by: "policy",
       rule_trace: trace,
+      // as policy/engine.py orders them: RED hits first, one flag per reason
+      flags: [
+        ...new Set(
+          [
+            ...trace.filter((h) => h.effect === "RED"),
+            ...trace.filter((h) => h.effect !== "RED"),
+          ].flatMap((h) => (h.flag ? [h.flag] : [])),
+        ),
+      ],
       policy_version: POLICY_VERSION,
     },
     explanation,
@@ -146,6 +187,7 @@ export const MOCK_CASES: MockCase[] = [
         rule: "R3",
         inputs: { face_match: 0.58, status: "grey" },
         effect: "AMBER",
+        flag: "FACE_MISMATCH",
       },
     ],
     {
@@ -166,6 +208,7 @@ export const MOCK_CASES: MockCase[] = [
         rule: "R1",
         inputs: { blacklist: 0.93, status: "hard_fail" },
         effect: "RED",
+        flag: "BLACKLISTED",
       },
     ],
     {
@@ -187,6 +230,7 @@ export const MOCK_CASES: MockCase[] = [
         rule: "R2b",
         inputs: { deepfake: 0.57, status: "grey" },
         effect: "AMBER",
+        flag: "DEEPFAKE_SUSPECTED",
       },
     ],
     {
@@ -207,11 +251,13 @@ export const MOCK_CASES: MockCase[] = [
         rule: "R1",
         inputs: { forgery: 0.81, status: "hard_fail" },
         effect: "RED",
+        flag: "FORGED_DOCUMENT",
       },
       {
         rule: "R4",
         inputs: { attempt_pattern: 0.72, status: "fail" },
         effect: "AMBER",
+        flag: "SUSPICIOUS_ATTEMPTS",
       },
     ],
     {

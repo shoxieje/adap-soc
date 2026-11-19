@@ -8,5 +8,7 @@ official checksum; structure from Circular 59/2021/TT-BCA, verify against the te
 recapture classifier (fine-tuned, D-018; training: `train.py`, D-038).
 
 **Contract:** one `CheckResult` per check. #3 emits `hard_fail` on an ID-number rule violation
-(policy R1); low OCR field confidence is `grey` on #2, so policy can ask for a retake (R1b).
+(policy R1), `fail` on an expired card alone (R6, AMBER) and `error` on a missing or unreadable
+field; dates are checked against `CheckInput.as_of`, the capture day. Low OCR field confidence is
+`grey` on #2; it and an unreadable field let policy ask for a retake (R1b).
 Fields reach the LLM only as typed data, masked (last 3 digits of the ID).

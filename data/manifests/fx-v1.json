@@ -1,0 +1,27 @@
+{
+  "base": "US Dollar",
+  "derived_from": {
+    "part": "train",
+    "source_sha256": "b19d39f515523373f991b689c07e11e7b0b95c17a2c27a87d91584ae16c5b040",
+    "split": "ibmaml-hismall-split v1"
+  },
+  "name": "fx",
+  "units_per_usd": {
+    "Australian Dollar": "1.412800000",
+    "Bitcoin": "0.00008416079636",
+    "Brazil Real": "5.646500000",
+    "Canadian Dollar": "1.319300000",
+    "Euro": "0.8534000000",
+    "Mexican Peso": "21.14310000",
+    "Ruble": "77.80400000",
+    "Rupee": "73.44400000",
+    "Saudi Riyal": "3.751099991",
+    "Shekel": "3.377000000",
+    "Swiss Franc": "0.9150000002",
+    "UK Pound": "0.7742000001",
+    "US Dollar": "1",
+    "Yen": "105.4000000",
+    "Yuan": "6.697600003"
+  },
+  "version": "v1"
+}

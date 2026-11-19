@@ -6,6 +6,7 @@ A #12 result that is an error, or whose score is not a finite number, also goes 
 from datetime import UTC, datetime
 
 import pytest
+import yaml
 from pydantic import ValidationError
 
 from ekyc.contracts.alert import Alert
@@ -84,3 +85,15 @@ def test_an_alert_window_cannot_end_before_it_starts() -> None:
             score=0.9,
             threshold=0.8,
         )
+
+
+@pytest.mark.parametrize("value", ["NaN", ".nan", ".inf", "-.inf"])
+@pytest.mark.parametrize("key", ["threshold", "hard_threshold"])
+def test_a_non_finite_threshold_is_rejected_when_the_file_loads(
+    key: str, value: str
+) -> None:
+    """`score < NaN` is never true: a NaN threshold would alert on every transaction."""
+    finite = {"direction": "higher_is_riskier", "threshold": 0.5}
+    assert CheckThreshold.model_validate(finite)
+    with pytest.raises(ValidationError):
+        CheckThreshold.model_validate(finite | yaml.safe_load(f"{key}: {value}"))
