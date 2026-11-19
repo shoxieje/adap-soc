@@ -118,7 +118,7 @@ path.
 
 ```bash
 make install                  # uv + bun dependencies; creates .env files from the examples
-make hooks                    # git hooks: lint on commit, no-AI-attribution on the message
+make hooks                    # git hooks: lint on commit, no-AI-attribution on the message, AI usage log on push
 make check                    # the PR gate: ruff, mypy, ty, unit + safety tests, biome, tsc. Seconds, no Docker
 make fmt                      # autofix and format backend and frontend
 make eval-l3                  # L3 safety suite (built: S-13, S-14, S-2)

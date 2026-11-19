@@ -5,7 +5,7 @@
 > Owner: Nguyễn Ngọc Quang · Status: **Draft v1** (for C0 review, W1 Wed 2026-11-18) · Last updated: 2026-11-13
 > **Source of truth: [brief.md](brief.md).** This PRD interprets it. Where the two disagree, the brief wins and this PRD gets fixed.
 > The brief's title is "AI Agent KYC/eKYC & Xác minh Danh tính Tự động". We call the project **Agentic KYC/AML** because the brief asks for both halves: identity verification at onboarding (KYC) and, after it, transaction monitoring for fraud and money laundering with an investigation agent (AML). The scope is the brief's, unchanged.
-> Course deliverables: [Brief](brief.md) · **PRD** (this file) · Wireframe / UI flow (next deliverable) · GitHub repo AI log setup ([logs](../logs/), [model & prompt registry](../tech/model-prompt-registry.md)).
+> Course deliverables: [Brief](brief.md) · **PRD** (this file) · Wireframe / UI flow (next deliverable) · GitHub repo AI log setup (the course's AI usage log: [CONTRIBUTING](../../CONTRIBUTING.md#ai-usage-log)).
 
 ## 1. Problem (from the brief)
 **KYC.** Opening an e-wallet or fintech account requires eKYC: a CCCD (citizen ID card), a portrait photo and cross-checks. Done by hand, this is slow, error-prone and easy to defeat with forged documents, printed or replayed faces and deepfakes.

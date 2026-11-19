@@ -64,3 +64,7 @@ frontend/public/mediapipe/
 
 # Claude Code: personal settings stay local
 .claude/settings.local.json
+
+# AI usage log (course deliverable #4): the folder is tracked, the logs are not
+.ai-log/*.jsonl
+.ai-log/archive/
