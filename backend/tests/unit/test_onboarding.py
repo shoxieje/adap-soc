@@ -112,7 +112,7 @@ def test_batch_runner_reports_the_policy_outcome() -> None:
             "flags": ["CHECK_ERROR"],
         }
     ]
-=======
+
     assert run_onboarding(
         "case-1", as_of=AS_OF, card_retakes=0, llm=llm
     ) == run_onboarding("case-1", as_of=AS_OF, card_retakes=0)
