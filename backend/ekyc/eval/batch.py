@@ -1,6 +1,7 @@
 """W1 onboarding batch runner; the caller injects the shared service function."""
 
 from collections.abc import Sequence
+from datetime import date
 from typing import Literal, Protocol
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -15,6 +16,8 @@ class OnboardingRunner(Protocol):
         self,
         case_id: str,
         *,
+        as_of: date,
+        card_retakes: int,
         checkpointer: BaseCheckpointSaver[str] | None,
         thread_id: str,
     ) -> Decision | RetakeRequest: ...
@@ -32,6 +35,8 @@ class BatchOutcome(BaseModel):
 def run_batch(
     case_ids: Sequence[str],
     *,
+    as_of: date,
+    card_retakes: int = 0,
     run_case: OnboardingRunner,
     checkpointer: BaseCheckpointSaver[str] | None = None,
 ) -> list[BatchOutcome]:
@@ -44,6 +49,8 @@ def run_batch(
     for case_id in case_ids:
         result = run_case(
             case_id,
+            as_of=as_of,
+            card_retakes=card_retakes,
             checkpointer=checkpointer,
             thread_id=case_id,
         )

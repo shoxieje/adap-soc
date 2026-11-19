@@ -67,12 +67,14 @@ def test_llm_on_and_off_give_the_same_outcome() -> None:
     llm = ScriptedLLM(
         {"action": "run_check", "target": "deepfake", "user_message_key": "k"}
     )
-    assert run_onboarding("case-1", llm=llm) == run_onboarding("case-1")
+    assert run_onboarding(
+        "case-1", as_of=AS_OF, card_retakes=0, llm=llm
+    ) == run_onboarding("case-1", as_of=AS_OF, card_retakes=0)
 
 
 def test_run_onboarding_persists_to_the_case_thread() -> None:
     checkpointer = InMemorySaver()
-    run_onboarding("case-1", checkpointer=checkpointer)
+    run_onboarding("case-1", as_of=AS_OF, card_retakes=0, checkpointer=checkpointer)
     assert checkpointer.get_tuple({"configurable": {"thread_id": "case-1"}}) is not None
 
 
@@ -103,7 +105,8 @@ def test_postgres_checkpoint_serializer_restores_agent_state_models() -> None:
 
 def test_batch_runner_reports_the_policy_outcome() -> None:
     assert [
-        row.model_dump() for row in run_batch(["case-1"], run_case=run_onboarding)
+        row.model_dump()
+        for row in run_batch(["case-1"], as_of=AS_OF, run_case=run_onboarding)
     ] == [
         {
             "case_id": "case-1",
@@ -113,6 +116,9 @@ def test_batch_runner_reports_the_policy_outcome() -> None:
         }
     ]
 
+    llm = ScriptedLLM(
+        {"action": "run_check", "target": "deepfake", "user_message_key": "k"}
+    )
     assert run_onboarding(
         "case-1", as_of=AS_OF, card_retakes=0, llm=llm
     ) == run_onboarding("case-1", as_of=AS_OF, card_retakes=0)

@@ -4,8 +4,9 @@ The API routes and `eval/run_batch.py` both call this, so the batch run exercise
 path as the deployed app (architecture §8). The agent never imports this module (S-13).
 """
 
-from langgraph.checkpoint.base import BaseCheckpointSaver
 from datetime import date
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from ekyc.agent.llm import DisabledLLM, LLMClient
 from ekyc.agent.onboarding.graph import build_onboarding_graph

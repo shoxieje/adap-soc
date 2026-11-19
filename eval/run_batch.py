@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from datetime import date
 from typing import Any
 
 
@@ -19,7 +20,10 @@ def main() -> None:
     parser.add_argument(
         "--case-id", action="append", required=True, help="Case id to run (repeatable)"
     )
+    parser.add_argument("--as-of", required=True, help="Capture date (YYYY-MM-DD)")
+    parser.add_argument("--card-retakes", type=int, default=0)
     args = parser.parse_args()
+    as_of = date.fromisoformat(args.as_of)
 
     from langgraph.checkpoint.postgres import PostgresSaver
     from psycopg import Connection
@@ -44,6 +48,8 @@ def main() -> None:
         saver.setup()
         outcomes = run_batch(
             args.case_id,
+            as_of=as_of,
+            card_retakes=args.card_retakes,
             run_case=run_onboarding,
             checkpointer=saver,
         )
