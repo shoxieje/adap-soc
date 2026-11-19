@@ -1,5 +1,6 @@
 """CheckResult: the output of every deterministic check #1-#12."""
 
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,6 +15,9 @@ class CheckInput(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     subject_id: str  # case_id for onboarding checks, account id for transaction checks
+    # The day the evidence is from (onboarding: the card capture). A date rule compares to
+    # this, never to the clock, so a rerun or a replay gives the same result.
+    as_of: date
     # References only, never raw images. Onboarding: "card_front", "card_back" and
     # "liveness_capture" hold capture ids (load them with ekyc.storage.captures); a
     # transaction check gets its window id.

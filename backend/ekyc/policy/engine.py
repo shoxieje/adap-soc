@@ -7,6 +7,11 @@ Rules the architecture table does not name yet (M2's call):
 - R6: any other non-pass (a `fail` or `error` not covered by R1-R4, or a required check that
   is missing) -> AMBER. Without it an uncovered failure could fall through to GREEN.
 - R1b reads "OCR confidence below the field threshold" as: the `ocr` result has status `grey`.
+  R1b also covers a card field #3 could not read at all (missing or unreadable) while OCR
+  itself ran (an OCR `error` is an outage: a retake would not help). R1b counts against the
+  quality budget: the caller passes `card_retakes`, the card retakes R1b already asked for in
+  this case, and at `retry_budgets.quality_per_step` the hits stand and a reviewer looks. The
+  budget is an input, not a hope, so no input loops forever.
 """
 
 import math
@@ -22,6 +27,8 @@ from ekyc.contracts.thresholds import Thresholds
 POLICY_CODE_VERSION = "v1-draft"
 
 _FACE_OR_LIVENESS = frozenset({"face_match", "liveness"})
+# #3 reason codes for a card field it could not read
+_UNREAD_FIELD = frozenset({"MISSING_FIELD", "UNREADABLE_FIELD"})
 
 _FLAG_BY_CHECK: dict[str, Flag] = {
     "quality_gate": "RETRY_EXHAUSTED",
@@ -38,7 +45,7 @@ _FLAG_BY_CHECK: dict[str, Flag] = {
 
 
 class RetakeRequest(BaseModel):
-    """R1b: the ID-number / cross-field rules failed on fields OCR read with low confidence."""
+    """R1b: the card's fields may be misread (low OCR confidence, or a field #3 could not read)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -73,8 +80,12 @@ def evaluate(
     case_id: str,
     results: Sequence[CheckResult],
     thresholds: Thresholds,
+    *,
+    card_retakes: int,
     policy_version: str = POLICY_CODE_VERSION,
 ) -> Decision | RetakeRequest:
+    if card_retakes < 0:
+        raise ValueError("card_retakes cannot be negative")
     by_check = {r.check: r for r in results}
     if len(by_check) != len(results):
         raise ValueError(
@@ -88,9 +99,16 @@ def evaluate(
     cccd = by_check.get("cccd_rules")
     r1b = (
         cccd is not None
-        and cccd.status in ("fail", "hard_fail")
         and ocr is not None
-        and ocr.status == "grey"
+        and card_retakes < thresholds.retry_budgets.quality_per_step
+        and (
+            (cccd.status in ("fail", "hard_fail") and ocr.status == "grey")
+            or (
+                cccd.status == "error"
+                and ocr.status != "error"
+                and bool(_UNREAD_FIELD & set(cccd.reasons))
+            )
+        )
     )
 
     hits: list[RuleHit] = []
@@ -123,15 +141,19 @@ def evaluate(
             )
         )
 
-    # R1b: the ID rules failed on fields OCR read with low confidence -> retake, unless
-    # another check already makes the case RED (then the ID-rule hit stays in the trace).
+    # R1b: the card's fields may be misread -> retake, unless another check already makes
+    # the case RED (then the ID-rule hit stays in the trace).
     others = [h for h in hits if "cccd_rules" not in h.inputs]
     if r1b and not any(h.effect == "RED" for h in others):
         assert cccd is not None and ocr is not None
         trace = [
             RuleHit(
                 rule="R1b",
-                inputs={"cccd_rules": cccd.status, "ocr": ocr.status},
+                inputs={
+                    "cccd_rules": cccd.status,
+                    "ocr": ocr.status,
+                    "card_retakes": card_retakes,
+                },
                 effect="request_retake",
             ),
             *others,

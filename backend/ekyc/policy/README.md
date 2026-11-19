@@ -2,7 +2,7 @@
 
 **Owner:** M2.
 
-`engine.evaluate(case_id, results, thresholds) -> Decision | RetakeRequest`: the rule table of
+`engine.evaluate(case_id, results, thresholds, *, card_retakes) -> Decision | RetakeRequest`: the rule table of
 architecture §6 as a pure function (no I/O, no clock, no LLM). `transaction_alert()` is rule T1.
 `thresholds.yaml` holds every threshold, grey zone and retry budget (schema:
 `ekyc/contracts/thresholds.py`).

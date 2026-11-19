@@ -120,7 +120,7 @@ The product has two feature groups that share the HITL queue, the audit log and 
 - A deterministic financial optimisation solver
 
 ### 4.4 What makes it exceptional: six proof items (all in scope)
-Being exceptional here does not mean more features. The brief's hard words are "100% separation", "rigorous", "false-alarm rate", "safety" and "fraud keeps changing". These six items turn each of those into evidence a grader can check. Each one reuses something we already build.
+The bar for this project is an exceptional result, not a passing one. That means two things. First, every advanced ("Nâng cao") item the brief names is built, not only the basic ones: §4.2 lists each with its feature, and scope is never cut to fit a week (the [roadmap](../team/roadmap.md) says what gets thinner first). Second, the six proof items below. They add no features. The brief's hard words are "100% separation", "rigorous", "false-alarm rate", "safety" and "fraud keeps changing". These six items turn each of those into evidence a grader can check. Each one reuses something we already build.
 
 | # | Item | What the grader sees | Brief words it answers | Owner | Lands |
 |---|---|---|---|---|---|
@@ -250,7 +250,7 @@ The brief asks to "rigorously test the false-alarm rate and safety on standard b
 | LLM claims a match, does maths or decides (F1–F4) | Brief's hard constraints broken | No such tools; claim-vs-status and number-provenance checks; import-boundary test; L3 = 0 violations |
 | Genuine applicant stuck in a capture loop (F17, F19) | High false-reject rate | Manual shutter, specific retake guidance, low-confidence OCR → retake not fail, budget → HITL |
 | Models do not fit in the host's memory | Demo cannot run all checks | Memory smoke test with all real models at C2 (W3) |
-| AML graph features too slow on ≈5 M transactions | The top-priority detector lands late | Features per time window with pandas group-bys; NetworkX only on sampled neighbourhoods (cycles); memory spike in W2 |
+| AML graph features too slow on ≈5 M transactions | The top-priority detector lands late | Features per time window with pandas group-bys; cycles on sampled neighbourhoods of a NumPy CSR graph; W2 memory spike done (D-042: the 6-day train graph is 0.039 GiB, queries about 0.02 ms) |
 | Open decisions slip (D-016) | Late integration and deploy | `DisabledLLM` default and stub-first skeleton keep work moving; close at the W1 sync |
 
 ## 11. Open questions

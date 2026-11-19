@@ -18,7 +18,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { requireApp } from "@/lib/role"
-import { CHECKS, type CheckResult, findMockCase } from "@/mocks/ekyc"
+import {
+  CHECKS,
+  type CheckResult,
+  FLAG_LABEL,
+  findMockCase,
+} from "@/mocks/ekyc"
 
 export const Route = createFileRoute("/_layout/dashboard/$caseId")({
   component: CaseView,
@@ -94,6 +99,11 @@ function CaseView() {
               <span>
                 ID ending <span className="font-mono">{maskedId}</span>
               </span>
+              {decision.flags.length > 0 && (
+                <span>
+                  {decision.flags.map((f) => FLAG_LABEL[f]).join(", ")}
+                </span>
+              )}
               <span>Policy {decision.policy_version}</span>
             </span>
           }

@@ -12,17 +12,13 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { requireApp } from "@/lib/role"
-import { CHECKS, MOCK_CASES, type Outcome } from "@/mocks/ekyc"
+import { FLAG_LABEL, MOCK_CASES, type Outcome } from "@/mocks/ekyc"
 
 export const Route = createFileRoute("/_layout/dashboard/")({
   component: Dashboard,
   beforeLoad: requireApp("staff"),
   head: () => ({ meta: [{ title: "Review queue · Agentic eKYC" }] }),
 })
-
-function label(check: string) {
-  return CHECKS.find((c) => c.name === check)?.label ?? check
-}
 
 function Dashboard() {
   const count = (o: Outcome) =>
@@ -60,7 +56,7 @@ function Dashboard() {
             <TableRow className="hover:bg-transparent">
               <TableHead>Case</TableHead>
               <TableHead>Outcome</TableHead>
-              <TableHead>Flagged checks</TableHead>
+              <TableHead>Reasons</TableHead>
               <TableHead>ID</TableHead>
               <TableHead className="text-right">Opened</TableHead>
               <TableHead className="w-8" />
@@ -68,7 +64,6 @@ function Dashboard() {
           </TableHeader>
           <TableBody>
             {MOCK_CASES.map((c) => {
-              const flagged = c.results.filter((r) => r.status !== "pass")
               return (
                 <TableRow key={c.case.case_id} className="group relative">
                   <TableCell className="font-medium">
@@ -84,7 +79,8 @@ function Dashboard() {
                     <OutcomeBadge outcome={c.decision.outcome} />
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {flagged.map((r) => label(r.check)).join(", ") || "None"}
+                    {c.decision.flags.map((f) => FLAG_LABEL[f]).join(", ") ||
+                      "None"}
                   </TableCell>
                   <TableCell className="font-mono text-muted-foreground">
                     {c.maskedId}
