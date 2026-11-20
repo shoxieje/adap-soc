@@ -26,6 +26,9 @@ dependencies = [
     "cryptography>=44",
     "numpy>=2.5.4",
     "pandas>=3.1.1",
+    # xgboost-cpu has no macOS wheel; on macOS the full package, which needs `brew install libomp`
+    "xgboost-cpu>=3.4.1; sys_platform != 'darwin'",
+    "xgboost>=3.4.1; sys_platform == 'darwin'",
 ]
 
 [dependency-groups]

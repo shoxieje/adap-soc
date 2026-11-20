@@ -6,7 +6,8 @@ Four people, one repo, branches and pull requests. The rules every AI coding too
 ## Set up (once)
 
 Needs: [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh/) 1.3+, Docker (only for the
-database and the full stack). uv installs Python 3.14 by itself.
+database and the full stack). uv installs Python 3.14 by itself. On macOS, also
+`brew install libomp`: XGBoost (#12) does not import without it.
 
 ```bash
 make install   # backend + frontend dependencies; creates .env and frontend/.env from the examples

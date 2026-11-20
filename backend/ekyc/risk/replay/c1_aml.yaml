@@ -1,0 +1,6 @@
+# C1 placeholder for the #12 alert path (see config.py). Not policy: thresholds.yaml is untouched.
+# run: AML-1/r02 in the experiment log; threshold: its validation operating point, the lowest
+# score flagging at most 0.1% of legitimate validation transactions (manifest.json of the run).
+run: aml-1/r02
+model_sha256: fc53aa88fe8be664325759f609528e3a9defeb164d5f79edb41835adc2a63f04
+threshold: 0.5829714536666871
