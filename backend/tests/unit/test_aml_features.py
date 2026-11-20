@@ -30,7 +30,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from ekyc.risk.aml.data import load_hismall
-from ekyc.risk.aml.features import FEATURES, window_features
+from ekyc.risk.aml.features import FEATURES, PAYMENT_FORMATS, window_features
 from ekyc.risk.aml.fx import usd_amounts
 
 HEADER = (
@@ -74,6 +74,8 @@ ROWS: list[Row] = [
         0,
     ),
 ]
+# a format per row of ROWS that gives `010/A` 3 formats on 1 Sep and txn 5 a new window
+MIXED_FORMATS = ["ACH", "ACH", "Cheque", "Wire", "Cash", "ACH"]
 FX = {
     "US Dollar": Decimal("1"),
     "Euro": Decimal("0.8534"),
@@ -85,13 +87,16 @@ def _wf(df: pd.DataFrame) -> pd.DataFrame:
     return window_features(df, usd_amounts(df, FX))
 
 
-def _load(rows: list[Row]) -> pd.DataFrame:
+def _load(rows: list[Row], formats: list[str] | None = None) -> pd.DataFrame:
     lines = [HEADER]
-    for at, src, dst, paid, paid_in, received, received_in, label in rows:
+    formats = formats or ["Wire"] * len(rows)
+    for (at, src, dst, paid, paid_in, received, received_in, label), fmt in zip(
+        rows, formats, strict=True
+    ):
         (fb, fa), (tb, ta) = src.split("/"), dst.split("/")
         lines.append(
             f"{at},{fb},{fa},{tb},{ta},{received},{received_in},{paid},{paid_in},"
-            f"Wire,{label}"
+            f"{fmt},{label}"
         )
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "HI-Small_Trans.csv"
@@ -153,14 +158,25 @@ rows_strategy = st.lists(
     min_size=1,
     max_size=25,
 )
+# each drawn row with a drawn payment format, so the format columns vary too
+rows_with_formats = rows_strategy.flatmap(
+    lambda rows: st.tuples(
+        st.just(rows),
+        st.lists(
+            st.sampled_from(list(PAYMENT_FORMATS)),
+            min_size=len(rows),
+            max_size=len(rows),
+        ),
+    )
+)
 
 
 @settings(max_examples=60, deadline=None)
-@given(rows=rows_strategy, cutoff_day=st.integers(2, 3))
+@given(drawn=rows_with_formats, cutoff_day=st.integers(2, 3))
 def test_no_look_ahead_later_windows_never_change_earlier_features(
-    rows: list[Row], cutoff_day: int
+    drawn: tuple[list[Row], list[str]], cutoff_day: int
 ) -> None:
-    df = _load(rows)
+    df = _load(*drawn)
     full = _wf(df)
     earlier = df[df["at"] < datetime(2022, 9, cutoff_day)]
     pd.testing.assert_frame_equal(_wf(earlier), full.loc[list(earlier["txn_id"])])
@@ -175,20 +191,20 @@ def test_features_never_read_the_label() -> None:
 
 
 def test_row_order_does_not_change_the_features() -> None:
-    df = _load(ROWS)
+    df = _load(ROWS, MIXED_FORMATS)
     shuffled = df.sample(frac=1, random_state=7)
     pd.testing.assert_frame_equal(_wf(shuffled).loc[list(df["txn_id"])], _wf(df))
 
 
 def test_window_by_window_as_replay_equals_the_whole_frame_as_training() -> None:
-    df = _load(ROWS)
+    df = _load(ROWS, MIXED_FORMATS)
     by_window = pd.concat(_wf(w) for _, w in df.groupby(df["at"].dt.floor("D")))
     pd.testing.assert_frame_equal(by_window, _wf(df))
 
 
 def test_an_account_that_only_receives_has_zeros_not_nan() -> None:
     f = _features()
-    assert list(f.columns) == list(FEATURES) and len(FEATURES) == 29
+    assert list(f.columns) == list(FEATURES) and len(FEATURES) == 38
     assert list(f.index) == [str(i) for i in range(len(ROWS))]
     assert (f.loc["0", "to_out_degree"], f.loc["0", "to_fan_out"]) == (0, 0)
     assert (f.loc["3", "from_in_degree"], f.loc["3", "from_fan_in"]) == (0, 0)
@@ -249,3 +265,28 @@ def test_a_currency_missing_from_the_fx_table_is_an_error_never_a_nan_feature() 
     ]  # paid in a currency FX does not hold
     with pytest.raises(ValueError, match="not in the FX table: Rupee"):
         _wf(_load(rows))
+
+
+def test_each_transaction_is_flagged_with_its_own_payment_format() -> None:
+    formats = ["ACH", "Cheque", "Credit Card", "Bitcoin", "Reinvestment", "Cash"]
+    f = _wf(_load(ROWS, formats))
+    flags = f[[f"payment_format_{k}" for k in PAYMENT_FORMATS.values()]]
+    assert (flags.sum(axis=1) == 1).all()
+    assert flags.loc["0", "payment_format_ach"] == 1
+    assert flags.loc["2", "payment_format_credit_card"] == 1
+    assert flags.loc["4", "payment_format_reinvestment"] == 1
+    assert flags.loc["5", "payment_format_cash"] == 1
+    assert flags.loc["5", "payment_format_wire"] == 0
+
+
+def test_how_many_payment_formats_an_account_used_in_its_window() -> None:
+    # 010/A on 1 Sep: sent by ACH, ACH, Cheque and received by Cash = 3 formats
+    f = _wf(_load(ROWS, MIXED_FORMATS))
+    assert f.loc["0", "from_n_payment_formats"] == 3
+    assert f.loc["0", "to_n_payment_formats"] == 2  # C: ACH twice, Wire
+    assert f.loc["5", "from_n_payment_formats"] == 1  # a new window
+
+
+def test_a_payment_format_outside_the_known_seven_is_an_error() -> None:
+    with pytest.raises(ValueError, match=r"not in PAYMENT_FORMATS: \['Barter'\]"):
+        _wf(_load(ROWS, ["Barter"] + ["Wire"] * 5))

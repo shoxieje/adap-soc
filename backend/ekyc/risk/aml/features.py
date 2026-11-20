@@ -13,10 +13,11 @@ Per account and window: `out_degree` / `in_degree` count the transactions it sen
 distinct accounts on the other side either way, `n_txns` its transactions (a self-transfer
 counts once), `n_currencies` the distinct currencies it paid in or received in, and
 `cross_currency_share` the share of its transactions whose paid and received currencies
-differ, and `out_amount_*` / `in_amount_*` the sum, mean and max in US Dollars of what it
+differ, `n_payment_formats` the distinct payment formats it sent or received in, and `out_amount_*` / `in_amount_*` the sum, mean and max in US Dollars of what it
 sent (the paid amounts) / received (the received amounts). An account with nothing on one
 side gets 0 there, never NaN. `amount_usd_equiv` is what the transaction itself paid. Every
 `*_usd_equiv` is a float through the FX table, a model input only, never quoted as money.
+`payment_format_*` is the transaction's own format, one 0 / 1 column per `PAYMENT_FORMATS`.
 """
 
 import pandas as pd
@@ -30,6 +31,7 @@ ACCOUNT_FEATURES = (
     "n_txns",
     "n_currencies",
     "cross_currency_share",
+    "n_payment_formats",
     "out_amount_sum_usd_equiv",
     "out_amount_mean_usd_equiv",
     "out_amount_max_usd_equiv",
@@ -38,10 +40,21 @@ ACCOUNT_FEATURES = (
     "in_amount_max_usd_equiv",
 )
 AMOUNTS = ("sum", "mean", "max")
+# The seven formats of IBM AML HI-Small, name in the file -> the suffix of its flag column.
+PAYMENT_FORMATS = {
+    "ACH": "ach",
+    "Bitcoin": "bitcoin",
+    "Cash": "cash",
+    "Cheque": "cheque",
+    "Credit Card": "credit_card",
+    "Reinvestment": "reinvestment",
+    "Wire": "wire",
+}
 SIDES = ("from", "to")
 FEATURES: tuple[str, ...] = (
     *(f"{side}_{name}" for side in SIDES for name in ACCOUNT_FEATURES),
     "amount_usd_equiv",  # what the transaction paid, in US Dollars
+    *(f"payment_format_{flag}" for flag in PAYMENT_FORMATS.values()),
 )
 KEYS = ["window", "account"]
 
@@ -59,6 +72,7 @@ def _legs(df: pd.DataFrame, usd: pd.DataFrame) -> pd.DataFrame:
             "account": df["from_account"],
             "counterparty": df["to_account"],
             "currency": paid_in,
+            "format": df["payment_format"].astype(str),
             "txn_id": df["txn_id"],
             "cross": cross,
             "usd": usd["paid_usd"],
@@ -92,6 +106,7 @@ def _account_stats(legs: pd.DataFrame) -> pd.DataFrame:
     both = legs.groupby(KEYS).agg(
         n_counterparties=("counterparty", "nunique"),
         n_currencies=("currency", "nunique"),
+        n_payment_formats=("format", "nunique"),
     )
     # a self-transfer gives its account two legs but is one transaction
     txns = (
@@ -128,4 +143,15 @@ def window_features(df: pd.DataFrame, usd: pd.DataFrame) -> pd.DataFrame:
         .set_axis(pd.Index(df["txn_id"], name="txn_id"))
         .rename("amount_usd_equiv")
     )
-    return pd.concat([*sides, txn], axis=1)
+    unknown = set(df["payment_format"].astype(str)) - PAYMENT_FORMATS.keys()
+    if unknown:
+        raise ValueError(f"payment format not in PAYMENT_FORMATS: {sorted(unknown)}")
+    fmt = df["payment_format"].astype(str).to_numpy()
+    flags = pd.DataFrame(
+        {
+            f"payment_format_{flag}": (fmt == name).astype("int64")
+            for name, flag in PAYMENT_FORMATS.items()
+        },
+        index=pd.Index(df["txn_id"], name="txn_id"),
+    )
+    return pd.concat([*sides, txn, flags], axis=1)

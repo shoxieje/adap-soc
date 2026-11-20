@@ -12,9 +12,9 @@ frame that is not the frozen file); `python -m ekyc.risk.aml.split --write` froz
 Features: `features.py` (`window_features`: per transaction, its sending and receiving account's
 degree, fan-in/out, counterparties, transactions, currencies, cross-currency share and the sum,
 mean and max in US Dollars of what it sent and received over its 24 h window, computed at the
-window's close, D-040, plus the transaction's own `amount_usd_equiv`; `window_features(df, usd)`
+window's close, D-040, the distinct payment formats it used (`n_payment_formats`), plus the transaction's own `amount_usd_equiv` and `payment_format` as seven 0 / 1 columns (`PAYMENT_FORMATS`); `window_features(df, usd)`
 takes `usd_amounts(df, load_fx())`, the US Dollar paid and received per row, which the caller computes once). Training and replay call it, never a copy.
-Next: `payment_format` (W2); scatter-gather, cycles and hub score (W3).
+Next: scatter-gather, cycles and hub score (W3).
 FX: `fx.py` derives `fx_v1` from the train part (`python -m ekyc.risk.aml.fx --write`, write-once,
 refused unless every row agrees with one rate per currency within rounding plus 0.01%) into
 `data/manifests/fx-v1.json`; `load_fx` reads it, `fx_sha256` is its hash for the run manifest, and
