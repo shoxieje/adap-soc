@@ -9,6 +9,12 @@ Thành viên: **Lead** Nguyễn Ngọc Quang · **M1** Nguyễn Quang Vũ · **M
 
 ---
 
+## 2026-11-20
+
+| Thành viên | Công việc | Trạng thái | Kết quả |
+|---|---|---|---|
+| Lead | Sản phẩm bàn giao của khoá học: brief và PRD bằng tiếng Việt, README, sơ đồ kiến trúc, wireframe và luồng giao diện, nhật ký tuần, nhật ký công việc, báo cáo đánh giá, dàn ý Demo Day; đề xuất D-043 (bước kiểm tra chạy theo từng lần chụp, song song) | Xong | [8daf04c](https://github.com/AI20K-Build-Phase-Cohort-5/P-163/commit/8daf04c) |
+
 ## 2026-11-19
 
 | Thành viên | Công việc | Trạng thái | Kết quả |
