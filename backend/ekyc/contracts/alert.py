@@ -4,6 +4,7 @@ An alert opens a HITL case. Nothing locks an account automatically (policy T1, D
 """
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -32,6 +33,10 @@ class Alert(BaseModel):
     # SHAP values / graph evidence, stored by reference
     explanation_ref: str | None = None
     case_id: str | None = None
+    # T1's flag: CHECK_ERROR when #12 errored (no score), with #12's reasons (MODEL_MISSING,
+    # MODEL_HASH_MISMATCH, ...) so the reviewer sees why; None and [] on a scored alert
+    flag: Literal["CHECK_ERROR"] | None = None
+    error_reasons: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _window_is_ordered(self) -> Alert:
