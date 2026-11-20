@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="requirements" content="FR-13, FR-14, FR-15" />
+    <title>Cảnh báo rửa tiền · Agentic KYC/AML</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="wireframe.css" />
+  </head>
+  <body>
+    <main class="screen desktop">
+      <div class="nav"><span class="wordmark">Agentic KYC/AML</span><span class="on">Hàng đợi</span><span>Thay đổi dữ liệu</span><span>Người dùng</span></div>
+      <div class="split">
+        <div class="queue">
+          <h2>Hàng đợi · 4 đang mở</h2>
+          <a class="row" href="rev-01-case.html"><span>KYC-0012</span><span class="meta"><span class="outcome red">RED</span><span>09:42</span></span></a>
+          <a class="row" href="#"><span>KYC-0011</span><span class="meta"><span class="outcome amber">AMBER</span><span>09:31</span></span></a>
+          <a class="row on" href="rev-02-aml-alert.html"><span>AML-0007</span><span class="meta"><span>Cảnh báo rửa tiền</span><span>09/09</span></span></a>
+          <a class="row" href="#"><span>AML-0006</span><span class="meta"><span>Cảnh báo rửa tiền</span><span>09/09</span></span></a>
+        </div>
+        <div class="case">
+          <div class="stack">
+            <div class="head"><h1>AML-0007</h1><span>Điểm 0,93 · ngưỡng 0,87</span></div>
+            <p class="muted">Tài khoản <span class="mono">•••4F2</span> · ngày 09/09/2022 · 6 giao dịch, 5 tài khoản nhận</p>
+            <section>
+              <h2>Quy tắc bị kích hoạt</h2>
+              <p>Phân tán tiền nhanh: chuyển cho 5 tài khoản trong 1 giờ</p>
+              <p>Chuyển tiếp: nhận 28.500,00 USD, chuyển đi 29.070,00 USD (102%) trong cùng giờ</p>
+            </section>
+            <section>
+              <h2>Giao dịch</h2>
+              <table>
+                <tr><th>Thời điểm</th><th>Tài khoản nhận</th><th class="num">Số tiền</th><th class="num">Điểm</th></tr>
+                <tr><td>02:10</td><td class="mono">•••B31</td><td class="num">4.900,00 USD</td><td class="num">0,93</td></tr>
+                <tr><td>02:14</td><td class="mono">•••C07</td><td class="num">4.850,00 USD</td><td class="num">0,91</td></tr>
+                <tr><td>02:31</td><td class="mono">•••D88</td><td class="num">4.880,00 USD</td><td class="num">0,90</td></tr>
+                <tr><td colspan="4" class="muted">và 3 giao dịch khác</td></tr>
+              </table>
+            </section>
+            <div class="cols">
+              <div class="placeholder">SHAP: đặc trưng đẩy điểm lên</div>
+              <div class="placeholder">Đồ thị: tài khoản liên quan</div>
+            </div>
+            <div class="note">
+              <span class="label">Ghi chú điều tra · Do AI viết, không có giá trị quyết định</span>
+              <p>Tài khoản •••4F2 nhận 28.500,00 USD từ •••A10 và chuyển cho 5 tài khoản trong cùng giờ (quy tắc chuyển tiếp, quy tắc phân tán tiền nhanh).</p>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>Quyết định</h2>
+            <span class="btn">Bỏ qua</span>
+            <span class="btn on">Theo dõi</span>
+            <span class="btn destructive">Khoá tài khoản</span>
+            <a class="btn primary" href="#">Ghi quyết định</a>
+          </div>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="requirements" content="FR-4, FR-7, FR-9, FR-10, FR-11" />
+    <title>Hồ sơ mở tài khoản · Agentic KYC/AML</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="wireframe.css" />
+  </head>
+  <body>
+    <main class="screen desktop">
+      <div class="nav"><span class="wordmark">Agentic KYC/AML</span><span class="on">Hàng đợi</span><span>Thay đổi dữ liệu</span><span>Người dùng</span></div>
+      <div class="split">
+        <div class="queue">
+          <h2>Hàng đợi · 4 đang mở</h2>
+          <a class="row on" href="rev-01-case.html"><span>KYC-0012</span><span class="meta"><span class="outcome red">RED</span><span>09:42</span></span></a>
+          <a class="row" href="#"><span>KYC-0011</span><span class="meta"><span class="outcome amber">AMBER</span><span>09:31</span></span></a>
+          <a class="row" href="rev-02-aml-alert.html"><span>AML-0007</span><span class="meta"><span>Cảnh báo rửa tiền</span><span>09/09</span></span></a>
+          <a class="row" href="#"><span>AML-0006</span><span class="meta"><span>Cảnh báo rửa tiền</span><span>09/09</span></span></a>
+        </div>
+        <div class="case">
+          <div class="stack">
+            <div class="head"><h1>KYC-0012</h1><span class="outcome red">RED</span></div>
+            <div class="cols">
+              <div class="placeholder">Ảnh mặt trước CCCD</div>
+              <div class="placeholder">Ảnh khuôn mặt</div>
+            </div>
+            <section>
+              <h2>Lý do</h2>
+              <p>Giấy tờ có dấu hiệu giả mạo: điểm 0,92, ngưỡng 0,50 (quy tắc R1)</p>
+            </section>
+            <section>
+              <h2>Bước kiểm tra</h2>
+              <table>
+                <tr><th>Bước</th><th class="num">Điểm</th><th class="num">Ngưỡng</th><th>Kết quả</th></tr>
+                <tr><td>Giả mạo giấy tờ</td><td class="num">0,92</td><td class="num">≤ 0,50</td><td class="em">Không đạt</td></tr>
+                <tr><td>Khớp khuôn mặt</td><td class="num">0,71</td><td class="num">≥ 0,45</td><td>Đạt</td></tr>
+                <tr><td>Người thật</td><td class="num">0,88</td><td class="num">≥ 0,70</td><td>Đạt</td></tr>
+                <tr><td>Quy tắc số CCCD</td><td class="num">–</td><td class="num">–</td><td>Đạt</td></tr>
+                <tr><td colspan="4" class="muted">và 6 bước khác, đều đạt</td></tr>
+              </table>
+            </section>
+            <section>
+              <h2>Người đăng ký đã sửa</h2>
+              <p>Họ và tên: NGUYỄN VĂN MÂU → NGUYỄN VĂN MẪU</p>
+              <p class="muted">Danh sách đen chạy lại trên giá trị đã sửa: đạt (trên giá trị đọc từ thẻ: đạt)</p>
+            </section>
+            <div class="note">
+              <span class="label">Do AI viết, không có giá trị quyết định</span>
+              <p>Điểm giả mạo giấy tờ của mặt trước là 0,92, cao hơn ngưỡng 0,50. Các bước kiểm tra khuôn mặt đều đạt.</p>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>Quyết định</h2>
+            <div class="choice"><span class="btn">Duyệt</span><span class="btn on">Từ chối</span></div>
+            <span class="btn">Yêu cầu thêm giấy tờ</span>
+            <div class="select"><span>Giấy tờ giả mạo</span><span class="muted">▾</span></div>
+            <a class="btn primary" href="#">Ghi quyết định</a>
+          </div>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

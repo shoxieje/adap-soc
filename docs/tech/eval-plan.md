@@ -51,7 +51,7 @@ L2 has two legs. Both write to the same **case ledger** (`eval/reports/<run_id>/
 | Retakes per genuine applicant | Report |
 | Latency per applicant (median / p95), per check | **TBD** |
 | LLM tokens and cost per applicant | Report |
-| Planner vs fixed order (**B3**): same outcomes? fewer retakes? | Report |
+| Planner vs the fixed per-capture set (**B3**, D-043): same outcomes? fewer retakes? | Report |
 | **Ablations:** leave-one-check-out (which attacks does each check alone catch?); LLM on vs off | Report; LLM off must give identical outcomes |
 | 10 sample cases with full audit trail | — |
 
@@ -112,9 +112,5 @@ make eval-l3                      # safety suite (CI)
 make final-checkpoint             # L1 + L2 + L3 + audit replay, one report
 ```
 
-## 7. Results table (final deliverable, filled on W6 Mon–Tue)
-| Layer | Component | Dataset (ver) | Metric | Baseline | Ours | Operating point | Notes |
-|---|---|---|---|---|---|---|---|
-| L1 | | | | | | | |
-| L2 | | | | | | | |
-| L3 | | | violations | | 0 | | |
+## 7. Results
+The results table and the evidence live in [eval/results/report.md](../../eval/results/report.md), filled on W6 Mon–Tue from the final checkpoint run.

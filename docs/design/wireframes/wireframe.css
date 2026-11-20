@@ -1,47 +1,51 @@
 /*
  * Layout for the wireframes. Every colour and font is a token from tokens.css; this file
- * defines none. Mid-fidelity: real layout and copy, grey placeholders for cameras and photos.
+ * defines none. Two weights only: 400 for text, 500 for titles, buttons and the wordmark.
  */
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  padding: 32px 16px;
+  padding: 40px 16px;
   background: var(--muted);
   color: var(--foreground);
-  font: 15px/1.5 var(--font-sans);
+  font: 400 15px/1.5 var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
-
-/* The page around the screen: what it is and which requirements it serves. */
-.sheet {
-  max-width: 1280px;
-  margin: 0 auto 16px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: baseline;
-  color: var(--muted-foreground);
+h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h2 {
+  margin: 0;
   font-size: 13px;
+  font-weight: 400;
+  color: var(--muted-foreground);
 }
-.sheet strong {
-  color: var(--foreground);
-  font-weight: 600;
+p {
+  margin: 0;
 }
-.req {
-  font: 12px/1 var(--font-mono);
-  padding: 4px 6px;
-  border: 1px solid var(--input);
-  border-radius: var(--radius);
+.muted {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.em {
+  font-weight: 500;
+}
+.mono {
+  font: 400 14px/1.5 var(--font-mono);
 }
 
-/* The screen itself. .phone for the applicant, .desktop for staff. */
+/* The device. The phone frame is presentation only, not part of the product. */
 .screen {
   margin: 0 auto;
   background: var(--background);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -49,103 +53,67 @@ body {
 .screen.phone {
   width: 390px;
   max-width: 100%;
-  min-height: 760px;
+  height: 844px;
+  border-radius: calc(var(--radius) * 6);
+  border: 1px solid var(--border);
 }
 .screen.desktop {
   width: 1280px;
   max-width: 100%;
-  min-height: 720px;
+  min-height: 760px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
 }
-.bar {
+
+/* Top of an applicant screen: the name, then a thin progress bar. */
+.top {
+  padding: 20px 24px 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--border);
+  flex-direction: column;
+  gap: 14px;
 }
-.wordmark {
+.top .wordmark {
+  font-size: 14px;
   font-weight: 500;
-  letter-spacing: -0.01em;
 }
-.steps {
-  color: var(--muted-foreground);
-  font-size: 13px;
+.progress {
+  display: flex;
+  gap: 4px;
+}
+.progress span {
+  flex: 1;
+  height: 3px;
+  border-radius: var(--radius);
+  background: var(--border);
+}
+.progress span.done {
+  background: var(--foreground);
 }
 .body {
   flex: 1;
-  padding: 24px 20px;
+  padding: 32px 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
+}
+.body .gap {
+  height: 12px;
 }
 .actions {
-  padding: 16px 20px 20px;
+  padding: 16px 24px 32px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.split {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 360px 1fr;
-}
-.split > * + * {
-  border-left: 1px solid var(--border);
-}
-
-h1 {
-  margin: 0;
-  font-size: 22px;
-  line-height: 1.25;
-  font-weight: 600;
-  text-wrap: balance;
-}
-h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-p {
-  margin: 0;
-}
-.muted {
-  color: var(--muted-foreground);
-  font-size: 13px;
-}
-ul.plain {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-ul.plain li {
-  padding-left: 18px;
-  position: relative;
-}
-ul.plain li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0.6em;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--foreground);
-}
-
 .btn {
   display: block;
   width: 100%;
-  padding: 12px 16px;
-  border: 1px solid var(--input);
+  padding: 14px 16px;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--background);
+  background: transparent;
   color: var(--foreground);
-  font: inherit;
-  font-weight: 500;
+  font: 500 15px/1.2 var(--font-sans);
   text-align: center;
   text-decoration: none;
 }
@@ -154,65 +122,211 @@ ul.plain li::before {
   border-color: var(--primary);
   color: var(--primary-foreground);
 }
+.btn.quiet {
+  border-color: transparent;
+  color: var(--muted-foreground);
+}
 .btn.destructive {
   border-color: var(--destructive);
   color: var(--destructive);
 }
-
-.card {
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.btn.on {
+  border-color: var(--foreground);
+  background: var(--accent);
 }
+.btn.inline {
+  display: inline-block;
+  width: auto;
+  align-self: flex-start;
+}
+
+/* A short list: one line per item, a hairline between. */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.list li:first-child {
+  border-top: 1px solid var(--border);
+}
+
+/* Fields the applicant confirms. */
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
 }
 .field label {
   font-size: 13px;
   color: var(--muted-foreground);
 }
-.field .input {
-  padding: 10px 12px;
-  border: 1px solid var(--input);
-  border-radius: var(--radius);
+.field .value {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.field .edit {
+  font-size: 14px;
+  color: var(--muted-foreground);
+  text-decoration: underline;
+}
+.field .was {
+  font-size: 13px;
+  color: var(--muted-foreground);
 }
 
-/* A camera view, photo or chart that is not drawn. The label says what goes there. */
-.placeholder {
+/* Camera steps: full bleed, dark, the frame in the middle, one hint under it. */
+.camera {
+  flex: 1;
+  background: var(--foreground);
+  color: var(--background);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 24px 40px;
+  gap: 20px;
+}
+.camera .progress span {
+  background: var(--muted-foreground);
+}
+.camera .progress span.done {
+  background: var(--background);
+}
+.camera .progress {
+  width: 100%;
+}
+.camera .title {
+  margin-top: 24px;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+.camera .sub {
+  color: var(--background);
+  opacity: 0.72;
+  font-size: 14px;
+  text-align: center;
+}
+.camera .stage {
+  flex: 1;
+  width: 100%;
   display: grid;
   place-items: center;
-  min-height: 180px;
-  padding: 16px;
-  border: 1px dashed var(--input);
+}
+.frame-card {
+  width: 100%;
+  aspect-ratio: 85.6 / 54;
+  border: 2px solid var(--background);
   border-radius: var(--radius);
-  background: var(--secondary);
+  display: grid;
+  place-items: center;
   color: var(--muted-foreground);
   font-size: 13px;
-  text-align: center;
+}
+.frame-face {
+  width: 68%;
+  aspect-ratio: 3 / 4;
+  border: 2px solid var(--background);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.hint {
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 500;
+}
+.dots {
+  display: flex;
+  gap: 8px;
+}
+.dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--background);
+}
+.dots span.done {
+  background: var(--background);
 }
 
 /* A drawn CCCD is our own layout and always carries the watermark (brand.md, Images). */
 .id-card {
   position: relative;
   aspect-ratio: 85.6 / 54;
-  padding: 12px;
-  border: 1px solid var(--input);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--secondary);
+}
+.id-card .photo {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  bottom: 14px;
+  width: 28%;
+  border-radius: var(--radius);
+  background: var(--border);
+}
+.id-card .lines {
+  position: absolute;
+  left: 38%;
+  right: 14px;
+  top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.id-card .lines span {
+  height: 6px;
+  border-radius: var(--radius);
+  background: var(--border);
 }
 .id-card .watermark {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  font: 600 13px/1 var(--font-mono);
+  font: 500 12px/1 var(--font-mono);
   color: var(--muted-foreground);
-  transform: rotate(-12deg);
+  transform: rotate(-10deg);
+}
+
+/* A status mark for the result screen: a ring, no colour. */
+.mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2px solid var(--foreground);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  margin-bottom: 12px;
+}
+
+/* A camera view, photo or chart that is not drawn. */
+.placeholder {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-align: center;
 }
 
 /* An outcome is a dot and its word, never a dot alone. */
@@ -238,14 +352,148 @@ ul.plain li::before {
   background: var(--outcome-red);
 }
 
-/* Where this screen sits in the flow. */
-.flow {
-  max-width: 1280px;
-  margin: 16px auto 0;
+/* Staff screens: a queue on the left, the case on the right. */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.nav .wordmark {
+  color: var(--foreground);
+  font-weight: 500;
+  margin-right: auto;
+}
+.nav .on {
+  color: var(--foreground);
+}
+.split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+}
+.queue {
+  border-right: 1px solid var(--border);
+  padding: 20px 0;
+}
+.queue h2 {
+  padding: 0 20px 12px;
+}
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 20px;
+  color: var(--foreground);
+  text-decoration: none;
+  font-size: 14px;
+}
+.row.on {
+  background: var(--accent);
+}
+.row .meta {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
+  color: var(--muted-foreground);
   font-size: 13px;
 }
-.flow a {
-  color: var(--foreground);
+.case {
+  padding: 28px 32px;
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 40px;
+  align-items: start;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+.stack section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+.cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+th {
+  text-align: left;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+td {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+th + th,
+td + td {
+  padding-left: 16px;
+}
+td.num,
+th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.note {
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.label {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.panel {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.choice {
+  display: flex;
+  gap: 8px;
+}
+.choice .btn {
+  flex: 1;
+}
+.select {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 14px;
+  display: flex;
+  justify-content: space-between;
+}
+.page {
+  padding: 32px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
 }

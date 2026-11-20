@@ -44,8 +44,10 @@ push and never blocks the push.
   ID numbers or faces.
 
 The scripts in `scripts/` (`log_hook.py`, `submit_log.py`, `log_manual.py`, `log_antigravity.py`,
-`_pyrun.*`, `setup_hooks.*`) come from the course template. The one change: `submit_log.py` reads
-`AI_LOG_*` from `.env` itself, because the hook runs on the system `python3` without python-dotenv.
+`_pyrun.*`, `setup_hooks.*`) and the hook configs come from the course template. Two changes:
+`submit_log.py` reads `AI_LOG_*` from `.env` itself, because the hook runs on the system `python3`
+without python-dotenv; and the Claude Code hook sits in our `.claude/settings.json` and runs from
+`$CLAUDE_PROJECT_DIR`, so a session started in a subfolder still logs to the root `.ai-log/`.
 
 ## Work
 

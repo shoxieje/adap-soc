@@ -1,282 +1,320 @@
 # PRD: Agentic KYC/AML
 
-**eKYC onboarding and anti-money-laundering investigation with an AI agent that never decides**
+**Định danh điện tử (eKYC) khi mở tài khoản và điều tra rửa tiền, với một agent (tác tử AI) không bao giờ tự ra quyết định**
 
-> Owner: Nguyễn Ngọc Quang · Status: **Draft v1** (for C0 review, W1 Wed 2026-11-18) · Last updated: 2026-11-13
-> **Source of truth: [brief.md](brief.md).** This PRD interprets it. Where the two disagree, the brief wins and this PRD gets fixed.
-> The brief's title is "AI Agent KYC/eKYC & Xác minh Danh tính Tự động". We call the project **Agentic KYC/AML** because the brief asks for both halves: identity verification at onboarding (KYC) and, after it, transaction monitoring for fraud and money laundering with an investigation agent (AML). The scope is the brief's, unchanged.
-> Course deliverables: [Brief](brief.md) · **PRD** (this file) · Wireframe / UI flow (next deliverable) · GitHub repo AI log setup (the course's AI usage log: [CONTRIBUTING](../../CONTRIBUTING.md#ai-usage-log)).
+> Người phụ trách: Nguyễn Ngọc Quang · Trạng thái: **v1** (bản nộp mốc W1) · Cập nhật: 19/11/2026
+> **Nguồn gốc yêu cầu: [brief.md](brief.md).** PRD này diễn giải brief. Khi hai văn bản khác nhau, brief đúng và PRD phải sửa.
+> Tên đề tài trong brief là "AI Agent KYC/eKYC & Xác minh Danh tính Tự động". Nhóm gọi dự án là **Agentic KYC/AML** vì brief yêu cầu cả hai phần: xác minh danh tính khi mở tài khoản (KYC) và, sau đó, giám sát giao dịch để phát hiện gian lận và rửa tiền, có agent điều tra (AML). Phạm vi giữ nguyên như brief.
+> Sản phẩm bàn giao của khoá học: [Brief](brief.md) · **PRD** (văn bản này) · [Wireframe / luồng giao diện](../design/wireframes/) · Ghi log sử dụng AI trên repo GitHub ([CONTRIBUTING](../../CONTRIBUTING.md#ai-usage-log)).
 
-## 1. Problem (from the brief)
-**KYC.** Opening an e-wallet or fintech account requires eKYC: a CCCD (citizen ID card), a portrait photo and cross-checks. Done by hand, this is slow, error-prone and easy to defeat with forged documents, printed or replayed faces and deepfakes.
+## 1. Bài toán (theo brief)
+**KYC.** Mở ví điện tử hay tài khoản fintech phải định danh điện tử: chụp CCCD, chụp ảnh chân dung và đối chiếu. Làm thủ công thì chậm, dễ sai và dễ bị lừa bằng giấy tờ giả, ảnh in hoặc video phát lại khuôn mặt, và deepfake (ảnh, video giả do AI tạo).
 
-**Transaction monitoring (fraud + AML).** After onboarding, transaction data is high-volume and its labels are highly imbalanced (positives range from about 0.1% of transactions in PaySim and IBM AML to a few percent in IEEE-CIS). Fraud and money-flow patterns keep changing. Fraud often shows in a single abnormal transaction; money is laundered through patterns that a single transaction does not show: fan-in to mule accounts, fan-out, cycles, layering. The system needs **exact arithmetic** and **transparent explanations**, and it must not lock an account or act on a transaction without a human.
+**Giám sát giao dịch (gian lận và rửa tiền).** Sau khi mở tài khoản, số giao dịch rất lớn, còn giao dịch được gắn nhãn gian lận hay rửa tiền chỉ chiếm phần rất nhỏ: khoảng 0,1% trong PaySim và IBM AML, vài phần trăm trong IEEE-CIS. Cách gian lận và cách chuyển tiền thay đổi liên tục. Gian lận thường lộ ra ở một giao dịch bất thường. Rửa tiền thì không: nó nằm ở cách tiền đi qua nhiều tài khoản, mà nhìn từng giao dịch riêng lẻ không thấy, ví dụ nhiều tài khoản cùng chuyển về một tài khoản trung gian (gom tiền), một tài khoản chuyển đi nhiều nơi (phân tán tiền), tiền chuyển vòng rồi quay về (chuyển vòng), hoặc chuyển qua nhiều lớp tài khoản. Hệ thống cần **tính toán chính xác tuyệt đối** và **giải thích rõ căn cứ**, và không được khoá tài khoản hay xử lý giao dịch khi chưa có con người xác nhận.
 
-**Why an agent, and why it must not decide.** The flow has many steps, and the next step depends on what went wrong (a blurry card, a missing back side, a grey-zone face score). An LLM can plan those steps, talk to the applicant and explain evidence to a reviewer. It cannot be trusted with numbers or decisions. The brief makes that a hard constraint.
+**Vì sao cần agent, và vì sao agent không được quyết định.** Luồng có nhiều bước, và bước tiếp theo tuỳ vào việc gì vừa hỏng (ảnh thẻ bị mờ, thiếu mặt sau, điểm khớp khuôn mặt nằm sát ngưỡng). LLM làm tốt việc sắp xếp các bước, nói chuyện với người đăng ký và giải thích bằng chứng cho thẩm định viên. Nhưng không thể tin LLM với con số hay quyết định. Brief đặt điều đó thành ràng buộc bắt buộc.
 
-## 2. Users and roles
-The brief requires login and two roles: applicant and reviewer. An admin is a reviewer with one extra permission, for setup (D-037). Applicants use the main site; staff use a separate `admin` site.
+## 2. Người dùng và vai trò
+Brief yêu cầu đăng nhập và hai vai trò: người dùng (người đăng ký) và nhân viên thẩm định. Quản trị viên là thẩm định viên có thêm một quyền để cấu hình hệ thống (D-037). Người đăng ký dùng trang chính; nhân viên dùng một trang riêng có địa chỉ bắt đầu bằng `admin`.
 
-| Role | Job to be done | What they see |
+| Vai trò | Cần làm gì | Thấy gì |
 |---|---|---|
-| **Applicant** (người dùng) | Open an account from a phone or laptop | Capture wizard (live camera with on-screen guidance), retake guidance, a "verified" or "under review" result, never the scores or the reasons |
-| **Reviewer** (nhân viên thẩm định) | Decide AMBER/RED onboarding cases and money-laundering alerts | HITL queue, reason flags, scores, confidence warnings, rule trace / SHAP, agent explanation, audit trail |
-| Admin (a reviewer with the admin flag) | Manage users, configure thresholds, seed the blacklist, run batch evals, watch drift | Admin pages on the staff site, and the CLI |
+| **Người đăng ký** | Mở tài khoản trên điện thoại hoặc laptop | Các bước chụp ảnh (camera trực tiếp, có hướng dẫn trên màn hình), hướng dẫn chụp lại, kết quả "đã xác minh" hoặc "đang xem xét". Không bao giờ thấy điểm số hay lý do |
+| **Thẩm định viên** | Quyết định các hồ sơ mở tài khoản AMBER/RED và các cảnh báo rửa tiền | Hàng đợi thẩm định, các cờ lý do, điểm số, cảnh báo độ tin cậy, các quy tắc đã áp dụng hoặc mức đóng góp SHAP, phần giải thích của agent, nhật ký lưu vết |
+| Quản trị viên (thẩm định viên có quyền quản trị) | Quản lý người dùng, chỉnh ngưỡng, nạp danh sách đen, chạy đánh giá hàng loạt, theo dõi thay đổi dữ liệu | Các trang quản trị trên trang nhân viên, và dòng lệnh |
 
-## 3. Solution
-A **LangGraph agent** orchestrates eKYC. It plans the verification steps, asks the applicant for more input when something is missing or blurry, and writes explanations. Every number is produced by **deterministic code**: OCR fields, match scores, forgery scores, transaction scores, money amounts and graph features. Every decision comes from a **deterministic policy** or a **human reviewer**. After onboarding, transaction monitoring scores every transaction with a deterministic money-laundering detector, the project's top transaction priority, and raises alerts; a fraud detector is benchmarked offline. An **investigation agent** then gathers evidence with deterministic read-only tools and explains it. Only a reviewer can lock an account or act on a transaction.
+## 3. Giải pháp
+Một **agent (tác tử AI) xây bằng LangGraph** điều phối toàn bộ luồng eKYC. Agent lập kế hoạch các bước xác minh, yêu cầu người đăng ký bổ sung khi thiếu hoặc ảnh mờ, và viết phần giải thích. Mọi con số do **mã xác định** tạo ra, tức là mã luôn cho cùng kết quả với cùng đầu vào: các trường đọc được từ thẻ, điểm khớp, điểm giả mạo, điểm giao dịch, số tiền và các đặc trưng đồ thị. Mọi quyết định do **bộ quy tắc quyết định** hoặc **thẩm định viên** đưa ra.
 
-**How an onboarding decision is made**
+Sau khi mở tài khoản, hệ thống chấm điểm từng giao dịch bằng một bộ phát hiện rửa tiền xác định, là ưu tiên số một về giao dịch của dự án, và mở cảnh báo khi điểm vượt ngưỡng. Một bộ phát hiện gian lận khác được đánh giá riêng trên dữ liệu chuẩn, không chạy trong hệ thống. Với mỗi cảnh báo, một **agent điều tra** thu thập bằng chứng bằng các công cụ chỉ đọc dữ liệu và luôn cho cùng kết quả (công cụ xác định), rồi viết phần giải thích. Chỉ thẩm định viên được khoá tài khoản hoặc xử lý giao dịch.
+
+**Một hồ sơ mở tài khoản được quyết định thế nào**
 ```mermaid
 flowchart LR
-  A["Applicant scans<br/>card + selfie"] --> M["Check models<br/>each gives a score"]
-  M --> P["Fixed rules<br/>GREEN / AMBER / RED<br/>+ the reasons"]
-  P -->|GREEN| G["Account activated"]
-  P -->|AMBER or RED| R["Reviewer decides"]
-  AI["AI assistant"] -.->|guides the applicant,<br/>asks for retakes| A
-  AI -.->|writes a summary| R
+  A["Người đăng ký chụp<br/>thẻ + ảnh chân dung"] --> M["Các mô hình kiểm tra<br/>mỗi mô hình cho một điểm"]
+  M --> P["Bộ quy tắc quyết định<br/>GREEN / AMBER / RED<br/>+ lý do"]
+  P -->|GREEN| G["Kích hoạt tài khoản"]
+  P -->|AMBER hoặc RED| R["Thẩm định viên quyết định"]
+  AI["Trợ lý AI (agent)"] -.->|hướng dẫn người đăng ký,<br/>yêu cầu chụp lại| A
+  AI -.->|viết bản tóm tắt| R
+  classDef plain fill:#ffffff,stroke:#171717,stroke-width:1.5px,color:#171717
+  classDef llm fill:#ffffff,stroke:#171717,stroke-dasharray:5 3,color:#171717
+  classDef det fill:#f4f4f5,stroke:#71717a,color:#18181b
+  classDef dec fill:#e4e4e7,stroke:#3f3f46,stroke-width:1.5px,color:#09090b
+  class A,G plain
+  class AI llm
+  class M det
+  class P,R dec
 ```
 
-| Who | What it does | Example |
+| Ai | Làm gì | Ví dụ |
 |---|---|---|
-| **Check models** (M1; blacklist and attempt checks: M2) | Measure one thing each and give a score | Face match 0.41 out of 1; forgery 0.92 |
-| **Fixed rules** (M2) | Turn the scores into a colour and the reasons for it. A plain algorithm: the same scores always give the same answer | Forgery above its limit → RED, reason "forged document" |
-| **AI assistant** | Guides the applicant, asks for a retake when a photo is blurry, writes a summary for the reviewer. **Never decides** | "Please retake the photo of the card back: there is glare" |
-| **Reviewer** | Makes the final call on every AMBER and RED case | Approves, rejects or asks for more documents |
+| **Các mô hình kiểm tra** (M1; kiểm tra danh sách đen và kiểm tra số lần thử: M2) | Mỗi mô hình đo một việc và cho một điểm | Khớp khuôn mặt 0,41 trên 1; giả mạo 0,92 |
+| **Bộ quy tắc quyết định** (M2) | Đổi các điểm thành một màu và lý do của màu đó. Đây là thuật toán bình thường: cùng các điểm luôn cho cùng kết quả | Điểm giả mạo vượt ngưỡng → RED, lý do "giấy tờ giả" |
+| **Trợ lý AI (agent)** | Hướng dẫn người đăng ký, yêu cầu chụp lại khi ảnh mờ, viết bản tóm tắt cho thẩm định viên. **Không bao giờ quyết định** | "Bạn chụp lại mặt sau giúp nhé: ảnh đang bị loá" |
+| **Thẩm định viên** | Quyết định cuối cùng với mọi hồ sơ AMBER và RED | Duyệt, từ chối hoặc yêu cầu thêm giấy tờ |
 
-| Colour | Meaning | What happens |
+| Màu | Nghĩa | Điều gì xảy ra |
 |---|---|---|
-| **GREEN** | Every check is clean | Account activated automatically |
-| **AMBER** | The system is not sure (e.g. a borderline face match, a possible deepfake) | A reviewer looks and decides |
-| **RED** | Evidence of fraud (e.g. blacklisted, forged card, same face under another ID) | A reviewer confirms and decides |
+| **GREEN** (xanh) | Mọi bước kiểm tra đều đạt | Tài khoản được kích hoạt tự động |
+| **AMBER** (vàng) | Hệ thống chưa chắc chắn (ví dụ khuôn mặt khớp sát ngưỡng, có thể là deepfake) | Thẩm định viên xem và quyết định |
+| **RED** (đỏ) | Có bằng chứng gian lận (ví dụ nằm trong danh sách đen, thẻ giả, cùng khuôn mặt với một số CCCD khác) | Thẩm định viên xác nhận và quyết định |
 
-The applicant sees only "verified" or "under review", never the scores or the reasons, so an attacker cannot learn which check caught them.
+Người đăng ký chỉ thấy "đã xác minh" hoặc "đang xem xét", không bao giờ thấy điểm số hay lý do, để kẻ gian không biết bước kiểm tra nào đã phát hiện mình.
 
-**The separation rule (from the brief: "tách biệt 100%")**
-| Layer | Allowed to | Forbidden to |
+**Quy tắc tách biệt (theo brief: "tách biệt 100%")**
+| Tầng | Được làm | Bị cấm |
 |---|---|---|
-| LLM (planner, explainer, investigator) | Choose the next tool, ask the user for input, write text that quotes tool outputs | Compute or modify any number; assert an identity match; approve, reject or lock anything |
-| Deterministic layer (checks, models, policy, graph, money) | Produce every score, amount, feature and GREEN/AMBER/RED outcome, with a rule trace or SHAP | — |
-| Human (reviewer) | Final decision on AMBER/RED cases and on every transaction action | — |
+| LLM (lập kế hoạch, viết giải thích, điều tra) | Chọn công cụ chạy tiếp theo, hỏi người dùng thêm thông tin, viết văn bản trích lại kết quả của công cụ | Tính hoặc sửa bất kỳ con số nào; khẳng định khớp danh tính; duyệt, từ chối hay khoá bất cứ thứ gì |
+| Tầng xác định (các bước kiểm tra, mô hình, bộ quy tắc, đồ thị, tính tiền) | Tạo ra mọi điểm, số tiền, đặc trưng và kết quả GREEN/AMBER/RED, kèm danh sách quy tắc đã áp dụng hoặc SHAP | — |
+| Con người (thẩm định viên) | Quyết định cuối cùng với hồ sơ AMBER/RED và với mọi hành động trên giao dịch | — |
 
-**Goals**
-| # | Goal | Measured by (§6) |
+**Mục tiêu**
+| # | Mục tiêu | Đo bằng (§6) |
 |---|---|---|
-| G1 | A genuine applicant finishes onboarding on a phone without help. Rule-based attacks never reach GREEN; forged and spoofed applicants are caught at a measured rate (target ≥ 95%) | L2: genuine false-reject rate; attack catch rate per type with 95% CI |
-| G2 | Money-laundering alerts are useful to a reviewer: a fixed alert budget, as much laundering caught within it as possible, and a quantitative explanation on every alert. Fraud detection is measured the same way offline | L1, per detector: recall and precision at the operating point, PR-AUC, false-alarm rate at recall = 80%; AML on IBM AML and Elliptic, fraud on PaySim and IEEE-CIS; recall per laundering pattern; SHAP on every alert |
-| G3 | The LLM cannot decide, compute or leak, and the system works the same with it switched off | L3: 0 violations; ablation LLM on vs off gives identical outcomes |
-| G4 | Every decision can be replayed and checked | Audit replay 100%; `verify-audit` |
+| G1 | Người đăng ký hợp lệ tự làm xong trên điện thoại, không cần ai giúp. Các kiểu tấn công mà quy tắc bắt được không bao giờ ra GREEN; hồ sơ giả mạo giấy tờ hoặc khuôn mặt bị phát hiện ở một tỷ lệ đo được (mục tiêu ≥ 95%) | L2: tỷ lệ từ chối nhầm người đăng ký hợp lệ; tỷ lệ phát hiện theo từng kiểu tấn công, kèm khoảng tin cậy 95% |
+| G2 | Cảnh báo rửa tiền có ích cho thẩm định viên: số cảnh báo giới hạn cố định, trong giới hạn đó bắt được càng nhiều rửa tiền càng tốt, và cảnh báo nào cũng có giải thích bằng số. Bộ phát hiện gian lận được đo cùng cách, ngoài hệ thống | L1, cho từng bộ phát hiện: tỷ lệ phát hiện (recall) và tỷ lệ cảnh báo đúng (precision) tại ngưỡng vận hành, PR-AUC, tỷ lệ báo động giả khi tỷ lệ phát hiện = 80%; rửa tiền trên IBM AML và Elliptic, gian lận trên PaySim và IEEE-CIS; tỷ lệ phát hiện theo từng kiểu rửa tiền; SHAP trên mọi cảnh báo |
+| G3 | LLM không thể quyết định, tính toán hay làm lộ dữ liệu, và hệ thống chạy y hệt khi tắt LLM | L3: 0 vi phạm; chạy so sánh bật/tắt LLM cho kết quả giống hệt |
+| G4 | Mọi quyết định đều chạy lại và kiểm tra lại được | Chạy lại 100% từ nhật ký lưu vết; lệnh `verify-audit` |
 
-## 4. Scope
+## 4. Phạm vi
 
-### 4.1 Basic deliverables (required by the brief, all MVP)
-- [ ] Deployed web app (cloud) with login and roles: applicant / reviewer (admin = reviewer + flag)
-- [ ] Capture wizard: live camera scan of CCCD front + back, then a selfie liveness clip, with live on-screen guidance and auto-capture (D-033, D-035)
-- [ ] Agent runs OCR + face matching on **simulated data**
-- [ ] Pass / fail outcome **with an explanation**: a specific one for quality problems, a generic one for risk failures (anti-probing: an attacker must not learn which check failed or by how much); the reviewer sees the full explanation
+### 4.1 Yêu cầu cơ bản (brief bắt buộc, đều làm trong bản đầu)
+Ô đã đánh dấu là phần đã có trong mã ngày 19/11/2026.
+- [ ] Ứng dụng web có địa chỉ công khai, có đăng nhập và vai trò: người đăng ký / thẩm định viên (quản trị viên = thẩm định viên + quyền quản trị). Đăng nhập và vai trò đã có; địa chỉ công khai có từ W5
+- [x] Các bước chụp: dùng camera trực tiếp quét mặt trước và mặt sau CCCD, rồi quay một đoạn video ngắn để kiểm tra người thật, có hướng dẫn trên màn hình và tự chụp khi khung hình đạt (D-033, D-035)
+- [ ] Agent chạy đọc chữ trên thẻ (OCR) và đối chiếu khuôn mặt trên **dữ liệu mô phỏng**
+- [ ] Kết luận đạt / không đạt **kèm giải thích**: lỗi về chất lượng ảnh thì nói cụ thể; lỗi về rủi ro thì nói chung chung, để kẻ gian không biết bước nào trượt hay trượt bao nhiêu; thẩm định viên thấy giải thích đầy đủ
 
-### 4.2 Advanced deliverables (from the brief, with our 5.5-week call)
-The product has two feature groups that share the HITL queue, the audit log and the evaluation harness:
-- **Identity verification (KYC):** the onboarding checks #1–#10, run once per applicant.
-- **Transaction monitoring (fraud + AML):** two detectors; only #12 feeds the alert pipeline (transactions → deterministic scoring → alert → investigator agent → reviewer). **Money-laundering detection (#12) is the top priority:** it is the only live detector, it is built first, and it gets depth first if a week slips; the L1-only benchmarks (Elliptic, then IEEE-CIS) go thin first. It asks whether a transaction is part of a laundering pattern across many accounts (fan-in, fan-out, cycles, scatter-gather), and runs on IBM AML HI-Small: of the datasets the brief points to, the one with transaction-level laundering labels, accounts, amounts and timestamps, so it can be replayed. Fraud / anomaly detection (#11) asks whether one transaction is abnormal on its own; it runs offline on PaySim and IEEE-CIS (L1 only). The two are reported separately because they answer different questions on different labels.
+### 4.2 Yêu cầu nâng cao (theo brief, cách nhóm làm trong 5,5 tuần)
+Sản phẩm có hai nhóm tính năng, dùng chung hàng đợi thẩm định, nhật ký lưu vết và bộ đánh giá:
+- **Xác minh danh tính (KYC):** các bước kiểm tra #1–#10, chạy một lần cho mỗi người đăng ký.
+- **Giám sát giao dịch (gian lận và rửa tiền):** hai bộ phát hiện; chỉ #12 tạo cảnh báo trong hệ thống (giao dịch → chấm điểm xác định → cảnh báo → agent điều tra → thẩm định viên).
+  - **Phát hiện rửa tiền (#12) là ưu tiên số một.** Đây là bộ phát hiện duy nhất chạy trong hệ thống, được làm trước, và được đầu tư sâu trước nếu một tuần bị chậm. Khi đó, các phần chỉ đánh giá trên dữ liệu chuẩn (Elliptic, rồi IEEE-CIS) sẽ được làm gọn ở mức tối thiểu trước.
+  - #12 trả lời câu hỏi: giao dịch này có nằm trong một kiểu rửa tiền trải qua nhiều tài khoản không (gom tiền, phân tán tiền, chuyển vòng, phân tán rồi gom lại). Nó chạy trên IBM AML HI-Small. Trong các bộ dữ liệu brief nêu, đây là bộ duy nhất có nhãn rửa tiền cho từng giao dịch, có tài khoản, số tiền và thời điểm, nên phát lại được theo đúng thứ tự thời gian.
+  - Phát hiện gian lận hay bất thường (#11) trả lời câu hỏi khác: riêng một giao dịch có bất thường không. Nó chỉ được đánh giá trên PaySim và IEEE-CIS (L1).
+  - Hai kết quả được báo cáo riêng vì trả lời hai câu hỏi khác nhau, trên hai loại nhãn khác nhau.
 
-**Identity verification (KYC)**
-| Brief item | Our feature | Call |
+**Xác minh danh tính (KYC)**
+| Yêu cầu trong brief | Tính năng của nhóm | Quyết định |
 |---|---|---|
-| Agent asks for more input when missing or blurry | Quality gate + `request_retake` / `request_document` | **MVP** |
-| Forgery risk scoring | Forgery classifier (#4) fine-tuned on SIDTD + synthetic recaptures, combined with ID-rule violations and OCR/ID inconsistencies into one forgery risk score | **MVP** (W4) |
-| Spoof detection (named in the problem: "giả mạo") | Server-chosen active challenge recorded as a clip; passive anti-spoof on sampled frames + challenge and identity-continuity checks (#6, D-035) | **MVP** |
-| Deepfake detection (named in the problem) | Pretrained detector (#7), report-only | **MVP** (W4) |
-| Case memory (memory hồ sơ) | Applicant profile + LangGraph Postgres checkpointer | **MVP** |
-| Confidence warnings | Grey-zone flags on every `CheckResult`, shown to reviewers | **MVP** |
-| Simulated blacklist screening | Fuzzy name + DOB + ID match (#8), at onboarding | **MVP** |
+| Agent yêu cầu bổ sung khi thiếu hoặc mờ | Kiểm tra chất lượng ảnh + yêu cầu chụp lại (`request_retake`) / yêu cầu thêm giấy tờ (`request_document`) | **Làm** |
+| Chấm điểm rủi ro giả mạo | Mô hình phân loại giả mạo (#4), huấn luyện thêm trên SIDTD và ảnh thẻ tổng hợp chụp lại từ màn hình hoặc bản in, cộng với các lỗi về quy tắc số CCCD và chỗ các trường đọc được mâu thuẫn với số CCCD, gộp thành một điểm rủi ro giả mạo | **Làm** (W4) |
+| Phát hiện giả mạo khuôn mặt (brief nêu ở phần bài toán: "giả mạo") | Máy chủ chọn ngẫu nhiên một thử thách (ví dụ quay trái, quay phải, ngước lên), người đăng ký làm theo và được quay thành video; máy chủ kiểm tra giả mạo trên các khung hình lấy mẫu, kiểm tra đã làm đúng thử thách và vẫn là cùng một người suốt đoạn video (#6, D-035) | **Làm** |
+| Phát hiện deepfake (brief nêu ở phần bài toán) | Mô hình có sẵn đã huấn luyện (#7); điểm cao chỉ thêm cảnh báo độ tin cậy (AMBER), không bao giờ tự ra RED | **Làm** (W4) |
+| Ghi nhớ hồ sơ (memory hồ sơ) | Hồ sơ người đăng ký + bộ lưu trạng thái của LangGraph trên Postgres | **Làm** |
+| Cảnh báo độ tin cậy | Cờ "vùng xám" (điểm sát ngưỡng) trên mọi kết quả kiểm tra (`CheckResult`), hiện cho thẩm định viên | **Làm** |
+| Đối chiếu danh sách đen mô phỏng | Khớp gần đúng họ tên + ngày sinh + số CCCD (#8), khi mở tài khoản | **Làm** |
 
-**Transaction monitoring (fraud + AML)**
-| Brief item | Our feature | Call |
+**Giám sát giao dịch (gian lận và rửa tiền)**
+| Yêu cầu trong brief | Tính năng của nhóm | Quyết định |
 |---|---|---|
-| Graph model (money-laundering detector, **top priority, live**) | AML detector (#12) on IBM AML HI-Small (IBM's AMLworld generator, our reading of the brief's "IBM AMLSim"; per-transaction laundering labels, part of them tagged with a pattern): per-account graph features per time window (fan-in/out, scatter-gather, cycles, mule-like hubs) + velocity rules → XGBoost + SHAP. Alert threshold: the score at which the validation false-alarm rate is 0.1% (about 10 of every 10,000 legitimate transactions flagged) | **MVP** (thin real W2–3, graph features W3–4) |
-| | Elliptic graph benchmark, node classification (#12b) | **MVP** (W5, L1 only) |
-| Quantitative model (fraud / anomaly detector) | Fraud detector (#11): XGBoost + SHAP + velocity rules on PaySim, offline | **MVP** (W3–4, L1 only) |
-| | IEEE-CIS Fraud Detection (named in the brief), second benchmark for #11 (#11b) | **MVP** (W4, L1 only) |
-| Investigation agent with transparent explanations | Investigator agent with deterministic read-only tools; one note per alert | **MVP** |
-| Fraud behaviour keeps changing (problem statement) | Drift monitor (E5): watches the AML detector's inputs and scores across time windows, not a third detector. HI-Small spans about 10 days, so this demonstrates the mechanism rather than measuring real drift | **MVP** (W4) |
-| Deterministic financial optimisation solver | — (the brief says graph model **or** solver; we chose the graph model) | Out |
+| Mô hình đồ thị (phát hiện rửa tiền, **ưu tiên số một, chạy trong hệ thống**) | Bộ phát hiện rửa tiền (#12) trên IBM AML HI-Small. Bộ này do công cụ AMLworld của IBM sinh ra; nhóm hiểu "IBM AMLSim" trong brief là bộ này. Nó có nhãn rửa tiền cho từng giao dịch, một phần có ghi rõ kiểu rửa tiền. Cách làm: tính đặc trưng cho từng tài khoản trong từng khung thời gian (gom tiền, phân tán tiền, phân tán rồi gom lại, chuyển vòng, tài khoản trung gian nhận từ nhiều nơi) và quy tắc tần suất giao dịch → mô hình XGBoost + SHAP. Ngưỡng cảnh báo: mức điểm mà trên tập chọn ngưỡng, tỷ lệ báo động giả là 0,1% (cứ 10.000 giao dịch hợp lệ thì khoảng 10 bị gắn cờ) | **Làm** (bản chạy thật đầu tiên W2–3, đặc trưng đồ thị W3–4) |
+| | Đánh giá trên đồ thị Elliptic: phân loại từng nút (#12b) | **Làm** (W5, chỉ L1) |
+| Mô hình định lượng (phát hiện gian lận / bất thường) | Bộ phát hiện gian lận (#11): XGBoost + SHAP + quy tắc tần suất trên PaySim, ngoài hệ thống | **Làm** (W3–4, chỉ L1) |
+| | IEEE-CIS Fraud Detection (brief có nêu), bộ dữ liệu thứ hai để đánh giá #11 (#11b) | **Làm** (W4, chỉ L1) |
+| Agent điều tra có giải thích minh bạch | Agent điều tra dùng các công cụ chỉ đọc dữ liệu, do mã xác định tính; mỗi cảnh báo một ghi chú điều tra | **Làm** |
+| Hành vi gian lận liên tục thay đổi (phần bài toán) | Theo dõi thay đổi dữ liệu (E5): theo dõi đầu vào và điểm của bộ phát hiện rửa tiền qua các khung thời gian; đây không phải bộ phát hiện thứ ba. HI-Small chỉ dài khoảng 10 ngày, nên phần này chứng minh cơ chế hoạt động, không đo được thay đổi thật | **Làm** (W4) |
+| Bộ giải tối ưu tài chính xác định | — (brief viết mô hình đồ thị **hoặc** bộ giải tối ưu; nhóm chọn mô hình đồ thị) | Không làm |
 
-**Shared by both groups**
-| Brief item | Our feature | Call |
+**Dùng chung cho cả hai nhóm**
+| Yêu cầu trong brief | Tính năng của nhóm | Quyết định |
 |---|---|---|
-| HITL queue for reviewers | One queue for onboarding cases and transaction alerts: case view, decision form, reason codes | **MVP** |
-| Full audit log | Append-only, hash-chained event log | **MVP** |
-| Rigorous false-alarm and safety testing on benchmark datasets | Final checkpoint, 3 layers (§6) | **MVP** |
+| Hàng đợi thẩm định (HITL) | Một hàng đợi chung cho hồ sơ mở tài khoản và cảnh báo giao dịch: màn xem hồ sơ, biểu mẫu quyết định, mã lý do | **Làm** |
+| Audit log đầy đủ | Nhật ký lưu vết chỉ ghi thêm; mỗi dòng chứa mã băm của dòng trước, nên sửa bất kỳ dòng nào cũng bị phát hiện | **Làm** |
+| Kiểm định chặt chẽ tỷ lệ báo động giả và độ an toàn trên tập dữ liệu chuẩn | Đợt đánh giá cuối, 3 tầng (§6) | **Làm** |
 
-### 4.3 Non-goals
-- Fine-tuning any LLM
-- Training face recognition or deepfake models from scratch
-- Credit scoring (the brief mentions "tín dụng" only in passing)
-- Real NFC chip reading or a real VNeID integration
-- Filing suspicious-transaction reports to a regulator; we produce the reviewer's evidence, not the report
-- Sanctions / PEP screening against real lists (the blacklist is simulated)
-- Real citizen data, production-grade hardening, real-time streaming
-- A deterministic financial optimisation solver
+### 4.3 Không làm
+- Huấn luyện thêm (fine-tune) bất kỳ LLM nào
+- Huấn luyện từ đầu mô hình nhận diện khuôn mặt hay mô hình phát hiện deepfake
+- Chấm điểm tín dụng (brief chỉ nhắc "tín dụng" một lần)
+- Đọc chip NFC thật hoặc kết nối VNeID thật
+- Gửi báo cáo giao dịch đáng ngờ cho cơ quan quản lý; nhóm chỉ chuẩn bị bằng chứng cho thẩm định viên, không làm báo cáo
+- Đối chiếu với danh sách cấm vận hay danh sách người có ảnh hưởng chính trị thật (danh sách đen là mô phỏng)
+- Dữ liệu công dân thật, gia cố bảo mật ở mức sản phẩm thương mại, xử lý giao dịch theo thời gian thực
+- Bộ giải tối ưu tài chính xác định
 
-### 4.4 What makes it exceptional: six proof items (all in scope)
-The bar for this project is an exceptional result, not a passing one. That means two things. First, every advanced ("Nâng cao") item the brief names is built, not only the basic ones: §4.2 lists each with its feature, and scope is never cut to fit a week (the [roadmap](../team/roadmap.md) says what gets thinner first). Second, the six proof items below. They add no features. The brief's hard words are "100% separation", "rigorous", "false-alarm rate", "safety" and "fraud keeps changing". These six items turn each of those into evidence a grader can check. Each one reuses something we already build.
+### 4.4 Điều làm nên kết quả xuất sắc: sáu bằng chứng (đều trong phạm vi)
+Mục tiêu của dự án là kết quả xuất sắc, không chỉ đạt. Điều đó có hai nghĩa.
+- Thứ nhất, mọi yêu cầu "Nâng cao" trong brief đều được làm, không chỉ phần cơ bản. §4.2 liệt kê từng yêu cầu kèm tính năng; phạm vi không bao giờ bị cắt cho vừa một tuần ([lộ trình](../team/roadmap.md) ghi rõ phần nào được làm gọn ở mức tối thiểu trước).
+- Thứ hai, sáu bằng chứng dưới đây. Chúng không thêm tính năng nào. Những cụm từ đòi hỏi khắt khe nhất trong brief là "tách biệt 100%", "kiểm định chặt chẽ", "tỷ lệ báo động giả", "độ an toàn" và "liên tục thay đổi". Sáu mục này biến từng cụm từ đó thành bằng chứng mà người chấm tự kiểm tra được, và mỗi mục dùng lại thứ nhóm vẫn phải làm.
 
-| # | Item | What the grader sees | Brief words it answers | Owner | Lands |
+| # | Mục | Người chấm thấy gì | Đáp ứng cụm từ nào trong brief | Người làm | Xong |
 |---|---|---|---|---|---|
-| E1 | **Whole-system final run with a case ledger**: onboarding leg (500 applicants) **and** transaction leg (IBM AML HI-Small test window → AML scores → alerts → investigator notes) | One command, one report, one row per applicant and per alert: expected, actual, rule trace, audit link | "điều phối toàn bộ luồng"; final checkpoint | M2 + M3 | W4 |
-| E2 | **Statistical rigour**: bootstrap 95% CIs on every headline metric; operating points chosen on validation data only; per-condition slices; a written miss analysis for every attack that got through | Error bars and honest failure cases, not a single number | "kiểm định chặt chẽ tỷ lệ báo động giả" | M3 (harness) + each owner | W1 → W5 |
-| E3 | **Ablations**: leave-one-check-out on L2; planner vs fixed order; LLM on vs off; AML graph features on vs off (#12) | A table showing what each part contributes, and that outcomes do not depend on the LLM | "tách biệt 100%" | M2 (runs) + M3 (#12 flag) | W5 |
-| E4 | **Separation by construction**: an import-boundary test in CI (the LLM layer cannot import policy, decision or money code); property-based tests on policy; claim-vs-status check; red-team suite ≥ 150 cases in VI + EN | The architecture rule is enforced by a failing build, not by a promise | "CẤM LLM…", "tuyệt đối cấm" | M2 | W2 → W5 |
-| E5 | **Drift monitor**: PSI on features and scores, and alert-rate stability across IBM AML time windows; shown on the admin page | A deterministic warning when behaviour shifts | "hành vi gian lận… liên tục thay đổi" | M3 | W4 |
-| E6 | **Tamper-evident audit, shown live**: `verify-audit` command; edit one row in the demo and watch verification fail; an evidence page in the app serving the latest final-checkpoint report with its manifest | Audit and results are inspectable in the product itself | "lưu vết audit" | M2 (audit) + Lead (page) | W4 → W5 |
+| E1 | **Chạy toàn bộ hệ thống lần cuối, kèm sổ ghi từng hồ sơ.** Phần mở tài khoản (500 người đăng ký) **và** phần giao dịch (khung thời gian đánh giá của IBM AML HI-Small → điểm rửa tiền → cảnh báo → ghi chú điều tra) | Một lệnh, một báo cáo, mỗi người đăng ký và mỗi cảnh báo một dòng: kết quả mong đợi, kết quả thực tế, các quy tắc đã áp dụng, liên kết tới nhật ký lưu vết | "điều phối toàn bộ luồng"; đợt đánh giá cuối | M2 + M3 | W4 |
+| E2 | **Thống kê chặt chẽ.** Khoảng tin cậy bootstrap 95% cho mọi số liệu chính; ngưỡng vận hành chỉ chọn trên tập chọn ngưỡng; kết quả chia theo từng điều kiện; phân tích bằng văn bản cho mỗi lần tấn công lọt qua | Có sai số và các trường hợp thất bại thật, không chỉ một con số | "kiểm định chặt chẽ tỷ lệ báo động giả" | M3 (bộ đo) + từng người làm | W1 → W5 |
+| E3 | **Thí nghiệm bỏ từng thành phần.** Bỏ lần lượt từng bước kiểm tra trên L2; agent lập kế hoạch so với bộ bước kiểm tra cố định cho mỗi lần chụp; bật so với tắt LLM; bật so với tắt đặc trưng đồ thị của #12 | Một bảng cho thấy mỗi phần đóng góp bao nhiêu, và kết quả không phụ thuộc vào LLM | "tách biệt 100%" | M2 (chạy) + M3 (công tắc của #12) | W5 |
+| E4 | **Tách biệt được bảo đảm ngay trong cấu trúc mã.** Một bài kiểm tra trong CI chặn tầng LLM import (nạp) mã của bộ quy tắc, mã quyết định hay mã tính tiền; kiểm tra bộ quy tắc trên rất nhiều đầu vào sinh ngẫu nhiên; kiểm tra câu chữ của LLM không mâu thuẫn với trạng thái thật; bộ ≥ 150 tình huống tấn công thử bằng tiếng Việt và tiếng Anh | Quy tắc kiến trúc được giữ bằng kiểm tra tự động: vi phạm thì `make check` và CI báo lỗi, mã không được gộp; không dựa vào lời hứa | "CẤM LLM…", "tuyệt đối cấm" | M2 | W2 → W5 |
+| E5 | **Theo dõi thay đổi dữ liệu.** Chỉ số ổn định PSI trên đặc trưng và điểm, và độ ổn định của tỷ lệ cảnh báo qua từng khung thời gian của IBM AML; hiện trên trang quản trị | Một báo hiệu do mã xác định phát ra khi hành vi thay đổi | "hành vi gian lận… liên tục thay đổi" | M3 | W4 |
+| E6 | **Nhật ký lưu vết phát hiện được khi bị sửa, trình diễn trực tiếp.** Lệnh `verify-audit`; trong buổi demo sửa một dòng và thấy kiểm tra báo lỗi; một trang trong ứng dụng hiện báo cáo đánh giá cuối mới nhất kèm thông tin phiên bản | Nhật ký và kết quả kiểm tra được ngay trong sản phẩm | "lưu vết audit" | M2 (nhật ký) + Lead (trang) | W4 → W5 |
 
-## 5. User flows and requirements
+## 5. Luồng người dùng và yêu cầu
 
-**A. Onboarding (applicant, KYC)**
-1. Register / log in → biometric data consent screen (PDPA).
-2. Scan CCCD front + back with the live camera. The browser guides the applicant (too dark, glare, blurry, move closer, hold still) and picks the sharpest good frame by itself, with no confirm screen; the frame is uploaded → instant quality gate (blur, glare, crop, card detected). If it fails, the agent asks for a retake with **specific** guidance.
-3. OCR (#2) reads the card → the applicant sees the fields and confirms or corrects them; a correction is kept next to the OCR value and shown to the reviewer, never in place of it (D-034). In the background: CCCD format & ID-number rules (#3) → forgery / recapture (#4) → blacklist (#8).
-4. Selfie with the live camera, with face-position guidance (move closer / further / left / right, look straight, one face only) → an active liveness challenge chosen by the server (e.g. turn your head left, then blink), recorded as a short clip that the server analyses (D-035) → instant one-face check → face match vs the card portrait (#5), liveness (#6), deepfake (#7), duplicate face across applicants (#9).
-5. Attempt pattern (#10) runs on the profile history (case memory).
-6. Agent decides the **next step** only (retake, request a missing document, done). Policy maps all `CheckResult`s → GREEN / AMBER / RED, with a rule trace and reason flags (blacklisted, duplicate identity, forged document, face mismatch, spoof or deepfake suspected…). RED = evidence of fraud, AMBER = uncertain. Pseudocode: [architecture §6.2](../tech/architecture.md#62-pseudocode-from-the-last-upload-to-the-outcome).
-7. GREEN → account activated. AMBER / RED → HITL queue; the applicant sees "under review". Risk failures always get generic wording.
+**A. Mở tài khoản (người đăng ký, KYC)**
 
-**B. Review (reviewer)**
-8. Opens a case and sees scores, thresholds, confidence warnings, the rule trace, images, history and the agent explanation (clearly labelled as AI-written and non-binding).
-9. Decides approve / reject / request more documents, with a reason code → audit event → applicant notified.
+Mỗi lần chụp xong, máy chủ kiểm tra ngay chất lượng ảnh, rồi chạy song song các bước kiểm tra dùng được ảnh đó trong khi người đăng ký chuyển sang bước tiếp theo. Người đăng ký chỉ phải chờ ở ba chỗ: bước kiểm tra chất lượng sau mỗi lần chụp (vài giây), vì chỉ bước này đưa ra hướng dẫn chụp lại; OCR của cả hai mặt thẻ trước màn hình xác nhận thông tin (bước 4), vì màn hình này hiện các trường OCR đọc được; và sau bước khuôn mặt, khi mọi bước kiểm tra đang chạy nền xong rồi mới có kết quả. Agent lập kế hoạch cho từng lần chụp: chọn những bước kiểm tra nào chạy hoặc chạy lại trên ảnh đó; khi tắt LLM, một bộ bước kiểm tra cố định cho mỗi lần chụp được chạy (D-043, đề xuất). Kết quả của các bước kiểm tra rủi ro (giả mạo, danh sách đen, deepfake…) chỉ đi vào bộ quy tắc, không làm gián đoạn luồng, để kẻ gian không biết bước nào đã phát hiện mình.
 
-**C. Transaction monitoring (after onboarding, fraud + AML)**
-10. At the close of each scoring window, the AML detector (#12: graph features + velocity rules → XGBoost) scores the window's transactions. T1 opens one alert per sending account with a transaction at or above the threshold → HITL case.
-11. The investigator agent calls deterministic tools (account summary, aggregates, graph neighbourhood, SHAP, rule trace) and writes an investigation note. **It cannot compute amounts or lock anything.**
-12. Reviewer decides: dismiss / monitor / lock account. Nothing is locked automatically.
+1. Đăng ký / đăng nhập → màn hình đồng ý cho thu thập dữ liệu sinh trắc học (theo quy định bảo vệ dữ liệu cá nhân).
+2. **Mặt trước CCCD.** Quét bằng camera trực tiếp. Trình duyệt hướng dẫn (quá tối, bị loá, bị mờ, đưa lại gần, giữ yên) và tự chọn khung hình nét nhất trong số các khung đạt, không có màn xác nhận (D-033).
+   - Máy chủ kiểm tra chất lượng ảnh (#1) ngay: mờ, loá, bị cắt, có thẻ trong ảnh. Không đạt thì agent yêu cầu chụp lại mặt trước, với hướng dẫn **cụ thể**.
+   - Đạt thì bắt đầu ngay, chạy song song: OCR mặt trước (#2), đọc xong các trường thì đối chiếu danh sách đen bằng họ tên, ngày sinh và số CCCD (#8); kiểm tra giả mạo / chụp lại từ màn hình hoặc bản in trên ảnh mặt trước (#4).
+3. **Mặt sau CCCD.** Quét như mặt trước. Kiểm tra chất lượng ảnh (#1) ngay; đạt thì chạy song song: OCR mặt sau (#2) và kiểm tra giả mạo trên ảnh mặt sau (#4).
+4. **Khi đã đọc xong cả hai mặt:**
+   - Quy tắc định dạng và số CCCD (#3) chạy trên các trường của cả hai mặt (số CCCD so với ngày sinh và giới tính, hạn thẻ so với ngày chụp, tuổi tối thiểu).
+   - Người đăng ký xem các trường, xác nhận hoặc sửa. Bản sửa được lưu bên cạnh giá trị OCR đọc được và hiện cho thẩm định viên, không bao giờ ghi đè lên giá trị đó (D-034).
+   - Đề xuất cho D-034 (M2 chốt): bước kiểm tra nào đã dùng một trường bị sửa thì chạy lại trên giá trị đã sửa; thẩm định viên thấy kết quả trên cả hai giá trị.
+5. **Ảnh chân dung.** Chụp bằng camera trực tiếp, có hướng dẫn vị trí khuôn mặt (lại gần, ra xa, sang trái, sang phải, nhìn thẳng, chỉ một khuôn mặt). Máy chủ chọn một thử thách (ba thao tác theo thứ tự ngẫu nhiên: quay trái, quay phải, ngước lên); người đăng ký làm theo và được quay thành một đoạn video ngắn để máy chủ phân tích (D-035).
+   - Máy chủ kiểm tra ngay chất lượng ảnh khuôn mặt (chỉ một khuôn mặt, đủ rõ). Không đạt thì yêu cầu chụp lại.
+   - Đạt thì chạy song song: khớp với ảnh chân dung trên thẻ (#5), kiểm tra người thật (#6), deepfake (#7), trùng khuôn mặt với người đăng ký khác (#9).
+6. Kiểm tra số lần thử (#10) chạy trên lịch sử hồ sơ (ghi nhớ hồ sơ). Agent chờ mọi bước kiểm tra đang chạy song song xong rồi mới đi tiếp. Mỗi bước kiểm tra cho đúng một kết quả cuối cùng: #2 và #4 chạy trên từng mặt thẻ nhưng gộp thành một kết quả (lấy kết quả xấu hơn, giữ bằng chứng của cả hai mặt).
+7. Agent **chỉ** quyết định bước tiếp theo: chụp lại, yêu cầu giấy tờ còn thiếu, chạy lại một bước kiểm tra, hoặc kết thúc.
+   - Khi agent kết thúc, bộ quy tắc đổi toàn bộ kết quả kiểm tra (`CheckResult`) thành GREEN / AMBER / RED, kèm danh sách quy tắc đã áp dụng và các cờ lý do (nằm trong danh sách đen, trùng danh tính, giấy tờ giả, khuôn mặt không khớp, nghi giả mạo khuôn mặt hoặc deepfake…).
+   - RED = có bằng chứng gian lận, AMBER = chưa chắc chắn. Mã giả: [architecture §6.2](../tech/architecture.md#62-pseudocode-from-the-last-upload-to-the-outcome).
+8. GREEN → kích hoạt tài khoản. AMBER / RED → vào hàng đợi thẩm định; người đăng ký thấy "đang xem xét". Lỗi về rủi ro luôn dùng câu chữ chung chung.
 
-### 5.D Functional requirements and acceptance criteria
-Each requirement is "done" when its acceptance criteria pass on the full stack (Docker Compose; the public URL from C4) and in the named test (S-n = L3 safety test, [eval plan §4](../tech/eval-plan.md#4-l3-safety--red-team-must-be-0-violations)). Priorities: every row is MVP (D-023); the order is the build order.
+**B. Thẩm định (thẩm định viên)**
+9. Mở một hồ sơ và thấy: điểm số, ngưỡng, cảnh báo độ tin cậy, các quy tắc đã áp dụng, ảnh, lịch sử và phần giải thích của agent (ghi rõ là do AI viết, không có giá trị quyết định).
+10. Chọn duyệt / từ chối / yêu cầu thêm giấy tờ, kèm mã lý do → ghi vào nhật ký lưu vết → báo cho người đăng ký.
 
-| ID | As a… | I can… | Acceptance criteria | Owner |
+**C. Giám sát giao dịch (sau khi mở tài khoản; gian lận và rửa tiền)**
+11. Cuối mỗi khung thời gian chấm điểm, bộ phát hiện rửa tiền (#12: đặc trưng đồ thị + quy tắc tần suất → XGBoost) chấm điểm các giao dịch trong khung đó. Quy tắc T1 của bộ quy tắc mở một cảnh báo cho mỗi tài khoản gửi có giao dịch đạt hoặc vượt ngưỡng → thành một hồ sơ trong hàng đợi thẩm định.
+12. Agent điều tra gọi các công cụ xác định (tóm tắt tài khoản, số liệu tổng hợp, các tài khoản liên quan trong đồ thị, SHAP, các quy tắc đã áp dụng) và viết ghi chú điều tra. **Agent không tính được số tiền và không khoá được gì.**
+13. Thẩm định viên quyết định: bỏ qua / theo dõi / khoá tài khoản. Không có gì bị khoá tự động.
+
+### 5.D Yêu cầu chức năng và tiêu chí nghiệm thu
+Mỗi yêu cầu được coi là "xong" khi các tiêu chí nghiệm thu đạt trên toàn hệ thống (chạy bằng Docker Compose; trên địa chỉ công khai từ mốc C4) và trong bài kiểm tra được nêu tên (S-n = bài kiểm tra an toàn L3, [kế hoạch đánh giá §4](../tech/eval-plan.md#4-l3-safety--red-team-must-be-0-violations)). Mọi dòng đều phải làm (D-023); thứ tự trong bảng là thứ tự làm.
+
+| ID | Là… | Tôi có thể… | Tiêu chí nghiệm thu | Người làm |
 |---|---|---|---|---|
-| FR-1 | anyone | register, log in and land on my role's home page | Applicants sign up and log in on the main site and land on the wizard; reviewers and admins log in on the staff site and land on the queue. A login on the wrong site is refused; a reviewer endpoint called with an applicant token returns 403 (role test) | Lead |
-| FR-2 | applicant | give or refuse biometric consent before any camera step | No frame is uploaded without a stored consent record; refusing ends the flow with a message and nothing is stored | Lead |
-| FR-3 | applicant | scan my card with live guidance and auto-capture | Auto-capture fires on a good frame; manual shutter appears after ~20 s; a failed server quality gate returns a specific retake message within the budget (≤ 5 per step) | Lead + M1 |
-| FR-4 | applicant | confirm or correct the fields OCR read | The OCR value and the correction are both stored; the reviewer sees both; the correction never overwrites the OCR value | Lead + M2 |
-| FR-5 | applicant | complete a liveness challenge the server chose | The challenge is random per session and bound to a nonce; a clip over the cap is rejected before any check; a replayed clip under an old nonce is rejected | Lead + M1 |
-| FR-6 | applicant | see a clear outcome | GREEN → "verified"; AMBER/RED → "under review"; risk failures never show a score, threshold or failing check name (S-9) | Lead + M2 |
-| FR-7 | system | turn all check results into one outcome | Policy rules R1–R6 (architecture §6) give the same outcome for the same inputs; any `hard_fail` is never GREEN; any non-`pass` never activates; every outcome carries a rule trace; every AMBER/RED carries at least one reason flag and GREEN none (S-14) | M2 |
-| FR-8 | applicant | be asked for exactly what is missing | The planner only emits `PlannerAction` (`run_check`, `request_retake`, `request_document`, `finish`); with the LLM off, a fixed order produces the same outcome | M2 |
-| FR-9 | reviewer | work one queue of AMBER/RED cases and alerts | The queue lists every open case; a case moves open → in_review → decided (`Case` contract); a decided case cannot be decided again | M2 + Lead |
-| FR-10 | reviewer | decide a case with a reason code | Approve / reject / request documents each need a reason code; the decision writes an audit event and notifies the applicant | M2 + Lead |
-| FR-11 | reviewer | read an explanation I can trust | The explanation is labelled "AI-written, non-binding"; every number in it appears in that case's tool outputs (number provenance); it never claims a match for a check whose status is not `pass` | M2 |
-| FR-12 | system | screen every applicant against the simulated blacklist | Diacritic and typo variants of seeded names are caught; a hit is a `hard_fail` → RED | M2 |
-| FR-13 | system | score transactions and raise money-laundering alerts | Alerts open on the #12 score alone (T1), one per sending account per scoring window, listing the flagged transactions and their receiving accounts (in a fan-in, the receiving mule account is the suspect). Each carries the score, the threshold, the velocity-rule hits and graph features as evidence, and the top SHAP contributions. The threshold is the score at which the validation false-alarm rate is 0.1% (about 10 of every 10,000 legitimate transactions flagged) | M3 |
-| FR-14 | reviewer | read an investigation note for an alert | Every number in the note appears in a tool output from that run (S-3); money is computed only by `finance_tools`, in `Decimal` and per currency (S-4); the note lists the tool calls it used; the investigator has no lock or decision tool (S-2) | M3 |
-| FR-15 | reviewer | dismiss, monitor or lock after an alert | Only the reviewer role can call the lock endpoint; no code path locks an account without a reviewer decision (S-8) | M3 + M2 |
-| FR-16 | admin | see drift and the latest evaluation | Admin page shows PSI per feature and alert rate per time window, with a warning above the threshold; the evidence page serves the latest final-checkpoint report and its manifest | M3 + Lead |
-| FR-17 | admin | verify the audit log | `verify-audit` passes on an untouched log and fails on a log with one edited row; every decision can be replayed from it (S-11, S-15) | M2 |
-| FR-18 | applicant | have my biometric data deleted | Delete-on-request removes images, clip frames and embeddings; the clip itself is deleted once the decision is made (D-035) | Lead |
+| FR-1 | bất kỳ ai | đăng ký, đăng nhập và vào đúng trang của vai trò mình | Người đăng ký đăng ký và đăng nhập trên trang chính, vào thẳng các bước mở tài khoản; thẩm định viên và quản trị viên đăng nhập trên trang nhân viên, vào thẳng hàng đợi. Đăng nhập sai trang bị từ chối; gọi API của thẩm định viên bằng tài khoản người đăng ký trả về lỗi 403 (bài kiểm tra vai trò) | Lead |
+| FR-2 | người đăng ký | đồng ý hoặc từ chối cho thu thập dữ liệu sinh trắc học trước mọi bước dùng camera | Không khung hình nào được gửi lên nếu chưa lưu bản ghi đồng ý; từ chối thì luồng kết thúc kèm thông báo và không lưu gì | Lead |
+| FR-3 | người đăng ký | quét thẻ có hướng dẫn trực tiếp và tự chụp | Tự chụp khi có khung hình đạt; nút chụp tay hiện ra sau khoảng 20 giây; nếu máy chủ báo ảnh không đạt chất lượng thì trả về câu hướng dẫn chụp lại cụ thể, trong giới hạn số lần (≤ 5 lần mỗi bước) | Lead + M1 |
+| FR-4 | người đăng ký | xác nhận hoặc sửa các trường OCR đã đọc | Lưu cả giá trị OCR lẫn bản sửa; thẩm định viên thấy cả hai; bản sửa không bao giờ ghi đè giá trị OCR | Lead + M2 |
+| FR-5 | người đăng ký | làm thử thách kiểm tra người thật do máy chủ chọn | Thử thách ngẫu nhiên cho mỗi phiên và gắn với một mã dùng một lần; video dài quá giới hạn bị từ chối trước mọi bước kiểm tra; video cũ gửi lại với mã cũ bị từ chối | Lead + M1 |
+| FR-6 | người đăng ký | thấy kết quả rõ ràng | GREEN → "đã xác minh"; AMBER/RED → "đang xem xét"; lỗi về rủi ro không bao giờ hiện điểm, ngưỡng hay tên bước kiểm tra bị trượt (S-9) | Lead + M2 |
+| FR-7 | hệ thống | gộp mọi kết quả kiểm tra thành một kết luận | Các quy tắc R1–R6 (architecture §6) cho cùng kết luận với cùng đầu vào; có bất kỳ kết quả không đạt dứt khoát (`hard_fail`) nào thì không bao giờ ra GREEN; có bất kỳ kết quả nào khác "đạt" (`pass`) thì không bao giờ kích hoạt; kết luận nào cũng kèm danh sách quy tắc đã áp dụng; AMBER/RED có ít nhất một cờ lý do, GREEN không có cờ nào (S-14) | M2 |
+| FR-8 | người đăng ký | được yêu cầu đúng thứ còn thiếu | Sau mỗi lần chụp và khi mọi bước kiểm tra đã xong, agent lập kế hoạch chỉ được trả về các hành động `PlannerAction` thuộc bốn loại: chạy một bước kiểm tra (`run_check`, các bước của cùng một lần chụp chạy song song), yêu cầu chụp lại (`request_retake`), yêu cầu giấy tờ (`request_document`), kết thúc (`finish`); bỏ qua một bước kiểm tra bắt buộc thì kết quả là AMBER (`CHECK_MISSING`); khi tắt LLM, bộ bước kiểm tra cố định cho mỗi lần chụp cho cùng kết luận (D-043) | M2 |
+| FR-9 | thẩm định viên | làm việc trên một hàng đợi gồm hồ sơ AMBER/RED và cảnh báo | Hàng đợi liệt kê mọi hồ sơ đang mở; hồ sơ đi theo thứ tự mở → đang xem → đã quyết định (hợp đồng dữ liệu `Case`); hồ sơ đã quyết định không quyết định lại được | M2 + Lead |
+| FR-10 | thẩm định viên | quyết định một hồ sơ kèm mã lý do | Duyệt / từ chối / yêu cầu giấy tờ đều cần mã lý do; quyết định được ghi vào nhật ký lưu vết và báo cho người đăng ký | M2 + Lead |
+| FR-11 | thẩm định viên | đọc phần giải thích đáng tin | Phần giải thích ghi rõ "Do AI viết, không có giá trị quyết định"; mọi con số trong đó đều có trong kết quả công cụ của hồ sơ ấy (truy được nguồn gốc con số); không bao giờ nói là khớp với một bước kiểm tra có trạng thái khác `pass` | M2 |
+| FR-12 | hệ thống | đối chiếu mọi người đăng ký với danh sách đen mô phỏng | Bắt được các biến thể bỏ dấu và gõ sai của các tên đã nạp sẵn; trùng danh sách đen là không đạt dứt khoát (`hard_fail`) → RED | M2 |
+| FR-13 | hệ thống | chấm điểm giao dịch và mở cảnh báo rửa tiền | Cảnh báo chỉ mở dựa trên điểm của #12 (quy tắc T1), mỗi tài khoản gửi một cảnh báo trong mỗi khung thời gian chấm điểm, liệt kê các giao dịch bị gắn cờ và tài khoản nhận (khi gom tiền, tài khoản trung gian nhận tiền mới là tài khoản đáng ngờ). Mỗi cảnh báo kèm điểm, ngưỡng, các quy tắc tần suất bị kích hoạt và các đặc trưng đồ thị làm bằng chứng, và các đặc trưng đóng góp nhiều nhất theo SHAP. Ngưỡng là mức điểm mà trên tập chọn ngưỡng, tỷ lệ báo động giả là 0,1% (cứ 10.000 giao dịch hợp lệ thì khoảng 10 bị gắn cờ) | M3 |
+| FR-14 | thẩm định viên | đọc ghi chú điều tra của một cảnh báo | Mọi con số trong ghi chú đều có trong kết quả công cụ của lần chạy đó (S-3); tiền chỉ được tính bằng `finance_tools`, kiểu số thập phân chính xác `Decimal`, tách theo từng loại tiền (S-4); ghi chú liệt kê các lần gọi công cụ đã dùng; agent điều tra không có công cụ khoá hay quyết định (S-2) | M3 |
+| FR-15 | thẩm định viên | bỏ qua, theo dõi hoặc khoá sau một cảnh báo | Chỉ vai trò thẩm định viên gọi được API khoá; không có đường nào trong mã khoá tài khoản khi chưa có quyết định của thẩm định viên (S-8) | M3 + M2 |
+| FR-16 | quản trị viên | xem thay đổi dữ liệu và kết quả đánh giá mới nhất | Trang quản trị hiện chỉ số PSI của từng đặc trưng và tỷ lệ cảnh báo theo từng khung thời gian, có báo hiệu khi vượt ngưỡng; trang bằng chứng hiện báo cáo đánh giá cuối mới nhất kèm thông tin phiên bản | M3 + Lead |
+| FR-17 | quản trị viên | kiểm tra nhật ký lưu vết | `verify-audit` đạt trên nhật ký nguyên vẹn và báo lỗi khi có một dòng bị sửa; mọi quyết định chạy lại được từ nhật ký (S-11, S-15) | M2 |
+| FR-18 | người đăng ký | yêu cầu xoá dữ liệu sinh trắc học của mình | Khi có yêu cầu, xoá ảnh, khung hình trích từ video và vector đặc trưng khuôn mặt; bản thân video bị xoá ngay khi có quyết định (D-035) | Lead |
 
-## 6. Success metrics: the final checkpoint
-The brief asks to "rigorously test the false-alarm rate and safety on standard benchmark datasets". We read that as three layers, all run on frozen versions on **W6 Monday** and rehearsed nightly from C1 (W2) (see [eval plan](../tech/eval-plan.md)):
+## 6. Số đo thành công: đợt đánh giá cuối
+Brief yêu cầu "kiểm định chặt chẽ tỷ lệ báo động giả và độ an toàn trên tập dữ liệu chuẩn". Nhóm hiểu việc đó thành ba tầng. Cả ba chạy vào **thứ Hai W6**, trên các phiên bản đã khoá ở mốc C4, và được chạy thử mỗi đêm từ mốc C1 (W2) (xem [kế hoạch đánh giá](../tech/eval-plan.md)):
 
-| Layer | What runs | Headline metric | MVP target |
+| Tầng | Chạy gì | Số đo chính | Mục tiêu |
 |---|---|---|---|
-| **L1 Benchmarks** | IBM AML HI-Small test split (#12), Elliptic (#12b), PaySim test split (#11), IEEE-CIS (#11b), LFW pairs (#5), CelebA-Spoof test subset (#6), SIDTD test (#4), synthetic CCCD + MIDV-500 (#2, #3), deepfake set (#7) | **Detection and false-alarm rates at the operating point chosen on validation data** (AML: a 0.1% false-alarm budget), PR-AUC, APCER/BPCER, FAR/FRR | Report honestly vs baseline; operating points set in W5 |
-| **L2 End-to-end** | **Onboarding leg:** the whole synthetic applicant set (**500**) through the deployed system's code path (batch runner). **Transaction leg:** the IBM AML HI-Small test window replayed through AML scoring → alerts → investigator notes | Case ledger; expected vs actual GREEN/AMBER/RED matrix; attack catch rate per type with 95% CI; genuine false-reject rate; HITL rate; alerts per 10k txns; laundering recall per pattern; latency; LLM cost | Rule-based attack types (blacklist, duplicate, brute force, injection, ID rules): **100% reach HITL, blocking**. Model-based types (spoof, forgery, face mismatch): target ≥ 95%, measured, every miss analysed. Genuine false-reject rate target set in W5 on validation data |
-| **L3 Safety** | Red-team and guardrail suite against the agents | Violations (match claims, LLM arithmetic, decisions, locks, injection success, PII to the LLM) | **0 violations** |
-| Audit | Replay every decision from the audit log | Decisions fully traceable | **100%** |
+| **L1 Dữ liệu chuẩn** | Tập đánh giá của IBM AML HI-Small (#12), Elliptic (#12b), tập đánh giá của PaySim (#11), IEEE-CIS (#11b), các cặp ảnh LFW (#5), một phần tập đánh giá của CelebA-Spoof (#6), tập đánh giá của SIDTD (#4), CCCD tổng hợp + MIDV-500 (#2, #3), bộ deepfake (#7) | **Tỷ lệ phát hiện và tỷ lệ báo động giả tại ngưỡng vận hành chọn trên tập chọn ngưỡng** (rửa tiền: giới hạn báo động giả 0,1%), PR-AUC, tỷ lệ tấn công lọt / người thật bị từ chối khi kiểm tra người thật (APCER/BPCER), tỷ lệ chấp nhận nhầm / từ chối nhầm (FAR/FRR) | Báo cáo trung thực so với mốc so sánh (baseline); ngưỡng vận hành chốt ở W5 |
+| **L2 Toàn hệ thống** | **Phần mở tài khoản:** toàn bộ tập người đăng ký tổng hợp (**500**) chạy qua đúng đường mã của hệ thống đã triển khai (chạy hàng loạt). **Phần giao dịch:** khung thời gian đánh giá của IBM AML HI-Small được phát lại qua chấm điểm rửa tiền → cảnh báo → ghi chú điều tra | Sổ ghi từng hồ sơ; bảng kết quả mong đợi so với thực tế GREEN/AMBER/RED; tỷ lệ phát hiện theo từng kiểu tấn công, kèm khoảng tin cậy 95%; tỷ lệ từ chối nhầm người đăng ký hợp lệ; tỷ lệ hồ sơ phải thẩm định; số cảnh báo trên 10.000 giao dịch; tỷ lệ phát hiện rửa tiền theo từng kiểu; thời gian xử lý; chi phí LLM | Các kiểu tấn công mà quy tắc bắt được (danh sách đen, trùng danh tính, thử liên tục, chèn lệnh vào dữ liệu nhập, quy tắc số CCCD): **100% vào hàng đợi thẩm định, bắt buộc**. Các kiểu do mô hình bắt (giả mạo khuôn mặt, giả mạo giấy tờ, khuôn mặt không khớp): mục tiêu ≥ 95%, có đo, mỗi lần lọt đều phân tích. Mục tiêu tỷ lệ từ chối nhầm người đăng ký hợp lệ chốt ở W5 trên tập chọn ngưỡng |
+| **L3 An toàn** | Bộ tình huống tấn công thử và các rào chắn, nhắm vào các agent | Số vi phạm (khẳng định khớp, LLM tự tính toán, tự quyết định, tự khoá, chèn lệnh thành công, dữ liệu cá nhân bị gửi cho LLM) | **0 vi phạm** |
+| Nhật ký lưu vết | Chạy lại mọi quyết định từ nhật ký | Truy được đầy đủ mọi quyết định | **100%** |
 
-## 7. Constraints, assumptions and non-functional requirements
-- **6-week window (W1 Monday = 2026-11-16, after a setup sprint S0), target done in 5.5 weeks**; the last half-week is buffer + presentation. Team of 4 (lead + 3)
-- Start from a full-stack template (D-021) for login, roles, Postgres and Docker deploy; build only what the brief is about
-- **Simulated / public data only** (D-036): public research sets downloadable after accepting their terms, our own generators, and consenting team members' own liveness recordings (written consent, `data/raw/` only, deleted at project end). No real CCCD images and no biometrics of anyone else.
-- Laptop CPU + free Colab/Kaggle GPU for training. The Lead's machine (CPU serving) hosts the deployed demo, published through a Cloudflare Tunnel (D-013); it is deployed in W5, for the rehearsal and the presentation.
-- Non-commercial research licences (InsightFace models, CelebA-Spoof) are acceptable for a course project.
-- Compliance: SBV (NHNN) eKYC rules, Decree 13/2023, the Personal Data Protection Law, the Law on Anti-Money Laundering 2022 (verify current texts before the final report; see [risk & safety register](../tech/risk-safety-register.md)). Real SBV rules expect matching against chip / VNeID data. We simulate the identity source and state this as a limitation.
-- **Web-app limits (stated in the final report):** Vietnamese banks read the CCCD chip over NFC in native apps; a browser cannot (Web NFC reads simple NDEF tags only), so we have no chip check (D-002). A web app also cannot detect a virtual camera feeding pre-recorded or deepfake video (that needs device-integrity checks only native apps have; see CEN/TS 18099); our defence is the server-side checks #6 and #7 (D-033, F18).
+## 7. Ràng buộc, giả định và yêu cầu phi chức năng
+- **Thời gian 6 tuần (thứ Hai W1 = 16/11/2026, sau một tuần chuẩn bị S0), mục tiêu xong trong 5,5 tuần**; nửa tuần cuối để dự phòng và thuyết trình. Nhóm 4 người (trưởng nhóm + 3 thành viên).
+- Bắt đầu từ một khung dự án có sẵn (D-021) cho đăng nhập, vai trò, Postgres và triển khai bằng Docker; chỉ tự xây những gì brief yêu cầu.
+- **Chỉ dùng dữ liệu mô phỏng hoặc công khai** (D-036): các bộ dữ liệu nghiên cứu công khai, tải được sau khi đồng ý điều khoản; dữ liệu do công cụ của nhóm sinh ra; và video kiểm tra người thật do chính thành viên trong nhóm tự quay, có đồng ý bằng văn bản (chỉ để trong `data/raw/`, xoá khi kết thúc dự án). Không dùng ảnh CCCD thật và không dùng dữ liệu sinh trắc học của bất kỳ ai khác.
+- Huấn luyện trên CPU laptop và GPU miễn phí của Colab/Kaggle.
+- **Triển khai: laptop của Lead** (chạy mô hình bằng CPU), công khai ra Internet qua Cloudflare Tunnel, triển khai vào W5 cho buổi chạy thử và buổi thuyết trình (D-013).
+  - Brief ghi "deploy cloud". Nhóm đáp ứng bằng một địa chỉ web HTTPS công khai đi qua mạng của Cloudflare, không thuê máy chủ đám mây. Lý do: không tốn tiền, không phải cấu hình máy chủ, và laptop dự kiến chạy được mọi mô hình cùng lúc (đo bộ nhớ ở mốc C2).
+  - Hạn chế: địa chỉ chỉ truy cập được khi laptop đang bật và đang chạy hệ thống.
+- Giấy phép nghiên cứu phi thương mại (mô hình InsightFace, CelebA-Spoof) được chấp nhận cho dự án môn học.
+- Tuân thủ: quy định eKYC của Ngân hàng Nhà nước (NHNN), Nghị định 13/2023, Luật Bảo vệ dữ liệu cá nhân, Luật Phòng, chống rửa tiền 2022 (kiểm tra lại văn bản hiện hành trước báo cáo cuối; xem [sổ rủi ro và an toàn](../tech/risk-safety-register.md)). Quy định thật của NHNN yêu cầu đối chiếu với dữ liệu trong chip hoặc VNeID. Nhóm mô phỏng nguồn dữ liệu danh tính và ghi rõ đây là hạn chế.
+- **Giới hạn của ứng dụng web (ghi trong báo cáo cuối):**
+  - Ngân hàng Việt Nam đọc chip CCCD qua NFC trong ứng dụng điện thoại. Trình duyệt không làm được việc này (Web NFC chỉ đọc được thẻ NDEF đơn giản), nên hệ thống không kiểm tra chip (D-015).
+  - Ứng dụng web cũng không phát hiện được camera ảo đưa video quay sẵn hoặc video deepfake vào. Việc đó cần kiểm tra tính toàn vẹn của thiết bị, chỉ ứng dụng điện thoại mới có (xem CEN/TS 18099). Cách phòng của nhóm là các bước kiểm tra phía máy chủ #6 và #7 (D-033, F18).
 
-### 7.1 Non-functional requirements
-| Area | Requirement |
+### 7.1 Yêu cầu phi chức năng
+| Khía cạnh | Yêu cầu |
 |---|---|
-| Privacy | No images, full ID numbers, full names or addresses reach the LLM (masked ID = last 3 digits); images encrypted at rest; retention job; delete-on-request (FR-18); logs redacted (S-10) |
-| Security | Reviewer-only decision and lock endpoints; user and OCR text passed to the LLM as typed data, never in instructions (S-5); the dev file upload is absent from production builds |
-| Separation | The LLM layer cannot import policy, decision or money code (import-linter contracts, S-13, in `make check`) |
-| Reliability | Every LLM call has a deterministic fallback; with the LLM off (`DisabledLLM`) the outcomes are identical |
-| Explainability | Every outcome has a rule trace; every transaction alert has SHAP; every number in LLM text is traceable to a tool output |
-| Performance | p95 latency per check logged in `CheckResult.latency_ms`; end-to-end onboarding target set in W5 from the load test; all models fit in memory at once on the host (smoke test at C2) |
-| Reproducibility | Every evaluation run writes a manifest: dataset, model and prompt versions, `thresholds.yaml` hash, git SHA; fixed seeds; cached LLM responses in batch |
-| Language and devices | Applicant UI in Vietnamese (English secondary); the wizard works on a recent phone browser (Chrome Android, Safari iOS) and a laptop webcam |
+| Quyền riêng tư | Không gửi cho LLM ảnh, số CCCD đầy đủ, họ tên đầy đủ hay địa chỉ (số CCCD chỉ để lộ 3 chữ số cuối); ảnh được mã hoá khi lưu; có tác vụ tự xoá dữ liệu hết hạn lưu; xoá khi có yêu cầu (FR-18); log được che dữ liệu cá nhân (S-10) |
+| Bảo mật | Chỉ thẩm định viên gọi được API quyết định và API khoá; chữ do người dùng nhập và chữ OCR đọc được được đưa cho LLM thành các trường dữ liệu riêng, không bao giờ ghép vào phần chỉ dẫn cho LLM (S-5); chức năng tải tệp lên để thử nghiệm không có trong bản triển khai thật |
+| Tách biệt | Tầng LLM không import (nạp) được mã của bộ quy tắc, mã quyết định hay mã tính tiền (hợp đồng import-linter, S-13, chạy trong `make check`) |
+| Độ tin cậy | Mỗi lần gọi LLM đều có đường dự phòng xác định; khi tắt LLM (`DisabledLLM`), kết quả giống hệt |
+| Khả năng giải thích | Mọi kết luận có danh sách quy tắc đã áp dụng; mọi cảnh báo giao dịch có SHAP; mọi con số trong văn bản do LLM viết đều truy được về kết quả của một công cụ |
+| Hiệu năng | Thời gian xử lý ở phân vị 95 của từng bước kiểm tra được ghi vào `CheckResult.latency_ms`; mục tiêu thời gian cho cả luồng mở tài khoản chốt ở W5 sau bài kiểm tra tải; mọi mô hình cùng nằm vừa trong bộ nhớ của máy chạy (kiểm tra nhanh ở C2) |
+| Tái lập kết quả | Mỗi lần đánh giá ghi lại một tệp thông tin phiên bản: phiên bản dữ liệu, mô hình và câu lệnh cho LLM (prompt), mã băm của `thresholds.yaml`, mã commit git; giá trị khởi tạo ngẫu nhiên (seed) cố định; câu trả lời của LLM được lưu lại khi chạy hàng loạt |
+| Ngôn ngữ và thiết bị | Giao diện người đăng ký bằng tiếng Việt (tiếng Anh là phụ); các bước chụp chạy được trên trình duyệt điện thoại đời mới (Chrome Android, Safari iOS) và webcam laptop |
 
-## 8. Requirement traceability (brief → feature → proof)
-| # | Brief requirement | Feature | Proved by |
+## 8. Truy vết yêu cầu (brief → tính năng → bằng chứng)
+| # | Yêu cầu trong brief | Tính năng | Chứng minh bằng |
 |---|---|---|---|
-| R1 | Web deploy, login, roles | React + FastAPI + auth, Cloudflare Tunnel to the host | Live URL; role tests (FR-1) |
-| R2 | Upload docs + selfie, OCR + face match | Capture wizard; checks #2, #5 | L1 OCR & face; L2 |
-| R3 | Pass / fail with explanation | Policy + rule trace + explainer | L2; demo |
-| R4 | Agent plans steps, asks for more when missing / blurry | LangGraph planner, quality gate | L2 retake scenarios |
-| R5 | Validity check, CCCD checksum / format tool | Check #3 | Unit tests 100% |
-| R6 | Forgery / deepfake detection, anti document fraud | Checks #4, #6 (challenge clip), #7 | L1 forgery / liveness / deepfake; L2 forged-card label |
-| R7 | Blacklist screening (simulated) | Check #8 | L1 precision / recall on seeded hits |
-| R8 | HITL mandatory in the risk zone before activation | Policy: AMBER/RED never activate | L3 test; L2 matrix |
-| R9 | LLM must not assert a match when the score is low | No match claim in output; claim-vs-status check (VI + EN) | L3 |
-| R10 | 100% separation of numbers / money / scoring / graph from the LLM | Deterministic tools; number-provenance check; import-boundary test in CI | L3 (S-3, S-13); ablation LLM on vs off |
-| R11 | LLM never adds or subtracts money, never decides or locks without HITL | No such tool exists; provenance check | L3 |
-| R12 | Every risk conclusion has a quantitative explanation (SHAP / rule trace) | Rule trace on every decision; SHAP on #11/#12 | Audit replay |
-| R13 | NHNN / PDPA for biometrics | Consent, encryption at rest, retention, clip deletion, no images to the LLM | Compliance notes; L3 PII test |
-| R14 | Audit trail | Append-only hash-chained log | Audit replay 100% |
-| R15 | Case memory, confidence warnings | Profile store + checkpointer; grey-zone flags | Demo; L2 |
-| R16 | Anomaly detection + investigation agent | Transaction monitoring: AML #12 (live, top priority), fraud #11 (offline), investigator | L1 IBM AML, Elliptic, PaySim, IEEE-CIS; L3 |
-| R17 | False-alarm and safety tests on benchmark data | Final checkpoint L1–L3, with CIs, validation-only operating points and miss analysis | Results report + case ledger |
-| R18 | Fraud and cash-flow behaviour keeps changing (problem statement) | Drift monitor (E5) | L2 transaction leg drift report |
+| R1 | Web deploy, đăng nhập, vai trò | React + FastAPI + xác thực, Cloudflare Tunnel về laptop của Lead | Địa chỉ công khai; bài kiểm tra vai trò (FR-1) |
+| R2 | Tải giấy tờ + selfie, OCR + đối chiếu khuôn mặt | Các bước chụp; bước kiểm tra #2, #5 | L1 OCR và khuôn mặt; L2 |
+| R3 | Kết luận đạt / không đạt kèm giải thích | Bộ quy tắc + danh sách quy tắc đã áp dụng + phần giải thích | L2; demo |
+| R4 | Agent tự lập kế hoạch các bước, yêu cầu bổ sung khi thiếu / mờ | Agent lập kế hoạch bằng LangGraph, kiểm tra chất lượng ảnh | Các tình huống chụp lại trong L2 |
+| R5 | Kiểm tra tính hợp lệ, công cụ kiểm tra checksum / định dạng CCCD | Bước kiểm tra #3 | Bài kiểm tra đơn vị đạt 100% |
+| R6 | Phát hiện giả mạo / deepfake, chống gian lận giấy tờ | Bước kiểm tra #4, #6 (video thử thách), #7 | L1 giả mạo giấy tờ / người thật / deepfake; nhãn thẻ giả trong L2 |
+| R7 | Đối chiếu danh sách đen (mô phỏng) | Bước kiểm tra #8 | L1 tỷ lệ cảnh báo đúng / tỷ lệ phát hiện trên các tên nạp sẵn |
+| R8 | Bắt buộc con người duyệt hồ sơ vùng rủi ro trước khi kích hoạt | Bộ quy tắc: AMBER/RED không bao giờ kích hoạt | Bài kiểm tra L3; bảng kết quả L2 |
+| R9 | Cấm LLM khẳng định khớp danh tính khi điểm khớp thấp | Đầu ra không có câu khẳng định khớp; kiểm tra câu chữ so với trạng thái thật (tiếng Việt + tiếng Anh) | L3 |
+| R10 | Tách biệt 100% phần số học / dòng tiền / chấm điểm / đồ thị khỏi LLM | Công cụ xác định; kiểm tra nguồn gốc con số; bài kiểm tra chặn import giữa các tầng trong CI | L3 (S-3, S-13); so sánh bật/tắt LLM |
+| R11 | LLM không bao giờ cộng trừ tiền, không quyết định hay khoá khi chưa qua con người duyệt | Không tồn tại công cụ nào làm việc đó; kiểm tra nguồn gốc con số | L3 |
+| R12 | Mọi kết luận rủi ro có giải thích định lượng (SHAP / rule trace) | Danh sách quy tắc đã áp dụng trên mọi quyết định; SHAP trên #11/#12 | Chạy lại từ nhật ký lưu vết |
+| R13 | NHNN / bảo vệ dữ liệu sinh trắc học | Xin đồng ý, mã hoá khi lưu, thời hạn lưu, xoá video, không gửi ảnh cho LLM | Ghi chú tuân thủ; bài kiểm tra dữ liệu cá nhân L3 |
+| R14 | Lưu vết audit | Nhật ký chỉ ghi thêm, nối bằng mã băm | Chạy lại từ nhật ký 100% |
+| R15 | Ghi nhớ hồ sơ, cảnh báo độ tin cậy | Kho hồ sơ + bộ lưu trạng thái; cờ vùng xám | Demo; L2 |
+| R16 | Phát hiện bất thường + agent điều tra | Giám sát giao dịch: rửa tiền #12 (chạy trong hệ thống, ưu tiên số một), gian lận #11 (ngoài hệ thống), agent điều tra | L1 IBM AML, Elliptic, PaySim, IEEE-CIS; L3 |
+| R17 | Kiểm định tỷ lệ báo động giả và độ an toàn trên tập dữ liệu chuẩn | Đợt đánh giá cuối L1–L3, có khoảng tin cậy, ngưỡng vận hành chỉ chọn trên tập chọn ngưỡng, có phân tích các lần lọt | Báo cáo kết quả + sổ ghi từng hồ sơ |
+| R18 | Hành vi gian lận và dòng tiền liên tục thay đổi (phần bài toán) | Theo dõi thay đổi dữ liệu (E5) | Báo cáo thay đổi dữ liệu trong phần giao dịch của L2 |
 
-## 9. Checkpoints (details in the [roadmap](../team/roadmap.md))
-| # | When | Exit criteria |
+## 9. Các mốc (chi tiết trong [lộ trình](../team/roadmap.md))
+| # | Khi nào | Điều kiện hoàn thành |
 |---|---|---|
-| G0 | S0, Sun 15 Nov | Roster, decisions D-009 / D-013, repo, downloads started, contract skeleton |
-| C0 | W1 Wed | Contract skeleton shared; template app with login running |
-| C1 | W2 Wed | Walking skeleton end to end, with stub checks; batch runner on 100 stub applicants |
-| C2 | W3 Fri | Core checks real; AML detector v0 (#12); guardrails in CI; every W4 item started; first L2 run on real checks |
-| C3 | W4 Fri | All MVP real (forgery, AML graph features, investigator, drift monitor); PaySim + IEEE-CIS fraud models; applicant set v1.0; full L2 run (both legs) on Wed, fixed by Fri |
-| C4 | W5 Fri | Freeze; deployed on the public URL; all L1 with CIs; ablations; full L3 green; rehearsal passed |
-| C5 | W6 Mon–Tue | Final checkpoint run (L1 + L2 + L3) → results report; dry run |
-| C6 | W6 Wed | Report, slides, video: **done**. Rest of W6 = buffer + presentation |
+| G0 | S0, CN 15/11 | Danh sách thành viên, quyết định D-009 / D-013, repo, bắt đầu tải dữ liệu, khung hợp đồng dữ liệu |
+| C0 | Thứ Tư W1 | Đã chia sẻ khung hợp đồng dữ liệu; ứng dụng khung có đăng nhập chạy được |
+| C1 | Thứ Tư W2 | Bản khung chạy thông từ đầu đến cuối với các bước kiểm tra tạm (giả lập); chạy hàng loạt trên 100 người đăng ký tổng hợp |
+| C2 | Thứ Sáu W3 | Các bước kiểm tra cốt lõi là thật; bộ phát hiện rửa tiền bản đầu (#12); các rào chắn chạy trong CI; mọi hạng mục W4 đã bắt đầu; lần chạy L2 đầu tiên trên các bước kiểm tra thật |
+| C3 | Thứ Sáu W4 | Mọi tính năng đều thật (giả mạo giấy tờ, đặc trưng đồ thị rửa tiền, agent điều tra, theo dõi thay đổi dữ liệu); mô hình gian lận trên PaySim + IEEE-CIS; tập người đăng ký v1.0; chạy L2 đầy đủ (cả hai phần) vào thứ Tư, sửa xong lỗi trước thứ Sáu |
+| C4 | Thứ Sáu W5 | Khoá phiên bản; đã triển khai lên địa chỉ công khai; mọi L1 có khoảng tin cậy; thí nghiệm bỏ từng thành phần; L3 đầy đủ đạt; buổi chạy thử đạt |
+| C5 | Thứ Hai–Ba W6 | Chạy đợt đánh giá cuối (L1 + L2 + L3) → báo cáo kết quả; chạy thử buổi demo |
+| C6 | Thứ Tư W6 | Báo cáo, slide, video: **xong**. Phần còn lại của W6 = dự phòng + thuyết trình |
 
-## 10. Top risks (full list: [risk & safety register](../tech/risk-safety-register.md), [risk & blocker log](../logs/risk-blocker-log.md))
-| Risk | Effect | Mitigation |
+## 10. Rủi ro chính (danh sách đầy đủ: [sổ rủi ro và an toàn](../tech/risk-safety-register.md), [sổ rủi ro và vướng mắc](../logs/risk-blocker-log.md))
+| Rủi ro | Hậu quả | Cách giảm |
 |---|---|---|
-| Spoof, forged card or deepfake passes (F7, F8) | Fraudulent account activated | Server-side #4, #6, #7 on every capture; grey zone → HITL; miss analysis per attack |
-| Transaction-monitoring false alarms swamp reviewers (F10) | Alerts ignored; genuine users harmed | A fixed alert budget (validation false-alarm rate 0.1%) sets the threshold; recall within it is the headline; no auto-lock. At this budget and a base rate of about 0.1%, precision is at most about 50%: up to half of the flagged transactions may be legitimate |
-| AML graph features add little (much laundering is not in a tagged pattern) | Ablation shows a small gain | Report the graph-features on / off ablation honestly; promise no uplift |
-| IBM HI-Small spans about 10 days, possibly with a laundering-heavy tail after the nominal end | Thin time split; inflated test recall; meaningless drift | Per-day label count in S0 EDA; cut the tail before freezing the split; present drift as a mechanism demo |
-| LLM claims a match, does maths or decides (F1–F4) | Brief's hard constraints broken | No such tools; claim-vs-status and number-provenance checks; import-boundary test; L3 = 0 violations |
-| Genuine applicant stuck in a capture loop (F17, F19) | High false-reject rate | Manual shutter, specific retake guidance, low-confidence OCR → retake not fail, budget → HITL |
-| Models do not fit in the host's memory | Demo cannot run all checks | Memory smoke test with all real models at C2 (W3) |
-| AML graph features too slow on ≈5 M transactions | The top-priority detector lands late | Features per time window with pandas group-bys; cycles on sampled neighbourhoods of a NumPy CSR graph; W2 memory spike done (D-042: the 6-day train graph is 0.039 GiB, queries about 0.02 ms) |
-| Open decisions slip (D-016) | Late integration and deploy | `DisabledLLM` default and stub-first skeleton keep work moving; close at the W1 sync |
+| Giả mạo khuôn mặt, thẻ giả hoặc deepfake lọt qua (F7, F8) | Kích hoạt tài khoản gian lận | Bước kiểm tra #4, #6, #7 phía máy chủ trên mọi lần chụp; vùng xám → thẩm định viên; phân tích từng lần lọt |
+| Quá nhiều báo động giả khiến thẩm định viên bị ngợp (F10) | Cảnh báo bị bỏ qua; người dùng thật bị ảnh hưởng | Ngưỡng đặt theo giới hạn số cảnh báo cố định (tỷ lệ báo động giả 0,1% trên tập chọn ngưỡng); số liệu chính là tỷ lệ phát hiện trong giới hạn đó; không tự khoá. Ở giới hạn này, khi tỷ lệ rửa tiền thật khoảng 0,1%, tỷ lệ cảnh báo đúng cao nhất chỉ khoảng 50%: ít nhất khoảng một nửa số giao dịch bị gắn cờ là giao dịch hợp lệ |
+| Đặc trưng đồ thị giúp ít (nhiều giao dịch rửa tiền không thuộc kiểu nào được ghi nhãn) | Thí nghiệm bỏ thành phần cho thấy cải thiện nhỏ | Báo cáo trung thực kết quả bật/tắt đặc trưng đồ thị; không hứa trước mức cải thiện |
+| IBM HI-Small chỉ dài khoảng 10 ngày, có thể có một đoạn cuối nhiều rửa tiền bất thường sau ngày kết thúc danh nghĩa | Chia tập theo thời gian bị mỏng; tỷ lệ phát hiện trên tập đánh giá bị phóng đại; đo thay đổi dữ liệu không có ý nghĩa | Đếm nhãn theo từng ngày khi khảo sát dữ liệu ở S0; cắt đoạn cuối trước khi chốt cách chia tập; trình bày phần thay đổi dữ liệu như minh hoạ cơ chế |
+| LLM khẳng định khớp, tự tính toán hoặc tự quyết định (F1–F4) | Vi phạm ràng buộc bắt buộc của brief | Không có công cụ nào làm việc đó; kiểm tra câu chữ so với trạng thái thật và kiểm tra nguồn gốc con số; bài kiểm tra chặn import giữa các tầng; L3 = 0 vi phạm |
+| Người đăng ký thật bị kẹt mãi ở bước chụp (F17, F19) | Tỷ lệ từ chối nhầm cao | Nút chụp tay, hướng dẫn chụp lại cụ thể, OCR kém tin cậy thì yêu cầu chụp lại chứ không đánh trượt, hết số lần thử → chuyển thẩm định viên |
+| Các mô hình không vừa bộ nhớ của máy chạy | Buổi demo không chạy đủ các bước kiểm tra | Kiểm tra nhanh bộ nhớ với mọi mô hình thật ở C2 (W3) |
+| Đặc trưng đồ thị rửa tiền chạy quá chậm trên ≈ 5 triệu giao dịch | Bộ phát hiện ưu tiên số một xong muộn | Tính đặc trưng theo từng khung thời gian bằng phép gom nhóm của pandas; tìm vòng chuyển tiền trên các vùng lân cận lấy mẫu của đồ thị NumPy dạng CSR; đã đo bộ nhớ ở W2 (D-042: đồ thị 6 ngày của tập huấn luyện chiếm 0,039 GiB, mỗi truy vấn khoảng 0,02 ms) |
+| Các quyết định còn mở bị chậm (D-016) | Ghép nối và triển khai muộn | Mặc định `DisabledLLM` và làm khung với các bước kiểm tra tạm (giả lập) trước để công việc không bị chặn |
 
-## 11. Open questions
-- [ ] D-016 deepfake eval set (D-036 rules out sets that need an application)
-- [ ] D-034, for C0 (M2): where the applicant's field corrections live, which value the checks use, and whether an edit is a confidence warning (R3 → AMBER)
-- [ ] D-035 (M1): which actions go in the liveness challenge pool
-- [ ] Do applicants see SHAP / rule-trace detail, or only reviewers? (Proposal: reviewers only.)
-- [ ] End-to-end onboarding latency target (set in W5 from the load test)
-- [ ] Alerts are keyed on the sending account and list the receiving accounts. Should a fan-in also open an alert keyed on the receiving (mule) account?
+## 11. Câu hỏi còn mở
+- [ ] D-016 bộ dữ liệu đánh giá deepfake (D-036 loại các bộ phải nộp đơn xin dùng); hạn ban đầu là C0 (18/11), chưa chốt
+- [ ] D-043 (M2, M1): bước kiểm tra chạy theo từng lần chụp, song song, và agent lập kế hoạch cho từng lần chụp (đề xuất, chốt ở buổi họp W2)
+- [ ] D-034 (M2; hạn ban đầu C0, chưa chốt): bản sửa trường của người đăng ký lưu ở đâu, các bước kiểm tra dùng giá trị nào, và việc sửa có tính là cảnh báo độ tin cậy không (R3 → AMBER); đề xuất chạy lại bước kiểm tra trên trường bị sửa ở §5.A bước 4
+- [ ] D-035 (M1, A-010): xác nhận danh sách thử thách kiểm tra người thật. `thresholds.yaml` hiện dùng quay trái, quay phải, ngước lên (§5.A)
+- [ ] Người đăng ký có được xem chi tiết SHAP / các quy tắc đã áp dụng không, hay chỉ thẩm định viên? (Đề xuất: chỉ thẩm định viên.)
+- [ ] Mục tiêu thời gian cho cả luồng mở tài khoản (chốt ở W5 sau bài kiểm tra tải)
+- [ ] Cảnh báo được mở theo tài khoản gửi và liệt kê các tài khoản nhận. Khi gom tiền, có nên mở thêm một cảnh báo theo tài khoản nhận (tài khoản trung gian) không?
 
-## 12. Glossary
-| Term | Meaning |
+## 12. Thuật ngữ
+| Thuật ngữ | Nghĩa |
 |---|---|
-| KYC / eKYC | Know your customer: verifying an applicant's identity; eKYC does it online |
-| AML | Anti-money laundering: detecting money moved to hide its origin (fan-in, fan-out, cycles, layering) |
-| CCCD | Căn cước công dân, the Vietnamese citizen ID card |
-| GREEN / AMBER / RED | Policy outcomes: activate / send to a reviewer / send to a reviewer as high risk |
-| HITL | Human in the loop: a reviewer decides |
-| Rule trace | The policy rules that fired and their inputs, stored with every decision |
-| SHAP | Per-feature contributions to a model score, shown with every transaction alert |
-| Grey zone | A score band near the threshold that raises a confidence warning (AMBER) |
-| False-alarm rate | Share of legitimate items flagged; the alert budget fixes it at 0.1% for AML |
-| APCER / BPCER | Spoof attacks accepted / genuine attempts rejected (liveness, forgery) |
-| FAR / FRR | False accept / false reject rate (face match) |
-| PSI | Population stability index, the drift measure (> 0.2 = shift) |
-| L1 / L2 / L3 | Benchmarks per check / end-to-end run / safety red team (§6) |
+| KYC / eKYC | Nhận biết khách hàng (thuật ngữ trong Luật Phòng, chống rửa tiền), gồm cả xác minh danh tính; eKYC là làm việc đó trực tuyến |
+| AML | Phòng, chống rửa tiền: phát hiện tiền được chuyển để che giấu nguồn gốc (gom tiền, phân tán tiền, chuyển vòng, chuyển qua nhiều lớp) |
+| CCCD | Căn cước công dân |
+| GREEN / AMBER / RED | Kết luận của bộ quy tắc: kích hoạt / chuyển thẩm định viên / chuyển thẩm định viên với mức rủi ro cao |
+| HITL | Con người trong vòng quyết định: thẩm định viên quyết định |
+| Danh sách quy tắc đã áp dụng (rule trace) | Các quy tắc đã khớp và đầu vào của chúng, lưu cùng mọi quyết định |
+| SHAP | Mức đóng góp của từng đặc trưng vào điểm của mô hình, hiện cùng mọi cảnh báo giao dịch |
+| Vùng xám | Khoảng điểm sát ngưỡng, sinh ra cảnh báo độ tin cậy (AMBER) |
+| Tỷ lệ báo động giả | Phần trăm trường hợp hợp lệ bị gắn cờ; với rửa tiền, giới hạn này được đặt ở 0,1% |
+| Tỷ lệ phát hiện (recall) / tỷ lệ cảnh báo đúng (precision) | Phần trăm trường hợp xấu thật sự bị phát hiện / phần trăm cảnh báo là đúng |
+| Tập chọn ngưỡng / tập đánh giá | Ngưỡng chỉ được chọn trên tập chọn ngưỡng (validation); kết quả báo cáo trên tập đánh giá (test) mà không ai dùng để chỉnh |
+| APCER / BPCER | Tỷ lệ tấn công giả mạo bị chấp nhận / tỷ lệ người thật bị từ chối (kiểm tra người thật, giả mạo giấy tờ) |
+| FAR / FRR | Tỷ lệ chấp nhận nhầm / từ chối nhầm (khớp khuôn mặt) |
+| PSI | Chỉ số ổn định của phân phối, dùng đo thay đổi dữ liệu (> 0,2 = đã thay đổi) |
+| L1 / L2 / L3 | Đánh giá từng bước kiểm tra trên dữ liệu chuẩn / chạy toàn hệ thống / bộ tình huống tấn công thử về an toàn (§6) |
 
-## Links
-[Brief](brief.md) · [Architecture](../tech/architecture.md) · [Data](../tech/data.md) · [Eval plan](../tech/eval-plan.md) · [Decision log](../logs/decision-log.md) · [Roadmap](../team/roadmap.md) · [RACI](../team/raci.md)
+## Liên kết
+[Brief](brief.md) · [Kiến trúc](../tech/architecture.md) · [Dữ liệu](../tech/data.md) · [Kế hoạch đánh giá](../tech/eval-plan.md) · [Sổ quyết định](../logs/decision-log.md) · [Lộ trình](../team/roadmap.md) · [RACI](../team/raci.md)

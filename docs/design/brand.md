@@ -6,65 +6,68 @@ requirements: docs/product/prd.md
 watermark: MẪU / SPECIMEN – SYNTHETIC
 ---
 
-# Brand
+# Nhận diện thương hiệu
 
-What every screen and every wireframe looks and sounds like. Owner: Lead. The frontmatter above and the
-parts marked **checked** are what a wireframe checker enforces; the wireframes are in
-[wireframes/](wireframes/).
+Quy định giao diện và giọng văn của mọi màn hình và wireframe. Người phụ trách: Lead. Các mục ghi
+**kiểm tra tự động** được công cụ kiểm tra wireframe (`check.py` của skill wireframe) kiểm tra trên mọi wireframe; các mục còn lại cũng bắt buộc, nhưng do người duyệt kiểm tra. Các wireframe
+nằm trong [wireframes/](wireframes/).
 
-## Name
+## Tên
 
-- The wordmark is the text **Agentic KYC/AML**, set in the UI font at medium weight. There is no
-  logo image. **checked**
-- The product is two flows, shown in this order and given equal weight: **KYC** (an applicant is
-  onboarded) and then **AML** (their transactions are monitored). Navigation, the wireframe set
-  and the demo all follow that order.
+- Tên hiển thị là dòng chữ **Agentic KYC/AML**, dùng phông chữ của giao diện, độ đậm vừa. Không
+  có ảnh logo. **kiểm tra tự động**
+- Sản phẩm gồm hai luồng, luôn theo thứ tự này và quan trọng ngang nhau: **KYC** (người đăng ký
+  mở tài khoản) rồi **AML** (giao dịch của họ được giám sát). Thanh điều hướng, bộ wireframe và
+  buổi demo đều theo thứ tự đó.
 
-## Colour
+## Màu
 
-- Monochrome. Black, white and greys carry the whole interface.
-- The only colours are the three outcome dots (GREEN, AMBER, RED) and the destructive red on an
-  action that cannot be undone. Colour therefore always means risk or danger, never decoration.
-- An outcome is never shown by colour alone: the dot always sits next to its word.
-- Values live in one place, `frontend/src/index.css` (`:root` and `.dark`). Nothing else defines
-  a colour. Wireframes load `docs/design/wireframes/tokens.css`, which is generated from that
-  file. **checked**
+- Đơn sắc. Đen, trắng và các sắc xám tạo nên toàn bộ giao diện.
+- Màu duy nhất là ba chấm kết luận (GREEN, AMBER, RED) và màu đỏ trên nút tác động trực tiếp lên
+  tài khoản của người khác mà không hoàn tác được: khoá tài khoản, xoá dữ liệu. Các lựa chọn trong
+  biểu mẫu quyết định (duyệt, từ chối, yêu cầu thêm giấy tờ) là nút thường; quyết định chỉ được ghi
+  khi bấm nút chính. Vì vậy màu luôn có nghĩa là rủi ro hoặc nguy hiểm, không bao giờ để trang trí.
+- Kết luận không bao giờ chỉ thể hiện bằng màu: chấm màu luôn đi kèm chữ.
+- Giá trị màu chỉ nằm ở một chỗ, `frontend/src/index.css` (`:root` và `.dark`). Không nơi nào
+  khác định nghĩa màu. Wireframe dùng `docs/design/wireframes/tokens.css`, là bản sao các biến
+  của tệp đó. **kiểm tra tự động**
 
-## Type and shape
+## Chữ và hình khối
 
-- System fonts (`--font-sans`, `--font-mono`), so Vietnamese renders natively and nothing loads.
-  No other font family. **checked**
-- One radius, 6px (`--radius`), on every control, card and placeholder.
-- Hierarchy comes from size, weight and space, not from colour or borders. One primary button
-  per screen.
+- Dùng phông chữ của hệ điều hành (`--font-sans`, `--font-mono`), để tiếng Việt hiển thị đúng và
+  không phải tải gì. Không dùng họ phông nào khác. **kiểm tra tự động**
+- Một độ bo góc duy nhất, 6px (`--radius`), cho mọi nút, thẻ và khung giữ chỗ.
+- Thứ bậc thể hiện bằng cỡ chữ, độ đậm và khoảng trống, không bằng màu hay đường viền. Mỗi màn
+  hình chỉ có một nút chính.
 
-## Voice
+## Giọng văn
 
-- **Vietnamese first.** All applicant and staff copy is Vietnamese. English stays only for terms
-  the industry keeps in English (KYC, AML, CCCD, OCR). **checked** (`lang="vi"`)
-- Plain and short. Address the applicant as "bạn". Say what to do next, not what went wrong
-  inside the system.
-- Guidance is specific: "Ảnh bị loá, hãy nghiêng thẻ" and not "Ảnh không hợp lệ".
-- A risk failure gets generic wording. No score, threshold or failing check name is ever shown to
-  an applicant (FR-6, S-9).
-- Anything an LLM wrote is labelled "Do AI viết, không có giá trị quyết định" (FR-11).
+- **Tiếng Việt trước.** Mọi câu chữ cho người đăng ký và nhân viên đều bằng tiếng Việt. Chỉ giữ
+  nguyên các chữ viết tắt ngành vẫn dùng: KYC, AML, OCR (tiếng Anh) và CCCD.
+  **kiểm tra tự động** (`lang="vi"`)
+- Rõ ràng và ngắn. Gọi người đăng ký là "bạn". Nói việc cần làm tiếp theo, không nói hệ thống đã
+  hỏng ở đâu.
+- Hướng dẫn phải cụ thể: "Ảnh bị loá, hãy nghiêng thẻ", không viết "Ảnh không hợp lệ".
+- Lỗi về rủi ro dùng câu chữ chung chung. Không bao giờ cho người đăng ký thấy điểm, ngưỡng hay
+  tên bước kiểm tra bị trượt (FR-6, S-9).
+- Mọi nội dung do LLM viết đều ghi "Do AI viết, không có giá trị quyết định" (FR-11).
 
-## Layout
+## Bố cục
 
-- Applicant screens are designed for a phone first (390px wide), one task per screen, the
-  primary action at the bottom.
-- Staff screens (reviewer, admin) are designed for a desktop (1280px wide): a queue on the left,
-  the case on the right.
+- Màn hình của người đăng ký thiết kế cho điện thoại trước (rộng 390px), mỗi màn một việc, nút
+  chính ở dưới cùng.
+- Màn hình của nhân viên (thẩm định viên, quản trị viên) thiết kế cho máy tính (rộng 1280px):
+  hàng đợi bên trái, hồ sơ bên phải.
 
-## Images
+## Hình ảnh
 
-- No real person, card or ID number, in a wireframe or anywhere else. Camera views and photos
-  are grey placeholders with a label.
-- Any drawing of a CCCD uses our own layout and carries the visible watermark
-  "MẪU / SPECIMEN – SYNTHETIC". **checked**
+- Không có người thật, thẻ thật hay số CCCD thật, trong wireframe hay ở bất kỳ đâu. Khung camera
+  và ảnh là ô xám giữ chỗ có ghi nhãn.
+- Mọi hình vẽ CCCD dùng bố cục riêng của nhóm và có dấu "MẪU / SPECIMEN – SYNTHETIC" nhìn thấy
+  rõ. **kiểm tra tự động**
 
-## Never
+## Không bao giờ
 
-- A second accent colour, a gradient or a shadow used for emphasis.
-- A colour, font or radius written as a literal value instead of a token.
-- Copy that blames the applicant or reveals why a risk check failed.
+- Thêm một màu nhấn thứ hai, dải màu chuyển sắc, hay đổ bóng để làm nổi bật.
+- Viết màu, phông chữ hay độ bo góc bằng giá trị cụ thể thay vì dùng biến đã định nghĩa.
+- Câu chữ đổ lỗi cho người đăng ký hoặc để lộ vì sao một bước kiểm tra rủi ro bị trượt.
