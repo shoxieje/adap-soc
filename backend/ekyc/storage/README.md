@@ -11,6 +11,7 @@ database and every contract hold references (`img-…`), never bytes.
 |---|---|
 | `store.py` | `ImageStore.put / get / delete` by reference; `open_store()` from the environment |
 | `captures.py` | `load_card(store, capture_id)`, `load_liveness(store, capture_id)`: the record a check starts from |
+| `fields.py` | `FieldCipher`: OCR'd card fields encrypted per value for the `cardfield` table, bound to the row, field and column (`ocr` / `corrected`); `keyed_hash()` / `id_number_hash()`: HMAC for the check input hash and for #9 / #10. Every key derived from `IMAGE_STORE_KEY` with its own label |
 
 How a check reads its input:
 

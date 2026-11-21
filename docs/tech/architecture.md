@@ -221,7 +221,7 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
 | Nightly evals | Run on the host (cron) against `main`, not on hosted CI runners: the models and datasets are too large for them |
 | Environments | `local` (compose) until W5; `prod-demo` (the host) from W5, deployed by the manual workflow. |
 | Retries | Every write is idempotent (D-039): a route that changes state takes an `Idempotency-Key` and runs through `app.api.idempotency.once()`; the browser sends it through `sendOnce()`, which retries a lost answer with the same key. A retry replays the first answer and never does the work twice. `tests/safety/test_idempotent_writes.py` fails on a write route without the key |
-| Onboarding latency | p95 per check logged in `CheckResult.latency_ms`; end-to-end target **TBD** in W5 |
+| Onboarding latency | Every check run is a `checkrun` row (`ekyc.service.run_check`) with `latency_ms`, per-stage `timings_ms`, `cold_start` and a `trace_id` shared by one onboarding run, plus one JSON log line (`ekyc.checks`, no field values); p50 / p95 per check and stage come from that table, warm runs only; end-to-end target **TBD** in W5 |
 | Batch mode | `eval/run_batch.py` calls the **same service layer** as the API (no UI), with LLM-response caching and fixed seeds |
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |
 

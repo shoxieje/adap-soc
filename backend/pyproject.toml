@@ -29,6 +29,7 @@ dependencies = [
     # xgboost-cpu has no macOS wheel; on macOS the full package, which needs `brew install libomp`
     "xgboost-cpu>=3.4.1; sys_platform != 'darwin'",
     "xgboost>=3.4.1; sys_platform == 'darwin'",
+    "pgvector>=0.4",
 ]
 
 [dependency-groups]

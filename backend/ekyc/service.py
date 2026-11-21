@@ -5,20 +5,25 @@ path as the deployed app (architecture §8). The agent never imports this module
 """
 
 import hashlib
+import json
+import logging
+import traceback
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Protocol
 
 import pandas as pd
 
 from ekyc.agent.llm import DisabledLLM, LLMClient
 from ekyc.agent.onboarding.graph import build_onboarding_graph
+from ekyc.checks.base import Check, check_result
 from ekyc.checks.registry import ONBOARDING_CHECKS
 from ekyc.contracts.alert import Alert, AlertExplanation
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.decision import Decision
-from ekyc.contracts.thresholds import Thresholds
+from ekyc.contracts.thresholds import CheckThreshold, Thresholds
 from ekyc.policy.engine import (
     POLICY_CODE_VERSION,
     RetakeRequest,
@@ -29,6 +34,88 @@ from ekyc.policy.thresholds import load_thresholds, thresholds_fingerprint
 from ekyc.risk.aml.model import AmlModel
 from ekyc.risk.replay.config import C1Config
 from ekyc.risk.replay.window import AlertCandidate, score_window, windows
+from ekyc.timing import Timer
+from ekyc.trace import trace_scope
+
+log = logging.getLogger("ekyc.checks")
+
+
+class CheckRunRecorder(Protocol):
+    """Where check runs go (the `checkrun` table). One row per run, never updated: a re-run is
+    a new row. The app's implementation adds rows to the request's session and does not
+    commit (D-039)."""
+
+    def record(
+        self,
+        inp: CheckInput,
+        cfg: CheckThreshold,
+        result: CheckResult,
+        *,
+        trace_id: str,
+    ) -> None: ...
+
+
+def run_check(
+    check: Check,
+    inp: CheckInput,
+    cfg: CheckThreshold,
+    *,
+    recorder: CheckRunRecorder | None,
+) -> CheckResult:
+    """Run one check, log it and record it: the only way the service runs a check.
+
+    A check that raises (a bug, not a `CheckFailure`) becomes an `error` result with
+    CHECK_CRASHED, so the case goes to review instead of failing the request. Logs carry no
+    field values and no exception message (it may quote them), only the exception type and
+    the file and line where it was raised.
+    """
+    with trace_scope() as trace_id:
+        t = Timer()
+        try:
+            result = check.run(inp, cfg)
+        except Exception as e:
+            frame = traceback.extract_tb(e.__traceback__)[-1]
+            log.error(
+                json.dumps(
+                    {
+                        "event": "check.crashed",
+                        "trace_id": trace_id,
+                        "check": check.name,
+                        "case_id": inp.subject_id,
+                        "error_type": type(e).__name__,
+                        # where it broke, without the message or locals (they may hold fields)
+                        "where": f"{Path(frame.filename).name}:{frame.lineno}",
+                    }
+                )
+            )
+            result = check_result(
+                check.name,
+                cfg,
+                t,
+                status="error",
+                score=None,
+                reasons=["CHECK_CRASHED"],
+                evidence={},
+                model_version="unknown",
+            )
+        log.info(
+            json.dumps(
+                {
+                    "event": "check.run",
+                    "trace_id": trace_id,
+                    "case_id": inp.subject_id,
+                    "check": result.check,
+                    "status": result.status,
+                    "score": result.score,
+                    "latency_ms": result.latency_ms,
+                    "timings_ms": result.timings_ms,
+                    "model_version": result.model_version,
+                }
+            )
+        )
+        if recorder is not None:
+            recorder.record(inp, cfg, result, trace_id=trace_id)
+        return result
 
 
 def run_onboarding(
@@ -38,26 +125,31 @@ def run_onboarding(
     card_retakes: int,
     llm: LLMClient | None = None,
     thresholds: Thresholds | None = None,
+    recorder: CheckRunRecorder | None = None,
 ) -> Decision | RetakeRequest:
     """`as_of` is the day of the card capture: the API passes the capture date, the batch
     runner the applicant set's date, so a rerun gives the same outcome on any day.
     `card_retakes` is how many card retakes policy R1b already asked for in this case."""
     th = thresholds if thresholds is not None else load_thresholds()
 
-    def run_check(name: str, subject_id: str) -> CheckResult:
-        return ONBOARDING_CHECKS[name].run(
-            CheckInput(subject_id=subject_id, as_of=as_of), th.checks[name]
+    def run_one(name: str, subject_id: str) -> CheckResult:
+        return run_check(
+            ONBOARDING_CHECKS[name],
+            CheckInput(subject_id=subject_id, as_of=as_of),
+            th.checks[name],
+            recorder=recorder,
         )
 
     graph = build_onboarding_graph(
         check_order=list(ONBOARDING_CHECKS),
-        run_check=run_check,
+        run_check=run_one,
         llm=llm if llm is not None else DisabledLLM(),
     )
-    final = graph.invoke(
-        {"case_id": case_id, "results": [], "next_action": None},
-        config={"recursion_limit": 100},
-    )
+    with trace_scope():
+        final = graph.invoke(
+            {"case_id": case_id, "results": [], "next_action": None},
+            config={"recursion_limit": 100},
+        )
     version = f"{POLICY_CODE_VERSION}+{thresholds_fingerprint(th)[:12]}"
     return evaluate(
         case_id,
