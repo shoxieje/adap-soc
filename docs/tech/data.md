@@ -20,7 +20,8 @@
 |---|---|---|---|---|
 | **SIDTD** (extends MIDV-2020, forged IDs) | No brief dataset has forged documents | #4 forgery training + L1 | ⚠️ paper says CC BY-SA 2.5; MIDV-2020 page cited CC BY-NC-SA 4.0. **Verify access and licence in S0.** Fallback: our own forgeries on synthetic cards (portrait swap, field edit, inpaint) + phone recaptures of printed / on-screen specimen cards | M1 |
 | MIDV-2020 | Bona fide docs for SIDTD; OCR | #2, #4 | ⚠️ see above | M1 |
-| LFW | Face verification pairs; multi-image identities for synthetic applicants | #5, L2 faces | ⚠️ research | M1 |
+| LFW | Face verification pairs; multi-image identities for synthetic applicants; label fixes in `data/manifests/lfw-label-fixes-v1.json` | #5, #9 thresholds (FACE-1/r01), L2 faces | ⚠️ research | M1 |
+| Vietnamese public figures (`fptudsc/face-celeb-vietnamese`, Hugging Face, ungated) | 8,557 photos, 224 people; `data/download/face_celeb_vi.py`, split `face-celeb-vi-split-v1` (tuning / validation by identity, folders named by hash) | #5, #9 thresholds on the faces our applicants have (D-044, FACE-1/r02) | ⚠️ card Apache-2.0 for the packaging; photos scraped from the web: research use | M1 |
 | Deepfake eval set (D-016) | Small, easy-access set (e.g. a Kaggle real-vs-fake faces set; FaceForensics++ needs a request form) | #7 report-only | ⚠️ | M1 |
 | OFAC SDN + UN consolidated list | Real list *format* for the simulated blacklist | #8 | ✅ public | M2 |
 | Team selfies (optional) | Threshold sanity check on Vietnamese faces / lighting | #5, #6 | Written consent; never in git; delete at project end | M1 |
@@ -90,7 +91,7 @@ Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all t
 | elliptic-split v1 | W5 | Temporal split (paper protocol: train / test by time step); validation = the last time steps of the train range | #12b |
 
 ## 7. Known issues
-- LFW and CelebA are mostly non-Vietnamese faces → face / liveness error rates may differ on Vietnamese users. Report it as a limitation; use consented team selfies as a sanity check.
+- LFW and CelebA are mostly non-Vietnamese faces. Measured for faces (FACE-1/r02): at the LFW threshold, different Vietnamese people match 1.4% of the time instead of 0.1%, so #5 and #9 are set on a Vietnamese set (D-044); that set is small (224 people) and scraped (6.6% wrong-person photos dropped). Liveness (CelebA-Spoof) is not yet checked on Vietnamese faces; use consented team selfies as a sanity check.
 - Synthetic CCCDs are cleaner than real photos → also report OCR on MIDV-500, and on augmented cards.
 - No public Vietnamese CCCD dataset was found. One paper (IJACSA 2022) reports a 3,256-card set, but its availability is unconfirmed.
 - IBM AML and PaySim are simulated, not Vietnamese e-wallet data.

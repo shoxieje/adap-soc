@@ -11,7 +11,7 @@
 - Every headline metric has a 95% confidence interval, and every attack that got through has a written miss analysis.
 
 ### 1.1 Rules that keep the numbers honest
-- **Three-way splits everywhere.** Thresholds and operating points are chosen on a *validation* split and reported on a *test* split nobody tuned on. This applies to faces (LFW identities), liveness (CelebA-Spoof), forgery (SIDTD + synthetic) as well as the transaction sets.
+- **Three-way splits everywhere.** Thresholds and operating points are chosen on a *validation* split and reported on a *test* split nobody tuned on. This applies to faces (LFW identities), liveness (CelebA-Spoof), forgery (SIDTD + synthetic) as well as the transaction sets. For faces the identity groups (D-029) take these roles: `tuning` identities are the validation role (cut points are chosen there), `validation` identities the test role of L1 (nothing is chosen there; they also set L2 targets), `final` identities stay untouched until the final checkpoint. The Vietnamese face set (D-044) has tuning and validation halves only and is never drawn into L2. Any cleaning of a scraped set is applied to the tuning identities; validation is reported raw, with the cleaned figure beside it.
 - **Identity-disjoint data.** The identities used to tune face thresholds never appear in the L2 applicant set.
 - **Confidence intervals.** Bootstrap, 1,000 resamples, 95%, from the shared harness (`backend/ekyc/eval/metrics.py`, owner M3; under `backend/ekyc/` so `make check` covers it). Rows that are not independent are resampled as whole groups (`groups=`): AML transactions by account or laundering pattern, face pairs by identity. Resampling single rows would make the interval too narrow. Small test sets get wide intervals; we show them.
 - **Frozen before measured.** Final numbers come from the frozen versions in the run manifest. No change after C4 without a logged decision.
@@ -23,11 +23,11 @@
 | 2 | OCR | Synthetic CCCD; MIDV-500 | Field accuracy, character error rate | — | **B0 Tesseract `vie`** |
 | 3 | CCCD rules | Hand-written unit cases | Pass rate | — | — (must be 100%) |
 | 4 | Forgery / recapture | SIDTD test + synthetic recaptures | **False-alarm rate (BPCER) at APCER ≤ x**, ROC-AUC | Chosen W5 | ImageNet backbone, linear probe |
-| 5 | Face match | LFW pairs; synthetic pairs | **FAR / FRR**, ROC | FAR target **TBD** | Default threshold |
-| 6 | Liveness | CelebA-Spoof test subset (stratified by spoof type) | **APCER / BPCER**, ACER | — | Default threshold |
+| 5 | Face match | Validation identities of LFW and of the Vietnamese public-figure set (D-044); synthetic card-vs-selfie pairs before the W5 freeze | **FAR / FRR**, share in the grey band, 95% CI; raw and cleaned | FAR 0.1% on the Vietnamese tuning identities (D-044) | The LFW-chosen threshold |
+| 6 | Liveness | CelebA-Spoof test subset (stratified by spoof type) for the passive part; team members' consented live, print and screen-replay clips for the flash part (D-036, D-045), reported as a weak number | **APCER / BPCER**, ACER | — | Default threshold; the same clips with the flash step off |
 | 7 | Deepfake | D-016 set | AUC (report-only) | — | — |
 | 8 | Blacklist | Seeded variants | Precision / recall; false hits per 1,000 clean applicants | — | **B2 exact match** |
-| 9 | Duplicate face | Synthetic duplicates | Hit rate; false-duplicate rate | — | — |
+| 9 | Duplicate face | Validation identities of LFW and of the Vietnamese set, one enrolled face per person (D-044); synthetic duplicates in L2 | Duplicates to RED and at least reviewed; new applicants flagged; 95% CI | 0.1% / 1% of new applicants flagged (fail / grey) on tuning (D-044) | — |
 | 12 | AML detector (live, top priority) | IBM AML HI-Small time-split test | **Operating point = the score at validation false-alarm rate 0.1% (the T1 threshold). At it: recall, precision, false-alarm rate, with 95% CI**; PR-AUC; false-alarm rate at recall = 80%; recall at false-alarm rate = 1%; laundering-class F1; recall per laundering pattern plus an "unpatterned" bucket; alerts per 10k txns | Rule fixed at C0; value chosen W5 | **B1 velocity rules only**; ablation: #12 without graph features |
 | 12b | AML graph benchmark | Elliptic (temporal split by time step, as in the original paper) | Illicit-class F1, PR-AUC, false-alarm rate | — | Local features only (no aggregated) |
 | 11 | Fraud detector (offline) | PaySim time-split test | PR-AUC; false-alarm rate at recall = 80%; recall at false-alarm rate = 1% | Chosen W5 | **B1 velocity rules only** |

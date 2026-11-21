@@ -277,14 +277,17 @@ FACE_EMBEDDING_DIM = 512  # ArcFace (buffalo_l)
 
 
 class FaceEmbedding(SQLModel, table=True):
-    """A face embedding for #9 duplicate face, from the #5 still. Searched by cosine within one
-    `source` and one `model_version`; `id_number_hash` tells "same face, different ID"."""
+    """A face embedding #9 duplicate face enrolled from a liveness capture's still. Searched by
+    cosine within one `source` and one `model_version`; `id_number_hash` tells "same face,
+    different ID". `capture_id` is the capture it came from, a plain id: batch and eval runs
+    have no `capture` row. One row per capture and model."""
 
     # Exact search, no ANN index: an HNSW index filters `source` / `model_version` after its
     # candidate scan and can miss a duplicate once other sources dominate. Exact is fine at
     # MVP size (a few thousand rows); revisit with pgvector iterative scans if it grows.
     __table_args__ = (
         Index("ix_faceembedding_source_model", "source", "model_version"),
+        UniqueConstraint("capture_id", "model_version"),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
@@ -292,7 +295,7 @@ class FaceEmbedding(SQLModel, table=True):
     owner_id: uuid.UUID | None = Field(
         default=None, foreign_key="user.id", ondelete="CASCADE", index=True
     )
-    check_run_id: uuid.UUID = Field(foreign_key="checkrun.id", ondelete="CASCADE")
+    capture_id: str = Field(max_length=32)
     source: str = Field(max_length=64)
     id_number_hash: str | None = Field(default=None, max_length=64)
     embedding: list[float] = Field(

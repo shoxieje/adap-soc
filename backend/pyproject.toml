@@ -30,6 +30,7 @@ dependencies = [
     "xgboost-cpu>=3.4.1; sys_platform != 'darwin'",
     "xgboost>=3.4.1; sys_platform == 'darwin'",
     "pgvector>=0.4",
+    "onnxruntime>=1.32.0",
 ]
 
 [dependency-groups]
@@ -63,6 +64,10 @@ addopts = ["--strict-markers"]
 [tool.mypy]
 strict = true
 exclude = ["venv", ".venv", "alembic"]
+
+[[tool.mypy.overrides]]
+module = ["onnxruntime"]  # ships no type information
+ignore_missing_imports = true
 
 [tool.ruff]
 target-version = "py314"

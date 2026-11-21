@@ -19,6 +19,7 @@ import pandas as pd
 from ekyc.agent.llm import DisabledLLM, LLMClient
 from ekyc.agent.onboarding.graph import build_onboarding_graph
 from ekyc.checks.base import Check, check_result
+from ekyc.checks.person.duplicate import FaceIndex, face_index_scope
 from ekyc.checks.registry import ONBOARDING_CHECKS
 from ekyc.contracts.alert import Alert, AlertExplanation
 from ekyc.contracts.check import CheckInput, CheckResult
@@ -126,10 +127,13 @@ def run_onboarding(
     llm: LLMClient | None = None,
     thresholds: Thresholds | None = None,
     recorder: CheckRunRecorder | None = None,
+    face_index: FaceIndex | None = None,
 ) -> Decision | RetakeRequest:
     """`as_of` is the day of the card capture: the API passes the capture date, the batch
     runner the applicant set's date, so a rerun gives the same outcome on any day.
-    `card_retakes` is how many card retakes policy R1b already asked for in this case."""
+    `card_retakes` is how many card retakes policy R1b already asked for in this case.
+    `face_index` is where #9 searches and enrols faces (`app.face_index.SqlFaceIndex`);
+    without one #9 returns `error`."""
     th = thresholds if thresholds is not None else load_thresholds()
 
     def run_one(name: str, subject_id: str) -> CheckResult:
@@ -145,7 +149,7 @@ def run_onboarding(
         run_check=run_one,
         llm=llm if llm is not None else DisabledLLM(),
     )
-    with trace_scope():
+    with trace_scope(), face_index_scope(face_index):
         final = graph.invoke(
             {"case_id": case_id, "results": [], "next_action": None},
             config={"recursion_limit": 100},

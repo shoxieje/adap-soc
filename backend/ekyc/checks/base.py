@@ -113,7 +113,9 @@ class ScoredCheck(ABC):
     The status comes from `status_from_score` and the thresholds in `cfg`. A `CheckFailure`
     raised by `_score` becomes an `error` result with its code as the reason; a score outside
     [0, 1] becomes `error` with SCORE_OUT_OF_RANGE. A score from a model with another range is
-    mapped by the check (ArcFace cosine in [-1, 1] is clamped at 0).
+    mapped by the check (ArcFace cosine in [-1, 1] is clamped at 0). Until its threshold is
+    tuned (`null` in thresholds.yaml) a check reports its score with status `error` and
+    THRESHOLD_NOT_SET: scored, but never a pass.
     """
 
     name: str
@@ -136,13 +138,14 @@ class ScoredCheck(ABC):
                 evidence={},
                 model_version=self.model_version,
             )
+        untuned = cfg.threshold is None
         return check_result(
             self.name,
             cfg,
             t,
-            status=status_from_score(s.value, cfg),
+            status="error" if untuned else status_from_score(s.value, cfg),
             score=s.value,
-            reasons=s.reasons,
+            reasons=[*s.reasons, "THRESHOLD_NOT_SET"] if untuned else s.reasons,
             evidence=s.evidence,
             model_version=self.model_version,
         )
