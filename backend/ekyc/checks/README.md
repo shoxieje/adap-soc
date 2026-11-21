@@ -7,10 +7,21 @@ Same input, same result. Each starts as a `StubCheck` that returns `error`, so a
 A real check never reports `pass` for input it did not score: missing or unreadable input is `error`.
 
 **To replace a stub:** bind the real object to the same name in the subpackage's
-`__init__.py` (e.g. `FACE_MATCH = ArcFaceMatch(...)`). Keep `name` and `number`. Use
-`status_from_score()` for the score -> status rule, and read thresholds from the `cfg` you are
-given, never from a hard-coded number. Add the threshold to `ekyc/policy/thresholds.yaml`,
-chosen on a validation split.
+`__init__.py` (e.g. `FACE_MATCH = ArcFaceMatch(...)`). Keep `name` and `number`. Add the
+threshold to `ekyc/policy/thresholds.yaml`, chosen on a validation split (`ekyc/eval/metrics.py`
+maps APCER, BPCER and FAR targets onto its operating-point functions); the check reads it from
+the `cfg` it is given, never from a hard-coded number.
+
+**Building blocks** (use them; they keep every check's result, timing and failures alike):
+
+| Piece | Where | What it does |
+|---|---|---|
+| `ScoredCheck` + `Score` | `base.py` | Implement `_score(inp, t) -> Score(value, reasons, evidence)`. The value is in [0, 1] for every check (a model with another range is mapped by the check: ArcFace cosine is clamped at 0); `run()` maps it to a status with `status_from_score()` and builds the result. A value outside [0, 1] is `error` with `SCORE_OUT_OF_RANGE` |
+| `CheckFailure(code)` | `base.py` | Raise it when the input cannot be scored (`IMAGE_UNREADABLE`, `CARD_NOT_FOUND`, `NO_FACE`, `MODEL_UNAVAILABLE`): the result is `error` with that reason |
+| `check_result()` | `base.py` | Builds the `CheckResult` for a check whose rules set the status directly (#3) |
+| `Timer` | `ekyc/timing.py` | `with t.stage("infer"):` gives `latency_ms` and `timings_ms` per stage |
+| `PinnedModel` | `pinned.py` | Weights pinned by run and SHA-256 (D-038), loaded lazily; `version` is the `model_version`; a missing or mismatched file, or a loader that raises, is `MODEL_UNAVAILABLE`; the hash and load are timed as the `model_load` stage; a lock makes concurrent cold calls load once |
+| `load_image()` | `images.py` | An image from the store, upright and RGB, or `IMAGE_UNREADABLE` |
 
 **Contract:** returns a valid `CheckResult` (`ekyc/contracts/check.py`) even on failure (status
 `error`). `evidence` holds references, never raw images. Checks never import `ekyc.agent`,

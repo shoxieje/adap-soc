@@ -1,0 +1,65 @@
+"""A model file pinned by run and SHA-256 (D-038), loaded lazily on the first call.
+
+    FRG = PinnedModel("FRG-1", "r03", "model.onnx", "<sha256>", onnx_session)
+    session = FRG.get(t)  # the first call checks the hash and loads; later calls reuse it
+    FRG.version           # "FRG-1/r03" -> CheckResult.model_version
+
+The load is timed as the `model_load` stage of the check's Timer, so a cold start shows in
+`timings_ms` (and the latency figures can leave it out).
+
+The file is `weights_dir()/<model_id>/<run>/<filename>`. A missing file or a hash mismatch
+or a loader that raises gives CheckFailure("MODEL_UNAVAILABLE"), so the check returns `error`, never a pass, and the
+file is never handed to the loader. The loader must not execute code from the file (no pickle).
+"""
+
+import hashlib
+import threading
+from collections.abc import Callable
+from pathlib import Path
+
+from ekyc.checks.base import CheckFailure
+from ekyc.timing import Timer
+from ekyc.weights import weights_dir
+
+
+class PinnedModel[T]:
+    def __init__(
+        self,
+        model_id: str,
+        run: str,
+        filename: str,
+        sha256: str,
+        loader: Callable[[Path], T],
+        root: Path | None = None,  # tests; the app uses weights_dir()
+    ) -> None:
+        self.model_id = model_id
+        self.run = run
+        self.filename = filename
+        self.sha256 = sha256
+        self._loader = loader
+        self._root = root
+        self._model: T | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def version(self) -> str:
+        return f"{self.model_id}/{self.run}"
+
+    def get(self, t: Timer) -> T:
+        with self._lock:  # two cold requests load the model once
+            if self._model is not None:
+                return self._model
+            root = self._root or weights_dir()
+            path = root / self.model_id / self.run / self.filename
+            with t.stage("model_load"):  # the hash too: it is part of the cold start
+                try:
+                    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                except OSError:
+                    raise CheckFailure("MODEL_UNAVAILABLE")
+                if digest != self.sha256:
+                    raise CheckFailure("MODEL_UNAVAILABLE")
+                try:
+                    self._model = self._loader(path)
+                except Exception:  # corrupt file matching its hash, runtime mismatch
+                    raise CheckFailure("MODEL_UNAVAILABLE")
+            return self._model

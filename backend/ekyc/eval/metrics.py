@@ -4,6 +4,16 @@ A row is flagged by the same rule as `status_from_score`: score >= threshold for
 `higher_is_riskier`, score < threshold for `higher_is_safer` (a safer score passes at the
 threshold itself). Every rate is a plain ratio of counts; the false-alarm rate is flagged
 legitimate / legitimate.
+
+The biometric and document names map onto these functions, with the attack (or impostor)
+rows as the positives. Always pass the check's `cfg.direction`: #4 forgery is
+`higher_is_riskier`, #5 face match and #6 liveness are `higher_is_safer`.
+- APCER target (attacks let through), e.g. #4, #6: `false_alarm_rate_at_recall(recall=1 -
+  apcer, direction=...)`; its `false_alarm_rate` is the BPCER there.
+- BPCER target (genuine rows flagged): `recall_at_false_alarm_rate(false_alarm_rate=bpcer,
+  direction=...)`; APCER = 1 - its `recall`.
+- FAR target for #5 face match (impostor pairs positive): `false_alarm_rate_at_recall(recall=1
+  - far, direction="higher_is_safer")`; its `false_alarm_rate` is the FRR.
 """
 
 import math
