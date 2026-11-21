@@ -12,13 +12,14 @@ Dates are checked against `CheckInput.as_of`, the day of the capture, never the 
 """
 
 import re
-import time
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from ekyc.checks.base import check_result
 from ekyc.contracts.check import CheckInput, CheckResult, CheckStatus
 from ekyc.contracts.thresholds import CheckThreshold
+from ekyc.timing import Timer
 
 # Birth-registration province codes, the 63 provinces before the 2025 merger. Cards keep the
 # code they were issued with.
@@ -97,7 +98,7 @@ class CCCDRules:
     number: int = 3
 
     def run(self, inp: CheckInput, cfg: CheckThreshold) -> CheckResult:
-        start = time.perf_counter()
+        t = Timer()
         f = {k: clean(inp.fields.get(k, "")) for k in REQUIRED}
         f["id_number"] = "".join(f["id_number"].split())  # OCR may group the digits
         dob = parse_date(f["dob"])
@@ -135,15 +136,13 @@ class CCCDRules:
             else:
                 status, score = "hard_fail", 0.0
             evidence = {"id_masked": "***" + f["id_number"][-3:]}
-        return CheckResult(
-            check=self.name,
-            score=score,
-            direction=cfg.direction,
-            threshold=cfg.threshold,
-            grey_zone=cfg.grey_zone,
+        return check_result(
+            self.name,
+            cfg,
+            t,
             status=status,
+            score=score,
             reasons=reasons,
             evidence=evidence,
             model_version=MODEL_VERSION,
-            latency_ms=int((time.perf_counter() - start) * 1000),
         )

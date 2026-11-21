@@ -18,7 +18,8 @@ install: ## Install backend (uv) and frontend (bun) dependencies; create .env fi
 	@test -f .env || { cp .env.example .env && echo "created .env from .env.example"; }
 	@test -f frontend/.env || { cp frontend/.env.example frontend/.env && echo "created frontend/.env"; }
 
-hooks: ## Install the git hooks (lint on commit, no-AI-attribution check on the message)
+hooks: ## Install the git hooks (lint on commit, no-AI-attribution check on the message, AI usage log on push)
+	bash scripts/setup_hooks.sh
 	uv run prek install -f --hook-type pre-commit --hook-type commit-msg
 
 check: check-backend check-frontend ## Lint + types + fast tests (import boundary, policy properties, capture algorithms). The PR gate

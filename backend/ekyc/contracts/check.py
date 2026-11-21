@@ -43,3 +43,5 @@ class CheckResult(BaseModel):
     evidence: dict[str, Any]
     model_version: str
     latency_ms: int = Field(ge=0)
+    # where the time went, e.g. {"load": 4, "detect": 31, "infer": 212}; see ekyc.timing
+    timings_ms: dict[str, int] = Field(default_factory=dict)

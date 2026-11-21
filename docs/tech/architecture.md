@@ -6,27 +6,7 @@
 ## 1. System context
 LLMs sit on the **control and explanation path only**. Every number comes from a deterministic component, and every decision comes from the policy or a reviewer.
 
-```mermaid
-flowchart LR
-  subgraph Web[React app]
-    WZ[Applicant wizard]
-    RV[Reviewer console]
-  end
-  WZ & RV --> API[FastAPI + auth/roles]
-  API --> G[LangGraph onboarding graph]
-  G -- tool calls --> CK[Deterministic checks 1-10]
-  CK -- CheckResult --> POL[Policy: GREEN/AMBER/RED + rule trace]
-  G -- explanation text only --> HQ
-  POL -->|GREEN| ACT[Activate account]
-  POL -->|AMBER/RED| HQ[HITL queue]
-  TX[Transactions] --> AML[#12 AML detector: graph features + velocity rules, XGBoost+SHAP]
-  AML --> ALERT[Alert] --> INV[Investigator agent] -- tools --> FIN[Deterministic finance/graph tools]
-  INV -- note only --> HQ
-  RV --> HQ -->|reviewer decision| ACT2[Activate / reject / lock]
-  CK & POL & G & INV & HQ --> AUD[(Audit log, hash-chained)]
-  API --> DB[(PostgreSQL + pgvector)]
-  API --> FS[(Encrypted object store)]
-```
+The system diagram is in [architecture_diagram.md](../architecture_diagram.md#sơ-đồ-hệ-thống).
 
 ## 2. Components
 > **Paths in the repo:** the domain paths below are subpackages of one Python package, `backend/ekyc/` (so `policy/` is `backend/ekyc/policy/`). `web/` is `frontend/`, `api/` is `backend/app/` (from the template), and `eval/`, `data/`, `deploy/` are at the repo root. `backend/ekyc/service.py` is the service layer that the API and the batch runner both call. It injects checks and tools into the agent and runs the policy **after** the graph, so the agent package never imports policy code.
@@ -41,7 +21,7 @@ flowchart LR
 | Investigator agent | Alert investigation with read-only deterministic tools | LangGraph | M3 | `agent/investigator/` |
 | Guardrails | Output schema, claim-vs-status check (VI + EN), number provenance, tool allow-list, import-boundary test | Python | M2 | `agent/guardrails/` |
 | Checks A: Document | Quality gate, OCR, CCCD rules, forgery / recapture | OpenCV, PaddleOCR + VietOCR, Tesseract (baseline), EfficientNet / MobileNet, rapidfuzz | M1 | `checks/document/` |
-| Checks B: Person | Face match, liveness, deepfake, duplicate face | InsightFace, Silent-Face (MiniFASNet), HF deepfake checkpoint, pgvector | M1 | `checks/person/` |
+| Checks B: Person | Face match, liveness, deepfake, duplicate face | InsightFace (SCRFD + ArcFace), Silent-Face (MiniFASNet), CommunityForensics ViT, onnxruntime, pgvector | M1 | `checks/person/` |
 | Blacklist #8 | Simulated sanctions-format list, fuzzy match | rapidfuzz | M2 | `checks/blacklist/` |
 | Check: Attempts | Retry / attempt pattern over the profile history | Rules | M2 | `checks/attempts/` |
 | AML detector | #12, the live transaction model and the top priority: per-account graph features per time window on IBM AML HI-Small (fan-in/out, scatter-gather, cycles, hubs) + velocity rules (`rules.py`) → XGBoost + SHAP; Elliptic benchmark #12b. Features are computed per time window with pandas group-bys; cycles and neighbourhoods on a NumPy CSR account graph with capped, seeded neighbour samples (D-042: the 6-day train graph is 0.039 GiB) | pandas, NumPy, XGBoost | M3 | `risk/aml/` |
@@ -56,25 +36,13 @@ flowchart LR
 | Deploy | Docker Compose on the Lead's machine behind a Cloudflare Tunnel (D-013), CI, from the template (D-021) | Docker, cloudflared, GitHub Actions | Lead | `deploy/` |
 
 ## 3. Onboarding graph (LangGraph)
-```
-consent → doc_upload → quality_gate ──fail──► request_retake (≤ budget) ──► doc_upload
-                           │pass
-                           ▼
-            ocr → confirm_fields (applicant, D-034) → cccd_rules → forgery → blacklist      (parallel where possible)
-                           ▼
-liveness_challenge (server picks, D-035) → selfie_clip → face_quality ──fail──► request_retake
-                           │pass
-                           ▼
-       face_match → liveness → deepfake → duplicate_face → attempt_pattern
-                           ▼
-         planner: more evidence needed? ──yes──► request_retake / request_document
-                           │no
-                           ▼
-            policy (deterministic) → explainer (text only) → GREEN: activate | AMBER/RED: HITL
-```
-- **`doc_upload` receives the card stills the wizard captured from the live camera** (D-033). **`selfie_clip` receives the recorded challenge clip and one still grabbed from inside the recording** (D-035); the server picks the frames it analyses and keeps the still plus at most 4 audit frames. The browser's live hints help the applicant frame the shot; they are not checks and never reach the graph or the policy.
-- **The planner chooses only among allowed edges.** Its output is a schema-validated `PlannerAction` (`run_check | request_retake | request_document | finish`). It has no `approve`, `reject` or `lock` action.
-- **Fallback:** if the LLM fails or times out, a fixed default order runs. Policy is unaffected (baseline B3).
+The graph is drawn in [architecture_diagram.md](../architecture_diagram.md#luồng-mở-tài-khoản-langgraph).
+
+- **The card steps receive the stills the wizard captured from the live camera** (D-033). **The face step receives the recorded challenge clip and one still grabbed from inside the recording** (D-035); the server picks the frames it analyses and keeps the still plus at most 4 audit frames. After the still, the screen plays a random colour sequence the server drew, and the recording continues through it (D-045). The browser's live hints help the applicant frame the shot; they are not checks and never reach the graph or the policy.
+- **Checks start per capture, in parallel (Proposed, D-043).** Each capture (card front, card back, selfie clip) first runs its quality gate (#1), the only check that gives retake guidance; the applicant waits for it. On a pass, the checks that capture makes possible start at once, in parallel, while the applicant moves on: front → OCR (#2), then blacklist (#8) on name + DOB + ID, and forgery (#4); back → OCR (#2) and forgery (#4); both sides read → CCCD rules (#3) on the fields of both sides; clip → face match (#5), liveness (#6), deepfake (#7), duplicate face (#9). The field confirmation (D-034) waits for OCR of both sides, since it shows the fields OCR read. After the face step the applicant waits for every running check; the graph joins the branches and runs attempt pattern (#10). Risk results only feed the policy, so the flow never shows which risk check fired.
+- **One final result per check.** The policy takes exactly one `CheckResult` per check (`policy/engine.py`). A check that runs once per side (#2, #4) returns one result covering both sides: the worse status, and the evidence of each side. When the applicant corrects a field (D-034), the checks that read it re-run on the corrected value; the policy reads the re-run result, and the result on the OCR value stays on the case as evidence the reviewer sees next to it.
+- **The planner plans the verification steps, per capture.** After each capture's quality gate, and again when everything has joined, the LLM planner chooses among allowed edges: which checks to run (or re-run) on that capture, whether to ask for a retake or another document, and when to finish. Its output is a list of schema-validated `PlannerAction`s (`run_check | request_retake | request_document | finish`); the `run_check` actions of one capture run in parallel. It has no `approve`, `reject` or `lock` action, and skipping a required check never helps: a check with no final result is `CHECK_MISSING` → AMBER (R6).
+- **Fallback:** if the LLM fails or times out, the fixed per-capture set above runs. Policy is unaffected (baseline B3).
 - **Case memory:** the LangGraph checkpointer persists graph state per applicant. The `ApplicantProfile` table keeps prior sessions, attempts and decisions across sessions.
 
 ## 4. Checks
@@ -85,8 +53,8 @@ liveness_challenge (server picks, D-035) → selfie_clip → face_quality ──
 | 3 | A | CCCD format & ID-number rules (§4.1) | Rules | Code | Unit cases | Yes |
 | 4 | A | Document forgery / recapture | EfficientNet-B0 or MobileNetV3 classifier | **Fine-tune** on SIDTD + synthetic recaptures | SIDTD test split | Yes |
 | 5 | B | Face match: card portrait vs selfie | InsightFace ArcFace embeddings + cosine | Reuse, tune threshold | LFW pairs + synthetic pairs | Yes |
-| 6 | B | Liveness / anti-spoof: passive on frames sampled from the recorded clip, aggregated + active challenge and identity continuity verified on the clip (D-035) | Silent-Face MiniFASNet; head pose / blink from face landmarks | Reuse + code | CelebA-Spoof test subset (passive part only) | Yes |
-| 7 | B | Deepfake / synthetic face | Pretrained HF checkpoint (Apache-2.0 candidate) | Reuse | Small public set (D-016) | Yes, report-only |
+| 6 | B | Liveness / anti-spoof: passive on frames sampled from the recorded clip, aggregated + active challenge and identity continuity verified on the clip (D-035) + the face's reflection of a server-drawn colour sequence (D-045) | Silent-Face MiniFASNetV2; head pose from the five face landmarks; ArcFace for identity continuity; face-skin chromaticity cross-correlated with the flashed colours | Reuse + code | CelebA-Spoof test subset (passive part); team members' consented live, print and screen-replay clips (flash part, D-036) | Yes |
+| 7 | B | Deepfake / synthetic face | CommunityForensics ViT-S, an AI-generated-image detector (MIT) | Reuse | Small public set (D-016) | Yes, report-only |
 | 8 | A | Blacklist (simulated) | rapidfuzz on normalised name + DOB + ID | Code | Seeded hits incl. diacritic / typo variants | Yes |
 | 9 | B | Duplicate face across applicants | pgvector nearest neighbour on face embeddings | Code | Synthetic duplicates | Yes |
 | 10 | — | Attempt pattern | Rules on profile history | Code | Scenario cases | Yes |
@@ -158,7 +126,7 @@ Policy sets one flag per rule hit, from the check that fired it (a check that ha
 | `FORGED_DOCUMENT` | #4 forgery / recapture | RED (R1); AMBER if grey |
 | `ID_RULE_VIOLATION` | #3 CCCD rules | RED (R1) on hard_fail; AMBER (R6) on fail (an expired card); a retake under R1b when OCR is grey or a field is unreadable, `card_retakes` is under the quality budget and nothing else is RED |
 | `FACE_MISMATCH` | #5 face match | RED after the retakes (R2); AMBER if grey |
-| `SPOOF_SUSPECTED` | #6 liveness | RED after the retakes (R2); AMBER if grey |
+| `SPOOF_SUSPECTED` | #6 liveness | RED after the retakes (R2); AMBER if grey (including a weak flash response, D-045) |
 | `DEEPFAKE_SUSPECTED` | #7 deepfake | AMBER only (R2b) |
 | `SUSPICIOUS_ATTEMPTS` | #10 attempt pattern | AMBER (R4) |
 | `RETRY_EXHAUSTED` | #1 quality gate, budget used up | AMBER (R4); RED (R1) on hard_fail |
@@ -170,22 +138,25 @@ Policy sets one flag per rule hit, from the check that fired it (a check that ha
 Everything below runs on the server after the card stills and the liveness clip are uploaded. Only the steps marked LLM call a language model, and none of them sets a number, a flag or the outcome.
 
 ```text
-on capture_uploaded(case):                        # card stills (D-033) or liveness clip (D-035)
-    results = {}
+on capture_uploaded(case, capture):               # card front / back (D-033) or liveness clip (D-035)
+    q = CHECKS[quality_gate].run(capture)          # the applicant waits for this one
+    if q needs a retake and budget left:
+        ask_applicant(template(q.retake_key)); return              # specific guidance
+    actions = planner.plan(case, capture, results)  # LLM: run_check for checks this capture
+                                                   #   makes possible; fallback = fixed set (§3)
+    for run_check(c) in actions, in parallel:
+        results[c] = combine(results.get(c), CHECKS[c].run(capture, thresholds.checks[c]))
+                                                   # one final result per check (§3)
+    if both card sides are read: show the fields to confirm (D-034)
+        on a correction: re-run the checks that read the field; keep the old result as evidence
+
+on all_captures_done(case):                        # after the face step
+    wait for every running check; results[attempt_pattern] = CHECKS[attempt_pattern].run(case)
     loop:
-        step = planner.next(case, results)         # LLM: picks only among allowed edges (§3);
-                                                   #      fallback = fixed default order
-        match step.action:
-            run_check(c):
-                results[c] = CHECKS[c].run(input, thresholds.checks[c])   # deterministic:
-                                                   #   score, status, reasons, evidence
-                if results[c].status needs a retake and budget(c) left:
-                    ask_applicant(template(step.user_message_key))         # specific guidance
-                    wait for the new capture; continue
-            request_retake(c) | request_document(d):
-                ask_applicant(template(...)); wait; continue
-            finish:
-                break
+        step = planner.next(case, results)         # LLM: request_retake | request_document |
+                                                   #      run_check (a re-run) | finish
+        if step is finish: break
+        ask_applicant(template(step.user_message_key)) or run the check; wait; continue
 
     verdict = policy.evaluate(case.id, results.values(), thresholds)       # pure function
     audit.append(results, verdict)                                         # hash-chained
@@ -236,7 +207,7 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
 |---|---|
 | The LLM must not assert a match when the score is low | The planner outputs only `PlannerAction`. Explainer text goes through a **claim-vs-status check**: a positive claim about a check (VI: "đã xác minh", "khớp", "trùng khớp", "hợp lệ", "đã duyệt"…; EN: "verified", "match", "approved") is allowed only when that check's `status` is `pass`; negated forms ("không khớp", "does not match") are allowed. A failed check blocks the text and falls back to a template built from the CheckResults. The applicant sees template messages only. |
 | No LLM arithmetic on money | Every number in LLM output must appear in that turn's tool outputs (**number-provenance check**). Both sides are normalised first (thousand separators, decimal comma vs point, currency suffixes, percentages); small counts must match a tool-provided count too. Otherwise the output is blocked and regenerated, then falls back to a template. |
-| Decisions come only from deterministic code or a reviewer | Live capture hints in the browser (D-033) are guidance only: they produce no `CheckResult` and never reach the policy. The client can be tampered with (virtual camera, modified JS), so #1 and #4–#7 run on the server on every captured image, and the server, not the browser, picks the selfie frames it analyses (D-035). The dev-only file upload is absent from production builds. |
+| Decisions come only from deterministic code or a reviewer | Live capture hints in the browser (D-033) are guidance only: they produce no `CheckResult` and never reach the policy. The client can be tampered with (virtual camera, modified JS), so #1 and #4–#7 run on the server on every captured image, and the server, not the browser, picks the selfie frames it analyses (D-035) and the flash colours (D-045). The dev-only file upload is absent from production builds. |
 | No decision or lock without HITL | No tool exists for this. Decision endpoints require the reviewer role. Policy and reviewers are the only writers of `Decision`. |
 | 100% separation of the numeric layer from the LLM | **Import-boundary test in CI:** code under `agent/` cannot import `policy/`, `risk/` internals or any `Decision` writer; it reaches numbers only through registered read-only tools. A violation fails the build. |
 | Prompt injection via OCR / user fields | Fields are passed as typed tool data, never concatenated into instructions. Covered by the red-team suite. |
@@ -250,7 +221,7 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
 | Nightly evals | Run on the host (cron) against `main`, not on hosted CI runners: the models and datasets are too large for them |
 | Environments | `local` (compose) until W5; `prod-demo` (the host) from W5, deployed by the manual workflow. |
 | Retries | Every write is idempotent (D-039): a route that changes state takes an `Idempotency-Key` and runs through `app.api.idempotency.once()`; the browser sends it through `sendOnce()`, which retries a lost answer with the same key. A retry replays the first answer and never does the work twice. `tests/safety/test_idempotent_writes.py` fails on a write route without the key |
-| Onboarding latency | p95 per check logged in `CheckResult.latency_ms`; end-to-end target **TBD** in W5 |
+| Onboarding latency | Every check run is a `checkrun` row (`ekyc.service.run_check`) with `latency_ms`, per-stage `timings_ms`, `cold_start` and a `trace_id` shared by one onboarding run, plus one JSON log line (`ekyc.checks`, no field values); p50 / p95 per check and stage come from that table, warm runs only; end-to-end target **TBD** in W5 |
 | Batch mode | `eval/run_batch.py` calls the **same service layer** as the API (no UI), with LLM-response caching and fixed seeds |
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |
 

@@ -1,0 +1,35 @@
+{
+ "version": "lfw-label-fixes-v1",
+ "about": "LFW labelling errors found by eval/l1/face_match.py (#9: a 'new applicant' scoring >= 0.45 against another label; different people stay under 0.27 at the 99.99th percentile). Applied to every run on lfw-identity-split-v1. Twins (Olsen, Moraes) are kept: a real case the checks meet. Found 2026-11-21. `split_of` gives each name's identity group. Fixes are applied to the tuning identities the cut points are chosen on and to the cleaned validation report, never to the raw one.",
+ "merge": {
+  "Noer_Moeis": "Noer_Muis",
+  "Wang_Yingfan": "Yingfan_Wang",
+  "Felipe_De_Borbon": "Prince_Felipe",
+  "Talisa_Bratt": "Talisa_Soto"
+ },
+ "merge_reason": "one person under two names (spelling, name order, title, married name)",
+ "drop": {
+  "Carlos_Ruckauf_0001.jpg": "shows Eduardo Duhalde: 0.72 mean cosine to his 14 photos, as they agree among themselves",
+  "Shavon_Earp_0001.jpg": "shows Diana Taurasi: 0.75 to her photos (0.71 among themselves)",
+  "Lane_Bryant_0001.jpg": "a brand, not a person; shows Roseanne Barr: 0.53 to her photos (0.55 among themselves)",
+  "Martha_Bowen_0002.jpg": "the same photo as Gabrielle_Rose_0001 (0.96); 0.16 to Martha Bowen's other photo",
+  "Kelly_Santos_0001.jpg": "0.53 to Jaqueline_Godoy_0001, one photo each: one is mislabelled, not which",
+  "Jaqueline_Godoy_0001.jpg": "see Kelly_Santos_0001.jpg"
+ },
+ "split_of": {
+  "Carlos_Ruckauf": "tuning",
+  "Felipe_De_Borbon": "tuning",
+  "Jaqueline_Godoy": "tuning",
+  "Kelly_Santos": "tuning",
+  "Lane_Bryant": "tuning",
+  "Martha_Bowen": "validation",
+  "Noer_Moeis": "tuning",
+  "Noer_Muis": "tuning",
+  "Prince_Felipe": "tuning",
+  "Shavon_Earp": "tuning",
+  "Talisa_Bratt": "tuning",
+  "Talisa_Soto": "tuning",
+  "Wang_Yingfan": "tuning",
+  "Yingfan_Wang": "tuning"
+ }
+}

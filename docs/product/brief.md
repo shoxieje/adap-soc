@@ -1,9 +1,7 @@
-# Project brief (source of truth)
+# Brief dự án (nguồn gốc yêu cầu)
 
-> Provided by the project manager. **This text is the requirement.** Every other doc interprets it; where they disagree, this file wins.
-> The original Vietnamese is kept verbatim below. The English translation is ours, for convenience only.
-
-## Original (Vietnamese, verbatim)
+> Do quản lý dự án cung cấp. **Văn bản này là yêu cầu.** Mọi tài liệu khác chỉ diễn giải nó; khi có chỗ khác nhau, làm theo văn bản này.
+> Giữ nguyên văn, không sửa chữ nào.
 
 **Tên đề tài**
 AI Agent KYC/eKYC & Xác minh Danh tính Tự động
@@ -39,34 +37,3 @@ Cơ bản:
 Nâng cao:
 - Agent tự yêu cầu bổ sung khi thiếu/mờ, chấm điểm rủi ro giả mạo, hàng đợi HITL cho thẩm định viên, memory hồ sơ, cảnh báo độ tin cậy, đối chiếu danh sách đen mô phỏng, audit log đầy đủ
 - Kết hợp mô hình định lượng/đồ thị hoặc bộ giải tối ưu hóa tài chính xác định với tác tử điều tra/tư vấn có giải thích minh bạch, kiểm định chặt chẽ tỷ lệ báo động giả và độ an toàn trên tập dữ liệu chuẩn.
-
----
-
-## English translation (ours)
-
-**Title:** AI Agent for KYC/eKYC & automated identity verification
-
-**Current situation.** Opening a fintech wallet/account requires eKYC (CCCD citizen ID card, portrait photo, cross-checking), but the manual process is slow, error-prone and vulnerable to forged documents. In real digital-finance and e-wallet operations, transaction data is high-frequency, labels are highly imbalanced, and fraud / cash-flow behaviour keeps changing, which demands absolute numerical accuracy and transparent explanations.
-
-**Problem.** Build an AI agent that orchestrates the whole eKYC flow: document extraction (OCR), face matching, validity checks, forgery/deepfake detection, blacklist screening, planning its own verification steps and requesting more input when something is missing. At the same time, **100% separate** the layer for arithmetic / cash flow / quantitative scoring / transaction-graph analysis (deterministic algorithms) from the LLM reasoning layer, while automatically detecting anomalies, explaining the basis of each risk and supporting safe financial decisions.
-
-**Constraints.**
-- HITL is **mandatory** to approve applications in the risk / suspected-forgery zone before an account is activated.
-- The LLM is **forbidden** to assert an identity match when the match score is low.
-- Comply with SBV (NHNN) identification rules and PDPA (personal data protection) for biometric data.
-- Prevent document fraud. Keep an audit trail.
-- The LLM must **never** add or subtract money amounts, and must never decide on a transaction or lock an account without a HITL confirmation step.
-- Every risk / credit conclusion must have a transparent quantitative explanation (SHAP / rule trace).
-
-**Suggested tech stack.** LLM for orchestration + explanation · LangGraph for the multi-step KYC flow & state · OCR (Tesseract / VietOCR / vision model) for CCCD · face matching (DeepFace / InsightFace) · a forgery detection model · a code tool to check CCCD checksum / format · a vector DB for matching · FastAPI backend · PostgreSQL + encrypted storage · React frontend with upload & wizard · cloud deployment.
-Reference data & benchmarks: PaySim (mobile-money transactions), IEEE-CIS Fraud Detection, IBM AMLSim / Elliptic (money-laundering transaction graphs), CelebA-Spoof / MIDV-500 (eKYC).
-
-**Suggested deliverables.**
-
-*Basic*
-- Deployed web app with login and roles: user / reviewer (appraisal staff)
-- Upload flow for documents + selfie; agent runs OCR + face matching (simulated data); pass / fail conclusion with an explanation
-
-*Advanced*
-- Agent asks for more input when something is missing or blurry; forgery risk scoring; HITL queue for reviewers; case memory; confidence warnings; screening against a simulated blacklist; full audit log
-- Combine a quantitative / graph model (or a deterministic financial optimisation solver) with an investigation / advisory agent that gives transparent explanations; rigorously test the **false-alarm rate** and **safety** on **standard benchmark datasets**

@@ -3,6 +3,7 @@
 A #12 result that is an error, or whose score is not a finite number, also goes to a reviewer.
 """
 
+import math
 from datetime import UTC, datetime
 
 import pytest
@@ -14,6 +15,7 @@ from ekyc.contracts.check import CheckResult, CheckStatus
 from ekyc.contracts.thresholds import CheckThreshold, Thresholds
 from ekyc.policy.engine import transaction_alert
 from ekyc.policy.thresholds import load_thresholds
+from ekyc.risk.replay.config import load_c1
 
 
 def _thresholds(aml_threshold: float | None) -> Thresholds:
@@ -52,6 +54,29 @@ def test_aml_score_below_threshold_opens_nothing() -> None:
 
 def test_no_threshold_chosen_yet_opens_nothing() -> None:
     assert transaction_alert(_aml(0.99), _thresholds(None)) is None
+
+
+def test_the_shipped_thresholds_leave_the_aml_threshold_empty_so_nothing_opens() -> (
+    None
+):
+    shipped = load_thresholds()  # thresholds.yaml as it is: no model_copy
+    assert shipped.checks["aml"].threshold is None
+    for score in (0.0, 0.5, 0.9999, 1.0):
+        assert transaction_alert(_aml(score), shipped) is None
+
+
+def test_the_c1_threshold_opens_an_alert_at_or_above_it_and_never_locks() -> None:
+    c1 = load_c1().threshold
+    assert c1 == 0.5829714536666871
+    th = _thresholds(c1)
+    below = math.nextafter(c1, 0.0)
+    assert transaction_alert(_aml(below), th) is None
+    for score in (c1, math.nextafter(c1, 1.0), 0.99):
+        hit = transaction_alert(_aml(score), th)
+        assert hit is not None
+        assert (hit.rule, hit.effect, hit.flag) == ("T1", "alert", None)
+        assert hit.inputs == {"aml": score, "threshold": c1}
+        assert "lock" not in hit.effect.lower()  # only a reviewer locks (D-008)
 
 
 @pytest.mark.parametrize(

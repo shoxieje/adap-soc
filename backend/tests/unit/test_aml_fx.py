@@ -124,6 +124,23 @@ def test_a_currency_missing_from_the_table_is_an_error_never_nan() -> None:
         usd_equiv(amounts, pd.Series(["Euro", "Rupee"]), FX)
 
 
+def test_an_unused_category_the_table_lacks_still_raises() -> None:
+    currencies = pd.Series(["Euro", "Euro"], dtype="category").cat.add_categories(
+        "Rupee"
+    )
+    with pytest.raises(ValueError, match="not in the FX table: Rupee"):
+        usd_equiv(pd.Series(["1.00", "2.00"]), currencies, FX)
+
+
+def test_a_missing_currency_value_is_an_error_never_nan() -> None:
+    for currencies in (
+        pd.Series(["Euro", None], dtype="category"),
+        pd.Series(["Euro", None]),
+    ):
+        with pytest.raises(ValueError, match="not in the FX table: nan"):
+            usd_equiv(pd.Series(["1.00", "2.00"]), currencies, FX)
+
+
 SOURCE = {
     "split": "ibmaml-hismall-split v1",
     "part": "train",
@@ -221,3 +238,9 @@ def test_the_frozen_table_loads_by_default_and_comes_from_the_frozen_split() -> 
     assert fx_sha256() == (
         "5d51d0afad76a0401d292823e9ed194d1d690d95ae659d145da19b7cbbe79323"
     )
+
+
+def test_usd_equiv_of_no_rows_is_still_float() -> None:
+    # an empty window (a frame cut before its first transaction) must keep the feature dtype
+    out = usd_equiv(pd.Series([], dtype=str), pd.Series([], dtype=str), FX)
+    assert len(out) == 0 and str(out.dtype) == "float64"

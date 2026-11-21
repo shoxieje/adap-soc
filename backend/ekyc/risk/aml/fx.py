@@ -21,6 +21,7 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from ekyc.risk.aml.data import MANIFEST, load_hismall, load_manifest, rows_in
@@ -119,14 +120,37 @@ def usd_equiv(
     """Amounts as US Dollar floats: model inputs only, never quoted as money (data.md §5).
 
     `currencies` is text or categories, as `load_hismall` gives them. A currency missing
-    from `fx` raises `ValueError`: #12 reports `error`, never a NaN feature.
+    from `fx` raises `ValueError`: #12 reports `error`, never a NaN feature. For categories
+    the check reads the category list, once, so a category the table lacks raises even when
+    no row uses it.
     """
-    names = currencies.astype(str)
-    unknown = sorted(set(names) - set(fx))
+    if isinstance(currencies.dtype, pd.CategoricalDtype):
+        codes, names = currencies.cat.codes.to_numpy(), currencies.cat.categories
+    else:
+        codes, names = pd.factorize(currencies, use_na_sentinel=True)
+    unknown = sorted(str(n) for n in names if n not in fx)
+    if (codes < 0).any():
+        unknown.append("nan")
     if unknown:
         raise ValueError(f"not in the FX table: {', '.join(unknown)}")
-    per_dollar = names.map({c: float(r) for c, r in fx.items()})
-    return amounts.astype(float) / per_dollar
+    rates = np.array([float(fx[n]) for n in names], dtype="float64")
+    per_dollar = rates[codes] if len(rates) else np.empty(0, dtype="float64")
+    usd: pd.Series[float] = amounts.astype(float) / per_dollar
+    return usd
+
+
+def usd_amounts(df: pd.DataFrame, fx: dict[str, Decimal]) -> pd.DataFrame:
+    """What each row paid and received in US Dollars, `paid_usd` and `received_usd`, indexed
+    like `df`. Computed once by the caller and handed to `window_features` and
+    `velocity_rules`, which never convert again."""
+    return pd.DataFrame(
+        {
+            "paid_usd": usd_equiv(df["amount_paid"], df["payment_currency"], fx),
+            "received_usd": usd_equiv(
+                df["amount_received"], df["receiving_currency"], fx
+            ),
+        }
+    )
 
 
 def write_fx(

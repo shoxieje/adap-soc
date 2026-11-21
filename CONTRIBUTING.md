@@ -6,13 +6,16 @@ Four people, one repo, branches and pull requests. The rules every AI coding too
 ## Set up (once)
 
 Needs: [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh/) 1.3+, Docker (only for the
-database and the full stack). uv installs Python 3.14 by itself.
+database and the full stack). uv installs Python 3.14 by itself. On macOS, also
+`brew install libomp`: XGBoost (#12) does not import without it.
 
 ```bash
 make install   # backend + frontend dependencies; creates .env and frontend/.env from the examples
-make hooks     # git hooks: lint on commit, and the no-AI-attribution check on the message
+make hooks     # git hooks: lint on commit, the no-AI-attribution check on the message, the AI usage log on push
 make check     # must pass before every push
 ```
+
+Then put your own `AI_LOG_API_KEY` in `.env` (see [AI usage log](#ai-usage-log)).
 
 Run the app locally (details in [deploy/development.md](deploy/development.md)):
 
@@ -21,6 +24,31 @@ docker compose up -d db mailpit
 cd backend && uv run bash scripts/prestart.sh && uv run fastapi dev   # API on :8000
 bun run dev                                                           # frontend on :5173
 ```
+
+## AI usage log
+
+The course grades the AI usage log (Demo Day deliverable #4). Every prompt you type in Claude Code,
+Cursor, Codex CLI, Gemini CLI, Copilot or Antigravity is appended to `.ai-log/session.jsonl` by the
+hook config of that tool in this repo (`.claude/`, `.cursor/`, `.codex/`, `.gemini/`,
+`.github/hooks/`, `.agents/`). On `git push`, the pre-push hook from `make hooks` sends the file to
+the course server and moves it to `.ai-log/archive/`. A failed send keeps the log for the next
+push and never blocks the push.
+
+- **Your key.** Create your own key at <https://phoenix.note.transformerlabs.ai/api-keys> and set
+  `AI_LOG_API_KEY` in `.env`. The key decides whose team a log counts for; the placeholder counts
+  for nobody.
+- **What is sent.** Each typed prompt (first 1000 characters), the tool, model, branch, commit
+  and your `git config user.email`. `.ai-log/session.jsonl` shows exactly what the next push sends.
+- **Web tools** (ChatGPT, Gemini web, claude.ai) have no hook. Log them by hand:
+  `bash scripts/_pyrun.sh scripts/log_manual.py --tool chatgpt --prompt "what you asked"`.
+- **Prompts leave your machine.** The hard rules hold for prompts too: no real citizen data, names,
+  ID numbers or faces.
+
+The scripts in `scripts/` (`log_hook.py`, `submit_log.py`, `log_manual.py`, `log_antigravity.py`,
+`_pyrun.*`, `setup_hooks.*`) and the hook configs come from the course template. Two changes:
+`submit_log.py` reads `AI_LOG_*` from `.env` itself, because the hook runs on the system `python3`
+without python-dotenv; and the Claude Code hook sits in our `.claude/settings.json` and runs from
+`$CLAUDE_PROJECT_DIR`, so a session started in a subfolder still logs to the root `.ai-log/`.
 
 ## Work
 

@@ -1,0 +1,102 @@
+"""Recording check runs in the `checkrun` table: the app's `CheckRunRecorder` (ekyc.service)."""
+
+import hashlib
+import json
+import uuid
+
+from sqlmodel import Session
+
+from app.models import CheckRun
+from ekyc.contracts.check import CheckInput, CheckResult
+from ekyc.contracts.thresholds import CheckThreshold
+from ekyc.storage.fields import keyed_hash
+
+
+def _canonical(obj: object) -> str:
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False)
+
+
+def _sha256(obj: object) -> str:
+    return hashlib.sha256(_canonical(obj).encode()).hexdigest()
+
+
+def check_run_row(
+    inp: CheckInput,
+    cfg: CheckThreshold,
+    result: CheckResult,
+    *,
+    owner_id: uuid.UUID | None,
+    source: str,
+    trace_id: str,
+    key: str,
+) -> CheckRun:
+    """`key` is IMAGE_STORE_KEY: the input hash is keyed, because the input holds the OCR
+    fields and an ID number has few enough unknown digits to guess back from a plain hash."""
+    input_hash = keyed_hash(key, "check-input", _canonical(inp.model_dump(mode="json")))
+    grey = result.grey_zone
+    return CheckRun(
+        case_id=inp.subject_id,
+        owner_id=owner_id,
+        source=source,
+        trace_id=trace_id,
+        check_name=result.check,
+        input_refs=dict(inp.refs),
+        input_hash=input_hash,
+        status=result.status,
+        score=result.score,
+        direction=result.direction,
+        threshold=result.threshold,
+        grey_lo=grey[0] if grey else None,
+        grey_hi=grey[1] if grey else None,
+        hard_threshold=cfg.hard_threshold,
+        reasons=list(result.reasons),
+        evidence=dict(result.evidence),
+        model_version=result.model_version,
+        latency_ms=result.latency_ms,
+        timings_ms=dict(result.timings_ms),
+        cold_start="model_load" in result.timings_ms,
+        # what the audit log chains (M2): the case, the input and the full result
+        content_hash=_sha256(
+            {
+                "case_id": inp.subject_id,
+                "input_hash": input_hash,
+                "hard_threshold": cfg.hard_threshold,
+                "result": result.model_dump(mode="json"),
+            }
+        ),
+    )
+
+
+class SqlCheckRunRecorder:
+    """Adds one row per run to the request's session. Does not commit: the caller's
+    transaction (an idempotent write, D-039) commits it with the rest of its work."""
+
+    def __init__(
+        self, session: Session, *, owner_id: uuid.UUID | None, source: str, key: str
+    ) -> None:
+        self.session, self.owner_id, self.source, self.key = (
+            session,
+            owner_id,
+            source,
+            key,
+        )
+
+    def record(
+        self,
+        inp: CheckInput,
+        cfg: CheckThreshold,
+        result: CheckResult,
+        *,
+        trace_id: str,
+    ) -> None:
+        self.session.add(
+            check_run_row(
+                inp,
+                cfg,
+                result,
+                owner_id=self.owner_id,
+                source=self.source,
+                trace_id=trace_id,
+                key=self.key,
+            )
+        )
