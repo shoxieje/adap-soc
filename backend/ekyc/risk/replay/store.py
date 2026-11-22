@@ -1,6 +1,6 @@
 """Where the replay puts the alerts it opens: the `AlertSink` shape and an in-memory store.
 
-`AlertSink` is the shape of `ekyc.service.AlertStore` (this package may not import the service
+`AlertSink` is the shape of `ekyc.service.monitoring.AlertStore` (this package may not import the service
 layer, so the one method is written out here, and any `AlertStore` fits). `InMemoryAlertStore`
 is the reference implementation of the rules `AlertStore` states: the CLI's default and the
 store the contract tests (`tests/unit/test_alert_store_contract.py`) are written against. The

@@ -22,7 +22,7 @@ owner's PR, with that slice told.
 | `storage/` | Lead | Encrypted image store; `load_card` / `load_liveness` for the checks |
 | `observe.py` | Lead | `observe(event)`: one timed, traced JSON log line per unit of work (a check, a #12 window, an LLM call, a job); ids and counts only, never field values or prompts |
 | `weights.py` | Lead | `weights_dir()`: where trained model weights live (D-038) |
-| `service.py` | M2 | The one place that wires agent + checks + policy (API and batch runner both call it) |
+| `service/` | M2 / M3 | Service flows (`onboarding`, `monitoring`) wiring agent, checks, risk and policy (API and batch runner call it) |
 
 ## The boundary
 

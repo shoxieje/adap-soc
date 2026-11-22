@@ -37,7 +37,7 @@ def main() -> None:
     from app.core.config import settings
     from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
     from ekyc.eval.batch import run_batch
-    from ekyc.service import run_onboarding
+    from ekyc.service.onboarding import run_onboarding
 
     database_url = _postgres_uri(str(settings.DATABASE_URL))
     with Connection[dict[str, Any]].connect(

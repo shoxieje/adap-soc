@@ -22,7 +22,7 @@ from ekyc.risk.replay.cli import DATA_ENV, FILE, main
 from ekyc.risk.replay.config import C1_CONFIG, load_c1
 from ekyc.risk.replay.prepare import CACHE_DIR, LABEL, load_part, prepare
 from ekyc.risk.replay.store import InMemoryAlertStore
-from ekyc.service import c1_thresholds, replay_aml_windows
+from ekyc.service.monitoring import c1_thresholds, replay_aml_windows
 from tests.unit.test_aml_replay_window import FORMATS, FX, HEADER, _model
 
 THRESHOLD = (

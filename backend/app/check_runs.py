@@ -1,4 +1,4 @@
-"""Recording check runs in the `checkrun` table: the app's `CheckRunRecorder` (ekyc.service)."""
+"""Recording check runs in the `checkrun` table: the app's `CheckRunRecorder` (`ekyc.service.onboarding`)."""
 
 import hashlib
 import json

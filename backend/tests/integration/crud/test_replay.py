@@ -16,7 +16,7 @@ from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.aml.model import AmlModel
 from ekyc.risk.replay.config import C1Config
 from ekyc.risk.replay.prepare import DayFrames
-from ekyc.service import c1_thresholds
+from ekyc.service.monitoring import c1_thresholds
 from tests.unit.test_aml_replay_window import FX, _model
 from tests.unit.test_replay_cli import THRESHOLD, _csv
 

@@ -6,7 +6,7 @@ Run it through `eval/replay_aml.py`:
 
 This package may not import the service layer (it imports policy; import-linter S-13 and the
 decision-writers contract), so `main` takes what it needs from there as arguments: `replay`
-(`ekyc.service.replay_aml_windows`), `thresholds` (the C1 thresholds) and `store`. The entry
+(`ekyc.service.monitoring.replay_aml_windows`), `thresholds` (the C1 thresholds) and `store`. The entry
 script wires them, and is the one place that changes when the alert table's store exists.
 
 Exit 0: the replay ran, also when the model is missing (every sender gets a CHECK_ERROR alert,

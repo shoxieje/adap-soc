@@ -30,7 +30,7 @@ from ekyc.risk.aml.split import SOURCE
 from ekyc.risk.replay.clock import DayKind, day_kind, next_day, offset_days
 from ekyc.risk.replay.config import load_c1, load_model
 from ekyc.risk.replay.prepare import DayFrames
-from ekyc.service import c1_thresholds, replay_aml_windows
+from ekyc.service.monitoring import c1_thresholds, replay_aml_windows
 from ekyc.weights import weights_dir
 
 DATA_ENV = "IBM_AML_DIR"  # the folder holding HI-Small_Trans.csv, as the replay command reads it

@@ -16,7 +16,7 @@ from ekyc.checks.base import StubCheck
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.planner import PlannerAction
 from ekyc.contracts.thresholds import CheckThreshold
-from ekyc.service import run_check, run_onboarding
+from ekyc.service.onboarding import run_check, run_onboarding
 from ekyc.storage.fields import FieldCipher, id_number_hash
 
 INP = CheckInput(

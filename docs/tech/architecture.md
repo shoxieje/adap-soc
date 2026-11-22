@@ -9,7 +9,7 @@ LLMs sit on the **control and explanation path only**. Every number comes from a
 The system diagram is in [architecture_diagram.md](../architecture_diagram.md#sơ-đồ-hệ-thống).
 
 ## 2. Components
-> **Paths in the repo:** the domain paths below are subpackages of one Python package, `backend/ekyc/` (so `policy/` is `backend/ekyc/policy/`). `web/` is `frontend/`, `api/` is `backend/app/` (from the template), and `eval/`, `data/`, `deploy/` are at the repo root. `backend/ekyc/service.py` is the service layer that the API and the batch runner both call. It injects checks and tools into the agent and runs the policy **after** the graph, so the agent package never imports policy code.
+> **Paths in the repo:** the domain paths below are subpackages of one Python package, `backend/ekyc/` (so `policy/` is `backend/ekyc/policy/`). `web/` is `frontend/`, `api/` is `backend/app/` (from the template), and `eval/`, `data/`, `deploy/` are at the repo root. `backend/ekyc/service/` (`onboarding.py`, `monitoring.py`) is the service layer that the API and the batch runner both call. It injects checks and tools into the agent and runs the policy **after** the graph, so the agent package never imports policy code.
 
 | Component | Responsibility | Tech | Owner | Path |
 |---|---|---|---|---|
@@ -221,7 +221,7 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
 | Nightly evals | Run on the host (cron) against `main`, not on hosted CI runners: the models and datasets are too large for them |
 | Environments | `local` (compose) until W5; `prod-demo` (the host) from W5, deployed by the manual workflow. |
 | Retries | Every write is idempotent (D-039): a route that changes state takes an `Idempotency-Key` and runs through `app.api.idempotency.once()`; the browser sends it through `sendOnce()`, which retries a lost answer with the same key. A retry replays the first answer and never does the work twice. `tests/safety/test_idempotent_writes.py` fails on a write route without the key |
-| Onboarding latency | Every check run is a `checkrun` row (`ekyc.service.run_check`) with `latency_ms`, per-stage `timings_ms`, `cold_start` and a `trace_id` shared by one onboarding run, plus one JSON log line (`ekyc.checks`, no field values); p50 / p95 per check and stage come from that table, warm runs only; end-to-end target **TBD** in W5 |
+| Onboarding latency | Every check run is a `checkrun` row (`ekyc.service.onboarding.run_check`) with `latency_ms`, per-stage `timings_ms`, `cold_start` and a `trace_id` shared by one onboarding run, plus one JSON log line (`ekyc.checks`, no field values); p50 / p95 per check and stage come from that table, warm runs only; end-to-end target **TBD** in W5 |
 | Background jobs | Procrastinate on the same Postgres (D-046): the api enqueues, a worker runs. `worker-monitor` plays the AML replay one business day per job (`app/jobs.py`, `app/replay.py`); the api never loads a model |
 | Batch mode | `eval/run_batch.py` calls the **same service layer** as the API (no UI), with LLM-response caching and fixed seeds |
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |

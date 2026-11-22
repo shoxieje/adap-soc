@@ -20,7 +20,7 @@ from ekyc.risk.aml.model import inputs
 from ekyc.risk.replay.config import C1_CONFIG, C1Config, load_c1, load_model
 from ekyc.risk.replay.store import InMemoryAlertStore
 from ekyc.risk.replay.window import windows
-from ekyc.service import c1_thresholds, replay_aml_windows
+from ekyc.service.monitoring import c1_thresholds, replay_aml_windows
 from tests.unit.test_aml_replay_window import CFG, FX, _frame, _model
 
 

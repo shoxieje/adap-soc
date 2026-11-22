@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 from app.core.config import settings
 from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
 from ekyc.contracts.decision import Decision
-from ekyc.service import run_onboarding
+from ekyc.service.onboarding import run_onboarding
 
 
 def test_the_postgres_checkpointer_keeps_the_case_state() -> None:

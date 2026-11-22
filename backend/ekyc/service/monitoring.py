@@ -1,151 +1,22 @@
-"""The service layer: the one place that wires the agent, the checks and the policy together.
-
-The API routes and `eval/run_batch.py` both call this, so the batch run exercises the same code
-path as the deployed app (architecture §8). The agent never imports this module (S-13).
-"""
+"""Transaction monitoring service flow: wires #12 AML scoring, T1 policy and alert storage."""
 
 import hashlib
-import logging
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from functools import partial
 from typing import Protocol
 
 import pandas as pd
-from langgraph.checkpoint.base import BaseCheckpointSaver
 
-from ekyc.agent.llm import DisabledLLM, LLMClient, ObservedLLM
-from ekyc.agent.onboarding.graph import build_onboarding_graph
-from ekyc.checks.base import Check, check_result
-from ekyc.checks.person.duplicate import FaceIndex, face_index_scope
-from ekyc.checks.registry import ONBOARDING_CHECKS
 from ekyc.contracts.alert import Alert, AlertExplanation
-from ekyc.contracts.check import CheckInput, CheckResult
-from ekyc.contracts.decision import Decision
-from ekyc.contracts.thresholds import CheckThreshold, Thresholds
+from ekyc.contracts.check import CheckResult
+from ekyc.contracts.thresholds import Thresholds
 from ekyc.observe import observe
-from ekyc.policy.engine import (
-    POLICY_CODE_VERSION,
-    RetakeRequest,
-    evaluate,
-    t1_flags,
-    transaction_alert,
-)
-from ekyc.policy.thresholds import load_thresholds, thresholds_fingerprint
+from ekyc.policy.engine import t1_flags, transaction_alert
 from ekyc.risk.aml.model import AmlModel
 from ekyc.risk.replay.config import C1Config
 from ekyc.risk.replay.window import AlertCandidate, score_window, windows
 from ekyc.timing import Timer
-from ekyc.trace import trace_scope
-
-log = logging.getLogger("ekyc.checks")
-
-
-class CheckRunRecorder(Protocol):
-    """Where check runs go (the `checkrun` table). One row per run, never updated: a re-run is
-    a new row. The app's implementation adds rows to the request's session and does not
-    commit (D-039)."""
-
-    def record(
-        self,
-        inp: CheckInput,
-        cfg: CheckThreshold,
-        result: CheckResult,
-        *,
-        trace_id: str,
-    ) -> None: ...
-
-
-def run_check(
-    check: Check,
-    inp: CheckInput,
-    cfg: CheckThreshold,
-    *,
-    recorder: CheckRunRecorder | None,
-) -> CheckResult:
-    """Run one check, log it and record it: the only way the service runs a check.
-
-    A check that raises (a bug, not a `CheckFailure`) becomes an `error` result with
-    CHECK_CRASHED, so the case goes to review instead of failing the request. The log lines
-    are `observe`'s: no field values and no exception message, only the exception type and
-    the file and line where it was raised.
-    """
-    with observe(
-        "check.run", logger=log, case_id=inp.subject_id, check=check.name
-    ) as o:
-        try:
-            result = check.run(inp, cfg)
-        except Exception as e:
-            o.crashed(e)
-            result = check_result(
-                check.name,
-                cfg,
-                o.timer,
-                status="error",
-                score=None,
-                reasons=["CHECK_CRASHED"],
-                evidence={},
-                model_version="unknown",
-            )
-        o.note(
-            check=result.check,
-            status=result.status,
-            score=result.score,
-            latency_ms=result.latency_ms,
-            timings_ms=result.timings_ms,
-            model_version=result.model_version,
-        )
-        if recorder is not None:
-            recorder.record(inp, cfg, result, trace_id=o.trace_id)
-        return result
-
-
-def run_onboarding(
-    case_id: str,
-    *,
-    as_of: date,
-    card_retakes: int,
-    llm: LLMClient | None = None,
-    thresholds: Thresholds | None = None,
-    recorder: CheckRunRecorder | None = None,
-    face_index: FaceIndex | None = None,
-    checkpointer: BaseCheckpointSaver[str] | None = None,
-) -> Decision | RetakeRequest:
-    """`as_of` is the day of the card capture: the API passes the capture date, the batch
-    runner the applicant set's date, so a rerun gives the same outcome on any day.
-    `card_retakes` is how many card retakes policy R1b already asked for in this case.
-    `face_index` is where #9 searches and enrols faces (`app.face_index.SqlFaceIndex`);
-    without one #9 returns `error`. `checkpointer` keeps the graph state per case (the case id
-    is the thread): `PostgresSaver` with `onboarding_checkpoint_serializer()`."""
-    th = thresholds if thresholds is not None else load_thresholds()
-
-    def run_one(name: str, subject_id: str) -> CheckResult:
-        return run_check(
-            ONBOARDING_CHECKS[name],
-            CheckInput(subject_id=subject_id, as_of=as_of),
-            th.checks[name],
-            recorder=recorder,
-        )
-
-    graph = build_onboarding_graph(
-        check_order=list(ONBOARDING_CHECKS),
-        run_check=run_one,
-        llm=ObservedLLM(llm if llm is not None else DisabledLLM()),
-        checkpointer=checkpointer,
-    )
-    with trace_scope(), face_index_scope(face_index):
-        final = graph.invoke(
-            {"case_id": case_id, "results": [], "next_action": None},
-            config={"recursion_limit": 100, "configurable": {"thread_id": case_id}},
-        )
-    version = f"{POLICY_CODE_VERSION}+{thresholds_fingerprint(th)[:12]}"
-    return evaluate(
-        case_id,
-        final["results"],
-        th,
-        card_retakes=card_retakes,
-        policy_version=version,
-    )
 
 
 class AlertStore(Protocol):

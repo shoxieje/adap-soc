@@ -1,4 +1,4 @@
-"""The rules every `AlertStore` keeps (`ekyc.service.AlertStore`), run against each store.
+"""The rules every `AlertStore` keeps (`ekyc.service.monitoring.AlertStore`), run against each store.
 
 To put another in-memory store under the same rules: write a factory like `_in_memory` that
 returns a `StoreUnderTest` for it and add it to `STORES`. A store that needs Postgres runs the

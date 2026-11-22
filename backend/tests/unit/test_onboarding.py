@@ -11,7 +11,7 @@ from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.planner import PlannerAction
 from ekyc.eval.batch import run_batch
-from ekyc.service import run_onboarding
+from ekyc.service.onboarding import run_onboarding
 
 T = TypeVar("T", bound=BaseModel)
 ORDER = ["quality_gate", "ocr", "face_match"]

@@ -13,7 +13,7 @@ from app.models import FACE_EMBEDDING_DIM, CheckRun, FaceEmbedding
 from ekyc.checks.base import StubCheck
 from ekyc.contracts.check import CheckInput
 from ekyc.contracts.thresholds import CheckThreshold
-from ekyc.service import run_check
+from ekyc.service.onboarding import run_check
 from ekyc.storage.fields import id_number_hash
 from tests.integration.utils.user import create_random_user
 

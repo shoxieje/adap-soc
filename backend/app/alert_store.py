@@ -1,4 +1,4 @@
-"""The `alert` table as the replay's `AlertStore` (ekyc.service).
+"""The `alert` table as the replay's `AlertStore` (`ekyc.service.monitoring`).
 
 One store per replay run (`run_id`). The rules are the ones `AlertStore` states and
 `tests/unit/test_alert_store_contract.py` checks: one alert per account and window; a scored

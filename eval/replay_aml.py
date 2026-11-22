@@ -14,7 +14,7 @@ import sys
 from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.replay.cli import main
 from ekyc.risk.replay.store import InMemoryAlertStore
-from ekyc.service import c1_thresholds, replay_aml_windows
+from ekyc.service.monitoring import c1_thresholds, replay_aml_windows
 
 if __name__ == "__main__":
     sys.exit(
