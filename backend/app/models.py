@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -13,6 +13,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel
@@ -369,3 +370,28 @@ class AlertRow(SQLModel, table=True):
         if self.explanation is None:
             return None
         return AlertExplanation.model_validate(self.explanation)
+
+
+class BusinessClock(SQLModel, table=True):
+    """One AML replay run: which data day it has played, and the whole-day offset from the
+    file's dates to the business dates the screens show (`ekyc.risk.replay.clock`). One run
+    is current; a reset starts a new one."""
+
+    __tablename__ = "business_clock"
+    __table_args__ = (
+        Index(
+            "ix_business_clock_one_current",
+            "is_current",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
+    )
+
+    run_id: str = Field(primary_key=True, max_length=64)
+    offset_days: int
+    last_day: date | None = None  # the last data day played; None before the first
+    is_current: bool
+    started_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    advanced_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))

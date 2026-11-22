@@ -28,6 +28,7 @@ import pandas as pd
 
 from ekyc.risk.aml import data
 from ekyc.risk.aml.data import MANIFEST, Part, load_hismall, load_manifest, rows_in
+from ekyc.risk.replay.clock import day_kind
 
 LABEL = "is_laundering"
 ACCOUNTS = ("from_account", "to_account")
@@ -158,3 +159,31 @@ def clear_cache(cache_dir: Path) -> int:
     for f in files:
         f.unlink()
     return len(files)
+
+
+class DayFrames:
+    """One replay day's prepared rows. The part holding the day is loaded once (from the
+    cache when it is there) and kept, so each later day is a filter, not a file read.
+
+    `split=False` reads the whole file as one part (`all`): for a file that is not the full
+    HI-Small, as the CLI's `--part all`."""
+
+    def __init__(
+        self, source: Path, *, cache_dir: Path | None = CACHE_DIR, split: bool = True
+    ) -> None:
+        self.source, self.cache_dir, self.split = source, cache_dir, split
+        self._parts: dict[str, pd.DataFrame] = {}
+
+    def __call__(self, day: date) -> pd.DataFrame:
+        part: Part | Literal["all"] = (
+            ("val" if day_kind(day) == "validation" else "test")
+            if self.split
+            else "all"
+        )
+        if part not in self._parts:
+            self._parts[part] = load_part(
+                self.source, part, cache_dir=self.cache_dir
+            ).df
+        df = self._parts[part]
+        rows: pd.DataFrame = df[df["at"].dt.floor("D") == pd.Timestamp(day)]
+        return rows
