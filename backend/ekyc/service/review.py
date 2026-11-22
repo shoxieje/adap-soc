@@ -1,5 +1,6 @@
 """Human-review service flow: records a reviewer Decision and closes a review case."""
 
+from ekyc.audit.log import AuditLog
 from ekyc.contracts.case import Case
 from ekyc.contracts.decision import (
     ACTION_OUTCOME,
@@ -29,6 +30,7 @@ def record_reviewer_decision(
     flags: list[Flag] | None = None,
     rule_trace: list[RuleHit] | None = None,
     policy_version: str = POLICY_CODE_VERSION,
+    audit: AuditLog | None = None,
 ) -> tuple[Case, Decision, str]:
     """Validate case state, record the append-only reviewer `Decision`, and close `case_id`."""
     with observe(
@@ -52,5 +54,18 @@ def record_reviewer_decision(
         )
         decision_id = decisions.record(decision)
         updated = cases.mark_decided(case_id, decision_id)
+        if audit is not None:
+            audit.append(
+                actor=f"reviewer:{reviewer_id}",
+                event_type="reviewer.decided",
+                payload={
+                    "case_id": case_id,
+                    "decision_id": decision_id,
+                    "action": action,
+                    "outcome": decision.outcome,
+                    "reason_code": reason_code,
+                },
+                trace_id=o.trace_id,
+            )
         o.note(outcome=decision.outcome, decision_id=decision_id)
         return updated, decision, decision_id

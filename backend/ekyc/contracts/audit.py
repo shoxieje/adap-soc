@@ -16,5 +16,7 @@ class AuditEvent(BaseModel):
     type: str  # e.g. "check.completed", "policy.decided", "reviewer.decided"
     # reference to the stored payload, never raw images or full ID numbers
     payload_ref: str
+    payload_hash: str
+    trace_id: str | None = None
     prev_hash: str
     hash: str

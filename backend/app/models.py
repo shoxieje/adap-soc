@@ -7,6 +7,7 @@ from pgvector.sqlalchemy import Vector
 from pydantic import EmailStr, model_validator
 from sqlalchemy import (
     JSON,
+    BigInteger,
     CheckConstraint,
     Column,
     DateTime,
@@ -21,6 +22,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel
 
 from ekyc.contracts.alert import Alert, AlertExplanation, InvestigationNote
+from ekyc.contracts.audit import AuditEvent
 from ekyc.contracts.case import Case
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision
@@ -551,3 +553,44 @@ class InvestigationNoteRow(SQLModel, table=True):
         return InvestigationNote.model_validate(
             self.model_dump(exclude={"run_id", "created_at"}, mode="python")
         )
+
+
+# ---- Tamper-evident hash-chained audit log ------------------------------------------------
+
+
+class AuditPayloadRow(SQLModel, table=True):
+    """Detached JSONB payloads referenced by `audit_event.payload_ref` (PDPA-erasable)."""
+
+    __tablename__ = "audit_payload"
+
+    payload_ref: str = Field(primary_key=True, max_length=64)
+    payload: dict[str, Any] | None = Field(
+        default=None, sa_column=Column(JSONB, nullable=True)
+    )
+    erased_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+
+class AuditEventRow(SQLModel, table=True):
+    """One hash-chained link in the append-only audit log (gapless `seq`, no SERIAL)."""
+
+    __tablename__ = "audit_event"
+
+    seq: int = Field(
+        sa_column=Column(BigInteger, primary_key=True, autoincrement=False)
+    )
+    at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+    actor: str = Field(max_length=64)
+    type: str = Field(max_length=64)
+    payload_ref: str = Field(
+        foreign_key="audit_payload.payload_ref", max_length=64, unique=True
+    )
+    payload_hash: str = Field(max_length=64)
+    trace_id: str | None = Field(default=None, max_length=32, index=True)
+    prev_hash: str = Field(max_length=64)
+    hash: str = Field(max_length=64)
+
+    def to_audit_event(self) -> AuditEvent:
+        return AuditEvent.model_validate(self.model_dump(mode="python"))

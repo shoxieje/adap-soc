@@ -70,7 +70,7 @@ eval-l2: ## End-to-end batch: make eval-l2 SET=applicants-v1.0
 	@echo "eval-l2 SET=$(SET): NOT BUILT YET (eval/run_batch.py v0 is a W1 M2 item; input from data/gen_applicants.py, M1)."
 
 verify-audit: ## Verify the audit hash chain and name the first broken link (S-15)
-	@echo "verify-audit: NOT BUILT YET (owner: M2, W4)."
+	$(UV) python -m ekyc.audit.verify
 
 final-checkpoint: eval-l1-all eval-l2-default eval-l3 verify-audit ## L1 + L2 + L3 + audit replay, one report
 	@echo "final-checkpoint: NOT BUILT YET: the report generator (M2) combines the parts above."

@@ -1,9 +1,7 @@
 # audit
 
-**Owner:** M2. Not built yet (W2).
+**Owner:** M2.
 
-Append-only, hash-chained `AuditEvent`s for every graph node, tool call, policy run and reviewer
-action; `verify-audit` names the first broken link (S-11, S-15, E6).
+Hash-chained append-only audit log (`log.py`) and Postgres verifier CLI (`verify.py`, invoked by `make verify-audit`, S-11, S-15, E6). `app/stores/audit.py` provides `SqlAuditLog` over `audit_event` and PDPA-erasable `audit_payload` serialized with `pg_advisory_xact_lock`.
 
-**Contract:** `ekyc/contracts/audit.py`. Payloads are stored by reference; no raw images or full
-ID numbers in the log.
+**Contract:** `ekyc/contracts/audit.py`. Payloads live in `audit_payload` referenced by `payload_ref` and `payload_hash`; `erase_payload()` sets the JSONB column to `NULL` without breaking `verify_chain()`. No raw images or full ID numbers in the log.

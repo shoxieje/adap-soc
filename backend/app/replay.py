@@ -21,6 +21,7 @@ from sqlmodel import Session, col, select
 
 from app.alert_store import SqlAlertStore
 from app.models import AlertRow, BusinessClock, get_datetime_utc
+from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.thresholds import Thresholds
@@ -146,13 +147,41 @@ def advance_to(
             )
             cases = SqlCaseStore(session)
             opened_at = get_datetime_utc()
-            for alert in opened:
-                cases.open_for_alert(
+            cases_opened = sum(
+                1
+                for alert in opened
+                if cases.open_for_alert(
                     run_id=run_id, alert_id=alert.alert_id, opened_at=opened_at
-                )
-        clock.last_day, clock.advanced_at = day, get_datetime_utc()
-        session.add(clock)
-        session.flush()
+                )[1]
+            )
+            clock.last_day, clock.advanced_at = day, get_datetime_utc()
+            session.add(clock)
+            session.flush()
+            day_start = pd.Timestamp(day).to_pydatetime()
+            day_total, day_errors = session.exec(
+                select(
+                    func.count(),
+                    func.count().filter(col(AlertRow.flag) == "CHECK_ERROR"),
+                ).where(AlertRow.run_id == run_id, AlertRow.window_start == day_start)
+            ).one()
+            SqlAuditLog(session).append(
+                actor="system:replay",
+                event_type="replay.day_advanced",
+                payload={
+                    "run_id": run_id,
+                    "day": day.isoformat(),
+                    "business_date": (
+                        day + timedelta(days=clock.offset_days)
+                    ).isoformat(),
+                    "kind": day_kind(day),
+                    "alerts": day_total,
+                    "check_error_alerts": day_errors,
+                    "cases_opened": cases_opened,
+                    "model_version": model_version,
+                },
+                trace_id=trace_id,
+            )
+            session.flush()
     start = pd.Timestamp(day).to_pydatetime()
     total, errors = session.exec(
         select(
