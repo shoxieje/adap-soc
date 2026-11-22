@@ -18,12 +18,16 @@ import pandas as pd
 import pytest
 import xgboost as xgb
 
+from ekyc.checks.base import CheckFailure
 from ekyc.contracts.alert import FeatureContribution
+from ekyc.contracts.check import CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.risk.aml import train as train_module
 from ekyc.risk.aml.data import Part, load_hismall, make_split, rows_in
-from ekyc.risk.aml.model import MODEL_INPUTS, AmlModel, ModelUnavailable, inputs, save
+from ekyc.risk.aml.model import MODEL_INPUTS, AmlModel, inputs, pinned, save
 from ekyc.risk.aml.train import operating_point, run, train
+from ekyc.risk.replay.config import C1Config, load_model
+from ekyc.timing import Timer
 
 
 def test_a_contribution_is_a_feature_its_value_and_its_shap_and_nothing_else() -> None:
@@ -100,6 +104,10 @@ def test_training_learns_the_synthetic_rule_and_early_stops_on_validation() -> N
     assert result.booster.num_boosted_rounds() == result.best_iteration + 1
 
 
+def _load(root: Path, sha: str, run: str = "aml-1/r01") -> AmlModel:
+    return pinned(run, sha, root=root).get(Timer())
+
+
 def test_the_same_seed_gives_the_same_model_bytes() -> None:
     first, *_ = _fit()
     second, *_ = _fit()
@@ -113,7 +121,7 @@ def test_a_saved_model_loads_only_as_the_pinned_file_and_scores_like_the_booster
     run = tmp_path / "aml-1" / "r01"
     sha = save(booster, run)
     assert sha == hashlib.sha256((run / "model.json").read_bytes()).hexdigest()
-    model = AmlModel.load(run, sha)
+    model = _load(tmp_path, sha)
     assert model.model_version == "aml-1/r01"
     scores = model.score(x_val)
     assert scores.shape == (len(x_val),) and ((scores > 0) & (scores < 1)).all()
@@ -126,7 +134,7 @@ def test_the_shap_terms_and_the_bias_add_up_to_the_models_margin(
 ) -> None:
     booster, _, x_val, _ = _fit()
     sha = save(booster, tmp_path / "aml-1" / "r01")
-    model = AmlModel.load(tmp_path / "aml-1" / "r01", sha)
+    model = _load(tmp_path, sha)
     contribs = model.contributions(x_val)
     assert contribs.shape == (
         len(x_val),
@@ -141,7 +149,7 @@ def test_top_contributions_are_the_k_largest_by_size_with_their_values(
 ) -> None:
     booster, _, x_val, _ = _fit()
     sha = save(booster, tmp_path / "aml-1" / "r01")
-    model = AmlModel.load(tmp_path / "aml-1" / "r01", sha)
+    model = _load(tmp_path, sha)
     rows = x_val.iloc[:5]
     top = model.top_contributions(rows, k=3)
     contribs = model.contributions(rows)[:, :-1]
@@ -164,9 +172,11 @@ def test_top_contributions_are_the_k_largest_by_size_with_their_values(
 
 
 def test_a_missing_model_is_an_error_result_never_a_pass(tmp_path: Path) -> None:
-    with pytest.raises(ModelUnavailable) as err:
-        AmlModel.load(tmp_path / "aml-1" / "r01", "0" * 64)
-    result = err.value.to_result(CFG)
+    with pytest.raises(CheckFailure) as err:
+        _load(tmp_path, "0" * 64)
+    assert err.value.code == "MODEL_MISSING"
+    result = load_model(C1Config("aml-1/r01", "0" * 64, 0.5), tmp_path, CFG)
+    assert isinstance(result, CheckResult)
     assert (result.check, result.status, result.reasons) == (
         "aml",
         "error",
@@ -179,10 +189,9 @@ def test_a_file_that_is_not_the_pinned_one_is_an_error_result(tmp_path: Path) ->
     booster, *_ = _fit()
     run = tmp_path / "aml-1" / "r01"
     save(booster, run)
-    with pytest.raises(ModelUnavailable) as err:
-        AmlModel.load(run, "f" * 64)
+    with pytest.raises(CheckFailure) as err:
+        _load(tmp_path, "f" * 64)
     assert err.value.code == "MODEL_HASH_MISMATCH"
-    assert err.value.to_result(CFG).status == "error"
 
 
 def test_a_pinned_file_that_is_not_a_model_is_an_error_result(tmp_path: Path) -> None:
@@ -190,15 +199,15 @@ def test_a_pinned_file_that_is_not_a_model_is_an_error_result(tmp_path: Path) ->
     run.mkdir(parents=True)
     (run / "model.json").write_bytes(b"not a model")
     sha = hashlib.sha256(b"not a model").hexdigest()
-    with pytest.raises(ModelUnavailable) as err:
-        AmlModel.load(run, sha)
+    with pytest.raises(CheckFailure) as err:
+        _load(tmp_path, sha)
     assert err.value.code == "MODEL_UNREADABLE"
 
 
 def test_scoring_needs_every_input_and_never_a_nan(tmp_path: Path) -> None:
     booster, _, x_val, _ = _fit()
     sha = save(booster, tmp_path / "aml-1" / "r01")
-    model = AmlModel.load(tmp_path / "aml-1" / "r01", sha)
+    model = _load(tmp_path, sha)
     with pytest.raises(ValueError, match="missing inputs"):
         model.score(x_val.drop(columns=[MODEL_INPUTS[0]]))
     nan = x_val.iloc[:2].copy()
@@ -276,7 +285,7 @@ def test_a_run_writes_the_model_and_a_manifest_that_pins_it(tmp_path: Path) -> N
     # the operating point: re-score val with the model as served and count by hand
     df = _frame()
     val = df[(df["at"] >= "2022-09-05") & (df["at"] < "2022-09-07")]
-    scores = AmlModel.load(run_dir, model_sha).score(inputs(val, FX))
+    scores = _load(tmp_path, model_sha).score(inputs(val, FX))
     op = manifest["val"]["operating_point"]
     flagged = scores >= op["threshold"]
     legit = val["is_laundering"].to_numpy() == 0
@@ -332,7 +341,7 @@ def test_an_amount_in_us_dollars_never_reaches_an_explanation_but_its_shap_does(
     x_val, y_val = data(1500, 2)
     booster = train(x_train, y_train, x_val, y_val, spw=5.0, rounds=40).booster
     sha = save(booster, tmp_path / "aml-1" / "r01")
-    model = AmlModel.load(tmp_path / "aml-1" / "r01", sha)
+    model = _load(tmp_path, sha)
     top = model.top_contributions(x_val.iloc[:20], k=len(MODEL_INPUTS))
     shown = [t for terms in top for t in terms[:3]]
     assert any(t.feature in usd for t in shown)  # the rule is exercised, not skipped

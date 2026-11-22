@@ -445,7 +445,7 @@ def test_a_missing_model_is_error_never_a_pass(scene: Scene, tmp_path: Path) -> 
         card_front=card(scene, [(STRAIGHT, 1)]), liveness_capture=clip(scene, ASKED)
     )
     res = check.run(refs, SAFER)
-    assert res.status == "error" and res.reasons == ["MODEL_UNAVAILABLE"]
+    assert res.status == "error" and res.reasons == ["MODEL_MISSING"]
 
 
 # ---- #9 duplicate face

@@ -22,8 +22,9 @@ import xgboost as xgb
 
 from ekyc.risk.aml.data import Part, load_hismall, load_manifest, rows_in
 from ekyc.risk.aml.fx import fx_sha256, load_fx
-from ekyc.risk.aml.model import MODEL_FILE, MODEL_INPUTS, AmlModel, inputs, save
+from ekyc.risk.aml.model import MODEL_FILE, MODEL_INPUTS, inputs, pinned, save
 from ekyc.risk.aml.split import SOURCE
+from ekyc.timing import Timer
 from ekyc.weights import weights_dir
 
 FloatArray = npt.NDArray[np.float64]
@@ -155,7 +156,8 @@ def run(
     model_dir = out_root / MODEL_ID
     run_dir = model_dir / _next_run(model_dir)
     model_sha = save(result.booster, run_dir)
-    model = AmlModel.load(run_dir, model_sha)  # what serving will load
+    # what serving will load, through the same pin
+    model = pinned(f"{MODEL_ID}/{run_dir.name}", model_sha, root=out_root).get(Timer())
     op = operating_point(model.score(x["val"]), y["val"], far=FALSE_ALARM_RATE)
     record = {
         "model_id": MODEL_ID,

@@ -7,9 +7,11 @@
 The load is timed as the `model_load` stage of the check's Timer, so a cold start shows in
 `timings_ms` (and the latency figures can leave it out).
 
-The file is `weights_dir()/<model_id>/<run>/<filename>`. A missing file or a hash mismatch
-or a loader that raises gives CheckFailure("MODEL_UNAVAILABLE"), so the check returns `error`, never a pass, and the
-file is never handed to the loader. The loader must not execute code from the file (no pickle).
+The file is `weights_dir()/<model_id>/<run>/<filename>`. A file that cannot be used is a
+`CheckFailure`, so the check returns `error`, never a pass: MODEL_MISSING (no file),
+MODEL_HASH_MISMATCH (another file; never handed to the loader), MODEL_UNREADABLE (it cannot be
+read, or the loader raises). The loader must not execute code from the file (no pickle). Every
+pinned model, the #12 XGBoost included, loads through here.
 """
 
 import hashlib
@@ -54,12 +56,14 @@ class PinnedModel[T]:
             with t.stage("model_load"):  # the hash too: it is part of the cold start
                 try:
                     digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                except FileNotFoundError:
+                    raise CheckFailure("MODEL_MISSING") from None
                 except OSError:
-                    raise CheckFailure("MODEL_UNAVAILABLE")
+                    raise CheckFailure("MODEL_UNREADABLE") from None
                 if digest != self.sha256:
-                    raise CheckFailure("MODEL_UNAVAILABLE")
+                    raise CheckFailure("MODEL_HASH_MISMATCH")
                 try:
                     self._model = self._loader(path)
                 except Exception:  # corrupt file matching its hash, runtime mismatch
-                    raise CheckFailure("MODEL_UNAVAILABLE")
+                    raise CheckFailure("MODEL_UNREADABLE") from None
             return self._model

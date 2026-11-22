@@ -11,9 +11,11 @@ from pathlib import Path
 
 import yaml
 
+from ekyc.checks.base import CheckFailure, check_result
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
-from ekyc.risk.aml.model import AmlModel, ModelUnavailable
+from ekyc.risk.aml.model import AmlModel, pinned
+from ekyc.timing import Timer
 
 C1_CONFIG = Path(__file__).with_name("c1_aml.yaml")
 _RUN = re.compile(r"^[a-z0-9-]+/r[0-9]+$")
@@ -47,7 +49,17 @@ def load_model(
     cfg: C1Config, weights_root: Path, check_cfg: CheckThreshold
 ) -> AmlModel | CheckResult:
     """The pinned model, or the `error` result T1 turns into a `CHECK_ERROR` alert."""
+    t = Timer()
     try:
-        return AmlModel.load(weights_root / cfg.run, cfg.model_sha256)
-    except ModelUnavailable as unavailable:
-        return unavailable.to_result(check_cfg)
+        return pinned(cfg.run, cfg.model_sha256, root=weights_root).get(t)
+    except CheckFailure as unavailable:
+        return check_result(
+            "aml",
+            check_cfg,
+            t,
+            status="error",
+            score=None,
+            reasons=[unavailable.code],
+            evidence={},
+            model_version="unavailable",
+        )

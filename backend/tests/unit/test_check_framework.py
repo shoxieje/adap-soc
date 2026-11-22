@@ -154,11 +154,11 @@ def test_a_pinned_model_loads_once_and_times_the_load(tmp_path: Path) -> None:
     assert loads == [root / "FRG-1" / "r01" / "model.onnx"]
 
 
-def test_a_missing_weights_file_makes_the_model_unavailable(tmp_path: Path) -> None:
+def test_a_missing_weights_file_is_model_missing(tmp_path: Path) -> None:
     m = PinnedModel("FRG-1", "r01", "model.onnx", "0" * 64, lambda p: p, root=tmp_path)
     with pytest.raises(CheckFailure) as e:
         m.get(Timer())
-    assert e.value.code == "MODEL_UNAVAILABLE"
+    assert e.value.code == "MODEL_MISSING"
 
 
 def test_a_weights_file_with_another_hash_is_never_loaded(tmp_path: Path) -> None:
@@ -167,7 +167,7 @@ def test_a_weights_file_with_another_hash_is_never_loaded(tmp_path: Path) -> Non
     m = PinnedModel("FRG-1", "r01", "model.onnx", "0" * 64, loads.append, root=root)
     with pytest.raises(CheckFailure) as e:
         m.get(Timer())
-    assert e.value.code == "MODEL_UNAVAILABLE"
+    assert e.value.code == "MODEL_HASH_MISMATCH"
     assert loads == []
 
 
@@ -203,7 +203,7 @@ def test_a_missing_or_broken_image_is_unreadable(
     assert e.value.code == "IMAGE_UNREADABLE"
 
 
-def test_a_loader_that_fails_makes_the_model_unavailable(tmp_path: Path) -> None:
+def test_a_loader_that_fails_makes_the_model_unreadable(tmp_path: Path) -> None:
     root, sha = _weights(tmp_path)
 
     def broken(_path: Path) -> str:
@@ -212,4 +212,4 @@ def test_a_loader_that_fails_makes_the_model_unavailable(tmp_path: Path) -> None
     m = PinnedModel("FRG-1", "r01", "model.onnx", sha, broken, root=root)
     with pytest.raises(CheckFailure) as e:
         m.get(Timer())
-    assert e.value.code == "MODEL_UNAVAILABLE"
+    assert e.value.code == "MODEL_UNREADABLE"

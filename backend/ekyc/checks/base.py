@@ -72,7 +72,7 @@ class CheckFailure(Exception):
     """The check could not score its input: an `error` result, never a pass.
 
     `code` becomes the result's reason, e.g. IMAGE_UNREADABLE, CARD_NOT_FOUND, NO_FACE,
-    MODEL_UNAVAILABLE.
+    MODEL_MISSING.
     """
 
     def __init__(self, code: str) -> None:

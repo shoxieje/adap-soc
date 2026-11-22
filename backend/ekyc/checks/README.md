@@ -17,10 +17,10 @@ the `cfg` it is given, never from a hard-coded number.
 | Piece | Where | What it does |
 |---|---|---|
 | `ScoredCheck` + `Score` | `base.py` | Implement `_score(inp, t) -> Score(value, reasons, evidence)`. The value is in [0, 1] for every check (a model with another range is mapped by the check: ArcFace cosine is clamped at 0); `run()` maps it to a status with `status_from_score()` and builds the result. A value outside [0, 1] is `error` with `SCORE_OUT_OF_RANGE` |
-| `CheckFailure(code)` | `base.py` | Raise it when the input cannot be scored (`IMAGE_UNREADABLE`, `CARD_NOT_FOUND`, `NO_FACE`, `MODEL_UNAVAILABLE`): the result is `error` with that reason |
+| `CheckFailure(code)` | `base.py` | Raise it when the input cannot be scored (`IMAGE_UNREADABLE`, `CARD_NOT_FOUND`, `NO_FACE`, `MODEL_MISSING`): the result is `error` with that reason |
 | `check_result()` | `base.py` | Builds the `CheckResult` for a check whose rules set the status directly (#3) |
 | `Timer` | `ekyc/timing.py` | `with t.stage("infer"):` gives `latency_ms` and `timings_ms` per stage |
-| `PinnedModel` | `pinned.py` | Weights pinned by run and SHA-256 (D-038), loaded lazily; `version` is the `model_version`; a missing or mismatched file, or a loader that raises, is `MODEL_UNAVAILABLE`; the hash and load are timed as the `model_load` stage; a lock makes concurrent cold calls load once |
+| `PinnedModel` | `pinned.py` | Weights pinned by run and SHA-256 (D-038), loaded lazily; `version` is the `model_version`; a missing file is `MODEL_MISSING`, another file `MODEL_HASH_MISMATCH` (never loaded), an unreadable one or a loader that raises `MODEL_UNREADABLE`; every pinned model loads through it, #12 included (`risk/aml/model.pinned`); the hash and load are timed as the `model_load` stage; a lock makes concurrent cold calls load once |
 | `load_image()` | `images.py` | An image from the store, upright and RGB, or `IMAGE_UNREADABLE` |
 
 **Contract:** returns a valid `CheckResult` (`ekyc/contracts/check.py`) even on failure (status

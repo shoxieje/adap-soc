@@ -5,7 +5,7 @@
 All four read the liveness capture (`CheckInput.refs["liveness_capture"]`, D-035); #5 also reads
 the card front (`refs["card_front"]`). Models are pinned by SHA-256 (D-038) and fetched with
 `uv run --directory backend python ../data/download/face_models.py`; a missing or mismatched
-file is `error` (MODEL_UNAVAILABLE), never a pass. Until a threshold is tuned the check reports
+file is `error` (MODEL_MISSING, MODEL_HASH_MISMATCH or MODEL_UNREADABLE), never a pass. Until a threshold is tuned the check reports
 its score with `error` / THRESHOLD_NOT_SET.
 
 | File | What |

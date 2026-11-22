@@ -29,11 +29,12 @@ from ekyc.contracts.thresholds import CheckThreshold, Thresholds
 from ekyc.policy.engine import t1_flags
 from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.aml.data import load_hismall
-from ekyc.risk.aml.model import MODEL_INPUTS, AmlModel, inputs, save
+from ekyc.risk.aml.model import MODEL_INPUTS, AmlModel, inputs, pinned, save
 from ekyc.risk.aml.rules import RULES
 from ekyc.risk.aml.train import train
 from ekyc.risk.replay.config import C1_CONFIG, C1Config, load_c1, load_model
 from ekyc.risk.replay.window import score_window, windows
+from ekyc.timing import Timer
 
 
 def _term() -> FeatureContribution:
@@ -105,7 +106,7 @@ def _model(root: Path, *, hot: bool = False) -> tuple[AmlModel, str]:
     result = train(x[:300], y[:300], x[300:], y[300:], spw=3.0, rounds=10)
     run = root / "aml-1" / "r01"
     sha = save(result.booster, run)
-    return AmlModel.load(run, sha), sha
+    return pinned("aml-1/r01", sha, root=root).get(Timer()), sha
 
 
 def test_windows_are_calendar_days_in_time_order() -> None:

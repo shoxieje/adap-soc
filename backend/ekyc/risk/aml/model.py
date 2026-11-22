@@ -1,9 +1,11 @@
 """#12 scorer: the trained XGBoost and its TreeSHAP, loaded only if it is the pinned file.
 
 A model is a run directory `data/weights/aml-1/<run>/` holding `model.json` (XGBoost's JSON,
-which loads without running code, D-038). `AmlModel.load(run_dir, sha256)` reads it only when
-the file's SHA-256 is the pinned one; a missing, unreadable or different file raises
-`ModelUnavailable`, which becomes a `CheckResult` with status `error`, never a pass.
+which loads without running code, D-038). `pinned(run, sha256)` is its `PinnedModel`, the one
+loader every pinned model uses: `.get(t)` reads the file only when its SHA-256 is the pinned
+one, and a missing, different or unreadable file raises `CheckFailure` (MODEL_MISSING,
+MODEL_HASH_MISMATCH, MODEL_UNREADABLE), which becomes a `CheckResult` with status `error`,
+never a pass.
 
 Inputs are `MODEL_INPUTS`: the `window_features` columns and the `velocity_rules` columns,
 all computed by the code training used. Contributions are XGBoost's own TreeSHAP
@@ -20,9 +22,8 @@ import numpy.typing as npt
 import pandas as pd
 import xgboost as xgb
 
+from ekyc.checks.pinned import PinnedModel
 from ekyc.contracts.alert import FeatureContribution
-from ekyc.contracts.check import CheckResult
-from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.risk.aml.features import FEATURES, window_features
 from ekyc.risk.aml.fx import usd_amounts
 from ekyc.risk.aml.rules import RULES, velocity_rules
@@ -31,28 +32,6 @@ MODEL_INPUTS: tuple[str, ...] = (*FEATURES, *RULES)
 MODEL_FILE = "model.json"
 MONEY_SUFFIX = "_usd_equiv"  # an amount through fx_v1: its value never leaves the model
 DIGITS = 6  # contributions are rounded to this many decimals, so the text never wobbles
-
-
-class ModelUnavailable(Exception):
-    """The pinned model cannot be used. `code` is the reason code of the error result."""
-
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-    def to_result(self, cfg: CheckThreshold) -> CheckResult:
-        return CheckResult(
-            check="aml",
-            score=None,
-            direction=cfg.direction,
-            threshold=cfg.threshold,
-            grey_zone=cfg.grey_zone,
-            status="error",
-            reasons=[self.code],
-            evidence={},
-            model_version="unavailable",
-            latency_ms=0,
-        )
 
 
 def inputs(part: pd.DataFrame, fx: dict[str, Decimal]) -> pd.DataFrame:
@@ -71,30 +50,28 @@ def save(booster: xgb.Booster, run_dir: Path) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _read(path: Path, model_version: str) -> AmlModel:
+    """The loader `pinned` hands `PinnedModel`: any failure here is MODEL_UNREADABLE."""
+    booster = xgb.Booster()
+    booster.load_model(bytearray(path.read_bytes()))
+    if booster.feature_names != list(MODEL_INPUTS):
+        raise ValueError("the model's inputs are not MODEL_INPUTS")
+    return AmlModel(booster, model_version)
+
+
+def pinned(run: str, sha256: str, *, root: Path | None = None) -> PinnedModel[AmlModel]:
+    """The #12 model of `run` ("<model id>/<run>", e.g. "aml-1/r02"), pinned by `sha256`,
+    under `root` (default `weights_dir()`)."""
+    model_id, name = run.split("/")
+    return PinnedModel(
+        model_id, name, MODEL_FILE, sha256, lambda path: _read(path, run), root=root
+    )
+
+
 @dataclass(frozen=True)
 class AmlModel:
     booster: xgb.Booster
     model_version: str  # "<model id>/<run>", e.g. "aml-1/r01"
-
-    @classmethod
-    def load(cls, run_dir: Path, sha256: str) -> AmlModel:
-        path = run_dir / MODEL_FILE
-        try:
-            data = path.read_bytes()
-        except FileNotFoundError:
-            raise ModelUnavailable("MODEL_MISSING") from None
-        except OSError:
-            raise ModelUnavailable("MODEL_UNREADABLE") from None
-        if hashlib.sha256(data).hexdigest() != sha256:
-            raise ModelUnavailable("MODEL_HASH_MISMATCH")
-        booster = xgb.Booster()
-        try:
-            booster.load_model(bytearray(data))
-        except xgb.core.XGBoostError:
-            raise ModelUnavailable("MODEL_UNREADABLE") from None
-        if booster.feature_names != list(MODEL_INPUTS):
-            raise ModelUnavailable("MODEL_UNREADABLE")
-        return cls(booster, f"{run_dir.parent.name}/{run_dir.name}")
 
     def _matrix(self, x: pd.DataFrame) -> xgb.DMatrix:
         missing = [c for c in MODEL_INPUTS if c not in x.columns]
