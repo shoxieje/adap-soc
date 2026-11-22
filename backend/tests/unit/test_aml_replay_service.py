@@ -12,38 +12,14 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from ekyc.contracts.alert import Alert, AlertExplanation
 from ekyc.contracts.check import CheckResult
 from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.aml.model import inputs
 from ekyc.risk.replay.config import C1_CONFIG, C1Config, load_c1, load_model
+from ekyc.risk.replay.store import InMemoryAlertStore
 from ekyc.risk.replay.window import windows
 from ekyc.service import c1_thresholds, replay_aml_windows
 from tests.unit.test_aml_replay_window import CFG, FX, _frame, _model
-
-
-class InMemoryAlertStore:
-    """An `AlertStore`: one alert per `(account_id, window_start)`; a scored alert replaces a
-    CHECK_ERROR one with no case open, nothing else replaces a stored alert."""
-
-    def __init__(self) -> None:
-        self.alerts: dict[tuple[str, datetime], Alert] = {}
-        self.explanations: dict[str, AlertExplanation] = {}
-
-    def open(self, alert: Alert, explanation: AlertExplanation | None) -> bool:
-        key = (alert.account_id, alert.window_start)
-        stored = self.alerts.get(key)
-        if stored is not None and (
-            stored.score is not None
-            or stored.case_id is not None
-            or alert.score is None
-        ):
-            return False
-        self.alerts[key] = alert
-        if explanation is not None:
-            assert alert.explanation_ref is not None
-            self.explanations[alert.explanation_ref] = explanation
-        return True
 
 
 def _c1() -> C1Config:
