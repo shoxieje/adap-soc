@@ -5,9 +5,19 @@ from typing import Any
 
 from pgvector.sqlalchemy import Vector
 from pydantic import EmailStr, model_validator
-from sqlalchemy import JSON, Column, DateTime, Index, LargeBinary, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Column,
+    DateTime,
+    Index,
+    LargeBinary,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel
 
+from ekyc.contracts.alert import Alert, AlertExplanation
 from ekyc.contracts.check import CheckResult
 
 
@@ -305,3 +315,57 @@ class FaceEmbedding(SQLModel, table=True):
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
     )
+
+
+# ---- Alerts (#12, policy T1) ---------------------------------------------------------------
+# One replay run (`run_id`) is one pass of the AML replay; a reset starts a new run, so the
+# same transactions replayed again never collide with the alerts of an earlier run.
+
+
+class AlertRow(SQLModel, table=True):
+    """One T1 alert of one replay run: every field of the `Alert` contract (`to_alert()` gives
+    it back exactly) and its explanation. The window times are the file's naive timestamps."""
+
+    __tablename__ = "alert"
+    __table_args__ = (
+        UniqueConstraint("run_id", "alert_id"),
+        UniqueConstraint("run_id", "account_id", "window_start"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    run_id: str = Field(max_length=64)
+    alert_id: str = Field(max_length=64)
+    account_id: str = Field(max_length=64)
+    counterparty_account_ids: list[str] = Field(
+        sa_column=Column(ARRAY(String), nullable=False)
+    )
+    # the file's naive timestamps (D-040), stored as they are
+    window_start: datetime = Field(sa_column=Column(DateTime(), nullable=False))
+    window_end: datetime = Field(sa_column=Column(DateTime(), nullable=False))
+    opened_at: datetime = Field(sa_column=Column(DateTime(), nullable=False))
+    transaction_ids: list[str] = Field(sa_column=Column(ARRAY(String), nullable=False))
+    score: float | None = None
+    threshold: float | None = None
+    velocity_rule_hits: list[str] = Field(
+        sa_column=Column(ARRAY(String), nullable=False)
+    )
+    explanation_ref: str | None = Field(default=None, max_length=128)
+    explanation: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    case_id: str | None = Field(default=None, max_length=64)
+    flag: str | None = Field(default=None, max_length=16)
+    error_reasons: list[str] = Field(sa_column=Column(ARRAY(String), nullable=False))
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+    def to_alert(self) -> Alert:
+        return Alert.model_validate(
+            self.model_dump(
+                exclude={"id", "run_id", "explanation", "created_at"}, mode="python"
+            )
+        )
+
+    def to_explanation(self) -> AlertExplanation | None:
+        if self.explanation is None:
+            return None
+        return AlertExplanation.model_validate(self.explanation)

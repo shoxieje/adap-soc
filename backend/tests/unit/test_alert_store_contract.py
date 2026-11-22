@@ -1,8 +1,9 @@
 """The rules every `AlertStore` keeps (`ekyc.service.AlertStore`), run against each store.
 
-To put another store (the alert table's) under the same rules: write a factory like
-`_in_memory` that returns a `StoreUnderTest` for it and add it to `STORES`. Nothing else in
-this file changes: every test below then runs against it too. `StoreUnderTest` is the store
+To put another in-memory store under the same rules: write a factory like `_in_memory` that
+returns a `StoreUnderTest` for it and add it to `STORES`. A store that needs Postgres runs the
+same tests from `tests/integration` with its own `sut` fixture, as the alert table's does
+(`tests/integration/crud/test_alert_store.py`). `StoreUnderTest` is the store
 plus three ways to look inside it, because `open` is the only method the store has.
 
 The rules: one alert per `(account_id, window_start)`; a scored alert is never replaced; a
