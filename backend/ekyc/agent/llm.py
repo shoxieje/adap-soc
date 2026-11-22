@@ -11,6 +11,8 @@ from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel
 
+from ekyc.observe import observe
+
 T = TypeVar("T", bound=BaseModel)
 
 
@@ -39,3 +41,34 @@ class DisabledLLM:
         self, *, prompt_id: str, data: Mapping[str, Any], schema: type[T]
     ) -> T:
         raise LLMUnavailable("LLM disabled")
+
+
+class ObservedLLM:
+    """Any `LLMClient`, with each call logged as `llm.call`: the prompt id, the schema, the
+    client, the outcome (`ok` or `fallback`) and the latency. Never the data sent or the answer
+    (eval-plan S-10). The service layer wraps every client it hands the agent in one."""
+
+    def __init__(self, inner: LLMClient) -> None:
+        self.inner = inner
+
+    def structured(
+        self, *, prompt_id: str, data: Mapping[str, Any], schema: type[T]
+    ) -> T:
+        failed: LLMUnavailable | None = None
+        with observe(
+            "llm.call",
+            prompt_id=prompt_id,
+            schema=schema.__name__,
+            client=type(self.inner).__name__,
+        ) as o:
+            try:
+                answer = self.inner.structured(
+                    prompt_id=prompt_id, data=data, schema=schema
+                )
+                o.note(outcome="ok")
+            except LLMUnavailable as e:  # expected: the caller falls back
+                o.note(outcome="fallback")
+                failed = e
+        if failed is not None:
+            raise failed
+        return answer

@@ -6,6 +6,8 @@ Synthetic data only; the model is the small one the window tests train (`hot`: m
 positive, so its scores reach the C1 threshold).
 """
 
+import json
+import logging
 from datetime import datetime
 from pathlib import Path
 
@@ -237,3 +239,22 @@ def test_two_accounts_never_share_an_alert_id(tmp_path: Path) -> None:
 
     assert len({a.alert_id for a in opened}) == len(opened) == 2
     assert all("/" not in a.alert_id for a in opened)
+
+
+def test_each_window_is_one_log_line_with_its_counts(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    model, _ = _model(tmp_path, hot=True)
+    th = c1_thresholds(load_thresholds(), _c1())
+    store = InMemoryAlertStore()
+    with caplog.at_level(logging.INFO, logger="ekyc"):
+        opened = replay_aml_windows(
+            _frame(), model=model, thresholds=th, fx=FX, store=store
+        )
+    lines = [json.loads(r.getMessage()) for r in caplog.records]
+    windows_logged = [line for line in lines if line["event"] == "replay.window"]
+    assert [w["window"] for w in windows_logged] == ["2022-09-01", "2022-09-02"]
+    assert sum(w["opened"] for w in windows_logged) == len(opened)
+    assert all(
+        w["transactions"] == 80 and "score" in w["timings_ms"] for w in windows_logged
+    )

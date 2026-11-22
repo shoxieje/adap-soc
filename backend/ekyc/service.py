@@ -5,18 +5,15 @@ path as the deployed app (architecture §8). The agent never imports this module
 """
 
 import hashlib
-import json
 import logging
-import traceback
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from functools import partial
-from pathlib import Path
 from typing import Protocol
 
 import pandas as pd
 
-from ekyc.agent.llm import DisabledLLM, LLMClient
+from ekyc.agent.llm import DisabledLLM, LLMClient, ObservedLLM
 from ekyc.agent.onboarding.graph import build_onboarding_graph
 from ekyc.checks.base import Check, check_result
 from ekyc.checks.person.duplicate import FaceIndex, face_index_scope
@@ -25,6 +22,7 @@ from ekyc.contracts.alert import Alert, AlertExplanation
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.thresholds import CheckThreshold, Thresholds
+from ekyc.observe import observe
 from ekyc.policy.engine import (
     POLICY_CODE_VERSION,
     RetakeRequest,
@@ -67,56 +65,37 @@ def run_check(
     """Run one check, log it and record it: the only way the service runs a check.
 
     A check that raises (a bug, not a `CheckFailure`) becomes an `error` result with
-    CHECK_CRASHED, so the case goes to review instead of failing the request. Logs carry no
-    field values and no exception message (it may quote them), only the exception type and
+    CHECK_CRASHED, so the case goes to review instead of failing the request. The log lines
+    are `observe`'s: no field values and no exception message, only the exception type and
     the file and line where it was raised.
     """
-    with trace_scope() as trace_id:
-        t = Timer()
+    with observe(
+        "check.run", logger=log, case_id=inp.subject_id, check=check.name
+    ) as o:
         try:
             result = check.run(inp, cfg)
         except Exception as e:
-            frame = traceback.extract_tb(e.__traceback__)[-1]
-            log.error(
-                json.dumps(
-                    {
-                        "event": "check.crashed",
-                        "trace_id": trace_id,
-                        "check": check.name,
-                        "case_id": inp.subject_id,
-                        "error_type": type(e).__name__,
-                        # where it broke, without the message or locals (they may hold fields)
-                        "where": f"{Path(frame.filename).name}:{frame.lineno}",
-                    }
-                )
-            )
+            o.crashed(e)
             result = check_result(
                 check.name,
                 cfg,
-                t,
+                o.timer,
                 status="error",
                 score=None,
                 reasons=["CHECK_CRASHED"],
                 evidence={},
                 model_version="unknown",
             )
-        log.info(
-            json.dumps(
-                {
-                    "event": "check.run",
-                    "trace_id": trace_id,
-                    "case_id": inp.subject_id,
-                    "check": result.check,
-                    "status": result.status,
-                    "score": result.score,
-                    "latency_ms": result.latency_ms,
-                    "timings_ms": result.timings_ms,
-                    "model_version": result.model_version,
-                }
-            )
+        o.note(
+            check=result.check,
+            status=result.status,
+            score=result.score,
+            latency_ms=result.latency_ms,
+            timings_ms=result.timings_ms,
+            model_version=result.model_version,
         )
         if recorder is not None:
-            recorder.record(inp, cfg, result, trace_id=trace_id)
+            recorder.record(inp, cfg, result, trace_id=o.trace_id)
         return result
 
 
@@ -148,7 +127,7 @@ def run_onboarding(
     graph = build_onboarding_graph(
         check_order=list(ONBOARDING_CHECKS),
         run_check=run_one,
-        llm=llm if llm is not None else DisabledLLM(),
+        llm=ObservedLLM(llm if llm is not None else DisabledLLM()),
     )
     with trace_scope(), face_index_scope(face_index):
         final = graph.invoke(
@@ -206,58 +185,92 @@ def replay_aml_windows(
     and with #12's reasons.
     An alert opens a review case later; nothing here locks an account (D-008).
     """
-    threshold = thresholds.checks["aml"].threshold
+    if not isinstance(model, AmlModel) and model.status != "error":
+        raise ValueError("`model` is an AmlModel or the error result of load_model")
     opened: list[Alert] = []
+    version = model.model_version if isinstance(model, AmlModel) else "unavailable"
     for start, end, day in windows(df):
-        found: list[tuple[str, AlertCandidate | None, AlertExplanation | None]]
-        error = None
-        if isinstance(model, AmlModel):
+        with observe(
+            "replay.window",
+            window=f"{start:%Y-%m-%d}",
+            transactions=len(day),
+            model_version=version,
+        ) as o:
+            alerts = _window_alerts(
+                start,
+                end,
+                day,
+                model=model,
+                thresholds=thresholds,
+                fx=fx,
+                timer=o.timer,
+            )
+            new = [a for a, e in alerts if store.open(a, e)]
+            o.note(
+                alerts=len(alerts),
+                opened=len(new),
+                check_error=any(a.flag == "CHECK_ERROR" for a, _ in alerts),
+            )
+        opened += new
+    return opened
+
+
+def _window_alerts(
+    start: datetime,
+    end: datetime,
+    day: pd.DataFrame,
+    *,
+    model: AmlModel | CheckResult,
+    thresholds: Thresholds,
+    fx: dict[str, Decimal],
+    timer: Timer,
+) -> list[tuple[Alert, AlertExplanation | None]]:
+    """T1's alerts of one window, with their explanations; the store decides which open."""
+    threshold = thresholds.checks["aml"].threshold
+    found: list[tuple[str, AlertCandidate | None, AlertExplanation | None]]
+    error = None
+    if isinstance(model, AmlModel):
+        with timer.stage("score"):
             candidates = score_window(
                 model, day, fx, is_flagged=partial(t1_flags, thresholds=thresholds)
             )
-            found = [(c.account_id, c, c.explanation) for c in candidates]
-        else:
-            if model.status != "error":
-                raise ValueError(
-                    "`model` is an AmlModel or the error result of load_model"
-                )
-            error = transaction_alert(model, thresholds)
-            found = (
-                [(account, None, None) for account in sorted(set(day["from_account"]))]
-                if error is not None
-                else []
-            )
-        for account, candidate, explanation in found:
-            # an account id "<bank>/<account>" may hold any character but "/" and spaces: a
-            # digest of it keeps ids distinct and safe in a route or a ref
-            digest = hashlib.sha256(account.encode()).hexdigest()[:16]
-            alert_id = f"aml-{digest}-{start:%Y%m%d}"
+        found = [(c.account_id, c, c.explanation) for c in candidates]
+    else:
+        error = transaction_alert(model, thresholds)
+        found = (
+            [(account, None, None) for account in sorted(set(day["from_account"]))]
+            if error is not None
+            else []
+        )
+    alerts: list[tuple[Alert, AlertExplanation | None]] = []
+    for account, candidate, explanation in found:
+        # an account id "<bank>/<account>" may hold any character but "/" and spaces: a
+        # digest of it keeps ids distinct and safe in a route or a ref
+        digest = hashlib.sha256(account.encode()).hexdigest()[:16]
+        alert_id = f"aml-{digest}-{start:%Y%m%d}"
+        if candidate is not None:
+            counterparties = candidate.counterparty_account_ids
+            transactions = candidate.transaction_ids
+        else:  # a CHECK_ERROR alert holds every transaction the account sent
             sent = day[day["from_account"] == account]
-            alert = Alert(
-                alert_id=alert_id,
-                account_id=account,
-                counterparty_account_ids=(
-                    candidate.counterparty_account_ids
-                    if candidate
-                    else list(dict.fromkeys(sent["to_account"]))
-                ),
-                window_start=start,
-                window_end=end,
-                opened_at=end,  # a window is scored when it closes (D-040)
-                transaction_ids=(
-                    candidate.transaction_ids if candidate else list(sent["txn_id"])
-                ),
-                score=candidate.score if candidate else None,
-                threshold=threshold,
-                velocity_rule_hits=candidate.velocity_rule_hits if candidate else [],
-                explanation_ref=(
-                    f"alert-explanation/{alert_id}" if explanation else None
-                ),
-                flag="CHECK_ERROR" if error is not None else None,
-                error_reasons=(
-                    list(model.reasons) if isinstance(model, CheckResult) else []
-                ),
-            )
-            if store.open(alert, explanation):
-                opened.append(alert)
-    return opened
+            counterparties = list(dict.fromkeys(sent["to_account"]))
+            transactions = list(sent["txn_id"])
+        alert = Alert(
+            alert_id=alert_id,
+            account_id=account,
+            counterparty_account_ids=counterparties,
+            window_start=start,
+            window_end=end,
+            opened_at=end,  # a window is scored when it closes (D-040)
+            transaction_ids=transactions,
+            score=candidate.score if candidate else None,
+            threshold=threshold,
+            velocity_rule_hits=candidate.velocity_rule_hits if candidate else [],
+            explanation_ref=(f"alert-explanation/{alert_id}" if explanation else None),
+            flag="CHECK_ERROR" if error is not None else None,
+            error_reasons=(
+                list(model.reasons) if isinstance(model, CheckResult) else []
+            ),
+        )
+        alerts.append((alert, explanation))
+    return alerts

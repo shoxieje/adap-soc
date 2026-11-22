@@ -11,8 +11,10 @@ import pytest
 
 from app.check_runs import check_run_row
 from app.models import CheckRun
+from ekyc.agent.llm import DisabledLLM, LLMUnavailable, ObservedLLM
 from ekyc.checks.base import StubCheck
 from ekyc.contracts.check import CheckInput, CheckResult
+from ekyc.contracts.planner import PlannerAction
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.service import run_check, run_onboarding
 from ekyc.storage.fields import FieldCipher, id_number_hash
@@ -96,7 +98,7 @@ def test_one_json_log_line_per_run_without_field_values(
     )
     # neither the OCR fields nor the exception message (which may quote them) are logged
     assert "Trần" not in caplog.text
-    crash = [line for line in lines if line["event"] == "check.crashed"]
+    crash = [line for line in lines if line["event"] == "check.run.crashed"]
     assert crash[0]["error_type"] == "RuntimeError"
     assert crash[0]["where"].startswith(
         "test_check_runs.py:"
@@ -198,3 +200,32 @@ def test_the_id_number_hash_is_keyed_and_ignores_spaces() -> None:
     assert id_number_hash("k", "079203001234") == id_number_hash("k", "0792 0300 1234")
     assert id_number_hash("k", "079203001234") != id_number_hash("k2", "079203001234")
     assert "079203001234" not in id_number_hash("k", "079203001234")
+
+
+# ekyc.observe, for the work that is not a check
+
+
+def test_an_llm_call_is_logged_with_its_outcome_and_never_its_data(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    llm = ObservedLLM(DisabledLLM())
+    with caplog.at_level(logging.INFO, logger="ekyc"), pytest.raises(LLMUnavailable):
+        llm.structured(
+            prompt_id="planner/v1", data={"name": "Trần Văn An"}, schema=PlannerAction
+        )
+    (line,) = [json.loads(r.getMessage()) for r in caplog.records]
+    assert line["event"] == "llm.call" and line["outcome"] == "fallback"
+    assert line["prompt_id"] == "planner/v1" and line["schema"] == "PlannerAction"
+    assert {"trace_id", "latency_ms"} <= set(line)
+    assert "Trần" not in caplog.text
+
+
+def test_an_onboarding_run_logs_its_llm_calls_in_the_run_trace(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rec = FakeRecorder()
+    with caplog.at_level(logging.INFO, logger="ekyc"):
+        run_onboarding("case-3", as_of=date(2026, 11, 21), card_retakes=0, recorder=rec)
+    lines = [json.loads(r.getMessage()) for r in caplog.records]
+    calls = [line for line in lines if line["event"] == "llm.call"]
+    assert calls and {c["trace_id"] for c in calls} == {rec.rows[0].trace_id}
