@@ -31,6 +31,7 @@ dependencies = [
     "xgboost>=3.4.1; sys_platform == 'darwin'",
     "pgvector>=0.4",
     "onnxruntime>=1.32.0",
+    "procrastinate>=3,<4",
 ]
 
 [dependency-groups]

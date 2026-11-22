@@ -5,6 +5,28 @@ export type ClientOptions = {
 };
 
 /**
+ * AdvanceQueued
+ */
+export type AdvanceQueued = {
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Business Date
+     */
+    business_date: string;
+    /**
+     * Kind
+     */
+    kind: 'validation' | 'test';
+    /**
+     * Job Id
+     */
+    job_id: number;
+};
+
+/**
  * Body_captures-upload_card
  */
 export type Body_captures_upload_card = {
@@ -89,6 +111,36 @@ export type ChallengeStepPublic = {
 };
 
 /**
+ * ClockPublic
+ */
+export type ClockPublic = {
+    /**
+     * Run Id
+     */
+    run_id: string | null;
+    /**
+     * Business Date
+     */
+    business_date: string | null;
+    /**
+     * Next Business Date
+     */
+    next_business_date: string | null;
+    /**
+     * Next Kind
+     */
+    next_kind: 'validation' | 'test' | null;
+    /**
+     * Job
+     */
+    job: 'queued' | 'running' | 'failed' | null;
+    /**
+     * Days
+     */
+    days: Array<ReplayDay>;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -160,6 +212,42 @@ export type PrivateUserCreate = {
      * Is Verified
      */
     is_verified?: boolean;
+};
+
+/**
+ * ReplayDay
+ */
+export type ReplayDay = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Business Date
+     */
+    business_date: string;
+    /**
+     * Kind
+     */
+    kind: 'validation' | 'test';
+    /**
+     * Alerts
+     */
+    alerts: number;
+    /**
+     * Check Error Alerts
+     */
+    check_error_alerts: number;
+};
+
+/**
+ * ResetIn
+ */
+export type ResetIn = {
+    /**
+     * Business Start
+     */
+    business_start: string;
 };
 
 /**
@@ -894,6 +982,88 @@ export type capturesUploadLivenessResponses = {
 };
 
 export type capturesUploadLivenessResponse = capturesUploadLivenessResponses[keyof capturesUploadLivenessResponses];
+
+export type replayReadClockData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/clock';
+};
+
+export type replayReadClockResponses = {
+    /**
+     * Successful Response
+     */
+    200: ClockPublic;
+};
+
+export type replayReadClockResponse = replayReadClockResponses[keyof replayReadClockResponses];
+
+export type replayAdvanceData = {
+    body?: never;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/clock/advance';
+};
+
+export type replayAdvanceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type replayAdvanceError = replayAdvanceErrors[keyof replayAdvanceErrors];
+
+export type replayAdvanceResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdvanceQueued;
+};
+
+export type replayAdvanceResponse = replayAdvanceResponses[keyof replayAdvanceResponses];
+
+export type replayResetData = {
+    body: ResetIn;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/clock/reset';
+};
+
+export type replayResetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type replayResetError = replayResetErrors[keyof replayResetErrors];
+
+export type replayResetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ClockPublic;
+};
+
+export type replayResetResponse = replayResetResponses[keyof replayResetResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -334,6 +334,54 @@ export class CapturesService {
             ...options,
             headers: {
                 'Content-Type': null,
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class ReplayService {
+    /**
+     * Read Clock
+     */
+    public static readClock<ThrowOnError extends boolean = true>(options?: Options<replayReadClockData, ThrowOnError>) {
+        return (options?.client ?? client).get<replayReadClockResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/clock',
+            ...options
+        });
+    }
+    
+    /**
+     * Advance
+     *
+     * Enqueue the current run's next day. 409 NO_RUN before a reset, REPLAY_DONE after the
+     * last day, ADVANCE_IN_PROGRESS while the run's previous day is still queued.
+     */
+    public static advance<ThrowOnError extends boolean = true>(options: Options<replayAdvanceData, ThrowOnError>) {
+        return (options.client ?? client).post<replayAdvanceResponses, replayAdvanceErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/clock/advance',
+            ...options
+        });
+    }
+    
+    /**
+     * Reset
+     *
+     * Start a new run whose first replay day shows as `business_start`. The old run's
+     * alerts stay, under its own run id.
+     */
+    public static reset<ThrowOnError extends boolean = true>(options: Options<replayResetData, ThrowOnError>) {
+        return (options.client ?? client).post<replayResetResponses, replayResetErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/admin/clock/reset',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
                 ...options.headers
             }
         });

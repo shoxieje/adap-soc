@@ -24,6 +24,15 @@ from app.core.config import settings # noqa
 
 target_metadata = SQLModel.metadata
 
+# Tables a library owns and creates in its own migration (the Procrastinate job queue): not in
+# our models, so autogenerate must not offer to drop them.
+FOREIGN_TABLE_PREFIXES = ("procrastinate_",)
+
+
+def include_object(obj, name, type_, reflected, compare_to):  # noqa: ARG001
+    table = obj.table.name if type_ in ("index", "column") else name
+    return not (reflected and str(table).startswith(FOREIGN_TABLE_PREFIXES))
+
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
 # my_important_option = config.get_main_option("my_important_option")
@@ -48,7 +57,11 @@ def run_migrations_offline():
     """
     url = get_url()
     context.configure(
-        url=url, target_metadata=target_metadata, literal_binds=True, compare_type=True
+        url=url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+        compare_type=True,
+        include_object=include_object,
     )
 
     with context.begin_transaction():
@@ -73,7 +86,10 @@ def run_migrations_online():
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata, compare_type=True
+            connection=connection,
+            target_metadata=target_metadata,
+            compare_type=True,
+            include_object=include_object,
         )
 
         with context.begin_transaction():

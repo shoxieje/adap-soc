@@ -94,6 +94,31 @@ services:
       - traefik.http.routers.backend-http.rule=Host(`${DOMAIN:-localhost}`)
       - traefik.http.routers.backend-http.entrypoints=http
 
+  # The AML replay's worker (app/jobs.py): plays one business day per job, so the api never
+  # loads a model. Same image as the backend; migrations are the backend's, so it waits for it.
+  worker-monitor:
+    image: agentic-ekyc-backend:latest
+    command: ["python", "-m", "app.worker", "monitor"]
+    restart: always
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
+      SECRET_KEY: ${SECRET_KEY:?Variable not set}
+      FIRST_SUPERUSER: ${FIRST_SUPERUSER:?Variable not set}
+      FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?Variable not set}
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/ekyc
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      IMAGE_STORE_KEY: ${IMAGE_STORE_KEY:-changethis}
+    volumes:
+      - ./data/weights:/app/data/weights:ro
+      # IBM AML HI-Small (data/download/ibm_aml.py), read-only; never in the image
+      - ./data/raw/ibm-aml:/app/data/raw/ibm-aml:ro
+      # the replay's prepared parts (ekyc.risk.replay.prepare), kept between restarts
+      - replay-cache:/app/data/generated/replay-cache
+
 volumes:
   app-db-data:
   app-image-store:
+  replay-cache:

@@ -7,11 +7,13 @@ caller's transaction: a crash leaves nothing half written, and the same (run, da
 the day already played and changes nothing. A day out of order is refused.
 """
 
+import os
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pandas as pd
 from sqlalchemy import func, update
@@ -21,9 +23,17 @@ from app.alert_store import SqlAlertStore
 from app.models import AlertRow, BusinessClock, get_datetime_utc
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.thresholds import Thresholds
+from ekyc.policy.thresholds import load_thresholds
+from ekyc.risk.aml.fx import load_fx
 from ekyc.risk.aml.model import AmlModel
+from ekyc.risk.aml.split import SOURCE
 from ekyc.risk.replay.clock import DayKind, day_kind, next_day, offset_days
-from ekyc.service import replay_aml_windows
+from ekyc.risk.replay.config import load_c1, load_model
+from ekyc.risk.replay.prepare import DayFrames
+from ekyc.service import c1_thresholds, replay_aml_windows
+from ekyc.weights import weights_dir
+
+DATA_ENV = "IBM_AML_DIR"  # the folder holding HI-Small_Trans.csv, as the replay command reads it
 
 
 class ReplayError(ValueError):
@@ -40,6 +50,31 @@ class DayReplayed:
     check_error_alerts: int
     model_version: str
     already: bool  # played before: nothing changed
+
+
+@dataclass(frozen=True)
+class Replayer:
+    """What playing a day needs besides the database, loaded once per worker."""
+
+    frames: Callable[[date], pd.DataFrame]
+    model: AmlModel | CheckResult  # the `error` result when the pinned model is missing
+    thresholds: Thresholds
+    fx: dict[str, Decimal]
+
+
+def load_replayer() -> Replayer:
+    """The C1 pin and threshold (`c1_aml.yaml`), the model from `weights_dir()`, the IBM file
+    from `$IBM_AML_DIR` (default `data/raw/ibm-aml`). A missing model is not an error here:
+    the day then opens CHECK_ERROR alerts, as T1 says."""
+    c1 = load_c1()
+    th = c1_thresholds(load_thresholds(), c1)
+    folder = Path(os.environ.get(DATA_ENV) or SOURCE.parent)
+    return Replayer(
+        frames=DayFrames(folder / SOURCE.name),
+        model=load_model(c1, weights_dir(), th.checks["aml"]),
+        thresholds=th,
+        fx=load_fx(),
+    )
 
 
 def start_run(session: Session, business_start: date) -> BusinessClock:
