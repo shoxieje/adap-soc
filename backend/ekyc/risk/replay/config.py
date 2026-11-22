@@ -11,7 +11,7 @@ from ekyc.checks.base import CheckFailure, check_result
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.registry import MODELS_REGISTRY, active_model
-from ekyc.risk.aml.model import AmlModel, pinned
+from ekyc.risk.aml.model import MODEL_FILE, AmlModel, pinned
 from ekyc.timing import Timer
 
 C1_CONFIG = MODELS_REGISTRY
@@ -28,7 +28,7 @@ class C1Config:
 
 def load_c1(path: Path = C1_CONFIG) -> C1Config:
     entry = active_model("aml-1", path=path)
-    return C1Config(entry.version, entry.sha256, entry.c1_threshold)
+    return C1Config(entry.version, entry.files[MODEL_FILE], entry.c1_threshold)
 
 
 def load_model(

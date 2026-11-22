@@ -6,7 +6,12 @@ import pytest
 
 from ekyc.checks.pinned import PinnedModel
 from ekyc.io import file_sha256, write_once
-from ekyc.registry import active_model, load_registry, require_active_for_test
+from ekyc.registry import (
+    active_model,
+    load_registry,
+    read_sealed,
+    require_active_for_test,
+)
 from ekyc.storage._kdf import derive_key
 from ekyc.storage.fields import id_number_hash
 from ekyc.timing import Timer
@@ -14,7 +19,7 @@ from ekyc.timing import Timer
 
 def test_registry_loads_active_aml_and_candidate_forgery() -> None:
     reg = load_registry()
-    assert set(reg) == {"aml-1", "FRG-1"}
+    assert {"aml-1", "FRG-1", "insightface", "minifasnet"} <= set(reg)
     aml = active_model("aml-1")
     assert aml.run == "r02" and aml.stage == "active"
     assert aml.c1_threshold is not None and 0 < aml.c1_threshold < 1
@@ -33,6 +38,35 @@ def test_require_active_for_test_guards_sealed_splits() -> None:
         require_active_for_test("missing-model", "r01")
 
 
+def test_a_sealed_result_is_read_only_for_the_active_run_and_every_read_is_logged(
+    tmp_path: Path,
+) -> None:
+    sealed = tmp_path / "test.sealed.json"
+    sealed.write_text('{"recall": 0.5}')
+    log = tmp_path / "test-reads.md"
+    log.write_text("| Date | Run | File | File SHA-256 |\n")
+
+    assert read_sealed("aml-1", "r02", sealed, log=log) == {"recall": 0.5}
+    with pytest.raises(ValueError, match="active run"):
+        read_sealed("aml-1", "r01", sealed, log=log)
+    with pytest.raises(ValueError, match="sealed test splits"):
+        read_sealed("FRG-1", "r03", sealed, log=log)
+
+    rows = log.read_text().splitlines()[1:]
+    assert len(rows) == 1 and "aml-1/r02" in rows[0] and file_sha256(sealed) in rows[0]
+
+
+def test_every_check_model_is_pinned_in_the_registry() -> None:
+    from ekyc.checks.person.deepfake import COMMUNITY_FORENSICS
+    from ekyc.checks.person.faces import DETECTOR, EMBEDDER
+    from ekyc.checks.person.spoof import MINIFASNET
+
+    reg = load_registry()
+    for m in (COMMUNITY_FORENSICS, DETECTOR, EMBEDDER, MINIFASNET):
+        assert reg[m.model_id].run == m.run
+        assert reg[m.model_id].files[m.filename] == m.sha256
+
+
 def test_pinned_model_from_registry_loads_verified_weights(tmp_path: Path) -> None:
     target = tmp_path / "aml-1" / "r02" / "model.json"
     content = b'{"ok": true}\n'
@@ -42,11 +76,7 @@ def test_pinned_model_from_registry_loads_verified_weights(tmp_path: Path) -> No
     reg_path = tmp_path / "models.yaml"
     write_once(
         reg_path,
-        "aml-1:\n"
-        "  run: r02\n"
-        "  filename: model.json\n"
-        f"  sha256: {sha}\n"
-        "  stage: active\n",
+        f"aml-1:\n  run: r02\n  stage: active\n  files:\n    model.json: {sha}\n",
     )
 
     pinned = PinnedModel.from_registry(

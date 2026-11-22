@@ -22,7 +22,7 @@ owner's PR, with that slice told.
 | `storage/` | Lead | Encrypted image store; `load_card` / `load_liveness` for the checks |
 | `io.py` | Lead | Streaming `file_sha256` and atomic `write_once` for frozen artifacts |
 | `observe.py` | Lead | `observe(event)`: one timed, traced JSON log line per unit of work (a check, a #12 window, an LLM call, a job); ids and counts only, never field values or prompts |
-| `registry.py` / `models.yaml` | Lead | Pinned model catalog (D-038), `active_model()`, and `require_active_for_test()` sealed-split guard |
+| `registry.py` / `models.yaml` | Lead | Every pinned model, its run and file hashes (D-038); `read_sealed()`: a sealed test result, for the active run only, each read logged in `docs/logs/test-reads.md` |
 | `weights.py` | Lead | `weights_dir()`: where trained model weights live (D-038) |
 | `service/` | M2 / M3 | Service flows (`onboarding`, `monitoring`, `review`) wiring agent, checks, risk, HITL, audit and policy (API and batch runner call it) |
 

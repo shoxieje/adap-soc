@@ -1,6 +1,6 @@
 """A model file pinned by run and SHA-256 (D-038), loaded lazily on the first call.
 
-    FRG = PinnedModel("FRG-1", "r03", "model.onnx", "<sha256>", onnx_session)
+    FRG = PinnedModel.from_registry("FRG-1", onnx_session)  # its run and hash: models.yaml
     session = FRG.get(t)  # the first call checks the hash and loads; later calls reuse it
     FRG.version           # "FRG-1/r03" -> CheckResult.model_version
 
@@ -50,16 +50,19 @@ class PinnedModel[T]:
         model_id: str,
         loader: Callable[[Path], T],
         *,
+        filename: str | None = None,  # needed when the model pins more than one file
         path: Path = MODELS_REGISTRY,
         root: Path | None = None,
     ) -> PinnedModel[T]:
-        """Construct a `PinnedModel` from the active entry in `models.yaml`."""
+        """`filename` of the active run of `model_id` in `models.yaml`, pinned by its hash."""
         entry = active_model(model_id, path=path)
+        if filename is None:
+            (filename,) = entry.files
         return cls(
             entry.model_id,
             entry.run,
-            entry.filename,
-            entry.sha256,
+            filename,
+            entry.files[filename],
             loader,
             root=root,
         )

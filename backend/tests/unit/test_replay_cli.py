@@ -53,9 +53,9 @@ def _config(tmp_path: Path, sha: str) -> Path:
     path.write_text(
         "aml-1:\n"
         "  run: r01\n"
-        "  filename: model.json\n"
-        f"  sha256: {sha}\n"
         "  stage: active\n"
+        "  files:\n"
+        f"    model.json: {sha}\n"
         f"  c1_threshold: {THRESHOLD}\n",
         encoding="utf-8",
     )

@@ -204,9 +204,9 @@ def test_a_config_may_leave_the_threshold_empty(tmp_path: Path) -> None:
     path.write_text(
         "aml-1:\n"
         "  run: r02\n"
-        "  filename: model.json\n"
-        f"  sha256: {'a' * 64}\n"
         "  stage: active\n"
+        "  files:\n"
+        f"    model.json: {'a' * 64}\n"
         "  c1_threshold: null\n"
     )
     assert load_c1(path) == C1Config("aml-1/r02", "a" * 64, None)

@@ -174,19 +174,11 @@ def decode_scrfd(
     return b[keep_idx], s[keep_idx], k[keep_idx]
 
 
-DETECTOR = PinnedModel(
-    "insightface",
-    "buffalo_l",
-    "det_10g.onnx",
-    "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
-    onnx_session,
+DETECTOR = PinnedModel.from_registry(
+    "insightface", onnx_session, filename="det_10g.onnx"
 )
-EMBEDDER = PinnedModel(
-    "insightface",
-    "buffalo_l",
-    "w600k_r50.onnx",
-    "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
-    onnx_session,
+EMBEDDER = PinnedModel.from_registry(
+    "insightface", onnx_session, filename="w600k_r50.onnx"
 )
 
 

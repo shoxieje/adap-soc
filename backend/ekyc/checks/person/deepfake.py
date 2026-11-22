@@ -32,13 +32,7 @@ SHORT_EDGE, CROP = 440, 384
 CLIP_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], dtype=np.float32)
 CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], dtype=np.float32)
 
-COMMUNITY_FORENSICS = PinnedModel(
-    "communityforensics",
-    "vit-s-384",
-    "model.onnx",
-    "a42c7d740fbb345ba9a26d469b22f301d73089ce3c6da993877ed2b6965a8ba1",
-    onnx_session,
-)
+COMMUNITY_FORENSICS = PinnedModel.from_registry("communityforensics", onnx_session)
 
 
 def preprocess(img: Image.Image) -> np.ndarray:

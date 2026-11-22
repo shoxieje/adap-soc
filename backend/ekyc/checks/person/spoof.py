@@ -43,13 +43,7 @@ def spoof_crop(img: Image.Image, face: Face, scale: float = CROP_SCALE) -> Image
     )
 
 
-MINIFASNET = PinnedModel(
-    "minifasnet",
-    "v2",
-    "MiniFASNetV2.onnx",
-    "b32929adc2d9c34b9486f8c4c7bc97c1b69bc0ea9befefc380e4faae4e463907",
-    onnx_session,
-)
+MINIFASNET = PinnedModel.from_registry("minifasnet", onnx_session)
 
 
 class MiniFASNet:
