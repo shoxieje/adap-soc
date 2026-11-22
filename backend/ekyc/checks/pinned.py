@@ -14,12 +14,13 @@ read, or the loader raises). The loader must not execute code from the file (no 
 pinned model, the #12 XGBoost included, loads through here.
 """
 
-import hashlib
 import threading
 from collections.abc import Callable
 from pathlib import Path
 
 from ekyc.checks.base import CheckFailure
+from ekyc.io import file_sha256
+from ekyc.registry import MODELS_REGISTRY, active_model
 from ekyc.timing import Timer
 from ekyc.weights import weights_dir
 
@@ -43,6 +44,26 @@ class PinnedModel[T]:
         self._model: T | None = None
         self._lock = threading.Lock()
 
+    @classmethod
+    def from_registry(
+        cls,
+        model_id: str,
+        loader: Callable[[Path], T],
+        *,
+        path: Path = MODELS_REGISTRY,
+        root: Path | None = None,
+    ) -> PinnedModel[T]:
+        """Construct a `PinnedModel` from the active entry in `models.yaml`."""
+        entry = active_model(model_id, path=path)
+        return cls(
+            entry.model_id,
+            entry.run,
+            entry.filename,
+            entry.sha256,
+            loader,
+            root=root,
+        )
+
     @property
     def version(self) -> str:
         return f"{self.model_id}/{self.run}"
@@ -55,7 +76,7 @@ class PinnedModel[T]:
             path = root / self.model_id / self.run / self.filename
             with t.stage("model_load"):  # the hash too: it is part of the cold start
                 try:
-                    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                    digest = file_sha256(path)
                 except FileNotFoundError:
                     raise CheckFailure("MODEL_MISSING") from None
                 except OSError:

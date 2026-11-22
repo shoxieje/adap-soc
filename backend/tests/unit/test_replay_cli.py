@@ -49,9 +49,14 @@ def _csv(folder: Path, days: tuple[int, ...] = (1, 2), per_day: int = 80) -> Pat
 
 
 def _config(tmp_path: Path, sha: str) -> Path:
-    path = tmp_path / "c1.yaml"
+    path = tmp_path / "models.yaml"
     path.write_text(
-        f"run: aml-1/r01\nmodel_sha256: {sha}\nthreshold: {THRESHOLD}\n",
+        "aml-1:\n"
+        "  run: r01\n"
+        "  filename: model.json\n"
+        f"  sha256: {sha}\n"
+        "  stage: active\n"
+        f"  c1_threshold: {THRESHOLD}\n",
         encoding="utf-8",
     )
     return path

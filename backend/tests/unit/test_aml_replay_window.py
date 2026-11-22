@@ -200,8 +200,15 @@ def test_the_c1_config_pins_run_r02_by_hash() -> None:
 
 
 def test_a_config_may_leave_the_threshold_empty(tmp_path: Path) -> None:
-    path = tmp_path / "c1.yaml"
-    path.write_text(f"run: aml-1/r02\nmodel_sha256: {'a' * 64}\nthreshold: null\n")
+    path = tmp_path / "models.yaml"
+    path.write_text(
+        "aml-1:\n"
+        "  run: r02\n"
+        "  filename: model.json\n"
+        f"  sha256: {'a' * 64}\n"
+        "  stage: active\n"
+        "  c1_threshold: null\n"
+    )
     assert load_c1(path) == C1Config("aml-1/r02", "a" * 64, None)
 
 

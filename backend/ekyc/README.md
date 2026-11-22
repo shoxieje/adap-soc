@@ -20,9 +20,11 @@ owner's PR, with that slice told.
 | `audit/` | M2 | Hash-chained audit log, `verify-audit` |
 | `capture/` | Lead | Receiving the wizard's uploads: card sides, the liveness challenge and clip (D-033, D-035) |
 | `storage/` | Lead | Encrypted image store; `load_card` / `load_liveness` for the checks |
+| `io.py` | Lead | Streaming `file_sha256` and atomic `write_once` for frozen artifacts |
 | `observe.py` | Lead | `observe(event)`: one timed, traced JSON log line per unit of work (a check, a #12 window, an LLM call, a job); ids and counts only, never field values or prompts |
+| `registry.py` / `models.yaml` | Lead | Pinned model catalog (D-038), `active_model()`, and `require_active_for_test()` sealed-split guard |
 | `weights.py` | Lead | `weights_dir()`: where trained model weights live (D-038) |
-| `service/` | M2 / M3 | Service flows (`onboarding`, `monitoring`) wiring agent, checks, risk and policy (API and batch runner call it) |
+| `service/` | M2 / M3 | Service flows (`onboarding`, `monitoring`, `review`) wiring agent, checks, risk, HITL, audit and policy (API and batch runner call it) |
 
 ## The boundary
 

@@ -1,0 +1,13 @@
+# Pinned model registry (D-038).
+# Keys match exact directory casing under `weights_dir()`.
+aml-1:
+  run: r02
+  filename: model.json
+  sha256: fc53aa88fe8be664325759f609528e3a9defeb164d5f79edb41835adc2a63f04
+  stage: active
+  c1_threshold: 0.5829714536666871
+FRG-1:
+  run: r03
+  filename: model.onnx
+  sha256: 081894764f08ac692f8a7d52e5b03760751a6ce65b252fffccf30c257c347830
+  stage: candidate

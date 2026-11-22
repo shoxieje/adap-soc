@@ -13,7 +13,6 @@ refuses otherwise, so a table it returns is one the rows support.
 """
 
 import argparse
-import hashlib
 import json
 import sys
 from collections import defaultdict
@@ -24,6 +23,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ekyc.io import file_sha256, write_once
 from ekyc.risk.aml.data import MANIFEST, load_hismall, load_manifest, rows_in
 from ekyc.risk.aml.split import SOURCE
 
@@ -166,13 +166,7 @@ def write_fx(
         "derived_from": derived_from,
     }
     text = json.dumps(table, indent=2, sort_keys=True) + "\n"
-    try:
-        with path.open("x", encoding="utf-8", newline="\n") as f:  # never overwrites
-            f.write(text)
-    except FileExistsError:
-        raise FileExistsError(
-            f"{path} is frozen: a different table is a new version"
-        ) from None
+    write_once(path, text)
 
 
 def load_fx(path: Path = FX) -> dict[str, Decimal]:
@@ -183,7 +177,7 @@ def load_fx(path: Path = FX) -> dict[str, Decimal]:
 
 def fx_sha256(path: Path = FX) -> str:
     """SHA-256 of the table file's bytes: the `fx_v1` hash a run manifest records."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return file_sha256(path)
 
 
 def main(argv: list[str] | None = None) -> int:

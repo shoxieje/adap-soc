@@ -71,9 +71,9 @@ class Replayer:
 
 
 def load_replayer() -> Replayer:
-    """The C1 pin and threshold (`c1_aml.yaml`), the model from `weights_dir()`, the IBM file
-    from `$IBM_AML_DIR` (default `data/raw/ibm-aml`). A missing model is not an error here:
-    the day then opens CHECK_ERROR alerts, as T1 says."""
+    """The active `aml-1` pin and C1 threshold (`ekyc/models.yaml`), the model from
+    `weights_dir()`, the IBM file from `$IBM_AML_DIR` (default `data/raw/ibm-aml`). A missing
+    model is not an error here: the day then opens CHECK_ERROR alerts, as T1 says."""
     c1 = load_c1()
     th = c1_thresholds(load_thresholds(), c1)
     folder = Path(os.environ.get(DATA_ENV) or SOURCE.parent)

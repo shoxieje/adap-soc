@@ -108,7 +108,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--weights", type=Path, default=None, help="default: weights_dir()")
     p.add_argument(
-        "--config", type=Path, default=C1_CONFIG, help="the C1 run, pin and threshold"
+        "--config",
+        type=Path,
+        default=C1_CONFIG,
+        help="model registry holding active aml-1 pin and C1 threshold",
     )
     p.add_argument(
         "--part",

@@ -16,7 +16,7 @@ The system diagram is in [architecture_diagram.md](../architecture_diagram.md#s�
 | Contracts | Pydantic schemas (§5): the only thing modules share | pydantic v2 | Lead (final say); drafts: M2 | `contracts/` |
 | Web | Applicant capture wizard (live camera, on-device guidance hints, auto-capture; D-033), reviewer console, admin | React + Vite + TypeScript; MediaPipe Tasks Vision (selfie hints) | Lead | `web/` |
 | API & auth | Routes, JWT sessions, roles (applicant / reviewer; admin = reviewer + `is_superuser`), staff endpoints behind `ReviewerUser` (D-037) | FastAPI | M2 (routes, DB models); Lead (auth / roles) | `api/` |
-| Storage | Postgres tables, pgvector, encrypted image store (AES-GCM, key from env / secret manager) | PostgreSQL 18 + pgvector, MinIO or local volume | Lead | `storage/` |
+| Storage | Postgres tables, pgvector, encrypted image & field store (AES-256-GCM + HKDF-SHA256 subkeys derived from `IMAGE_STORE_KEY` on local volume / secret manager) | PostgreSQL 18 + pgvector, MinIO or local volume | Lead | `storage/` |
 | Onboarding agent | LangGraph graph, planner + explainer nodes, Postgres checkpointer (= case memory) | LangGraph, LLM API (Claude Opus for the demo, Gemini nightly; D-009) | M2 | `agent/onboarding/` |
 | Investigator agent | Alert investigation with read-only deterministic tools | LangGraph | M3 | `agent/investigator/` |
 | Guardrails | Output schema, claim-vs-status check (VI + EN), number provenance, tool allow-list, import-boundary test | Python | M2 | `agent/guardrails/` |
@@ -222,7 +222,7 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
 | Environments | `local` (compose) until W5; `prod-demo` (the host) from W5, deployed by the manual workflow. |
 | Retries | Every write is idempotent (D-039): a route that changes state takes an `Idempotency-Key` and runs through `app.api.idempotency.once()`; the browser sends it through `sendOnce()`, which retries a lost answer with the same key. A retry replays the first answer and never does the work twice. `tests/safety/test_idempotent_writes.py` fails on a write route without the key |
 | Onboarding latency | Every check run is a `checkrun` row (`ekyc.service.onboarding.run_check`) with `latency_ms`, per-stage `timings_ms`, `cold_start` and a `trace_id` shared by one onboarding run, plus one JSON log line (`ekyc.checks`, no field values); p50 / p95 per check and stage come from that table, warm runs only; end-to-end target **TBD** in W5 |
-| Background jobs | Procrastinate on the same Postgres (D-046): the api enqueues, a worker runs. `worker-monitor` plays the AML replay one business day per job (`app/jobs.py`, `app/replay.py`); the api never loads a model |
+| Background jobs | Procrastinate on the same Postgres (D-046): the api enqueues, a worker runs. `worker-monitor` plays the AML replay one business day per job (`app/jobs.py`, `app/replay.py`); the api never loads a model. (`POST /admin/clock/advance` opens Procrastinate's connector outside the SQLAlchemy session, which is safe because `advance_to()` is idempotent on Postgres; shared-connection transactional enqueue is a post-MVP follow-up) |
 | Batch mode | `eval/run_batch.py` calls the **same service layer** as the API (no UI), with LLM-response caching and fixed seeds |
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |
 

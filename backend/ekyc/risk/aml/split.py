@@ -11,24 +11,15 @@ split is a new version in a new file.
 """
 
 import argparse
-import hashlib
 import json
 import sys
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
+from ekyc.io import file_sha256, write_once
 from ekyc.risk.aml.data import MANIFEST, TIMESTAMP_FORMAT, load_hismall, make_split
 
 SOURCE = MANIFEST.parents[1] / "raw" / "ibm-aml" / "HI-Small_Trans.csv"
-
-
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def report(split: dict[str, Any]) -> str:
@@ -73,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         "version": "v1",
         "source": {
             "file": SOURCE.name,
-            "sha256": _sha256(SOURCE),
+            "sha256": file_sha256(SOURCE),
             "rows": int(len(df)),
         },
         "timestamp_format": TIMESTAMP_FORMAT,
@@ -81,10 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         **split,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
-    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-    MANIFEST.write_text(
-        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
+    write_once(MANIFEST, json.dumps(manifest, indent=2) + "\n")
     sys.stdout.write(f"wrote {MANIFEST}\n")
     return 0
 

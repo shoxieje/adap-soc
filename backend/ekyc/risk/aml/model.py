@@ -12,7 +12,6 @@ all computed by the code training used. Contributions are XGBoost's own TreeSHAP
 (`pred_contribs`), in log-odds: the terms plus the bias add up to the model's margin.
 """
 
-import hashlib
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -24,6 +23,7 @@ import xgboost as xgb
 
 from ekyc.checks.pinned import PinnedModel
 from ekyc.contracts.alert import FeatureContribution
+from ekyc.io import file_sha256, write_once
 from ekyc.risk.aml.features import FEATURES, window_features
 from ekyc.risk.aml.fx import usd_amounts
 from ekyc.risk.aml.rules import RULES, velocity_rules
@@ -46,8 +46,9 @@ def save(booster: xgb.Booster, run_dir: Path) -> str:
     """Write `model.json` into a new run directory; returns the file's SHA-256."""
     data = bytes(booster.save_raw("json"))
     run_dir.mkdir(parents=True, exist_ok=False)  # a run is never overwritten
-    (run_dir / MODEL_FILE).write_bytes(data)
-    return hashlib.sha256(data).hexdigest()
+    model_path = run_dir / MODEL_FILE
+    write_once(model_path, data)
+    return file_sha256(model_path)
 
 
 def _read(path: Path, model_version: str) -> AmlModel:

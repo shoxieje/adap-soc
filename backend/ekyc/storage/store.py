@@ -1,12 +1,11 @@
 """The encrypted image store: AES-256-GCM blobs on a local volume, addressed by reference.
 
 Each blob is `nonce (12 bytes) || ciphertext+tag`, with the reference as associated data, so a
-blob copied to another reference fails to decrypt. The key is SHA-256 of `IMAGE_STORE_KEY`,
-so any secret string works; the backend refuses the "changethis" placeholder outside
-development (`app/core/config.py`).
+blob copied to another reference fails to decrypt. The key is derived from `IMAGE_STORE_KEY`
+using HKDF-SHA256 (`image-store` domain info), so any secret string works; the backend refuses
+the "changethis" placeholder outside development (`app/core/config.py`).
 """
 
-import hashlib
 import os
 import re
 import secrets
@@ -14,6 +13,8 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from ekyc.storage._kdf import derive_key
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _REF = re.compile(r"[a-z]+-[0-9a-f]{32}")
@@ -35,7 +36,7 @@ class ImageStore:
         if not key:
             raise ValueError("IMAGE_STORE_KEY is empty")
         self.root = root
-        self._aead = AESGCM(hashlib.sha256(key.encode()).digest())
+        self._aead = AESGCM(derive_key(key, "image-store"))
 
     def _path(self, ref: str) -> Path:
         if not _REF.fullmatch(ref):

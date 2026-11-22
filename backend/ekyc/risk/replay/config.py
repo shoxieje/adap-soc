@@ -1,25 +1,20 @@
-"""The C1 placeholder for #12: which run to serve and the temporary T1 threshold.
+"""The C1 placeholder for #12: reads the active `aml-1` entry from `ekyc/models.yaml`.
 
-`c1_aml.yaml` is read by the replay and the service layer only. It keeps the threshold out of
-`policy/thresholds.yaml`, so `Decision.policy_version` does not change; the real T1 threshold
-(the score at validation false-alarm rate 0.1%) is chosen in W5 and goes there.
+Keeping `c1_threshold` in the model registry instead of `policy/thresholds.yaml` ensures
+`Decision.policy_version` stays untouched until the real validation threshold is frozen in W5.
 """
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
-
-import yaml
 
 from ekyc.checks.base import CheckFailure, check_result
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
+from ekyc.registry import MODELS_REGISTRY, active_model
 from ekyc.risk.aml.model import AmlModel, pinned
 from ekyc.timing import Timer
 
-C1_CONFIG = Path(__file__).with_name("c1_aml.yaml")
-_RUN = re.compile(r"^[a-z0-9-]+/r[0-9]+$")
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+C1_CONFIG = MODELS_REGISTRY
 
 
 @dataclass(frozen=True)
@@ -32,17 +27,8 @@ class C1Config:
 
 
 def load_c1(path: Path = C1_CONFIG) -> C1Config:
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    run, sha, threshold = raw["run"], raw["model_sha256"], raw["threshold"]
-    if not (isinstance(run, str) and _RUN.match(run)):
-        raise ValueError(f"run is '<model id>/r<number>', not {run!r}")
-    if not (isinstance(sha, str) and _SHA256.match(sha)):
-        raise ValueError("model_sha256 is 64 lowercase hex digits")
-    if threshold is not None and not (
-        isinstance(threshold, float) and 0 < threshold < 1
-    ):
-        raise ValueError("threshold is a number between 0 and 1, or null")
-    return C1Config(run, sha, threshold)
+    entry = active_model("aml-1", path=path)
+    return C1Config(entry.version, entry.sha256, entry.c1_threshold)
 
 
 def load_model(

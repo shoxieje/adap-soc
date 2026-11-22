@@ -11,7 +11,6 @@ by trying every candidate without the key. `id_number_hash` lets #9 (and #10) co
 numbers without storing them, digits only, so "0792 0300 1234" and "079203001234" match.
 """
 
-import hashlib
 import hmac
 import secrets
 import uuid
@@ -20,13 +19,13 @@ from typing import Literal
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from ekyc.storage._kdf import derive_key
+
 Column = Literal["ocr", "corrected"]
 
 
 def _derive(key: str, label: str) -> bytes:
-    if not key:
-        raise ValueError("key is empty")
-    return hashlib.sha256(f"{label}\0{key}".encode()).digest()
+    return derive_key(key, label)
 
 
 def keyed_hash(key: str, label: str, data: str) -> str:
