@@ -9,8 +9,10 @@ tests check grouping, order and explanations, not how well it scores.
 """
 
 import tempfile
+from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -23,9 +25,8 @@ from ekyc.contracts.alert import (
     FeatureContribution,
     TransactionExplanation,
 )
-from ekyc.contracts.check import CheckResult
 from ekyc.contracts.thresholds import CheckThreshold, Thresholds
-from ekyc.policy.engine import transaction_alert
+from ekyc.policy.engine import t1_flags
 from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.aml.data import load_hismall
 from ekyc.risk.aml.model import MODEL_INPUTS, AmlModel, inputs, save
@@ -215,25 +216,9 @@ def test_the_run_loads_only_as_pinned_else_an_error_result(tmp_path: Path) -> No
     assert missing.reasons == ["MODEL_MISSING"]
 
 
-def _t1_flag(thresholds: Thresholds):  # type: ignore[no-untyped-def]
-    """T1 as the service layer will hand it in: a score is flagged when T1 opens an alert."""
-
-    def is_flagged(score: float) -> bool:
-        aml = CheckResult(
-            check="aml",
-            score=score,
-            direction="higher_is_riskier",
-            threshold=None,
-            grey_zone=None,
-            status="pass",
-            reasons=[],
-            evidence={},
-            model_version="test",
-            latency_ms=0,
-        )
-        return transaction_alert(aml, thresholds) is not None
-
-    return is_flagged
+def _t1_flag(thresholds: Thresholds) -> Callable[[float], bool]:
+    """T1 as the service layer hands it in."""
+    return partial(t1_flags, thresholds=thresholds)
 
 
 def test_with_the_shipped_empty_threshold_the_replay_opens_no_alert(

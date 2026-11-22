@@ -8,9 +8,9 @@ import hashlib
 import json
 import logging
 import traceback
-from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
@@ -29,6 +29,7 @@ from ekyc.policy.engine import (
     POLICY_CODE_VERSION,
     RetakeRequest,
     evaluate,
+    t1_flags,
     transaction_alert,
 )
 from ekyc.policy.thresholds import load_thresholds, thresholds_fingerprint
@@ -188,28 +189,6 @@ def c1_thresholds(base: Thresholds, c1: C1Config) -> Thresholds:
     return base.model_copy(update={"checks": {**base.checks, "aml": aml}})
 
 
-def _t1_flag(thresholds: Thresholds) -> Callable[[float], bool]:
-    """T1 itself as the replay's `is_flagged`, so the window code holds no second copy."""
-    cfg = thresholds.checks["aml"]
-
-    def is_flagged(score: float) -> bool:
-        aml = CheckResult(
-            check="aml",
-            score=score,
-            direction=cfg.direction,
-            threshold=cfg.threshold,
-            grey_zone=cfg.grey_zone,
-            status="pass",
-            reasons=[],
-            evidence={},
-            model_version="replay",
-            latency_ms=0,
-        )
-        return transaction_alert(aml, thresholds) is not None
-
-    return is_flagged
-
-
 def replay_aml_windows(
     df: pd.DataFrame,
     *,
@@ -233,7 +212,9 @@ def replay_aml_windows(
         found: list[tuple[str, AlertCandidate | None, AlertExplanation | None]]
         error = None
         if isinstance(model, AmlModel):
-            candidates = score_window(model, day, fx, is_flagged=_t1_flag(thresholds))
+            candidates = score_window(
+                model, day, fx, is_flagged=partial(t1_flags, thresholds=thresholds)
+            )
             found = [(c.account_id, c, c.explanation) for c in candidates]
         else:
             if model.status != "error":

@@ -20,6 +20,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from ekyc.checks.base import status_from_score
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision, Flag, Outcome, RuleHit
 from ekyc.contracts.thresholds import Thresholds
@@ -184,6 +185,15 @@ def evaluate(
     )
 
 
+def t1_flags(score: float, thresholds: Thresholds) -> bool:
+    """T1's cut on one #12 score: the status `status_from_score` gives it is not `pass`, the
+    one score-to-status rule of every check. An untuned threshold (`null`, the C1 rule) flags
+    nothing. `aml` has no grey zone or hard threshold (`Thresholds` refuses them), so the cut
+    is exactly score >= threshold."""
+    cfg = thresholds.checks["aml"]
+    return cfg.threshold is not None and status_from_score(score, cfg) != "pass"
+
+
 def transaction_alert(aml: CheckResult, thresholds: Thresholds) -> RuleHit | None:
     """T1: an AML score (#12) at or above its threshold opens an alert -> HITL.
 
@@ -203,9 +213,10 @@ def transaction_alert(aml: CheckResult, thresholds: Thresholds) -> RuleHit | Non
             effect="alert",
             flag="CHECK_ERROR",
         )
-    threshold = thresholds.checks["aml"].threshold
-    if threshold is None or score < threshold:
+    if not t1_flags(score, thresholds):
         return None
     return RuleHit(
-        rule="T1", inputs={"aml": score, "threshold": threshold}, effect="alert"
+        rule="T1",
+        inputs={"aml": score, "threshold": thresholds.checks["aml"].threshold},
+        effect="alert",
     )

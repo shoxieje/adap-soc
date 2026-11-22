@@ -4,7 +4,7 @@ The file is loaded by `ekyc.policy.thresholds.load_thresholds()`. Checks receive
 `CheckThreshold` from the caller; they do not read the file.
 """
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ekyc.contracts.check import Direction
 
@@ -54,3 +54,14 @@ class Thresholds(BaseModel):
     checks: dict[str, CheckThreshold]
     retry_budgets: RetryBudgets
     liveness_clip: LivenessClip
+
+    @model_validator(mode="after")
+    def _aml_has_one_cut(self) -> Thresholds:
+        """T1 alerts on one cut (architecture §6): a grey zone or hard threshold on `aml` would
+        give it statuses T1 does not define."""
+        aml = self.checks.get("aml")
+        if aml is not None and (aml.grey_zone or aml.hard_threshold is not None):
+            raise ValueError(
+                "aml takes a threshold only: no grey_zone, no hard_threshold"
+            )
+        return self

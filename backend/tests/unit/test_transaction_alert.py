@@ -10,10 +10,11 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
+from ekyc.checks.base import status_from_score
 from ekyc.contracts.alert import Alert
 from ekyc.contracts.check import CheckResult, CheckStatus
 from ekyc.contracts.thresholds import CheckThreshold, Thresholds
-from ekyc.policy.engine import transaction_alert
+from ekyc.policy.engine import t1_flags, transaction_alert
 from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.replay.config import load_c1
 
@@ -122,3 +123,25 @@ def test_a_non_finite_threshold_is_rejected_when_the_file_loads(
     assert CheckThreshold.model_validate(finite)
     with pytest.raises(ValidationError):
         CheckThreshold.model_validate(finite | yaml.safe_load(f"{key}: {value}"))
+
+
+def test_t1_is_the_score_to_status_rule_of_every_check() -> None:
+    th = _thresholds(0.8)
+    for score in (0.0, 0.5, 0.7999, 0.8, 0.95, 1.0):
+        expected = status_from_score(score, th.checks["aml"]) != "pass"
+        assert t1_flags(score, th) is expected
+        assert (transaction_alert(_aml(score), th) is not None) is expected
+
+
+def test_an_untuned_aml_threshold_flags_nothing() -> None:
+    assert t1_flags(1.0, _thresholds(None)) is False
+
+
+@pytest.mark.parametrize("extra", [{"grey_zone": (0.5, 0.8)}, {"hard_threshold": 0.95}])
+def test_aml_takes_one_cut_only(extra: dict[str, object]) -> None:
+    th = load_thresholds()
+    aml = {"direction": "higher_is_riskier", "threshold": 0.8, **extra}
+    with pytest.raises(ValidationError):
+        Thresholds.model_validate(
+            th.model_dump() | {"checks": {**th.model_dump()["checks"], "aml": aml}}
+        )
