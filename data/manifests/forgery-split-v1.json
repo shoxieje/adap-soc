@@ -1,0 +1,52 @@
+{
+ "version": "forgery-split-v1",
+ "rows": 25326,
+ "csv_sha256": "dcc690b602214e80c3eb24458a969557e30957dd481f3fd10102a4ddeb30f84f",
+ "by_split_label": {
+  "test/edit": 1459,
+  "test/genuine": 1544,
+  "test/recapture": 1080,
+  "train/edit": 6905,
+  "train/genuine": 6603,
+  "train/recapture": 3320,
+  "val/edit": 1559,
+  "val/genuine": 1586,
+  "val/recapture": 1270
+ },
+ "by_source_split": {
+  "dlc/test": 1395,
+  "dlc/train": 4135,
+  "dlc/val": 1590,
+  "fantasyid/test": 494,
+  "fantasyid/train": 2187,
+  "fantasyid/val": 603,
+  "idnet/test": 427,
+  "idnet/train": 2106,
+  "idnet/val": 467,
+  "sidtd/test": 941,
+  "sidtd/train": 4396,
+  "sidtd/val": 885,
+  "synth/test": 826,
+  "synth/train": 4004,
+  "synth/val": 870
+ },
+ "by_attack": {
+  "combined": 250,
+  "copy_and_move": 250,
+  "crop_and_replace": 665,
+  "face": 150,
+  "face_morphing": 250,
+  "face_replacement": 250,
+  "face_text": 1266,
+  "field_edit": 950,
+  "inpaint_and_rewrite": 3057,
+  "inpaint_rewrite": 950,
+  "none": 9733,
+  "portrait_swap": 950,
+  "print_color": 2420,
+  "print_gray": 1250,
+  "screen": 2000,
+  "text": 935
+ },
+ "documents": 6531
+}

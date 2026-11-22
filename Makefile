@@ -6,7 +6,7 @@ SHELL := /bin/bash
 BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
-.PHONY: help install hooks check check-backend check-frontend fmt test-integration compose-config \
+.PHONY: help install hooks check check-backend check-frontend fmt test-integration test-train compose-config \
         eval-l1 eval-l1-all eval-l2 eval-l3 final-checkpoint verify-audit
 
 help: ## List the targets
@@ -43,6 +43,10 @@ fmt: ## Format and autofix backend and frontend
 
 test-integration: ## The template's API tests against a disposable Postgres in Docker (builds, runs, tears down)
 	bash scripts/test.sh
+
+test-train: ## The model-training code: types and tests (needs the `train` group: torch). Own process: torch's OpenMP aborts beside XGBoost's
+	$(UV) --group train mypy ekyc/checks/document/train.py tests/train/test_forgery_train.py
+	$(UV) --group train pytest tests/train -q
 
 compose-config: ## Validate the Docker Compose files (needs .env)
 	docker compose config --quiet

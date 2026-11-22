@@ -50,6 +50,13 @@ dev = [
     "types-pyyaml>=6.0.12",
     "pandas-stubs>=3.1.0.261029",
 ]
+train = [
+    "onnx>=1.23.2",
+    "opencv-python-headless>=5.1.0.95",
+    "safetensors>=0.8.0",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -65,11 +72,16 @@ addopts = ["--strict-markers"]
 
 [tool.mypy]
 strict = true
-exclude = ["venv", ".venv", "alembic"]
+# The training code needs the `train` group (torch); `make test-train` type-checks it there.
+exclude = ["venv", ".venv", "alembic", "ekyc/checks/document/train\\.py", "tests/train/"]
 
 [[tool.mypy.overrides]]
 module = ["onnxruntime"]  # ships no type information
 ignore_missing_imports = true
+
+[tool.ty.src]
+# as mypy: the training code is checked by `make test-train`, with torch installed
+exclude = ["ekyc/checks/document/train.py", "tests/train"]
 
 [tool.ruff]
 target-version = "py314"

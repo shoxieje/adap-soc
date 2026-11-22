@@ -1,3 +1,5 @@
 * text=auto
 *.sh text eol=lf
 data/manifests/*.json text eol=lf
+# frozen split CSVs are hashed byte for byte (csv_sha256, run manifests): no line-ending conversion
+data/manifests/*.csv -text

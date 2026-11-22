@@ -126,6 +126,7 @@ make eval-l1 CHECK=<name>     # one L1 benchmark          (not built yet)
 make eval-l2 SET=<version>    # end-to-end batch run       (not built yet)
 make final-checkpoint         # L1 + L2 + L3 + audit       (not built yet)
 make test-integration         # the template's API tests in Docker (builds, runs, tears down)
+make test-train               # model-training tests (torch, `train` group); own process, not in check
 make compose-config           # validate the compose files
 
 cd backend && uv run pytest tests/unit -k <name>   # one test

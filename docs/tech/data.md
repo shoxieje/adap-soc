@@ -30,7 +30,8 @@
 | Set | Generator | Use |
 |---|---|---|
 | **Synthetic CCCD** | `data/gen_cccd.py`: our own card layout (not a pixel copy of the official design), Faker `vi_VN` fields, a valid-structure ID number (§3), portrait from LFW identity *k*. **Every card carries a visible "MẪU / SPECIMEN – SYNTHETIC" watermark.** | #1–#4, L2 |
-| Augmentations | Blur, glare, rotation, crop, low light; **recapture** (screen moiré, print, photocopy) | #1 quality, #4 recapture |
+| Augmentations | Blur, glare, rotation, crop, low light; for #4 a simulated phone capture at training time (perspective, blur, light, noise, JPEG) | #1 quality, #4 |
+| **CCCD recaptures** | `data/gen_recapture_kit.py` prints and screens of synthetic cards, photographed by the team (§5.1); `data/ingest_recaptures.py` indexes the photos. The team's photos cannot be shared, so **forgery-split v2 uses `data/sim_recaptures.py`**: the same 200-card plan rendered as simulated phone photos (halftone print, LCD subpixels sampled by the camera grid for moiré, glare, tilt, blur, JPEG), written to the index `ingest_recaptures.py` would write. A simulation: real CCCD recapture performance is not measured; DLC's real recaptures are the evidence (FRG-1/r03) | #4 |
 | **Synthetic applicant set** (L2) | `data/gen_applicants.py` (owner **M1**; cards come from `gen_cccd` used as a library): card + selfie (another image of identity *k*) + device id + attempt script + ground-truth label + expected outcome | Final L2 run |
 | Simulated blacklist | Sanctions-format rows + seeded entries matching some synthetic applicants (exact, no diacritics, typo, swapped name order) | #8 |
 | Transaction links | A sample of IBM AML accounts mapped to synthetic applicants, for the demo only | Demo C |
@@ -74,6 +75,56 @@ Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all t
 - Reviewer words for #12 (`ekyc/risk/aml/labels.py`, `reasons.py`): each of the 42 model inputs has a reason code, a short Vietnamese label and a one-sentence description; the table is in the code, with a test that names any input left without one (graph features, W3), so it is not copied here. 15 codes in 6 groups: **velocity** (the four B1 rules, which keep their own names: `RAPID_FAN_OUT`, `RAPID_FAN_IN`, `BURST_OUT`, `PASS_THROUGH`), **payment format** (`PAYMENT_FORMAT`, `MULTI_PAYMENT_FORMAT`), **currency** (`MULTI_CURRENCY`, `CROSS_CURRENCY`), **counterparty** (`FAN_OUT_COUNTERPARTIES`, `FAN_IN_COUNTERPARTIES`, `MANY_COUNTERPARTIES`), **activity** (`TXN_COUNT`), **amount** (`AMOUNT_THIS_TXN`, `AMOUNT_SENT`, `AMOUNT_RECEIVED`). `reasons()` turns an alert's `AlertExplanation` and `velocity_rule_hits` into the reviewer's list: rules the alert hit first, then the largest SHAP terms merged by code ("làm tăng / làm giảm điểm rủi ro của mô hình"). The words are fixed text, no LLM; they describe how a factor moved the score, never what an account did, and an amount (`*_usd_equiv`) is always shown as hidden: the finance tools give the number.
 - PaySim (#11): **time-based split** by `step` (train ≤ 70%, val, test); class imbalance via `scale_pos_weight`; velocity features per account; no balance-column features.
 - Faces: InsightFace detect + align → 512-d embedding → pgvector.
+
+### 5.1 CCCD recapture protocol (#4)
+
+A recapture is a photo of a copy of the card (a print or a screen) instead of the card. The
+other sources' recaptures (DLC) are of non-Vietnamese documents, and our synthetic CCCDs were
+only genuine or edited, so without this set the model can learn "CCCD layout = not a
+recapture". The team photographs prints and screens of the same synthetic card files.
+
+**The cards** (`gen_recapture_kit.py`, `data/generated/recapture-kit/plan.csv`):
+- 200 synth cards, tuning identities only: 120 whose document is in `train`, 40 in `val`, 40 in
+  `test`. A photo of card X has X's document id (`synth:<identity>`), so it is in X's split, and
+  the same card is genuine, edited and recaptured within one split.
+- Every 5th card of a split shows its edited version (an edit, then recaptured): `attack_type`
+  `<medium>+edit`.
+- Each card has one print medium and one screen medium, rotated so every split has every medium
+  and every medium has genuine and edited content:
+
+| Medium | How |
+|---|---|
+| `print_color` | `sheets/print_color.pdf` on plain office paper, colour |
+| `print_gray` | `sheets/print_gray.pdf` (already grey) on plain office paper |
+| `print_photo` | `sheets/print_photo.pdf` on glossy photo paper, colour |
+| `print_cutout` | `sheets/print_cutout.pdf` in colour, each card cut along its line, glued to thin card stock, laid on its outline on `print_cutout_mat.pdf` (the mat holds the markers; same layout as the sheet, so cut one card at a time and lay it in the same position) |
+| `screen_phone` | `screens/screen_phone/*.png` full-screen on a phone, in order |
+| `screen_monitor` | `screens/screen_monitor/*.png` full-screen on a laptop or desktop monitor, in order |
+
+**Printing.** At 100% (actual size), never "fit to page"; measure the 50 mm bar. Each card has
+four ArUco markers outside its corners: they tell ingest which card it is and where its corners
+are, so no photo is labelled by hand. Do not cut, fold or cover them (except `print_cutout`,
+whose markers are on the mat).
+
+**Shooting.** Two photos per card and medium, 800 in all:
+1. Frontal: the card centred, filling 55-75% of the frame's width, all four markers in frame.
+2. Tilted 15-30 degrees (any direction), a different distance, the card still centred and at
+   least three markers in frame.
+
+For every photo:
+- The camera app at default settings, JPEG ("Most Compatible" on iPhone, not HEIC), location
+  tagging off, no zoom, no flash, focus sharp.
+- No fingers on the card or the markers; no people in the frame.
+- Light as the sheet or screen image says (`ceiling`, `window`, `lamp`), screen brightness as the
+  screen image says (`high`, `low`). Glare as it falls is fine as long as three markers read.
+- Phone as the sheet or screen image says (`A`, `B`: two different phone models, the team picks
+  which); every medium needs both.
+
+**Handing in.** Copy the photos unchanged into `data/raw/recapture/<medium>/` (the folder names the
+medium; file names do not matter) and run `ingest_recaptures.py`. It lists every rejected photo
+with the reason (not a JPEG, markers not read, the card cut off by the frame, the card planned
+for another medium) and every card and medium still short of two photos; reshoot those and run it
+again until it exits 0. Then `build_forgery_split.py` writes `forgery-split v2`.
 - Blacklist: lowercase, strip diacritics, collapse whitespace; match on name + DOB (+ ID when present).
 
 ## 6. Versioning
@@ -82,7 +133,8 @@ Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all t
 | synth-cccd v0.1 | W1 | First generator | OCR, rules |
 | ibmaml-hismall-split v1 | W1 | Frozen time split (`data/manifests/ibmaml-hismall-split-v1.json`): train 1-6 Sep 2022 (3,248,921 rows, 2,530 laundering), val 7-8 Sep (965,524 / 1,036), test 9-10 Sep (862,792 / 956); the tail from 11 Sep (1,108 rows, 59% laundering) dropped | #12 |
 | fx-v1 | W2 | Fixed FX table (`data/manifests/fx-v1.json`): units per US Dollar for the 15 currencies, 10 significant digits, from the train part of `ibmaml-hismall-split v1`; sha256 `5d51d0afad76a0401d292823e9ed194d1d690d95ae659d145da19b7cbbe79323` | #12 amount features |
-| forgery-split v1 | W2 | SIDTD's own train / val / test + our synthetic forgeries and recaptures, built from tuning identities only | #4 |
+| forgery-split v1 | W2 | DLC, SIDTD, FantasyID, IDNet + our synthetic genuine and edited CCCDs (tuning identities only); split by document, 70 / 15 / 15 (`data/manifests/forgery-split-v1.csv`); no CCCD recaptures | #4 (FRG-1/r01) |
+| forgery-split v2 | W3 | v1 + the team's CCCD recapture photos (§5.1); every v1 document keeps its split | #4 |
 | face-identity-split v1 | W1 | Tuning / validation / final identities, disjoint | #5, #6, #9, L2 |
 | applicants v0.1 | W2 | 100 applicants, stubs | First L2 run (C1) |
 | applicants v0.5 | W3 | ~200 applicants, real images, all labels | First L2 run on real checks (C2) |
@@ -94,6 +146,7 @@ Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all t
 ## 7. Known issues
 - LFW and CelebA are mostly non-Vietnamese faces. Measured for faces (FACE-1/r02): at the LFW threshold, different Vietnamese people match 1.4% of the time instead of 0.1%, so #5 and #9 are set on a Vietnamese set (D-044); that set is small (224 people) and scraped (6.6% wrong-person photos dropped). Liveness (CelebA-Spoof) is not yet checked on Vietnamese faces; use consented team selfies as a sanity check.
 - Synthetic CCCDs are cleaner than real photos → also report OCR on MIDV-500, and on augmented cards.
+- In `forgery-split v2` the genuine CCCDs are flat renders with a simulated capture, while the CCCD recaptures are real camera photos: within the CCCD cards, "a real camera" could become a shortcut to "recapture". The other sources' genuine images are real captures, which works against it; report #4 per source and per attack type, and treat a high CCCD recapture score as measured on our own cards, not on real CCCD fraud.
 - No public Vietnamese CCCD dataset was found. One paper (IJACSA 2022) reports a 3,256-card set, but its availability is unconfirmed.
 - IBM AML and PaySim are simulated, not Vietnamese e-wallet data.
 - IBM HI-Small nominally spans 10 days (1–10 Sep 2022): the time split is 6 / 2 / 2 days and drift (E5) has few windows. Counted in W1: the rows past the nominal end (11–18 Sep, 1,108 rows) are 57–73% laundering per day (patterns completing) and are the dropped tail of `ibmaml-hismall-split v1`; the file holds 5,177 laundering transactions (published counts differ). The laundering share is not flat over the ten days: 0.03–0.05% on 1–2 Sep (the two highest-volume days), 0.08–0.21% after; the test part (0.11%) is a little denser than train (0.08%).
