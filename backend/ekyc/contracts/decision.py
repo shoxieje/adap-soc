@@ -10,6 +10,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Outcome = Literal["GREEN", "AMBER", "RED"]
+ReviewerAction = Literal["approve", "reject", "request_documents"]
+ACTION_OUTCOME: dict[ReviewerAction, Outcome] = {
+    "approve": "GREEN",
+    "reject": "RED",
+    "request_documents": "AMBER",
+}
 RuleInput = float | int | str | bool | None
 
 # Why a case is AMBER or RED, for the reviewer (never shown to the applicant: anti-probing).
@@ -51,17 +57,39 @@ class Decision(BaseModel):
     outcome: Outcome
     decided_by: Literal["policy", "reviewer"]
     rule_trace: list[RuleHit]
-    # one per reason, RED reasons first; empty exactly when the outcome is GREEN
+    # one per reason, RED reasons first; empty when policy outcome is GREEN
     flags: list[Flag] = Field(default_factory=list)
     policy_version: str
-    # Open for C0: reviewer decisions need a reviewer id and a reason code (PRD §5 B.9),
-    # and "approve / reject / request more documents" does not map 1:1 onto GREEN/AMBER/RED.
+    # Reviewer decisions (`decided_by == "reviewer"`) carry who decided, why, and the HITL action.
+    reviewer_id: str | None = None
+    reason_code: str | None = None
+    action: ReviewerAction | None = None
 
     @model_validator(mode="after")
-    def _policy_flags_match_the_outcome(self) -> Decision:
-        # reviewer decisions: what flags mean there is open for C0 (see above)
-        if self.decided_by == "policy" and (self.outcome == "GREEN") != (
-            self.flags == []
-        ):
-            raise ValueError("a policy decision has flags exactly when it is not GREEN")
+    def _validate_decision_invariants(self) -> Decision:
+        if self.decided_by == "policy":
+            if (self.outcome == "GREEN") != (self.flags == []):
+                raise ValueError(
+                    "a policy decision has flags exactly when it is not GREEN"
+                )
+            if (
+                self.reviewer_id is not None
+                or self.reason_code is not None
+                or self.action is not None
+            ):
+                raise ValueError(
+                    "policy decisions cannot carry reviewer_id, reason_code, or action"
+                )
+        else:
+            if self.reviewer_id is None or not self.reviewer_id.strip():
+                raise ValueError("reviewer decisions require a non-empty reviewer_id")
+            if self.reason_code is None or not self.reason_code.strip():
+                raise ValueError("reviewer decisions require a non-empty reason_code")
+            if self.action is None:
+                raise ValueError("reviewer decisions require an action")
+            expected = ACTION_OUTCOME[self.action]
+            if self.outcome != expected:
+                raise ValueError(
+                    f"action {self.action!r} maps to outcome {expected!r}, got {self.outcome!r}"
+                )
         return self

@@ -54,5 +54,6 @@ def advance_day(run_id: str, day: str) -> None:
             model=r.model,
             thresholds=r.thresholds,
             fx=r.fx,
+            model_sha256=r.model_sha256,
         )
         session.commit()

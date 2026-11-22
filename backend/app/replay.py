@@ -21,6 +21,7 @@ from sqlmodel import Session, col, select
 
 from app.alert_store import SqlAlertStore
 from app.models import AlertRow, BusinessClock, get_datetime_utc
+from app.stores.cases import SqlCaseStore
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.thresholds import Thresholds
 from ekyc.policy.thresholds import load_thresholds
@@ -31,6 +32,7 @@ from ekyc.risk.replay.clock import DayKind, day_kind, next_day, offset_days
 from ekyc.risk.replay.config import load_c1, load_model
 from ekyc.risk.replay.prepare import DayFrames
 from ekyc.service.monitoring import c1_thresholds, replay_aml_windows
+from ekyc.trace import trace_scope
 from ekyc.weights import weights_dir
 
 DATA_ENV = "IBM_AML_DIR"  # the folder holding HI-Small_Trans.csv, as the replay command reads it
@@ -60,6 +62,7 @@ class Replayer:
     model: AmlModel | CheckResult  # the `error` result when the pinned model is missing
     thresholds: Thresholds
     fx: dict[str, Decimal]
+    model_sha256: str | None = None
 
 
 def load_replayer() -> Replayer:
@@ -74,6 +77,7 @@ def load_replayer() -> Replayer:
         model=load_model(c1, weights_dir(), th.checks["aml"]),
         thresholds=th,
         fx=load_fx(),
+        model_sha256=c1.model_sha256,
     )
 
 
@@ -109,6 +113,7 @@ def advance_to(
     model: AmlModel | CheckResult,
     thresholds: Thresholds,
     fx: dict[str, Decimal],
+    model_sha256: str | None = None,
 ) -> DayReplayed:
     """Play `day` for the run, unless it was played already. The caller commits."""
     clock = session.exec(
@@ -117,18 +122,34 @@ def advance_to(
         .with_for_update(key_share=False)
     ).one()
     already = clock.last_day is not None and clock.last_day >= day
+    model_version = (
+        model.model_version if isinstance(model, AmlModel) else "unavailable"
+    )
     if not already:
         if next_day(clock.last_day) != day:
             raise ReplayError(
                 f"{run_id}: the next day is {next_day(clock.last_day)}, not {day}"
             )
-        replay_aml_windows(
-            frames(day),
-            model=model,
-            thresholds=thresholds,
-            fx=fx,
-            store=SqlAlertStore(session, run_id=run_id),
-        )
+        with trace_scope() as trace_id:
+            opened = replay_aml_windows(
+                frames(day),
+                model=model,
+                thresholds=thresholds,
+                fx=fx,
+                store=SqlAlertStore(
+                    session,
+                    run_id=run_id,
+                    model_version=model_version,
+                    model_sha256=model_sha256,
+                    trace_id=trace_id,
+                ),
+            )
+            cases = SqlCaseStore(session)
+            opened_at = get_datetime_utc()
+            for alert in opened:
+                cases.open_for_alert(
+                    run_id=run_id, alert_id=alert.alert_id, opened_at=opened_at
+                )
         clock.last_day, clock.advanced_at = day, get_datetime_utc()
         session.add(clock)
         session.flush()
@@ -146,8 +167,6 @@ def advance_to(
         kind=day_kind(day),
         alerts=total,
         check_error_alerts=errors,
-        model_version=model.model_version
-        if isinstance(model, AmlModel)
-        else "unavailable",
+        model_version=model_version,
         already=already,
     )

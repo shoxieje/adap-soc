@@ -7,8 +7,10 @@ from pgvector.sqlalchemy import Vector
 from pydantic import EmailStr, model_validator
 from sqlalchemy import (
     JSON,
+    CheckConstraint,
     Column,
     DateTime,
+    ForeignKeyConstraint,
     Index,
     LargeBinary,
     String,
@@ -18,8 +20,10 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel
 
-from ekyc.contracts.alert import Alert, AlertExplanation
+from ekyc.contracts.alert import Alert, AlertExplanation, InvestigationNote
+from ekyc.contracts.case import Case
 from ekyc.contracts.check import CheckResult
+from ekyc.contracts.decision import Decision
 
 
 def get_datetime_utc() -> datetime:
@@ -355,6 +359,9 @@ class AlertRow(SQLModel, table=True):
     case_id: str | None = Field(default=None, max_length=64)
     flag: str | None = Field(default=None, max_length=16)
     error_reasons: list[str] = Field(sa_column=Column(ARRAY(String), nullable=False))
+    model_version: str | None = Field(default=None, max_length=64)
+    model_sha256: str | None = Field(default=None, max_length=64)
+    trace_id: str | None = Field(default=None, max_length=32)
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
     )
@@ -362,7 +369,16 @@ class AlertRow(SQLModel, table=True):
     def to_alert(self) -> Alert:
         return Alert.model_validate(
             self.model_dump(
-                exclude={"id", "run_id", "explanation", "created_at"}, mode="python"
+                exclude={
+                    "id",
+                    "run_id",
+                    "explanation",
+                    "created_at",
+                    "model_version",
+                    "model_sha256",
+                    "trace_id",
+                },
+                mode="python",
             )
         )
 
@@ -395,3 +411,143 @@ class BusinessClock(SQLModel, table=True):
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
     )
     advanced_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+
+# ---- Onboarding sessions, HITL cases, decisions and notes --------------------------------
+
+
+class OnboardingSession(SQLModel, table=True):
+    """Per-applicant onboarding session state and capture pointers."""
+
+    __tablename__ = "onboarding_session"
+
+    case_id: str = Field(primary_key=True, max_length=64)
+    owner_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
+    )
+    status: str = Field(default="in_progress", max_length=24)
+    card_retakes: int = 0
+    front_capture_id: str | None = Field(
+        default=None, foreign_key="capture.id", max_length=32, ondelete="SET NULL"
+    )
+    back_capture_id: str | None = Field(
+        default=None, foreign_key="capture.id", max_length=32, ondelete="SET NULL"
+    )
+    liveness_capture_id: str | None = Field(
+        default=None, foreign_key="capture.id", max_length=32, ondelete="SET NULL"
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    updated_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+
+class ReviewCase(SQLModel, table=True):
+    """One HITL review item (`onboarding` or `transaction_alert`) matching `Case`."""
+
+    __tablename__ = "review_case"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "alert_id"],
+            ["alert.run_id", "alert.alert_id"],
+            name="fk_review_case_alert",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "(kind = 'onboarding' AND applicant_id IS NOT NULL AND run_id IS NULL AND alert_id IS NULL) "
+            "OR (kind = 'transaction_alert' AND applicant_id IS NULL AND run_id IS NOT NULL AND alert_id IS NOT NULL)",
+            name="ck_review_case_kind_target",
+        ),
+        Index(
+            "ix_review_case_one_per_alert",
+            "run_id",
+            "alert_id",
+            unique=True,
+            postgresql_where=text("alert_id IS NOT NULL"),
+        ),
+    )
+
+    case_id: str = Field(primary_key=True, max_length=64)
+    kind: str = Field(max_length=24, index=True)
+    status: str = Field(max_length=16, index=True)
+    opened_at: datetime = Field(sa_type=DateTime(timezone=True))
+    applicant_id: str | None = Field(default=None, max_length=64, index=True)
+    run_id: str | None = Field(default=None, max_length=64)
+    alert_id: str | None = Field(default=None, max_length=64)
+    assigned_to: str | None = Field(default=None, max_length=64, index=True)
+    decision_id: str | None = Field(default=None, max_length=64)
+    updated_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+    def to_case(self) -> Case:
+        return Case.model_validate(
+            {
+                "case_id": self.case_id,
+                "kind": self.kind,
+                "status": self.status,
+                "opened_at": self.opened_at,
+                "applicant_id": self.applicant_id,
+                "alert_id": self.alert_id,
+                "assigned_to": self.assigned_to,
+                "decision_id": self.decision_id,
+            }
+        )
+
+
+class DecisionRow(SQLModel, table=True):
+    """Append-only record of every policy or reviewer `Decision`."""
+
+    __tablename__ = "decision"
+
+    decision_id: str = Field(primary_key=True, max_length=64)
+    case_id: str = Field(max_length=64, index=True)
+    outcome: str = Field(max_length=8)
+    decided_by: str = Field(max_length=16)
+    rule_trace: list[dict[str, Any]] = Field(sa_column=Column(JSONB, nullable=False))
+    flags: list[str] = Field(sa_column=Column(ARRAY(String), nullable=False))
+    policy_version: str = Field(max_length=64)
+    reviewer_id: str | None = Field(default=None, max_length=64)
+    reason_code: str | None = Field(default=None, max_length=64)
+    action: str | None = Field(default=None, max_length=32)
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+    def to_decision(self) -> Decision:
+        return Decision.model_validate(
+            self.model_dump(exclude={"decision_id", "created_at"}, mode="python")
+        )
+
+
+class InvestigationNoteRow(SQLModel, table=True):
+    """Append-only AI investigator explanation attached to an alert."""
+
+    __tablename__ = "investigation_note"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "alert_id"],
+            ["alert.run_id", "alert.alert_id"],
+            name="fk_investigation_note_alert",
+            ondelete="CASCADE",
+        ),
+        Index("ix_investigation_note_alert", "run_id", "alert_id"),
+    )
+
+    note_id: str = Field(primary_key=True, max_length=64)
+    run_id: str = Field(max_length=64)
+    alert_id: str = Field(max_length=64)
+    text: str
+    tool_call_ids: list[str] = Field(sa_column=Column(ARRAY(String), nullable=False))
+    prompt_version: str = Field(max_length=64)
+    provenance_checked: bool
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+    def to_note(self) -> InvestigationNote:
+        return InvestigationNote.model_validate(
+            self.model_dump(exclude={"run_id", "created_at"}, mode="python")
+        )

@@ -19,14 +19,29 @@ from ekyc.contracts.alert import Alert, AlertExplanation
 
 
 class SqlAlertStore:
-    def __init__(self, session: Session, *, run_id: str) -> None:
-        self.session, self.run_id = session, run_id
+    def __init__(
+        self,
+        session: Session,
+        *,
+        run_id: str,
+        model_version: str | None = None,
+        model_sha256: str | None = None,
+        trace_id: str | None = None,
+    ) -> None:
+        self.session = session
+        self.run_id = run_id
+        self.model_version = model_version
+        self.model_sha256 = model_sha256
+        self.trace_id = trace_id
 
     def open(self, alert: Alert, explanation: AlertExplanation | None) -> bool:
         values: dict[str, Any] = {
             **alert.model_dump(mode="python"),
             "run_id": self.run_id,
             "explanation": explanation.model_dump(mode="json") if explanation else None,
+            "model_version": self.model_version,
+            "model_sha256": self.model_sha256,
+            "trace_id": self.trace_id,
         }
         stmt = insert(AlertRow).values(**values)
         replaceable = (
