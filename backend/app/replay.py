@@ -32,15 +32,24 @@ from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.aml.fx import load_fx
 from ekyc.risk.aml.model import AmlModel
 from ekyc.risk.aml.split import SOURCE
-from ekyc.risk.drift.psi import build_bin_profile, compute_drift_from_profile
-from ekyc.risk.replay.clock import DayKind, day_kind, next_day, offset_days
+from ekyc.risk.drift.psi import compute_drift_from_profile
+from ekyc.risk.replay.clock import (
+    REPLAY_DAYS,
+    DayKind,
+    day_kind,
+    next_day,
+    offset_days,
+)
 from ekyc.risk.replay.config import load_c1, load_model
-from ekyc.risk.replay.prepare import DayFrames
-from ekyc.service.monitoring import c1_thresholds, replay_aml_windows
+from ekyc.risk.replay.prepare import CACHE_DIR, DayFrames, load_part
+from ekyc.service.monitoring import c1_thresholds, drift_baseline, replay_aml_windows
 from ekyc.trace import trace_scope
 from ekyc.weights import weights_dir
 
 DATA_ENV = "IBM_AML_DIR"  # the folder holding HI-Small_Trans.csv, as the replay command reads it
+# the drift reference: the train days just before the first replay day, the 3-day graph
+# lookback of D-042
+BASELINE_DAYS = 3
 
 
 class ReplayError(ValueError):
@@ -68,6 +77,7 @@ class Replayer:
     thresholds: Thresholds
     fx: dict[str, Decimal]
     model_sha256: str | None = None
+    baseline: dict[str, Any] | None = None  # `drift_baseline`; None without a model
 
 
 def load_replayer() -> Replayer:
@@ -76,13 +86,21 @@ def load_replayer() -> Replayer:
     model is not an error here: the day then opens CHECK_ERROR alerts, as T1 says."""
     c1 = load_c1()
     th = c1_thresholds(load_thresholds(), c1)
-    folder = Path(os.environ.get(DATA_ENV) or SOURCE.parent)
+    source = Path(os.environ.get(DATA_ENV) or SOURCE.parent) / SOURCE.name
+    model = load_model(c1, weights_dir(), th.checks["aml"])
+    fx = load_fx()
+    baseline = None
+    if isinstance(model, AmlModel):
+        train = load_part(source, "train", cache_dir=CACHE_DIR).df
+        first = pd.Timestamp(REPLAY_DAYS[0] - timedelta(days=BASELINE_DAYS))
+        baseline = drift_baseline(train[train["at"] >= first], model, fx)
     return Replayer(
-        frames=DayFrames(folder / SOURCE.name),
-        model=load_model(c1, weights_dir(), th.checks["aml"]),
+        frames=DayFrames(source),
+        model=model,
         thresholds=th,
-        fx=load_fx(),
+        fx=fx,
         model_sha256=c1.model_sha256,
+        baseline=baseline,
     )
 
 
@@ -119,6 +137,7 @@ def advance_to(
     thresholds: Thresholds,
     fx: dict[str, Decimal],
     model_sha256: str | None = None,
+    baseline: dict[str, Any] | None = None,
 ) -> DayReplayed:
     """Play `day` for the run, unless it was played already. The caller commits."""
     clock = session.exec(
@@ -181,11 +200,11 @@ def advance_to(
             _record_drift(
                 session,
                 run_id=run_id,
-                day=day,
                 day_start=day_start,
                 txn_count=txn_count,
                 alert_count=day_total,
-                scored_batches=scored_batches,
+                scored=scored_batches,
+                baseline=baseline,
             )
             SqlAuditLog(session).append(
                 actor="system:replay",
@@ -228,72 +247,33 @@ def _record_drift(
     session: Session,
     *,
     run_id: str,
-    day: date,
     day_start: datetime,
     txn_count: int,
     alert_count: int,
-    scored_batches: list[tuple[pd.DataFrame, npt.NDArray[np.float64]]],
-) -> DriftReportRow:
-    if scored_batches:
-        if len(scored_batches) == 1:
-            x_day, scores_day = scored_batches[0]
-        else:
-            x_day = pd.concat([x for x, _ in scored_batches], axis=0)
-            scores_day = np.concatenate([s for _, s in scored_batches])
-    else:
-        x_day = None
-        scores_day = np.empty(0, dtype="float64")
-
-    baseline = session.exec(
-        select(DriftReportRow)
-        .where(DriftReportRow.run_id == run_id)
-        .order_by(col(DriftReportRow.window_start).asc())
-        .limit(1)
-    ).first()
-
-    alert_rate = alert_count / txn_count if txn_count > 0 else 0.0
-    if baseline is None:
-        bin_profile: dict[str, Any] = (
-            build_bin_profile(scores_day, x_day) if scored_batches else {}
+    scored: list[tuple[pd.DataFrame, npt.NDArray[np.float64]]],
+    baseline: dict[str, Any] | None,
+) -> None:
+    """The day's drift report: PSI against `baseline`, or none when #12 did not score."""
+    drift = None
+    if baseline is not None and scored:
+        drift = compute_drift_from_profile(
+            baseline,
+            current_scores=np.concatenate([s for _, s in scored]),
+            current_features=pd.concat([x for x, _ in scored], axis=0),
+            alert_count=alert_count,
+            txn_count=txn_count,
         )
-        baseline_day = day
-        score_psi = 0.0
-        feature_psi: dict[str, float] = dict.fromkeys(
-            bin_profile.get("features", {}), 0.0
+    session.add(
+        DriftReportRow(
+            run_id=run_id,
+            window_start=day_start,
+            window_end=day_start + timedelta(days=1),
+            txn_count=txn_count,
+            alert_count=alert_count,
+            alert_rate=alert_count / txn_count if txn_count else 0.0,
+            score_psi=drift.score_psi if drift else None,
+            feature_psi=drift.feature_psi if drift else {},
+            flagged=drift.flagged if drift else False,
         )
-        flagged = False
-    else:
-        baseline_day = baseline.window_start.date()
-        bin_profile = {}
-        if baseline.bin_profile and scored_batches:
-            summary = compute_drift_from_profile(
-                baseline.bin_profile,
-                current_scores=scores_day,
-                current_features=x_day,
-                alert_count=alert_count,
-                txn_count=txn_count,
-            )
-            score_psi = summary.score_psi
-            feature_psi = summary.feature_psi
-            flagged = summary.flagged
-        else:
-            score_psi = 0.0
-            feature_psi = {}
-            flagged = False
-
-    row = DriftReportRow(
-        run_id=run_id,
-        window_start=day_start,
-        window_end=day_start + timedelta(days=1),
-        txn_count=txn_count,
-        alert_count=alert_count,
-        alert_rate=alert_rate,
-        score_psi=score_psi,
-        feature_psi=feature_psi,
-        flagged=flagged,
-        baseline_day=baseline_day,
-        bin_profile=bin_profile,
     )
-    session.add(row)
     session.flush()
-    return row

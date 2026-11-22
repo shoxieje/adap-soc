@@ -37,8 +37,8 @@ jobs_app = App(connector=PsycopgConnector(conninfo=_conninfo()))
 
 @cache
 def _replayer() -> Replayer:
-    """Loaded once per worker process: the pinned #12 model, the thresholds, the FX table and
-    the day frames (the parts stay in memory after their first day)."""
+    """Loaded once per worker process: the pinned #12 model, the thresholds, the FX table, the
+    drift baseline and the day frames (the parts stay in memory after their first day)."""
     return load_replayer()
 
 
@@ -55,5 +55,6 @@ def advance_day(run_id: str, day: str) -> None:
             thresholds=r.thresholds,
             fx=r.fx,
             model_sha256=r.model_sha256,
+            baseline=r.baseline,
         )
         session.commit()

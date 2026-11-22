@@ -1,6 +1,5 @@
 import uuid
 from datetime import UTC, date, datetime
-from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
@@ -15,7 +14,6 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     LargeBinary,
-    Numeric,
     String,
     UniqueConstraint,
     text,
@@ -598,36 +596,12 @@ class AuditEventRow(SQLModel, table=True):
         return AuditEvent.model_validate(self.model_dump(mode="python"))
 
 
-# ---- Replayed transactions and daily PSI drift reports -----------------------------------
-
-
-class TxnRow(SQLModel, table=True):
-    """Ingested transaction record keyed per replay run (graph lookbacks & investigator tools)."""
-
-    __tablename__ = "txn"
-    __table_args__ = (
-        UniqueConstraint("run_id", "txn_id"),
-        Index("ix_txn_run_from_at", "run_id", "from_account", "at"),
-        Index("ix_txn_run_to_at", "run_id", "to_account", "at"),
-        Index("ix_txn_run_at", "run_id", "at"),
-    )
-
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    run_id: str = Field(max_length=64)
-    txn_id: str = Field(max_length=32)
-    at: datetime = Field(sa_column=Column(DateTime(), nullable=False))
-    from_account: str = Field(max_length=64)
-    to_account: str = Field(max_length=64)
-    amount_paid: Decimal = Field(sa_column=Column(Numeric(24, 6), nullable=False))
-    payment_currency: str = Field(max_length=32)
-    amount_received: Decimal = Field(sa_column=Column(Numeric(24, 6), nullable=False))
-    receiving_currency: str = Field(max_length=32)
-    payment_format: str = Field(max_length=32)
-    score: float | None = None
+# ---- Daily PSI drift reports -----------------------------------
 
 
 class DriftReportRow(SQLModel, table=True):
-    """Per-day PSI drift metrics against Day 1's baseline distribution (`drift_report`)."""
+    """One replayed day's PSI against the train days, per input and for #12's score
+    (`ekyc.service.monitoring.drift_baseline`). `score_psi` is null when #12 did not score."""
 
     __tablename__ = "drift_report"
     __table_args__ = (UniqueConstraint("run_id", "window_start"),)
@@ -639,11 +613,9 @@ class DriftReportRow(SQLModel, table=True):
     txn_count: int
     alert_count: int
     alert_rate: float
-    score_psi: float
+    score_psi: float | None = None
     feature_psi: dict[str, float] = Field(sa_column=Column(JSONB, nullable=False))
     flagged: bool
-    baseline_day: date | None = None
-    bin_profile: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
     )

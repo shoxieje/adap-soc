@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
 from functools import partial
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -16,7 +16,8 @@ from ekyc.contracts.check import CheckResult
 from ekyc.contracts.thresholds import Thresholds
 from ekyc.observe import observe
 from ekyc.policy.engine import t1_flags, transaction_alert
-from ekyc.risk.aml.model import AmlModel
+from ekyc.risk.aml.model import AmlModel, inputs
+from ekyc.risk.drift.psi import build_bin_profile
 from ekyc.risk.replay.config import C1Config
 from ekyc.risk.replay.window import AlertCandidate, score_window, windows
 from ekyc.timing import Timer
@@ -44,6 +45,17 @@ def c1_thresholds(base: Thresholds, c1: C1Config) -> Thresholds:
     """`base` with the C1 placeholder as the T1 threshold, which `thresholds.yaml` leaves empty."""
     aml = base.checks["aml"].model_copy(update={"threshold": c1.threshold})
     return base.model_copy(update={"checks": {**base.checks, "aml": aml}})
+
+
+def drift_baseline(
+    train: pd.DataFrame, model: AmlModel, fx: dict[str, Decimal]
+) -> dict[str, Any]:
+    """The reference the drift report compares each replayed day with: #12's inputs and
+    scores on the train days in `train`, featured one window at a time as replay does."""
+    xs = [inputs(day, fx) for _, _, day in windows(train)]
+    return build_bin_profile(
+        np.concatenate([model.score(x) for x in xs]), pd.concat(xs, axis=0)
+    )
 
 
 def replay_aml_windows(

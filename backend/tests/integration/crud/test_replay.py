@@ -16,7 +16,7 @@ from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.aml.model import AmlModel
 from ekyc.risk.replay.config import C1Config
 from ekyc.risk.replay.prepare import DayFrames
-from ekyc.service.monitoring import c1_thresholds
+from ekyc.service.monitoring import c1_thresholds, drift_baseline
 from tests.unit.test_aml_replay_window import FX, _model
 from tests.unit.test_replay_cli import THRESHOLD, _csv
 
@@ -41,9 +41,15 @@ def served(
 Served = tuple[DayFrames, AmlModel, Thresholds]
 
 
-def _play(db: Session, run_id: str, day: date, served: Served) -> DayReplayed:
+def _play(
+    db: Session, run_id: str, day: date, served: Served, *, baseline: bool = False
+) -> DayReplayed:
     frames, model, th = served
-    return advance_to(db, run_id, day, frames=frames, model=model, thresholds=th, fx=FX)
+    # the first replay day stands in for the train days: its own report then reads 0
+    ref = drift_baseline(frames(DAYS[0]), model, FX) if baseline else None
+    return advance_to(
+        db, run_id, day, frames=frames, model=model, thresholds=th, fx=FX, baseline=ref
+    )
 
 
 def _alerts(db: Session, run_id: str) -> list[AlertRow]:
@@ -54,7 +60,7 @@ def test_a_run_plays_the_days_in_order_and_shows_them_on_the_business_calendar(
     db: Session, served: Served
 ) -> None:
     run = start_run(db, date(2026, 12, 23))
-    played = [_play(db, run.run_id, d, served) for d in DAYS]
+    played = [_play(db, run.run_id, d, served, baseline=True) for d in DAYS]
     db.commit()
 
     assert [p.business_date for p in played] == [
@@ -72,9 +78,20 @@ def test_a_run_plays_the_days_in_order_and_shows_them_on_the_business_calendar(
         ).all()
     )
     assert len(reports) == len(DAYS)
-    assert reports[0].score_psi == 0.0 and reports[0].baseline_day == DAYS[0]
-    assert "score" in reports[0].bin_profile
-    assert all(r.baseline_day == DAYS[0] and r.bin_profile == {} for r in reports[1:])
+    assert reports[0].score_psi == pytest.approx(0.0, abs=1e-9)
+    assert all(r.score_psi is not None and r.feature_psi for r in reports)
+    assert [r.alert_count for r in reports] == [p.alerts for p in played]
+
+
+def test_without_a_baseline_the_report_has_no_psi(db: Session, served: Served) -> None:
+    run = start_run(db, date(2026, 12, 23))
+    _play(db, run.run_id, DAYS[0], served)
+    db.commit()
+
+    (report,) = db.exec(
+        select(DriftReportRow).where(DriftReportRow.run_id == run.run_id)
+    ).all()
+    assert report.score_psi is None and report.feature_psi == {} and not report.flagged
 
 
 def test_the_same_day_again_changes_nothing(db: Session, served: Served) -> None:
