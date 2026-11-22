@@ -11,16 +11,19 @@ import os
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
+import numpy as np
+import numpy.typing as npt
 import pandas as pd
 from sqlalchemy import func, update
 from sqlmodel import Session, col, select
 
 from app.alert_store import SqlAlertStore
-from app.models import AlertRow, BusinessClock, get_datetime_utc
+from app.models import AlertRow, BusinessClock, DriftReportRow, get_datetime_utc
 from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore
 from ekyc.contracts.check import CheckResult
@@ -29,6 +32,7 @@ from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.aml.fx import load_fx
 from ekyc.risk.aml.model import AmlModel
 from ekyc.risk.aml.split import SOURCE
+from ekyc.risk.drift.psi import build_bin_profile, compute_drift_from_profile
 from ekyc.risk.replay.clock import DayKind, day_kind, next_day, offset_days
 from ekyc.risk.replay.config import load_c1, load_model
 from ekyc.risk.replay.prepare import DayFrames
@@ -132,8 +136,17 @@ def advance_to(
                 f"{run_id}: the next day is {next_day(clock.last_day)}, not {day}"
             )
         with trace_scope() as trace_id:
+            day_df = frames(day)
+            txn_count = int(len(day_df))
+            scored_batches: list[tuple[pd.DataFrame, npt.NDArray[np.float64]]] = []
+
+            def _capture_scores(
+                x_win: pd.DataFrame, raw_scores: npt.NDArray[np.float64]
+            ) -> None:
+                scored_batches.append((x_win, raw_scores))
+
             opened = replay_aml_windows(
-                frames(day),
+                day_df,
                 model=model,
                 thresholds=thresholds,
                 fx=fx,
@@ -144,6 +157,7 @@ def advance_to(
                     model_sha256=model_sha256,
                     trace_id=trace_id,
                 ),
+                on_scored=_capture_scores if isinstance(model, AmlModel) else None,
             )
             cases = SqlCaseStore(session)
             opened_at = get_datetime_utc()
@@ -164,6 +178,15 @@ def advance_to(
                     func.count().filter(col(AlertRow.flag) == "CHECK_ERROR"),
                 ).where(AlertRow.run_id == run_id, AlertRow.window_start == day_start)
             ).one()
+            _record_drift(
+                session,
+                run_id=run_id,
+                day=day,
+                day_start=day_start,
+                txn_count=txn_count,
+                alert_count=day_total,
+                scored_batches=scored_batches,
+            )
             SqlAuditLog(session).append(
                 actor="system:replay",
                 event_type="replay.day_advanced",
@@ -199,3 +222,78 @@ def advance_to(
         model_version=model_version,
         already=already,
     )
+
+
+def _record_drift(
+    session: Session,
+    *,
+    run_id: str,
+    day: date,
+    day_start: datetime,
+    txn_count: int,
+    alert_count: int,
+    scored_batches: list[tuple[pd.DataFrame, npt.NDArray[np.float64]]],
+) -> DriftReportRow:
+    if scored_batches:
+        if len(scored_batches) == 1:
+            x_day, scores_day = scored_batches[0]
+        else:
+            x_day = pd.concat([x for x, _ in scored_batches], axis=0)
+            scores_day = np.concatenate([s for _, s in scored_batches])
+    else:
+        x_day = None
+        scores_day = np.empty(0, dtype="float64")
+
+    baseline = session.exec(
+        select(DriftReportRow)
+        .where(DriftReportRow.run_id == run_id)
+        .order_by(col(DriftReportRow.window_start).asc())
+        .limit(1)
+    ).first()
+
+    alert_rate = alert_count / txn_count if txn_count > 0 else 0.0
+    if baseline is None:
+        bin_profile: dict[str, Any] = (
+            build_bin_profile(scores_day, x_day) if scored_batches else {}
+        )
+        baseline_day = day
+        score_psi = 0.0
+        feature_psi: dict[str, float] = dict.fromkeys(
+            bin_profile.get("features", {}), 0.0
+        )
+        flagged = False
+    else:
+        baseline_day = baseline.window_start.date()
+        bin_profile = {}
+        if baseline.bin_profile and scored_batches:
+            summary = compute_drift_from_profile(
+                baseline.bin_profile,
+                current_scores=scores_day,
+                current_features=x_day,
+                alert_count=alert_count,
+                txn_count=txn_count,
+            )
+            score_psi = summary.score_psi
+            feature_psi = summary.feature_psi
+            flagged = summary.flagged
+        else:
+            score_psi = 0.0
+            feature_psi = {}
+            flagged = False
+
+    row = DriftReportRow(
+        run_id=run_id,
+        window_start=day_start,
+        window_end=day_start + timedelta(days=1),
+        txn_count=txn_count,
+        alert_count=alert_count,
+        alert_rate=alert_rate,
+        score_psi=score_psi,
+        feature_psi=feature_psi,
+        flagged=flagged,
+        baseline_day=baseline_day,
+        bin_profile=bin_profile,
+    )
+    session.add(row)
+    session.flush()
+    return row

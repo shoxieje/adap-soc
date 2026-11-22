@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 from sqlmodel import Session, col, select
 
-from app.models import AlertRow, BusinessClock
+from app.models import AlertRow, BusinessClock, DriftReportRow
 from app.replay import DayReplayed, ReplayError, advance_to, current_run, start_run
 from ekyc.contracts.thresholds import Thresholds
 from ekyc.policy.thresholds import load_thresholds
@@ -64,6 +64,17 @@ def test_a_run_plays_the_days_in_order_and_shows_them_on_the_business_calendar(
     assert all(p.alerts > 0 and not p.already for p in played)
     assert sum(p.alerts for p in played) == len(_alerts(db, run.run_id))
     assert current_run(db) == run and run.last_day == DAYS[-1]
+    reports = list(
+        db.exec(
+            select(DriftReportRow)
+            .where(DriftReportRow.run_id == run.run_id)
+            .order_by(col(DriftReportRow.window_start))
+        ).all()
+    )
+    assert len(reports) == len(DAYS)
+    assert reports[0].score_psi == 0.0 and reports[0].baseline_day == DAYS[0]
+    assert "score" in reports[0].bin_profile
+    assert all(r.baseline_day == DAYS[0] and r.bin_profile == {} for r in reports[1:])
 
 
 def test_the_same_day_again_changes_nothing(db: Session, served: Served) -> None:
@@ -108,5 +119,9 @@ def test_nothing_is_kept_when_the_day_is_not_committed(
     db.rollback()  # the job failed before commit
 
     assert _alerts(db, run.run_id) == []
+    assert (
+        db.exec(select(DriftReportRow).where(DriftReportRow.run_id == run.run_id)).all()
+        == []
+    )
     db.refresh(run)
     assert run.last_day is None

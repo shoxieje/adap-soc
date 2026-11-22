@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+import numpy as np
+import numpy.typing as npt
 import pandas as pd
 
 from ekyc.contracts.alert import AlertExplanation, TransactionExplanation
@@ -58,6 +60,7 @@ def score_window(
     fx: dict[str, Decimal],
     *,
     is_flagged: Callable[[float], bool],
+    on_scored: Callable[[pd.DataFrame, npt.NDArray[np.float64]], None] | None = None,
 ) -> list[AlertCandidate]:
     """The alert candidates of one window, by sending account. `frame` holds the whole day."""
     frame = _in_time_order(frame)
@@ -66,7 +69,10 @@ def score_window(
         raise ValueError(f"a window is one calendar day, the frame has {len(days)}")
     start = days[0].to_pydatetime()
     x = inputs(frame, fx)
-    scores = pd.Series(model.score(x), index=x.index)
+    raw_scores = model.score(x)
+    if on_scored is not None:
+        on_scored(x, raw_scores)
+    scores = pd.Series(raw_scores, index=x.index)
     flagged = frame[[is_flagged(float(s)) for s in scores]]
     groups = {
         str(account): list(rows["txn_id"])

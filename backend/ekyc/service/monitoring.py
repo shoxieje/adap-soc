@@ -1,11 +1,14 @@
 """Transaction monitoring service flow: wires #12 AML scoring, T1 policy and alert storage."""
 
 import hashlib
+from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
 from functools import partial
 from typing import Protocol
 
+import numpy as np
+import numpy.typing as npt
 import pandas as pd
 
 from ekyc.contracts.alert import Alert, AlertExplanation
@@ -50,6 +53,7 @@ def replay_aml_windows(
     thresholds: Thresholds,
     fx: dict[str, Decimal],
     store: AlertStore,
+    on_scored: Callable[[pd.DataFrame, npt.NDArray[np.float64]], None] | None = None,
 ) -> list[Alert]:
     """Replay `df` one calendar day at a time and open T1's alerts; return those the store
     took (newly opened, or replacing a CHECK_ERROR alert).
@@ -79,6 +83,7 @@ def replay_aml_windows(
                 thresholds=thresholds,
                 fx=fx,
                 timer=o.timer,
+                on_scored=on_scored,
             )
             new = [a for a, e in alerts if store.open(a, e)]
             o.note(
@@ -99,6 +104,7 @@ def _window_alerts(
     thresholds: Thresholds,
     fx: dict[str, Decimal],
     timer: Timer,
+    on_scored: Callable[[pd.DataFrame, npt.NDArray[np.float64]], None] | None = None,
 ) -> list[tuple[Alert, AlertExplanation | None]]:
     """T1's alerts of one window, with their explanations; the store decides which open."""
     threshold = thresholds.checks["aml"].threshold
@@ -107,7 +113,11 @@ def _window_alerts(
     if isinstance(model, AmlModel):
         with timer.stage("score"):
             candidates = score_window(
-                model, day, fx, is_flagged=partial(t1_flags, thresholds=thresholds)
+                model,
+                day,
+                fx,
+                is_flagged=partial(t1_flags, thresholds=thresholds),
+                on_scored=on_scored,
             )
         found = [(c.account_id, c, c.explanation) for c in candidates]
     else:

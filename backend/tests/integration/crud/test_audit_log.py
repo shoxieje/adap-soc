@@ -1,6 +1,7 @@
 """Postgres integration tests for `SqlAuditLog`, gapless rollbacks, tampering, PDPA
 erasure, and the standalone `ekyc.audit.verify` CLI."""
 
+import uuid
 from collections.abc import Generator
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -56,13 +57,14 @@ def test_sql_audit_chain_rollback_gapless_erasure_and_tampering(
     audit.append(actor="system:fail", event_type="fail", payload={"v": 999})
     db.rollback()
 
+    cid = f"case-sql-aud-{uuid.uuid4().hex[:8]}"
     cases.open_for_applicant(
-        case_id="case-sql-aud-1",
+        case_id=cid,
         applicant_id="app-1",
         opened_at=datetime(2026, 11, 22, 8, 0, tzinfo=UTC),
     )
     _, _, did = record_reviewer_decision(
-        case_id="case-sql-aud-1",
+        case_id=cid,
         reviewer_id="rev-1",
         action="reject",
         reason_code="FRAUD_MATCH",
