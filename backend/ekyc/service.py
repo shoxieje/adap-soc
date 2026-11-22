@@ -12,6 +12,7 @@ from functools import partial
 from typing import Protocol
 
 import pandas as pd
+from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from ekyc.agent.llm import DisabledLLM, LLMClient, ObservedLLM
 from ekyc.agent.onboarding.graph import build_onboarding_graph
@@ -108,12 +109,14 @@ def run_onboarding(
     thresholds: Thresholds | None = None,
     recorder: CheckRunRecorder | None = None,
     face_index: FaceIndex | None = None,
+    checkpointer: BaseCheckpointSaver[str] | None = None,
 ) -> Decision | RetakeRequest:
     """`as_of` is the day of the card capture: the API passes the capture date, the batch
     runner the applicant set's date, so a rerun gives the same outcome on any day.
     `card_retakes` is how many card retakes policy R1b already asked for in this case.
     `face_index` is where #9 searches and enrols faces (`app.face_index.SqlFaceIndex`);
-    without one #9 returns `error`."""
+    without one #9 returns `error`. `checkpointer` keeps the graph state per case (the case id
+    is the thread): `PostgresSaver` with `onboarding_checkpoint_serializer()`."""
     th = thresholds if thresholds is not None else load_thresholds()
 
     def run_one(name: str, subject_id: str) -> CheckResult:
@@ -128,11 +131,12 @@ def run_onboarding(
         check_order=list(ONBOARDING_CHECKS),
         run_check=run_one,
         llm=ObservedLLM(llm if llm is not None else DisabledLLM()),
+        checkpointer=checkpointer,
     )
     with trace_scope(), face_index_scope(face_index):
         final = graph.invoke(
             {"case_id": case_id, "results": [], "next_action": None},
-            config={"recursion_limit": 100},
+            config={"recursion_limit": 100, "configurable": {"thread_id": case_id}},
         )
     version = f"{POLICY_CODE_VERSION}+{thresholds_fingerprint(th)[:12]}"
     return evaluate(

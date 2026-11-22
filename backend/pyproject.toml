@@ -32,6 +32,7 @@ dependencies = [
     "pgvector>=0.4",
     "onnxruntime>=1.32.0",
     "procrastinate>=3,<4",
+    "langgraph-checkpoint-postgres>=3.2.1,<4.0.0",
 ]
 
 [dependency-groups]

@@ -1,6 +1,6 @@
 # ekyc/eval: the shared L1 metrics harness
 
-**Owner:** M3. Built: `metrics.py`. Every L1 benchmark (M1's #4-#7, M3's #11, #12) and the L2
+**Owner:** M3 (`batch.py`: M2). Built: `metrics.py`, and `batch.py`, the L2 onboarding runner (`run_batch`: case ids through `run_onboarding` with the Postgres checkpointer, one outcome each; run by `eval/run_batch.py`). Every L1 benchmark (M1's #4-#7, M3's #11, #12) and the L2
 transaction leg (M2's batch runner) report their numbers through it, so one definition holds
 everywhere (eval-plan §1.1, §2).
 

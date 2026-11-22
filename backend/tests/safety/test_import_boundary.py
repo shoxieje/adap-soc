@@ -11,6 +11,16 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[2]
 
 
+def test_the_legacy_agent_outside_the_import_boundary_stays_gone() -> None:
+    """INC-002: `backend/Proj_test` ran an agent outside `ekyc`, so import-linter never saw
+    it, and an OCR or liveness `error` could still come out GREEN."""
+    legacy = [
+        BACKEND / "Proj_test" / "agent.py",
+        BACKEND / "Proj_test" / "registration.py",
+    ]
+    assert [str(p.relative_to(BACKEND)) for p in legacy if p.exists()] == []
+
+
 def test_import_contracts_hold() -> None:
     proc = subprocess.run(
         [

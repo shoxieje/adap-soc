@@ -2,11 +2,15 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any, TypeVar
 
+from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
+from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
 from ekyc.agent.onboarding.planner import fallback_action, plan
+from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.planner import PlannerAction
+from ekyc.eval.batch import run_batch
 from ekyc.service import run_onboarding
 
 T = TypeVar("T", bound=BaseModel)
@@ -66,3 +70,44 @@ def test_llm_on_and_off_give_the_same_outcome() -> None:
     assert run_onboarding(
         "case-1", as_of=AS_OF, card_retakes=0, llm=llm
     ) == run_onboarding("case-1", as_of=AS_OF, card_retakes=0)
+
+
+def test_the_graph_state_is_kept_under_the_case_id() -> None:
+    saver = InMemorySaver()
+    run_onboarding("case-1", as_of=AS_OF, card_retakes=0, checkpointer=saver)
+    state = saver.get_tuple({"configurable": {"thread_id": "case-1"}})
+    assert state is not None
+    assert {r.check for r in state.checkpoint["channel_values"]["results"]} >= {"ocr"}
+
+
+def test_the_checkpoint_serializer_restores_the_state_models() -> None:
+    serializer = onboarding_checkpoint_serializer()
+    values = [
+        CheckResult(
+            check="ocr",
+            score=None,
+            direction="higher_is_safer",
+            threshold=None,
+            grey_zone=None,
+            status="error",
+            reasons=["STUB"],
+            evidence={},
+            model_version="stub",
+            latency_ms=0,
+        ),
+        PlannerAction(action="run_check", target="ocr", user_message_key="k"),
+    ]
+    for value in values:
+        assert serializer.loads_typed(serializer.dumps_typed(value)) == value
+
+
+def test_the_batch_runner_reports_the_policy_outcome() -> None:
+    rows = run_batch(["case-1"], as_of=AS_OF, run_case=run_onboarding)
+    assert [r.model_dump() for r in rows] == [
+        {
+            "case_id": "case-1",
+            "outcome": "AMBER",
+            "decided_by": "policy",
+            "flags": ["CHECK_ERROR"],
+        }
+    ]

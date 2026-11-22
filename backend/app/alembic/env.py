@@ -24,9 +24,9 @@ from app.core.config import settings # noqa
 
 target_metadata = SQLModel.metadata
 
-# Tables a library owns and creates in its own migration (the Procrastinate job queue): not in
-# our models, so autogenerate must not offer to drop them.
-FOREIGN_TABLE_PREFIXES = ("procrastinate_",)
+# Tables a library owns and creates in its own migration (the Procrastinate job queue, the
+# LangGraph checkpoints): not in our models, so autogenerate must not offer to drop them.
+FOREIGN_TABLE_PREFIXES = ("procrastinate_", "checkpoint")
 
 
 def include_object(obj, name, type_, reflected, compare_to):  # noqa: ARG001
