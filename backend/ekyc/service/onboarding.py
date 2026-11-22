@@ -5,6 +5,7 @@ path as the deployed app (architecture §8). The agent never imports this module
 """
 
 import logging
+from collections.abc import Mapping
 from datetime import date
 from typing import Protocol
 
@@ -90,6 +91,7 @@ def run_onboarding(
     *,
     as_of: date,
     card_retakes: int,
+    refs: Mapping[str, str] | None = None,
     llm: LLMClient | None = None,
     thresholds: Thresholds | None = None,
     recorder: CheckRunRecorder | None = None,
@@ -99,6 +101,7 @@ def run_onboarding(
     """`as_of` is the day of the card capture: the API passes the capture date, the batch
     runner the applicant set's date, so a rerun gives the same outcome on any day.
     `card_retakes` is how many card retakes policy R1b already asked for in this case.
+    `refs` are the case's capture ids (`card_front`, `card_back`, `liveness_capture`).
     `face_index` is where #9 searches and enrols faces (`app.face_index.SqlFaceIndex`);
     without one #9 returns `error`. `checkpointer` keeps the graph state per case (the case id
     is the thread): `PostgresSaver` with `onboarding_checkpoint_serializer()`."""
@@ -107,7 +110,7 @@ def run_onboarding(
     def run_one(name: str, subject_id: str) -> CheckResult:
         return run_check(
             ONBOARDING_CHECKS[name],
-            CheckInput(subject_id=subject_id, as_of=as_of),
+            CheckInput(subject_id=subject_id, as_of=as_of, refs=dict(refs or {})),
             th.checks[name],
             recorder=recorder,
         )

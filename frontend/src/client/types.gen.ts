@@ -159,6 +159,20 @@ export type CapturePublic = {
 };
 
 /**
+ * CardIn
+ */
+export type CardIn = {
+    /**
+     * Card Front
+     */
+    card_front: string;
+    /**
+     * Card Back
+     */
+    card_back: string;
+};
+
+/**
  * Case
  *
  * Lifecycle: open -> in_review -> decided (architecture §5).
@@ -467,6 +481,38 @@ export type RuleHit = {
      * Flag
      */
     flag?: 'BLACKLISTED' | 'DUPLICATE_IDENTITY' | 'FORGED_DOCUMENT' | 'ID_RULE_VIOLATION' | 'FACE_MISMATCH' | 'SPOOF_SUSPECTED' | 'DEEPFAKE_SUSPECTED' | 'SUSPICIOUS_ATTEMPTS' | 'RETRY_EXHAUSTED' | 'OCR_UNCERTAIN' | 'CHECK_ERROR' | 'CHECK_MISSING' | null;
+};
+
+/**
+ * SessionPublic
+ */
+export type SessionPublic = {
+    /**
+     * Case Id
+     */
+    case_id: string;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * SubmitIn
+ */
+export type SubmitIn = {
+    /**
+     * Card Front
+     */
+    card_front: string;
+    /**
+     * Card Back
+     */
+    card_back: string;
+    /**
+     * Liveness Capture
+     */
+    liveness_capture: string;
 };
 
 /**
@@ -1422,6 +1468,107 @@ export type casesDecideResponses = {
 };
 
 export type casesDecideResponse = casesDecideResponses[keyof casesDecideResponses];
+
+export type onboardingSubmitData = {
+    body: SubmitIn;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/onboarding/sessions';
+};
+
+export type onboardingSubmitErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type onboardingSubmitError = onboardingSubmitErrors[keyof onboardingSubmitErrors];
+
+export type onboardingSubmitResponses = {
+    /**
+     * Successful Response
+     */
+    200: SessionPublic;
+};
+
+export type onboardingSubmitResponse = onboardingSubmitResponses[keyof onboardingSubmitResponses];
+
+export type onboardingRetakeCardData = {
+    body: CardIn;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/v1/onboarding/sessions/{case_id}/card';
+};
+
+export type onboardingRetakeCardErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type onboardingRetakeCardError = onboardingRetakeCardErrors[keyof onboardingRetakeCardErrors];
+
+export type onboardingRetakeCardResponses = {
+    /**
+     * Successful Response
+     */
+    200: SessionPublic;
+};
+
+export type onboardingRetakeCardResponse = onboardingRetakeCardResponses[keyof onboardingRetakeCardResponses];
+
+export type onboardingReadSessionData = {
+    body?: never;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/v1/onboarding/sessions/{case_id}';
+};
+
+export type onboardingReadSessionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type onboardingReadSessionError = onboardingReadSessionErrors[keyof onboardingReadSessionErrors];
+
+export type onboardingReadSessionResponses = {
+    /**
+     * Successful Response
+     */
+    200: SessionPublic;
+};
+
+export type onboardingReadSessionResponse = onboardingReadSessionResponses[keyof onboardingReadSessionResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

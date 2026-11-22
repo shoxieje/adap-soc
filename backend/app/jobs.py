@@ -8,22 +8,29 @@ Jobs that exist:
 
 - `replay.advance_day(run_id, day)`, queue `monitor`: plays one AML replay day
   (`app.replay.advance_to`) and commits it. Locked per run.
+- `onboarding.finish(case_id)`, queue `checks`: runs checks #1-#10 and policy on a submitted
+  session (`app.onboarding.finish`) and commits the outcome. Locked per case, so the graph's
+  checkpoint (thread = case id) has one writer.
 
-Run a worker with `python -m app.worker monitor`. The api only enqueues and never loads a model.
+Run a worker with `python -m app.worker monitor` or `checks`. The api only enqueues and never
+loads a model.
 """
 
 from datetime import date
 from functools import cache
 
-from procrastinate import App, PsycopgConnector
+from procrastinate import App, PsycopgConnector, RetryStrategy
 from sqlmodel import Session
 
+from app import onboarding
 from app.core.config import settings
 from app.core.db import engine
 from app.replay import Replayer, advance_to, load_replayer
 
 MONITOR = "monitor"
+CHECKS = "checks"
 ADVANCE_DAY = "replay.advance_day"
+FINISH_ONBOARDING = "onboarding.finish"
 
 
 def _conninfo() -> str:
@@ -57,4 +64,17 @@ def advance_day(run_id: str, day: str) -> None:
             model_sha256=r.model_sha256,
             baseline=r.baseline,
         )
+        session.commit()
+
+
+# the api enqueues before its transaction commits: a job that runs first and finds no session
+# fails and is retried a moment later
+@jobs_app.task(
+    name=FINISH_ONBOARDING,
+    queue=CHECKS,
+    retry=RetryStrategy(max_attempts=5, wait=1),
+)
+def finish_onboarding(case_id: str) -> None:
+    with Session(engine) as session:
+        onboarding.finish(session, case_id)
         session.commit()

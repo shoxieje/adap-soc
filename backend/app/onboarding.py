@@ -1,0 +1,109 @@
+"""The onboarding run as the app runs it: one submitted session, checks #1-#10 through the
+graph, policy, and what the outcome leaves behind.
+
+`finish` is the only code that decides a session. It locks the session row, runs
+`ekyc.service.onboarding.run_onboarding` on the session's captures, and in the caller's
+transaction writes: the check runs, the policy `Decision` (with the run's trace id), a review
+case when the outcome is AMBER or RED, the audit event, and the session's new status. A
+session that is not `submitted` is left alone, so a retried job changes nothing.
+
+Statuses: `submitted` (waiting for the worker), `retake` (R1b: send the card again),
+`approved` (GREEN), `in_review` (AMBER or RED: a reviewer decides; the applicant is never told
+why, anti-probing).
+"""
+
+from datetime import date
+from typing import Any
+
+from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg import Connection
+from psycopg.rows import dict_row
+from sqlmodel import Session, select
+
+from app.check_runs import SqlCheckRunRecorder
+from app.core.config import settings
+from app.face_index import SqlFaceIndex
+from app.models import Capture, OnboardingSession, get_datetime_utc
+from app.stores.audit import SqlAuditLog
+from app.stores.cases import SqlCaseStore, SqlDecisionStore
+from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
+from ekyc.contracts.decision import Decision
+from ekyc.service.onboarding import run_onboarding
+from ekyc.trace import trace_scope
+
+SUBMITTED, RETAKE, APPROVED, IN_REVIEW = "submitted", "retake", "approved", "in_review"
+
+
+def _conninfo() -> str:
+    return str(settings.DATABASE_URL).replace(
+        "postgresql+psycopg://", "postgresql://", 1
+    )
+
+
+def _as_of(session: Session, capture_id: str | None) -> date:
+    """The day of the card capture: date rules compare to it, never to the clock."""
+    capture = session.get(Capture, capture_id) if capture_id else None
+    return (capture.created_at if capture else get_datetime_utc()).date()
+
+
+def finish(session: Session, case_id: str) -> OnboardingSession:
+    """Run and decide the submitted session `case_id`. The caller commits."""
+    s = session.exec(
+        select(OnboardingSession)
+        .where(OnboardingSession.case_id == case_id)
+        .with_for_update()
+    ).one()
+    if s.status != SUBMITTED:
+        return s
+    refs = {
+        k: v
+        for k, v in {
+            "card_front": s.front_capture_id,
+            "card_back": s.back_capture_id,
+            "liveness_capture": s.liveness_capture_id,
+        }.items()
+        if v is not None
+    }
+    key = settings.IMAGE_STORE_KEY
+    with (
+        trace_scope() as trace_id,
+        Connection[dict[str, Any]].connect(
+            _conninfo(), autocommit=True, prepare_threshold=0, row_factory=dict_row
+        ) as conn,
+    ):
+        result = run_onboarding(
+            case_id,
+            as_of=_as_of(session, s.front_capture_id),
+            card_retakes=s.card_retakes,
+            refs=refs,
+            recorder=SqlCheckRunRecorder(
+                session, owner_id=s.owner_id, source="app", key=key
+            ),
+            face_index=SqlFaceIndex(
+                session, owner_id=s.owner_id, source="app", key=key
+            ),
+            checkpointer=PostgresSaver(conn, serde=onboarding_checkpoint_serializer()),
+        )
+    now = get_datetime_utc()
+    payload: dict[str, str | int] = {"case_id": case_id}
+    if isinstance(result, Decision):
+        decision_id = SqlDecisionStore(session).record(result, trace_id=trace_id)
+        s.status = APPROVED if result.outcome == "GREEN" else IN_REVIEW
+        if s.status == IN_REVIEW:
+            SqlCaseStore(session).open_for_applicant(
+                case_id=case_id, applicant_id=str(s.owner_id), opened_at=now
+            )
+        payload |= {"outcome": result.outcome, "decision_id": decision_id}
+    else:
+        s.status, s.card_retakes = RETAKE, s.card_retakes + 1
+        payload |= {"outcome": "retake", "card_retakes": s.card_retakes}
+    s.updated_at = now
+    session.add(s)
+    SqlAuditLog(session).append(
+        actor="system:onboarding",
+        event_type="onboarding.decided",
+        payload=payload,
+        trace_id=trace_id,
+    )
+    session.flush()
+    return s

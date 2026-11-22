@@ -118,6 +118,28 @@ services:
       # the replay's prepared parts (ekyc.risk.replay.prepare), kept between restarts
       - replay-cache:/app/data/generated/replay-cache
 
+  # The onboarding worker (app/jobs.py, queue `checks`): loads the vision models once and runs
+  # checks #1-#10 and policy per submitted session, so the api never loads a model.
+  worker-checks:
+    image: agentic-ekyc-backend:latest
+    command: ["python", "-m", "app.worker", "checks"]
+    restart: always
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
+      SECRET_KEY: ${SECRET_KEY:?Variable not set}
+      FIRST_SUPERUSER: ${FIRST_SUPERUSER:?Variable not set}
+      FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?Variable not set}
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/ekyc
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      IMAGE_STORE_KEY: ${IMAGE_STORE_KEY:-changethis}
+    volumes:
+      - ./data/weights:/app/data/weights:ro
+      # the encrypted image store the api writes captures to
+      - app-image-store:/app/data/store
+
 volumes:
   app-db-data:
   app-image-store:
