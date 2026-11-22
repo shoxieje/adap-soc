@@ -1,0 +1,186 @@
+"""The review queue (HITL): one list for onboarding cases and transaction alerts, a case page,
+claim, and the reviewer's decision.
+
+Staff only (reviewer role, D-037). Transaction-alert cases are the current replay run's,
+highest #12 score first, alerts #12 could not score (CHECK_ERROR) on top (decision 6 of the
+clean-main plan: the queue is ranked by score). Onboarding cases are oldest first. Both writes
+are idempotent (D-039); a decision is recorded, the case closed and the audit event appended in
+one transaction (`ekyc.service.review`).
+"""
+
+from typing import Any, Literal
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlmodel import Session, col, select
+
+from app.api.deps import ReviewerUser, SessionDep
+from app.api.idempotency import IdempotencyKey, once, request_hash
+from app.models import AlertRow, ReviewCase
+from app.replay import current_run
+from app.stores.audit import SqlAuditLog
+from app.stores.cases import SqlCaseStore, SqlDecisionStore
+from ekyc.contracts.alert import Alert
+from ekyc.contracts.case import Case, CaseStatus
+from ekyc.contracts.decision import Decision, ReviewerAction
+from ekyc.hitl.store import CaseAlreadyDecidedError, CaseNotFoundError
+from ekyc.service.review import record_reviewer_decision
+
+router = APIRouter(prefix="/cases", tags=["cases"])
+
+Kind = Literal["onboarding", "transaction_alert"]
+
+
+class QueueItem(BaseModel):
+    case: Case
+    alert: Alert | None  # transaction-alert cases
+
+
+class CasePage(BaseModel):
+    case: Case
+    alert: Alert | None
+    explanation: dict[str, Any] | None  # the alert's TreeSHAP terms
+    decisions: list[Decision]  # oldest first; append-only
+
+
+class DecisionIn(BaseModel):
+    action: ReviewerAction
+    reason_code: str = Field(min_length=1, max_length=64)
+
+
+def _alert_row(session: Session, row: ReviewCase) -> AlertRow | None:
+    if row.alert_id is None:
+        return None
+    return session.exec(
+        select(AlertRow).where(
+            AlertRow.run_id == row.run_id, AlertRow.alert_id == row.alert_id
+        )
+    ).one()
+
+
+def _not_found(case_id: str) -> HTTPException:
+    return HTTPException(
+        status_code=404, detail={"code": "CASE_NOT_FOUND", "case_id": case_id}
+    )
+
+
+def _decided(case_id: str) -> HTTPException:
+    return HTTPException(
+        status_code=409, detail={"code": "CASE_DECIDED", "case_id": case_id}
+    )
+
+
+@router.get("", response_model=list[QueueItem])
+def read_queue(
+    session: SessionDep,
+    _: ReviewerUser,
+    kind: Kind = "transaction_alert",
+    status: CaseStatus | None = None,
+    limit: int = Query(default=50, ge=1, le=500),
+) -> Any:
+    if kind == "onboarding":
+        stmt = select(ReviewCase).where(ReviewCase.kind == "onboarding")
+        if status is not None:
+            stmt = stmt.where(ReviewCase.status == status)
+        rows = session.exec(
+            stmt.order_by(col(ReviewCase.opened_at), col(ReviewCase.case_id)).limit(
+                limit
+            )
+        ).all()
+        return [QueueItem(case=r.to_case(), alert=None) for r in rows]
+    run = current_run(session)
+    if run is None:
+        return []
+    alert_stmt = (
+        select(ReviewCase, AlertRow)
+        .join(
+            AlertRow,
+            (col(AlertRow.run_id) == col(ReviewCase.run_id))
+            & (col(AlertRow.alert_id) == col(ReviewCase.alert_id)),
+        )
+        .where(ReviewCase.run_id == run.run_id)
+    )
+    if status is not None:
+        alert_stmt = alert_stmt.where(ReviewCase.status == status)
+    pairs = session.exec(
+        alert_stmt.order_by(
+            col(AlertRow.score).desc().nulls_first(), col(ReviewCase.case_id)
+        ).limit(limit)
+    ).all()
+    return [QueueItem(case=c.to_case(), alert=a.to_alert()) for c, a in pairs]
+
+
+@router.get("/{case_id}", response_model=CasePage)
+def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
+    row = session.get(ReviewCase, case_id)
+    if row is None:
+        raise _not_found(case_id)
+    alert = _alert_row(session, row)
+    return CasePage(
+        case=row.to_case(),
+        alert=alert.to_alert() if alert else None,
+        explanation=alert.explanation if alert else None,
+        decisions=SqlDecisionStore(session).for_case(case_id),
+    )
+
+
+@router.post("/{case_id}/claim", response_model=Case)
+def claim(
+    case_id: str, session: SessionDep, reviewer: ReviewerUser, key: IdempotencyKey
+) -> Any:
+    """Take the case: it moves to in_review, assigned to the caller. 409 CASE_DECIDED."""
+
+    def work() -> Case:
+        try:
+            return SqlCaseStore(session).claim(case_id, str(reviewer.id))
+        except CaseNotFoundError:
+            raise _not_found(case_id) from None
+        except CaseAlreadyDecidedError:
+            raise _decided(case_id) from None
+
+    return once(
+        session,
+        owner_id=reviewer.id,
+        scope="cases.claim",
+        key=key,
+        request=request_hash(case_id),
+        work=work,
+    )
+
+
+@router.post("/{case_id}/decision", response_model=Case)
+def decide(
+    case_id: str,
+    body: DecisionIn,
+    session: SessionDep,
+    reviewer: ReviewerUser,
+    key: IdempotencyKey,
+) -> Any:
+    """The reviewer's decision with its reason code; the case closes (`decision_id` set).
+    409 CASE_DECIDED."""
+
+    def work() -> Case:
+        try:
+            case, _, _ = record_reviewer_decision(
+                case_id=case_id,
+                reviewer_id=str(reviewer.id),
+                action=body.action,
+                reason_code=body.reason_code,
+                cases=SqlCaseStore(session),
+                decisions=SqlDecisionStore(session),
+                audit=SqlAuditLog(session),
+            )
+        except CaseNotFoundError:
+            raise _not_found(case_id) from None
+        except CaseAlreadyDecidedError:
+            raise _decided(case_id) from None
+        return case
+
+    return once(
+        session,
+        owner_id=reviewer.id,
+        scope="cases.decision",
+        key=key,
+        request=request_hash(case_id, body.action, body.reason_code),
+        work=work,
+    )

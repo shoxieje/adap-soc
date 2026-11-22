@@ -27,6 +27,68 @@ export type AdvanceQueued = {
 };
 
 /**
+ * Alert
+ */
+export type Alert = {
+    /**
+     * Alert Id
+     */
+    alert_id: string;
+    /**
+     * Account Id
+     */
+    account_id: string;
+    /**
+     * Counterparty Account Ids
+     */
+    counterparty_account_ids?: Array<string>;
+    /**
+     * Window Start
+     */
+    window_start: string;
+    /**
+     * Window End
+     */
+    window_end: string;
+    /**
+     * Opened At
+     */
+    opened_at: string;
+    /**
+     * Transaction Ids
+     */
+    transaction_ids: Array<string>;
+    /**
+     * Score
+     */
+    score: number | null;
+    /**
+     * Threshold
+     */
+    threshold: number | null;
+    /**
+     * Velocity Rule Hits
+     */
+    velocity_rule_hits?: Array<string>;
+    /**
+     * Explanation Ref
+     */
+    explanation_ref?: string | null;
+    /**
+     * Case Id
+     */
+    case_id?: string | null;
+    /**
+     * Flag
+     */
+    flag?: 'CHECK_ERROR' | null;
+    /**
+     * Error Reasons
+     */
+    error_reasons?: Array<string>;
+};
+
+/**
  * Body_captures-upload_card
  */
 export type Body_captures_upload_card = {
@@ -97,6 +159,64 @@ export type CapturePublic = {
 };
 
 /**
+ * Case
+ *
+ * Lifecycle: open -> in_review -> decided (architecture §5).
+ */
+export type Case = {
+    /**
+     * Case Id
+     */
+    case_id: string;
+    /**
+     * Kind
+     */
+    kind: 'onboarding' | 'transaction_alert';
+    /**
+     * Status
+     */
+    status: 'open' | 'in_review' | 'decided';
+    /**
+     * Opened At
+     */
+    opened_at: string;
+    /**
+     * Applicant Id
+     */
+    applicant_id?: string | null;
+    /**
+     * Alert Id
+     */
+    alert_id?: string | null;
+    /**
+     * Assigned To
+     */
+    assigned_to?: string | null;
+    /**
+     * Decision Id
+     */
+    decision_id?: string | null;
+};
+
+/**
+ * CasePage
+ */
+export type CasePage = {
+    case: Case;
+    alert: Alert | null;
+    /**
+     * Explanation
+     */
+    explanation: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Decisions
+     */
+    decisions: Array<Decision>;
+};
+
+/**
  * ChallengeStepPublic
  */
 export type ChallengeStepPublic = {
@@ -138,6 +258,64 @@ export type ClockPublic = {
      * Days
      */
     days: Array<ReplayDay>;
+};
+
+/**
+ * Decision
+ *
+ * Produced ONLY by policy/ or a reviewer.
+ */
+export type Decision = {
+    /**
+     * Case Id
+     */
+    case_id: string;
+    /**
+     * Outcome
+     */
+    outcome: 'GREEN' | 'AMBER' | 'RED';
+    /**
+     * Decided By
+     */
+    decided_by: 'policy' | 'reviewer';
+    /**
+     * Rule Trace
+     */
+    rule_trace: Array<RuleHit>;
+    /**
+     * Flags
+     */
+    flags?: Array<'BLACKLISTED' | 'DUPLICATE_IDENTITY' | 'FORGED_DOCUMENT' | 'ID_RULE_VIOLATION' | 'FACE_MISMATCH' | 'SPOOF_SUSPECTED' | 'DEEPFAKE_SUSPECTED' | 'SUSPICIOUS_ATTEMPTS' | 'RETRY_EXHAUSTED' | 'OCR_UNCERTAIN' | 'CHECK_ERROR' | 'CHECK_MISSING'>;
+    /**
+     * Policy Version
+     */
+    policy_version: string;
+    /**
+     * Reviewer Id
+     */
+    reviewer_id?: string | null;
+    /**
+     * Reason Code
+     */
+    reason_code?: string | null;
+    /**
+     * Action
+     */
+    action?: 'approve' | 'reject' | 'request_documents' | null;
+};
+
+/**
+ * DecisionIn
+ */
+export type DecisionIn = {
+    /**
+     * Action
+     */
+    action: 'approve' | 'reject' | 'request_documents';
+    /**
+     * Reason Code
+     */
+    reason_code: string;
 };
 
 /**
@@ -215,6 +393,14 @@ export type PrivateUserCreate = {
 };
 
 /**
+ * QueueItem
+ */
+export type QueueItem = {
+    case: Case;
+    alert: Alert | null;
+};
+
+/**
  * ReplayDay
  */
 export type ReplayDay = {
@@ -256,6 +442,32 @@ export type ResetIn = {
  * Who the account is (D-037). An admin is a reviewer with `is_superuser`.
  */
 export type Role = 'applicant' | 'reviewer';
+
+/**
+ * RuleHit
+ *
+ * One line of the rule trace, e.g. RuleHit(rule="R3", inputs={"face_match": 0.41}, effect="AMBER").
+ */
+export type RuleHit = {
+    /**
+     * Rule
+     */
+    rule: string;
+    /**
+     * Inputs
+     */
+    inputs: {
+        [key: string]: number | number | string | boolean | null;
+    };
+    /**
+     * Effect
+     */
+    effect: 'GREEN' | 'AMBER' | 'RED' | 'request_retake' | 'alert';
+    /**
+     * Flag
+     */
+    flag?: 'BLACKLISTED' | 'DUPLICATE_IDENTITY' | 'FORGED_DOCUMENT' | 'ID_RULE_VIOLATION' | 'FACE_MISMATCH' | 'SPOOF_SUSPECTED' | 'DEEPFAKE_SUSPECTED' | 'SUSPICIOUS_ATTEMPTS' | 'RETRY_EXHAUSTED' | 'OCR_UNCERTAIN' | 'CHECK_ERROR' | 'CHECK_MISSING' | null;
+};
 
 /**
  * Token
@@ -1064,6 +1276,152 @@ export type replayResetResponses = {
 };
 
 export type replayResetResponse = replayResetResponses[keyof replayResetResponses];
+
+export type casesReadQueueData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Kind
+         */
+        kind?: 'onboarding' | 'transaction_alert';
+        /**
+         * Status
+         */
+        status?: 'open' | 'in_review' | 'decided' | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/cases';
+};
+
+export type casesReadQueueErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type casesReadQueueError = casesReadQueueErrors[keyof casesReadQueueErrors];
+
+export type casesReadQueueResponses = {
+    /**
+     * Response Cases-Read Queue
+     *
+     * Successful Response
+     */
+    200: Array<QueueItem>;
+};
+
+export type casesReadQueueResponse = casesReadQueueResponses[keyof casesReadQueueResponses];
+
+export type casesReadCaseData = {
+    body?: never;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/v1/cases/{case_id}';
+};
+
+export type casesReadCaseErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type casesReadCaseError = casesReadCaseErrors[keyof casesReadCaseErrors];
+
+export type casesReadCaseResponses = {
+    /**
+     * Successful Response
+     */
+    200: CasePage;
+};
+
+export type casesReadCaseResponse = casesReadCaseResponses[keyof casesReadCaseResponses];
+
+export type casesClaimData = {
+    body?: never;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/v1/cases/{case_id}/claim';
+};
+
+export type casesClaimErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type casesClaimError = casesClaimErrors[keyof casesClaimErrors];
+
+export type casesClaimResponses = {
+    /**
+     * Successful Response
+     */
+    200: Case;
+};
+
+export type casesClaimResponse = casesClaimResponses[keyof casesClaimResponses];
+
+export type casesDecideData = {
+    body: DecisionIn;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/v1/cases/{case_id}/decision';
+};
+
+export type casesDecideErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type casesDecideError = casesDecideErrors[keyof casesDecideErrors];
+
+export type casesDecideResponses = {
+    /**
+     * Successful Response
+     */
+    200: Case;
+};
+
+export type casesDecideResponse = casesDecideResponses[keyof casesDecideResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;
