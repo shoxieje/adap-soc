@@ -27,12 +27,13 @@ def record_reviewer_decision(
     reason_code: str,
     cases: CaseStore,
     decisions: DecisionStore,
+    audit: AuditLog,
     flags: list[Flag] | None = None,
     rule_trace: list[RuleHit] | None = None,
     policy_version: str = POLICY_CODE_VERSION,
-    audit: AuditLog | None = None,
 ) -> tuple[Case, Decision, str]:
-    """Validate case state, record the append-only reviewer `Decision`, and close `case_id`."""
+    """Validate case state, record the append-only reviewer `Decision`, close `case_id` and
+    append the audit event, all in the caller's transaction (S-11: every decision is audited)."""
     with observe(
         "review.decided", case_id=case_id, action=action, reason_code=reason_code
     ) as o:
@@ -52,20 +53,19 @@ def record_reviewer_decision(
             reason_code=reason_code,
             action=action,
         )
-        decision_id = decisions.record(decision)
+        decision_id = decisions.record(decision, trace_id=o.trace_id)
         updated = cases.mark_decided(case_id, decision_id)
-        if audit is not None:
-            audit.append(
-                actor=f"reviewer:{reviewer_id}",
-                event_type="reviewer.decided",
-                payload={
-                    "case_id": case_id,
-                    "decision_id": decision_id,
-                    "action": action,
-                    "outcome": decision.outcome,
-                    "reason_code": reason_code,
-                },
-                trace_id=o.trace_id,
-            )
+        audit.append(
+            actor=f"reviewer:{reviewer_id}",
+            event_type="reviewer.decided",
+            payload={
+                "case_id": case_id,
+                "decision_id": decision_id,
+                "action": action,
+                "outcome": decision.outcome,
+                "reason_code": reason_code,
+            },
+            trace_id=o.trace_id,
+        )
         o.note(outcome=decision.outcome, decision_id=decision_id)
         return updated, decision, decision_id

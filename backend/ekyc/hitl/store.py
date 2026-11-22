@@ -58,7 +58,13 @@ class CaseStore(Protocol):
 class DecisionStore(Protocol):
     """Append-only log of policy and reviewer decisions."""
 
-    def record(self, decision: Decision, *, decision_id: str | None = None) -> str: ...
+    def record(
+        self,
+        decision: Decision,
+        *,
+        decision_id: str | None = None,
+        trace_id: str | None = None,  # the run that produced it: links to its checks
+    ) -> str: ...
 
     def get(self, decision_id: str) -> Decision | None: ...
 
@@ -165,7 +171,13 @@ class InMemoryDecisionStore:
     def __init__(self) -> None:
         self._decisions: dict[str, Decision] = {}
 
-    def record(self, decision: Decision, *, decision_id: str | None = None) -> str:
+    def record(
+        self,
+        decision: Decision,
+        *,
+        decision_id: str | None = None,
+        trace_id: str | None = None,
+    ) -> str:
         did = decision_id or f"dec-{uuid.uuid4().hex[:16]}"
         if did in self._decisions:
             raise ValueError(f"decision {did!r} already recorded")

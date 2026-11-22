@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
+from ekyc.audit.log import InMemoryAuditLog
 from ekyc.contracts.alert import InvestigationNote
 from ekyc.contracts.decision import ACTION_OUTCOME, Decision, ReviewerAction
 from ekyc.hitl.store import (
@@ -146,6 +147,7 @@ def test_claim_and_record_reviewer_decision_closes_case(
         reason_code="FORGERY_CONFIRMED",
         cases=stores.cases,
         decisions=stores.decisions,
+        audit=InMemoryAuditLog(),
         flags=["FORGED_DOCUMENT"],
     )
 
@@ -165,6 +167,7 @@ def test_claim_and_record_reviewer_decision_closes_case(
             reason_code="OVERRIDE",
             cases=stores.cases,
             decisions=stores.decisions,
+            audit=InMemoryAuditLog(),
         )
 
 
@@ -179,6 +182,7 @@ def test_missing_case_raises_case_not_found(stores: HitlStoresUnderTest) -> None
             reason_code="OK",
             cases=stores.cases,
             decisions=stores.decisions,
+            audit=InMemoryAuditLog(),
         )
 
 

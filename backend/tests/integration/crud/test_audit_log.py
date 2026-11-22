@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlmodel import Session
 
 from app.core.config import settings
-from app.models import AuditEventRow
+from app.models import AuditEventRow, DecisionRow
 from app.replay import advance_to, start_run
 from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore, SqlDecisionStore
@@ -77,6 +77,8 @@ def test_sql_audit_chain_rollback_gapless_erasure_and_tampering(
     events = audit.iter_events()
     assert [e.seq for e in events] == [0, 1]
     assert events[1].prev_hash == e0.hash
+    decided = db.get(DecisionRow, did)
+    assert decided is not None and decided.trace_id == events[1].trace_id is not None
     assert verify_cli_main(["--database-url", _db_url()]) == 0
 
     # PDPA erasure preserves hash chain integrity.

@@ -146,12 +146,18 @@ class SqlDecisionStore:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def record(self, decision: Decision, *, decision_id: str | None = None) -> str:
+    def record(
+        self,
+        decision: Decision,
+        *,
+        decision_id: str | None = None,
+        trace_id: str | None = None,
+    ) -> str:
         did = decision_id or f"dec-{uuid.uuid4().hex[:16]}"
         if self.session.get(DecisionRow, did) is not None:
             raise ValueError(f"decision {did!r} already recorded")
         payload = decision.model_dump(mode="json")
-        row = DecisionRow(decision_id=did, **payload)
+        row = DecisionRow(decision_id=did, trace_id=trace_id, **payload)
         self.session.add(row)
         self.session.flush()
         return did

@@ -514,13 +514,16 @@ class DecisionRow(SQLModel, table=True):
     reviewer_id: str | None = Field(default=None, max_length=64)
     reason_code: str | None = Field(default=None, max_length=64)
     action: str | None = Field(default=None, max_length=32)
+    trace_id: str | None = Field(default=None, max_length=32, index=True)
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
     )
 
     def to_decision(self) -> Decision:
         return Decision.model_validate(
-            self.model_dump(exclude={"decision_id", "created_at"}, mode="python")
+            self.model_dump(
+                exclude={"decision_id", "trace_id", "created_at"}, mode="python"
+            )
         )
 
 
