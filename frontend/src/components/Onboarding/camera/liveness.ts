@@ -44,7 +44,8 @@ export const ACTION_TEXT: Record<string, string> = {
 }
 
 export const LIVENESS = {
-  armSamples: 6, // good framing in a row before the session opens (~0.75 s)
+  armSamples: 6, // good framing samples before the session opens (~0.75 s)
+  armBadRun: 2, // bad samples in a row that restart that count (one blip does not)
   leadInMs: 300,
   minShownMs: 700, // a step is shown at least this long
   straightShownMs: 800,
@@ -71,6 +72,7 @@ export const LIVENESS = {
 }
 
 interface Baseline {
+  yaw: number // the resting yaw: a webcam off to one side reads 8–12° on a straight look
   pitch: number
   noseHeight: number
   width: number
@@ -90,6 +92,7 @@ function median(values: number[]): number {
 export class LivenessRun {
   private phase: View["phase"] = "preroll"
   private good: FaceSample[] = []
+  private badRun = 0
   private baseline: Baseline | null = null
   private challenge: ChallengeStep[] = []
   private capMs = 0
@@ -244,7 +247,9 @@ export class LivenessRun {
         })
       : "no_face"
     if (hint !== null || !s) {
-      this.good = []
+      this.badRun++
+      if (this.badRun >= LIVENESS.armBadRun || !s || s.faces === 0)
+        this.good = []
       return this.out({
         phase: "preroll",
         step: null,
@@ -253,6 +258,7 @@ export class LivenessRun {
         arrow: null,
       })
     }
+    this.badRun = 0
     this.good.push(s)
     if (this.good.length < LIVENESS.armSamples)
       return this.out({
@@ -264,6 +270,7 @@ export class LivenessRun {
       })
 
     this.baseline = {
+      yaw: median(this.good.map((g) => g.pose?.yawLeft ?? 0)),
       pitch: median(this.good.map((g) => g.pose?.pitch ?? 0)),
       noseHeight: median(this.good.map((g) => g.pose?.noseHeight ?? 0)),
       width: median(this.good.map((g) => g.framing?.width ?? 0)),
@@ -353,9 +360,9 @@ export class LivenessRun {
       case "turn_left":
       case "turn_right": {
         const wanted = step.action === "turn_left" ? 1 : -1
-        if (p.yawLeft * -wanted >= L.turnDeg)
-          return this.fail("wrong_direction")
-        done = p.yawLeft * wanted >= L.turnDeg
+        const yaw = p.yawLeft - b.yaw
+        if (yaw * -wanted >= L.turnDeg) return this.fail("wrong_direction")
+        done = yaw * wanted >= L.turnDeg
         break
       }
       case "look_up":
@@ -376,7 +383,7 @@ export class LivenessRun {
         const sharp =
           s.sharpness === null || s.sharpness >= FACE_THRESHOLDS.minSharpness
         done =
-          Math.abs(p.yawLeft) <= L.straightYaw &&
+          Math.abs(p.yawLeft - b.yaw) <= L.straightYaw &&
           Math.abs(p.pitch - b.pitch) <= L.straightPitch &&
           Math.abs(p.roll) <= L.straightRoll &&
           eyesOpen &&

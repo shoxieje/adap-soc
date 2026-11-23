@@ -5,6 +5,12 @@
 // near-vertical) → every 2 × 2 line combination scored as a quad with the ID-1 aspect ratio
 // (85.6 × 54 mm) and the edge support along its sides. A finger across one side or a rounded
 // corner does not break it, unlike a closed-contour search.
+//
+// Each side must differ from what is behind it, by size only (see sideContrast). The earlier
+// same-sign rule found 4 of 12 frames of a real webcam clip with a card held in front of a
+// face; size only finds 8, with 0 false finds on 34 frames without a card (2026-11-23).
+// A trained document-corner model (DocCornerNet) found 0 of 12: it does not expect a card
+// held in front of a face.
 
 import {
   boundingBox,
@@ -27,7 +33,7 @@ const MIN_SCORE = 0.45
 const MIN_AREA_SHARE = 0.08
 const TILE = 8
 const CONTRAST_OFFSET = 3 // px either side of an edge
-const MIN_SIDE_CONTRAST = 15 // gray levels
+const MIN_SIDE_CONTRAST = 8 // gray levels, on every side
 
 /** Corners in the coordinates of the analysed image, in order TL, TR, BR, BL. */
 export interface Quad {
@@ -211,9 +217,10 @@ function sideSupport(
 }
 
 /**
- * Mean brightness just inside the side minus just outside it. A real card edge has the same
- * sign on all four sides (the card is lighter than the table everywhere, or darker); a printed
- * text line used as a side has card colour on both sides, or the opposite sign.
+ * Mean brightness just inside the side minus just outside it. A real card edge differs from
+ * what is behind it; a printed text line used as a side has card colour on both sides (≈ 0).
+ * Only the size counts, not the sign: a dark card in front of dark hair and light skin is
+ * lighter than its background on one side and darker on the others.
  */
 function sideContrast(
   gray: Float32Array,
@@ -252,12 +259,21 @@ function sideContrast(
   return n ? sum / n : 0
 }
 
-/** Same sign on all four sides, and clear on at least three (one may be shadowed or covered). */
-function consistentContrast(contrast: number[]): boolean {
-  const sign = Math.sign(contrast.reduce((a, b) => a + b, 0))
-  if (!sign || contrast.some((c) => Math.sign(c) === -sign && Math.abs(c) > 4))
-    return false
-  return contrast.filter((c) => Math.abs(c) >= MIN_SIDE_CONTRAST).length >= 3
+/**
+ * Share of points with edge support on the side's line just past corner `b` (15% of its
+ * length). A card's edge ends at its corner; a side that runs on is part of a bigger
+ * rectangle, and the quad is a strip of print cut out of it.
+ */
+function runsOn(
+  g: Gradient,
+  w: number,
+  h: number,
+  threshold: number,
+  a: Point,
+  b: Point,
+): boolean {
+  const end = { x: b.x + (b.x - a.x) * 0.15, y: b.y + (b.y - a.y) * 0.15 }
+  return sideSupport(g, w, h, threshold, b, end) >= 0.6
 }
 
 function inside(c: Point[], p: Point): boolean {
@@ -371,13 +387,25 @@ export function detectQuad(
           ]
           const sorted = [...support].sort((a, b) => a - b)
           if (sorted[0] < 0.35 || sorted[1] < 0.6) continue
+
           const contrast = [
             sideContrast(gray, w, h, tl, tr),
             sideContrast(gray, w, h, tr, br),
             sideContrast(gray, w, h, br, bl),
             sideContrast(gray, w, h, bl, tl),
           ]
-          if (!consistentContrast(contrast)) continue
+          if (contrast.some((c) => Math.abs(c) < MIN_SIDE_CONTRAST)) continue
+          const ends = [
+            [tl, tr],
+            [tr, tl],
+            [tr, br],
+            [br, tr],
+            [br, bl],
+            [bl, br],
+            [bl, tl],
+            [tl, bl],
+          ].filter(([a, b]) => runsOn(g, w, h, threshold, a, b)).length
+          if (ends >= 2) continue
 
           const mean = (support[0] + support[1] + support[2] + support[3]) / 4
           const score =
@@ -390,8 +418,13 @@ export function detectQuad(
       }
     }
   }
-  if (best) best.textured = texturedShare(g, w, h, threshold, best.corners)
-  return best
+  if (!best) return null
+  // Card-likeness: a blank rectangle (a door, a screen's bezel) has no print inside.
+  best.textured = texturedShare(g, w, h, threshold, best.corners)
+  return best.textured >= TEXTURED_RANGE[0] &&
+    best.textured <= TEXTURED_RANGE[1]
+    ? best
+    : null
 }
 
 /**

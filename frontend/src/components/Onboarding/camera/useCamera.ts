@@ -26,6 +26,7 @@ const CONSTRAINTS: Record<"card" | "selfie", MediaTrackConstraints> = {
 // opens once instead of at every step. A phone switches lenses (back camera for the card, front
 // for the face) only when the lens actually differs; a laptop's single webcam is never reopened.
 let shared: MediaStream | null = null
+let sharedKind: "card" | "selfie" | null = null // the lens `shared` was opened for
 let pending: Promise<MediaStream> | null = null
 
 const stopAll = (s: MediaStream) => {
@@ -34,11 +35,37 @@ const stopAll = (s: MediaStream) => {
 const isLive = (s: MediaStream) =>
   s.getVideoTracks().some((t) => t.readyState === "live")
 
-/** True when the open stream already faces the way `kind` needs (or cannot tell: one webcam). */
-function facesRight(s: MediaStream, kind: "card" | "selfie") {
+const FACING = { card: "environment", selfie: "user" } as const
+
+/**
+ * Which way the stream faces: the browser's answer, else the lens it was opened for. Some
+ * phone browsers leave `facingMode` out of the settings; trusting that gap reused the back
+ * camera for the selfie (2026-11-23).
+ */
+export function facingOf(s: MediaStream): string | undefined {
   const facing = s.getVideoTracks()[0]?.getSettings().facingMode
-  if (!facing) return true
-  return facing === (kind === "card" ? "environment" : "user")
+  if (facing) return facing
+  return s === shared && sharedKind && hasLenses(s)
+    ? FACING[sharedKind]
+    : undefined
+}
+
+/** A device with a choice of lenses (a phone or tablet), not a laptop's single webcam. */
+function hasLenses(s: MediaStream): boolean {
+  const track = s.getVideoTracks()[0]
+  const caps = track?.getCapabilities?.() as
+    | { facingMode?: string[] }
+    | undefined
+  if (caps?.facingMode?.length) return true
+  if (track?.getSettings().facingMode) return true
+  return /Android|iPhone|iPad/i.test(navigator.userAgent)
+}
+
+/** True when the open stream already faces the way `kind` needs, or there is only one lens. */
+function facesRight(s: MediaStream, kind: "card" | "selfie") {
+  if (sharedKind === kind) return true
+  if (!hasLenses(s)) return true
+  return facingOf(s) === FACING[kind]
 }
 
 async function acquire(kind: "card" | "selfie"): Promise<MediaStream> {
@@ -54,12 +81,14 @@ async function acquire(kind: "card" | "selfie"): Promise<MediaStream> {
   }
   if (shared) stopAll(shared)
   shared = null
+  sharedKind = null
   pending = navigator.mediaDevices.getUserMedia({
     audio: false,
     video: CONSTRAINTS[kind],
   })
   try {
     shared = await pending
+    sharedKind = kind
     return shared
   } finally {
     pending = null
@@ -70,6 +99,7 @@ async function acquire(kind: "card" | "selfie"): Promise<MediaStream> {
 export function releaseCamera() {
   if (shared) stopAll(shared)
   shared = null
+  sharedKind = null
 }
 
 /**

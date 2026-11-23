@@ -11,8 +11,9 @@ is never uploaded. The server re-derives everything (#1, #4-#7).
 
 | Module (`camera/`)               | What                                                                                                                                                     |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cardDetect.ts`                  | The card's four corners: Sobel → oriented Hough → quads scored on the ID-1 aspect, edge support and consistent edge contrast                             |
-| `cardQuality.ts`                 | On the straightened card: sharpness of the text tiles at 10 px/mm, exposure, glare blobs                                                                 |
+| `cardModel.ts`                   | The card's corners from DocCornerNet (scanic-ml, MIT) on a tight crop of the guide: the first detector                                                   |
+| `cardDetect.ts`                  | The fallback: Sobel → oriented Hough → quads on the ID-1 aspect, edge support and edge contrast                                                          |
+| `cardQuality.ts`                 | On the straightened card: blur effect of the text tiles, exposure, glare blobs                                                                           |
 | `cardHints.ts`                   | Corner tracking, the one hint to show (in priority order), the best-frame score                                                                          |
 | `faceHints.ts`, `faceMeasure.ts` | Selfie: pose (matrix size, landmark direction), framing, light on the face, sharpness, soft glasses / mask cues                                          |
 | `liveness.ts`                    | The challenge as the browser runs it: pre-roll, the server's steps, completion (advances the prompt only), discards; a timed mode without the face model |

@@ -28,6 +28,7 @@ import {
   cardHintText,
   frameScore,
 } from "./camera/cardHints"
+import { detectWithModel, loadCardModel } from "./camera/cardModel"
 import {
   type CardQuality,
   measureCard,
@@ -47,10 +48,10 @@ import {
   type View,
 } from "./camera/liveness"
 import {
+  blurEffect,
   boundingBox,
   type Point,
   type Rect,
-  tenengrad,
   toGray,
 } from "./camera/pixels"
 import { ClipRecorder, clipExtension } from "./camera/recorder"
@@ -62,11 +63,15 @@ import {
   rejectionMessage,
 } from "./camera/rejection"
 import { startSampler } from "./camera/sampler"
-import { type CameraStatus, useCamera } from "./camera/useCamera"
+import { type CameraStatus, facingOf, useCamera } from "./camera/useCamera"
 
 const SAMPLE_LONG_SIDE = 480 // card detection runs on the area around the guide at this size
-const ANALYSIS_MARGIN = 0.4 // the analysed area: the guide plus 40% of its size on each side
-const CARD_WINDOW = 8 // good samples (of the last few, ~1 s) before the card is taken
+const ANALYSIS_MARGIN = 0.4 // the line detector's area: the guide plus 40% on each side
+// The model's area: the guide plus 10% on each side, at 320 px (it sees 224). A tight crop
+// matters: on real ID photos it finds 68% of cards there against 45% with a 40% margin.
+const MODEL_MARGIN = 0.1
+const MODEL_LONG_SIDE = 320
+const CARD_WINDOW = 4 // good samples (~0.5 s) before the sharpest of them is taken
 const BAD_RUN_RESET = 3 // bad samples in a row that restart the count
 const MANUAL_SHUTTER_AFTER_MS = 8_000 // D-033: offer the shutter if auto-capture stalls
 const MANUAL_SAMPLES = 4 // after a tap, the sharpest of the next 4 samples (dodges the shake)
@@ -401,8 +406,7 @@ function CardCamera({
   const hasView = view.w > 0
   // A laptop webcam (no facing, or facing the user) is shown as a mirror, so the card moves
   // on screen the way the hand moves. A phone's back camera is not mirrored.
-  const mirrored =
-    stream?.getVideoTracks()[0]?.getSettings().facingMode !== "environment"
+  const mirrored = !!stream && facingOf(stream) !== "environment"
   const [hint, setHint] = useState<CardHint | null>("no_card")
   const [retake, setRetake] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
@@ -438,7 +442,7 @@ function CardCamera({
   const uploadRef = useRef(upload)
   uploadRef.current = upload
 
-  // The 20 s count restarts with every attempt (a rejected upload clears `busy`).
+  // The 8 s count restarts with every attempt (a rejected upload clears `busy`).
   useEffect(() => {
     setShowShutter(false)
     if (status !== "ready" || busy) return
@@ -454,6 +458,14 @@ function CardCamera({
     if (status !== "ready" || !video || !hasView || busy) return
     const sample = document.createElement("canvas")
     const sctx = sample.getContext("2d", { willReadFrequently: true })!
+    const modelInput = document.createElement("canvas")
+    let modelReady = false
+    loadCardModel().then(
+      () => {
+        modelReady = true
+      },
+      (e: unknown) => console.warn("card model unavailable; lines only", e),
+    )
     const crop = document.createElement("canvas")
     const tracker = new CardTracker()
     const debouncer = new TimedHintDebouncer<CardHint>("no_card", "no_card")
@@ -544,21 +556,74 @@ function CardCamera({
         w: guide.w * s,
         h: guide.h * s,
       }
-      const quad = detectQuad(gray, sample.width, sample.height, guideSmall)
-      const track = tracker.push(quad, 1 / s, visible, guide, {
-        x: area.x,
-        y: area.y,
-      })
+      // The model first, on a tight crop of the guide; the line detector when the model sees
+      // nothing (it finds a card held in front of a face, which the model misses).
+      let found: {
+        corners: Point[]
+        by: "model" | "lines"
+        score: number
+      } | null = null
+      if (modelReady) {
+        const m = {
+          x: Math.max(visible.x, guide.x - guide.w * MODEL_MARGIN),
+          y: Math.max(visible.y, guide.y - guide.h * MODEL_MARGIN),
+          w: 0,
+          h: 0,
+        }
+        m.w =
+          Math.min(
+            visible.x + visible.w,
+            guide.x + guide.w * (1 + MODEL_MARGIN),
+          ) - m.x
+        m.h =
+          Math.min(
+            visible.y + visible.h,
+            guide.y + guide.h * (1 + MODEL_MARGIN),
+          ) - m.y
+        const ms = MODEL_LONG_SIDE / Math.max(m.w, m.h)
+        modelInput.width = Math.round(m.w * ms)
+        modelInput.height = Math.round(m.h * ms)
+        modelInput
+          .getContext("2d")
+          ?.drawImage(
+            bitmap,
+            m.x,
+            m.y,
+            m.w,
+            m.h,
+            0,
+            0,
+            modelInput.width,
+            modelInput.height,
+          )
+        const q = await detectWithModel(modelInput)
+        if (q)
+          found = {
+            corners: q.corners.map((p) => ({
+              x: m.x + p.x / ms,
+              y: m.y + p.y / ms,
+            })),
+            by: "model",
+            score: q.score,
+          }
+      }
+      const quad = found
+        ? null
+        : detectQuad(gray, sample.width, sample.height, guideSmall)
+      if (quad)
+        found = {
+          corners: quad.corners.map((p) => ({
+            x: area.x + p.x / s,
+            y: area.y + p.y / s,
+          })),
+          by: "lines",
+          score: quad.score,
+        }
+      const track = tracker.push(found, 1, visible, guide)
 
       let quality: CardQuality | null = null
       let cropped: ReturnType<typeof cropAround> | null = null
-      if (
-        track.present &&
-        track.cardLike &&
-        !track.portrait &&
-        !track.nearEdge &&
-        track.quad
-      ) {
+      if (track.present && !track.portrait && !track.nearEdge && track.quad) {
         cropped = cropAround(bitmap, track.quad, crop)
         quality = measureCard(cropped.rgba, cropped.w, cropped.h, cropped.quad)
         // Glare shows after 2 of the last 3 samples and clears after 3 clean ones.
@@ -602,7 +667,7 @@ function CardCamera({
       if (manual.current !== null) {
         const score = quality
           ? quality.sharpness
-          : tenengrad(gray, sample.width, sample.height)
+          : 1 - blurEffect(gray, sample.width, sample.height)
         if (!best || score > best.score) {
           best?.bitmap.close()
           best = { bitmap, score, crop: cropped }
@@ -645,13 +710,10 @@ function CardCamera({
       devLog({
         step: `card_${side}`,
         present: track.present,
-        cardLike: track.cardLike,
-        score: quad?.score,
-        support: quad?.support,
-        textured: quad?.textured,
+        by: found?.by,
+        score: found?.score,
         widthPx: Math.round(track.widthPx),
         fill: track.fill,
-        rotation: track.rotationDeg,
         perspective: track.perspective,
         motion: track.motion,
         sharpness: quality?.sharpness,
@@ -663,7 +725,7 @@ function CardCamera({
       })
       if (import.meta.env.DEV)
         setDev(
-          `w ${Math.round(track.widthPx)} · sharp ${quality?.sharpness.toFixed(1) ?? "-"} · med ${quality?.exposure.median ?? "-"} · tex ${quad?.textured.toFixed(2) ?? "-"} · ${raw ?? "ok"}`,
+          `w ${Math.round(track.widthPx)} · sharp ${quality?.sharpness.toFixed(1) ?? "-"} · med ${quality?.exposure.median ?? "-"} · ${found ? `${found.by} ${found.score.toFixed(2)}` : "-"} · ${raw ?? "ok"}`,
         )
     })
     return () => {

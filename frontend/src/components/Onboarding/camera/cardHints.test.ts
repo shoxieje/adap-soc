@@ -10,7 +10,7 @@ import { TimedHintDebouncer } from "./debounce"
 const FRAME = { w: 1920, h: 1080 }
 const GUIDE = { x: 560, y: 287, w: 800, h: 800 / ID1_ASPECT }
 const GOOD: CardQuality = {
-  sharpness: 20,
+  sharpness: 0.8,
   exposure: { shadows: 0, highlights: 0, median: 180, spread: 150 },
   glare: false,
   glareBlobs: 0,
@@ -47,14 +47,14 @@ describe("the card must fit inside the rectangle", () => {
     expect(hintFor(CX, CY, 780)).toBeNull()
   })
   test("sticking out of one side: move it into the frame", () => {
-    expect(hintFor(CX + 100, CY, 780)).toBe("move_into_frame")
-    expect(hintFor(CX, CY - 80, 780)).toBe("move_into_frame")
+    expect(hintFor(CX + 200, CY, 780)).toBe("move_into_frame")
+    expect(hintFor(CX, CY - 160, 780)).toBe("move_into_frame")
   })
   test("too small for the rectangle: move closer", () => {
-    expect(hintFor(CX, CY, 520)).toBe("move_closer")
+    expect(hintFor(CX, CY, 440)).toBe("move_closer")
   })
   test("bigger than the rectangle: move back", () => {
-    expect(hintFor(CX, CY, 960)).toBe("move_back")
+    expect(hintFor(CX, CY, 1040)).toBe("move_back")
   })
 })
 

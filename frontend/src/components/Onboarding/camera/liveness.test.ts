@@ -78,6 +78,27 @@ describe("LivenessRun", () => {
     armed(run)
   })
 
+  test("one bad sample in the pre-roll does not restart the count; two do", () => {
+    const opensAt = (blips: number) => {
+      const run = new LivenessRun(false)
+      let t = 0
+      const step = (s: FaceSample) => {
+        t += 125
+        return run.sample(s, t).commands.includes("open_session")
+      }
+      for (let i = 0; i < LIVENESS.armSamples - 1; i++) step(face())
+      for (let i = 0; i < blips; i++) step(face({ yawLeft: 25 }))
+      return step(face())
+    }
+    expect(opensAt(1)).toBe(true)
+    expect(opensAt(2)).toBe(false)
+  })
+
+  test("looking down at a laptop screen (pitch 20°) is good enough to start", () => {
+    const run = new LivenessRun(false)
+    expect(run.sample(face({ pitch: 20 }), 0).view.hint).toBeNull()
+  })
+
   test("walks the challenge and ends with the still and stop", () => {
     const run = new LivenessRun(false)
     armed(run)
@@ -96,6 +117,31 @@ describe("LivenessRun", () => {
     for (let i = 0; i < 12; i++) {
       tt += 125
       commands.push(...run.sample(face(), tt).commands)
+    }
+    expect(commands).toEqual(["grab_still", "stop"])
+  })
+
+  test("turns and the final straight look are measured from the resting yaw", () => {
+    // A webcam off to one side: looking at the screen reads −10° of yaw.
+    const rest = { yawLeft: -10 }
+    const run = new LivenessRun(false)
+    let t = 0
+    for (let i = 0; i < LIVENESS.armSamples; i++) {
+      t += 125
+      run.sample(face(rest), t)
+    }
+    run.begin(CHALLENGE, 15000, t)
+    ;({ t } = feed(run, t, 4, face(rest)))
+    // 25° from rest is a turn; −10 + 25 = 15 in absolute terms.
+    let r = feed(run, t + 125, 8, face({ yawLeft: 15 }))
+    expect(r.last.view.step).toBe(1)
+    r = feed(run, r.t + 600, 8, face({ ...rest, pitch: 20, noseHeight: 0.4 }))
+    expect(r.last.view.step).toBe(2)
+    const commands: string[] = []
+    let tt = r.t + 600
+    for (let i = 0; i < 12; i++) {
+      tt += 125
+      commands.push(...run.sample(face(rest), tt).commands)
     }
     expect(commands).toEqual(["grab_still", "stop"])
   })
