@@ -2,8 +2,12 @@
 
 from ekyc.checks.base import StubCheck
 from ekyc.checks.document.rules import CCCDRules
+from ekyc.checks.document.quality import QualityGate
+from ekyc.checks.document.ocr import OCRCheck
+from ekyc.checks.document.forgery import Forgery
 
-QUALITY_GATE = StubCheck(name="quality_gate", number=1)
-OCR = StubCheck(name="ocr", number=2)
+
+QUALITY_GATE = QualityGate()
+OCR = OCRCheck()
 CCCD_RULES = CCCDRules()
-FORGERY = StubCheck(name="forgery", number=4)
+FORGERY = Forgery()

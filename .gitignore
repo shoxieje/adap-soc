@@ -68,3 +68,7 @@ frontend/public/mediapipe/
 # AI usage log (course deliverable #4): the folder is tracked, the logs are not
 .ai-log/*.jsonl
 .ai-log/archive/
+
+#log personal - vu
+AI_CONTEXT.md
+DraftOfMe.md
