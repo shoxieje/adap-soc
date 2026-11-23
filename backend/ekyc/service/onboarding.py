@@ -13,7 +13,6 @@ from typing import Protocol
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from ekyc.agent.llm import DisabledLLM, LLMClient, ObservedLLM
-from ekyc.agent.onboarding.explainer import explain_review
 from ekyc.agent.onboarding.graph import build_onboarding_graph
 from ekyc.checks.attempts import AttemptPattern
 from ekyc.checks.base import Check, check_result
@@ -103,7 +102,6 @@ def run_onboarding(
     card_field_sink: CardFieldSink | None = None,
     read_card_fields: Callable[[], Mapping[str, str]] | None = None,
     count_attempts: Callable[[str], int] | None = None,
-    on_review_explanation: Callable[[str], None] | None = None,
     checkpointer: BaseCheckpointSaver[str] | None = None,
 ) -> Decision | RetakeRequest:
     """`as_of` is the day of the card capture: the API passes the capture date, the batch
@@ -175,9 +173,4 @@ def run_onboarding(
         card_retakes=card_retakes,
         policy_version=version,
     )
-    if on_review_explanation is not None and isinstance(result, Decision):
-        if result.outcome in ("AMBER", "RED"):
-            on_review_explanation(
-                explain_review(final["results"], result.outcome, observed_llm)
-            )
     return result

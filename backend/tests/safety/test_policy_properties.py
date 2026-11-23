@@ -12,7 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from ekyc.contracts.check import CheckResult, CheckStatus
-from ekyc.contracts.decision import Decision
+from ekyc.contracts.decision import Decision, RuleHit
 from ekyc.policy.engine import RetakeRequest, evaluate
 from ekyc.policy.thresholds import load_thresholds
 
@@ -144,6 +144,47 @@ def test_r2b_deepfake_alone_is_never_red() -> None:
 
 def test_r1b_low_confidence_ocr_asks_for_a_retake() -> None:
     assert isinstance(outcome_with(cccd_rules="hard_fail", ocr="grey"), RetakeRequest)
+
+
+def test_r1b_selects_a_deterministic_hint_from_card_quality() -> None:
+    results = all_pass()
+    results["cccd_rules"] = result("cccd_rules", "hard_fail")
+    results["ocr"] = result("ocr", "grey")
+
+    cases: tuple[tuple[CheckStatus, str, str], ...] = (
+        ("fail", "GLARE_DETECTED", "lighting"),
+        ("fail", "glare", "lighting"),
+        ("fail", "NO_GLARE", "frame"),
+        ("pass", "GLARE_DETECTED", "frame"),
+        ("fail", "CARD_CROPPED", "frame"),
+        ("fail", "IMAGE_UNREADABLE", "frame"),
+    )
+    for status, reason, hint in cases:
+        results["quality_gate"] = result("quality_gate", status).model_copy(
+            update={"reasons": [reason]}
+        )
+        retake = evaluate("case", list(results.values()), THRESHOLDS, card_retakes=0)
+        assert isinstance(retake, RetakeRequest)
+        assert retake.rule_trace[0].inputs["retake_hint"] == hint
+        assert retake.retake_hint == hint
+
+    assert (
+        RetakeRequest(
+            case_id="case", target="doc_upload", rule_trace=[], policy_version="v1"
+        ).retake_hint
+        is None
+    )
+    assert (
+        RetakeRequest(
+            case_id="case",
+            target="doc_upload",
+            rule_trace=[
+                RuleHit(rule="R1", inputs={"retake_hint": "lighting"}, effect="RED")
+            ],
+            policy_version="v1",
+        ).retake_hint
+        is None
+    )
 
 
 def test_r1b_does_not_hide_another_red() -> None:

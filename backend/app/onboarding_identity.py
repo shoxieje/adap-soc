@@ -7,7 +7,7 @@ from datetime import timedelta
 from sqlalchemy import func, text
 from sqlmodel import Session, col, select
 
-from app.models import CardField, OnboardingSession, get_datetime_utc
+from app.models import CardField, OnboardingSession
 from ekyc.storage.fields import FieldCipher, id_number_hash
 
 _SCREENING_FIELDS = frozenset({"full_name", "dob", "id_number", "sex", "expiry_date"})
@@ -102,9 +102,11 @@ class SqlOnboardingIdentity:
             return {}
 
     def count_attempts(self, id_number: str) -> int:
+        if self.current.submitted_at is None:
+            raise ValueError("submitted onboarding session required")
         digest = id_number_hash(self.key, id_number)
-        # Serialize simultaneous onboarding transactions for the same digest. The
-        # count reads other rows without locking them.
+        # Serialize simultaneous onboarding transactions for the same digest inside
+        # the caller's transaction.
         lock_id = int.from_bytes(bytes.fromhex(digest[:16]), "big", signed=True)
         self.session.connection().execute(
             text("SELECT pg_advisory_xact_lock(:lock_id)").bindparams(lock_id=lock_id)
@@ -112,15 +114,14 @@ class SqlOnboardingIdentity:
         self.current.id_number_hash = digest
         self.session.add(self.current)
         self.session.flush()
-        end = get_datetime_utc()
+        end = self.current.submitted_at
         prior = self.session.exec(
             select(func.count())
             .select_from(OnboardingSession)
             .where(
                 OnboardingSession.id_number_hash == digest,
                 OnboardingSession.case_id != self.current.case_id,
-                OnboardingSession.created_at > end - timedelta(hours=24),
-                OnboardingSession.created_at <= end,
+                col(OnboardingSession.submitted_at) > end - timedelta(hours=24),
             )
         ).one()
         return int(prior) + 1

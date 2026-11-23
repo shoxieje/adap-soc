@@ -9,8 +9,9 @@ Jobs that exist:
 - `replay.advance_day(run_id, day)`, queue `monitor`: plays one AML replay day
   (`app.replay.advance_to`) and commits it. Locked per run.
 - `onboarding.finish(case_id)`, queue `checks`: runs checks #1-#10 and policy on a submitted
-  session (`app.onboarding.finish`) and commits the outcome. Locked per case, so the graph's
-  checkpoint (thread = case id) has one writer.
+  session (`app.onboarding.finish`) and commits the outcome, then calls the reviewer explainer
+  without a database transaction and stores its summary in a second short transaction. Locked
+  per case, so the graph's checkpoint (thread = case id) has one writer.
 
 Run a worker with `python -m app.worker monitor` or `checks`. The api only enqueues and never
 loads a model.
@@ -77,4 +78,12 @@ def advance_day(run_id: str, day: str) -> None:
 def finish_onboarding(case_id: str) -> None:
     with Session(engine) as session:
         onboarding.finish(session, case_id)
+        session.commit()
+    with Session(engine) as session:
+        explanation = onboarding.pending_review_explanation(session, case_id)
+    if explanation is None:
+        return
+    summary = onboarding.render_review_explanation(explanation)
+    with Session(engine) as session:
+        onboarding.save_review_explanation(session, case_id, summary)
         session.commit()

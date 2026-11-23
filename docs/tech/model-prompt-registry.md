@@ -27,14 +27,13 @@ Store the text in `backend/ekyc/agent/prompts/<name>/vN.md`. Never edit an activ
 | Prompt | Version | Model | Purpose | Hard rules | Status |
 |---|---|---|---|---|---|
 | planner_system | v1 | LLM-1 | Choose the next `PlannerAction` | Output schema only; no outcome language | Implemented, live eval pending |
-| applicant_message | v1 | LLM-1 | Fill slots in approved message templates (VI) | Specific wording for quality issues; generic wording for risk failures | draft |
 | reviewer_explanation | v1 | LLM-1 | Select check-status lines and optional score or threshold quotes for staff | Closed schema; all non-passing checks represented; each quote must match its source field; server renders and marks AI-selected summaries | Implemented, live eval pending |
 | investigator_system | v1 | LLM-1 | Investigate an alert using read-only tools; write a note | No arithmetic: ask `finance_tools` for every figure; no lock / decide | draft |
 
 ## LLM cost per session (fill in after the first runs)
 | Flow | Avg in tok | Avg out tok | Calls | Est. cost |
 |---|---|---|---|---|
-| Onboarding (planner + messages) | | | | |
+| Onboarding planner | | | | |
 | Reviewer explanation | | | 1 per HITL case | |
 | Investigation | | | 1 per alert | |
 | **Final L2 run (500 applicants)** | | | | budget **TBD** |

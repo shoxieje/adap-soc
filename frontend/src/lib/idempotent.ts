@@ -13,7 +13,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 /** Only an answer that never arrived, a server error, or a first call still running is
  * retried; any other answer from the server is the answer. */
-function retryable(err: unknown): boolean {
+export function retryable(err: unknown): boolean {
   if (!(err instanceof AxiosError)) return false
   const status = err.response?.status
   if (status === undefined) return true

@@ -150,7 +150,7 @@ def _unquote_arg(val):
 
 
 def _conv_cwds(transcript: Path) -> set[str]:
-    """All Cwd values that appear in tool calls inside this transcript."""
+    """All Cwd, Path, and workspace values that appear inside this transcript."""
     cwds: set[str] = set()
     try:
         with open(transcript, encoding="utf-8") as f:
@@ -162,14 +162,25 @@ def _conv_cwds(transcript: Path) -> set[str]:
                     entry = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                for tc in (entry.get("tool_calls") or []):
-                    args = tc.get("args") or {}
-                    cwd = args.get("Cwd") or args.get("cwd")
-                    cwd = _unquote_arg(cwd)
-                    if isinstance(cwd, str):
-                        n = _normalize(cwd)
+
+                content = entry.get("content")
+                if isinstance(content, str):
+                    for match in re.finditer(
+                        r"(?:Command Working Directory:\s*|Active Workspaces:\s*\n-\s*|Active Document:\s*)([^\r\n]+)",
+                        content,
+                    ):
+                        n = _normalize(match.group(1))
                         if n:
                             cwds.add(n)
+
+                for tc in (entry.get("tool_calls") or []):
+                    args = tc.get("args") or {}
+                    for key in ("Cwd", "cwd", "Path", "path", "file_path", "filePath"):
+                        val = _unquote_arg(args.get(key))
+                        if isinstance(val, str):
+                            n = _normalize(val)
+                            if n:
+                                cwds.add(n)
     except OSError:
         pass
     return cwds

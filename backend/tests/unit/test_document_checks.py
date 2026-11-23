@@ -538,3 +538,57 @@ def test_forgery_pinned_model_failure_modes(store: ImageStore, tmp_path: Path) -
     )
     assert r_hash.status == "error" and r_hash.reasons == ["MODEL_HASH_MISMATCH"]
     assert Forgery().model_version == FRG_MODEL.version == "FRG-1/r03"
+
+
+def test_quality_gate_glare_triggers_r1b_lighting_retake_hint(
+    store: ImageStore,
+) -> None:
+    """Real #1 QualityGate GLARE_DETECTED -> policy R1b emits retake_hint='lighting'."""
+    from ekyc.checks.document.rules import CCCDRules
+    from ekyc.policy.engine import RetakeRequest, evaluate
+    from ekyc.policy.thresholds import load_thresholds
+
+    glared = _synthetic_card().copy()
+    side = int(np.sqrt(0.08 * glared.width * glared.height))
+    ImageDraw.Draw(glared).rectangle(
+        [(300, 140), (300 + side, 140 + side)], fill=(255, 255, 255)
+    )
+    cid = _store_card(store, glared)
+    q_res = QualityGate(store=lambda: store).run(
+        CheckInput(subject_id="c-r1b", as_of=AS_OF, refs={"card_front": cid}), Q_CFG
+    )
+    ocr_res = OCRCheck(
+        engine=FakeOCREngine(
+            [
+                [
+                    TextLine("Số định danh: 079304000123", 0.68),
+                    TextLine("Họ và tên: NGUYỄN VĂN MẪU", 0.68),
+                    TextLine("Ngày sinh: 15/06/2004", 0.68),
+                    TextLine("Giới tính: Nữ", 0.68),
+                    TextLine("Có giá trị đến: 15/06/2029", 0.68),
+                ]
+            ]
+        ),
+        store=lambda: store,
+    ).run(
+        CheckInput(subject_id="c-r1b", as_of=AS_OF, refs={"card_front": cid}), OCR_CFG
+    )
+    cccd_res = CCCDRules().run(
+        CheckInput(
+            subject_id="c-r1b",
+            as_of=AS_OF,
+            fields={
+                "id_number": "079304000123",
+                "dob": "15/06/2004",
+                "sex": "Nam",  # contradicts digit 3 -> hard_fail, rescued by R1b because OCR is grey
+                "expiry_date": "15/06/2029",
+            },
+        ),
+        CheckThreshold(direction="higher_is_safer", threshold=None),
+    )
+
+    decision = evaluate(
+        "c-r1b", [q_res, ocr_res, cccd_res], load_thresholds(), card_retakes=0
+    )
+    assert isinstance(decision, RetakeRequest)
+    assert decision.retake_hint == "lighting"

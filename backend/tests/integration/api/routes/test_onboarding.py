@@ -7,20 +7,30 @@ reviewer (AMBER), which is the path this test needs."""
 import uuid
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app import jobs
+from app import onboarding as app_onboarding
 from app.core.config import settings
+from app.core.db import engine
 from app.models import (
     AuditEventRow,
     Capture,
     CaptureKind,
     CheckRun,
     DecisionRow,
+    OnboardingSession,
     ReviewCase,
     User,
 )
+from app.onboarding_identity import SqlOnboardingIdentity
+from ekyc.checks.base import StubCheck
+from ekyc.checks.registry import ONBOARDING_CHECKS
+from ekyc.contracts.check import CheckInput, CheckResult
+from ekyc.contracts.thresholds import CheckThreshold
+from ekyc.service import onboarding
 
 API = f"{settings.API_V1_STR}/onboarding/sessions"
 
@@ -57,6 +67,23 @@ def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
     r = _post(client, "", h, json=_captures(db, settings.EMAIL_TEST_USER))
     assert r.status_code == 200 and r.json()["status"] == "submitted"
     case_id = r.json()["case_id"]
+
+    render = app_onboarding.render_review_explanation
+
+    def render_after_commit(
+        request: app_onboarding.ReviewExplanationInput,
+    ) -> str:
+        with Session(engine) as committed:
+            assert committed.exec(
+                select(DecisionRow).where(DecisionRow.case_id == case_id)
+            ).one()
+            review = committed.get(ReviewCase, case_id)
+            assert review is not None and review.onboarding_summary is None
+        return render(request)
+
+    monkeypatch.setattr(
+        app_onboarding, "render_review_explanation", render_after_commit
+    )
 
     jobs.jobs_app.run_worker(queues=[jobs.CHECKS], wait=False)
 
@@ -121,3 +148,116 @@ def test_a_card_resend_is_refused_unless_a_retake_was_asked(
     )
     assert r.status_code == 409 and r.json()["detail"]["code"] == "NOT_RETAKE"
     jobs.jobs_app.run_worker(queues=[jobs.CHECKS], wait=False)
+
+
+def test_r1b_resubmits_new_card_once_and_reuses_the_original_selfie(
+    client: TestClient,
+    normal_user_token_headers: dict[str, str],
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class SyntheticOCR:
+        name = "ocr"
+        number = 2
+
+        def run(self, inp: CheckInput, cfg: CheckThreshold) -> CheckResult:
+            return (
+                StubCheck(self.name, self.number)
+                .run(inp, cfg)
+                .model_copy(update={"status": "pass", "reasons": [], "evidence": {}})
+            )
+
+    original = _captures(db, settings.EMAIL_TEST_USER)
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+
+    class GlareDetected(StubCheck):
+        def run(self, inp: CheckInput, cfg: CheckThreshold) -> CheckResult:
+            return (
+                super()
+                .run(inp, cfg)
+                .model_copy(
+                    update={
+                        "status": "fail",
+                        "reasons": ["GLARE_DETECTED"],
+                        "evidence": {},
+                    }
+                )
+            )
+
+    monkeypatch.setattr(
+        onboarding,
+        "ONBOARDING_CHECKS",
+        {
+            **ONBOARDING_CHECKS,
+            "ocr": SyntheticOCR(),
+            "quality_gate": GlareDetected("quality_gate", 1),
+        },
+    )
+
+    def fields(identity: SqlOnboardingIdentity) -> dict[str, str]:
+        values = {"full_name": "Mẫu Hồ Sơ", "id_number": "000000000001"}
+        if identity.current.front_capture_id != original["card_front"]:
+            values |= {"dob": "01/01/2001", "sex": "Nam", "expiry_date": "01/01/2040"}
+        return values
+
+    monkeypatch.setattr(SqlOnboardingIdentity, "read_fields", fields)
+    headers = normal_user_token_headers
+    submitted = _post(client, "", headers, json=original)
+    assert submitted.status_code == 200
+    case_id = submitted.json()["case_id"]
+    db.expire_all()
+    submitted_row = db.get(OnboardingSession, case_id)
+    assert submitted_row is not None and submitted_row.submitted_at is not None
+    jobs.jobs_app.run_worker(queues=[jobs.CHECKS], wait=False)
+    assert client.get(f"{API}/{case_id}", headers=headers).json() == {
+        "case_id": case_id,
+        "status": "retake",
+        "message": "Vui lòng chụp lại hai mặt thẻ. Tránh ánh sáng phản chiếu trên thẻ.",
+    }
+    assert (
+        db.exec(select(DecisionRow).where(DecisionRow.case_id == case_id)).first()
+        is None
+    )
+    assert db.get(ReviewCase, case_id) is None
+    db.expire_all()
+    retake_row = db.get(OnboardingSession, case_id)
+    assert retake_row is not None and retake_row.id_number_hash is not None
+
+    new_captures = _captures(db, settings.EMAIL_TEST_USER)
+    path = f"/{case_id}/card"
+    for reuse_payload in (
+        {"card_front": original["card_front"], "card_back": new_captures["card_back"]},
+        {"card_front": new_captures["card_front"], "card_back": original["card_back"]},
+    ):
+        rejected = _post(client, path, headers, json=reuse_payload)
+        assert rejected.status_code == 422
+        assert rejected.json()["detail"]["code"] == "RETAKE_REQUIRES_NEW_CARD"
+
+    payload = {k: new_captures[k] for k in ("card_front", "card_back")}
+    write_headers = {**headers, "Idempotency-Key": uuid.uuid4().hex}
+    for _ in range(2):
+        response = client.post(f"{API}{path}", headers=write_headers, json=payload)
+        assert response.status_code == 200
+        assert response.json() == {
+            "case_id": case_id,
+            "status": "submitted",
+            "message": "Hồ sơ đang được xử lý.",
+        }
+
+    db.expire_all()
+    resubmitted_row = db.get(OnboardingSession, case_id)
+    assert resubmitted_row is not None and resubmitted_row.id_number_hash is None
+
+    jobs.jobs_app.run_worker(queues=[jobs.CHECKS], wait=False)
+    db.expire_all()
+    row = db.get(OnboardingSession, case_id)
+    assert row is not None and row.status == "in_review"
+    assert row.card_retakes == 1 and row.retake_hint is None
+    assert row.front_capture_id == new_captures["card_front"]
+    assert row.back_capture_id == new_captures["card_back"]
+    assert row.liveness_capture_id == original["liveness_capture"]
+    assert (
+        len(db.exec(select(DecisionRow).where(DecisionRow.case_id == case_id)).all())
+        == 1
+    )
+    assert len(db.exec(select(CheckRun).where(CheckRun.case_id == case_id)).all()) == 20
