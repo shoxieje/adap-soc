@@ -1,83 +1,206 @@
-"""Check #1: Quality gate for card captures (blur, glare, coverage).
+"""Check #1: Quality gate for card captures (blur, glare, crop, card presence).
 
 Pure computer-vision heuristics via OpenCV (architecture §4, Check #1):
-- Blur: Variance of Laplacian on grayscale image (higher is sharper).
-- Glare: Percentage of over-exposed pixels in Value channel (HSV).
-- Coverage: Card area ratio in camera frame.
+- Card presence & coverage: locates an ID-1 card quad, rejects random noise / blank
+  frames (`CARD_NOT_FOUND`), and penalizes cropped or undersized cards (`CARD_CROPPED`).
+- Blur: Laplacian variance measured on the straightened card at canonical 856 x 540
+  resolution (10 px/mm), so sharpness is comparable across synthetic and high-res cameras.
+- Glare: localized desaturated specular hotspots brighter than the card's own luminance
+  level (avoids false positives on clean white-background cards). Emits `GLARE_DETECTED`
+  so policy R1b maps glare failures to `retake_hint="lighting"`.
 
-Scores are combined into [0, 1] where higher is safer.
+Scores are combined into [0, 1] where higher is safer; thresholds come from `cfg`.
 """
 
 from collections.abc import Callable
+from typing import Any
+
 import cv2
 import numpy as np
 from PIL import Image
 
-from ekyc.checks.base import CheckFailure, Score, ScoredCheck
+from ekyc.checks.base import (
+    CheckFailure,
+    Score,
+    ScoredCheck,
+    check_result,
+    status_from_score,
+)
+from ekyc.checks.document.card_detect import (
+    ID1_ASPECT,
+    MIN_CARD_LONG_PX,
+    MIN_CARD_SHORT_PX,
+    CardDetection,
+    detect_card,
+)
+from ekyc.checks.document.forgery_features import Quad
 from ekyc.checks.images import load_image
-from ekyc.contracts.check import CheckInput
+from ekyc.contracts.check import CheckInput, CheckResult
+from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.storage.captures import load_card
 from ekyc.storage.store import ImageStore, StoreError, open_store
 from ekyc.timing import Timer
 
-# Ngưỡng kỹ thuật cơ sở (Base heuristics)
-MIN_LAPLACIAN_VAR = 100.0    # Dưới mức này ảnh bắt đầu mờ (blur)
-MAX_GLARE_RATIO = 0.06       # Điểm ảnh chói loá quá 6% diện tích là nguy hiểm
+CANONICAL_SIZE = (856, 540)  # 10 px/mm for ID-1 card (85.6 x 54 mm)
+BLUR_SATURATION_VAR = 250.0  # Laplacian variance at canonical 856x540 -> score 1.0
+MAX_GLARE_RATIO = 0.05  # >= 5% localized specular glare area -> score 0.0
+MIN_GLARE_BLOB_SHARE = (
+    0.004  # ignore isolated single-pixel highlights (< 0.4% card area)
+)
+GLARE_ABOVE_MEDIAN = (
+    12.0  # hotspot must exceed card median luminance (white cards: 0 glare)
+)
+MIN_AREA_RATIO = 0.15  # card must cover >= 15% of an uncropped camera frame
 
 
-def measure_blur(gray: np.ndarray) -> float:
-    """Đo độ nét bằng phương sai toán tử Laplacian. Trả về điểm số trong [0, 1]."""
+def _straighten_canonical(img: Image.Image, quad: Quad | None) -> Image.Image:
+    rgb = img.convert("RGB")
+    if quad is None:
+        return rgb.resize(CANONICAL_SIZE, Image.Resampling.BICUBIC)
+    (tlx, tly), (trx, try_), (brx, bry), (blx, bly) = quad
+    return rgb.transform(
+        CANONICAL_SIZE,
+        Image.Transform.QUAD,
+        (tlx, tly, blx, bly, brx, bry, trx, try_),
+        Image.Resampling.BICUBIC,
+    )
+
+
+def measure_blur(gray: np.ndarray) -> tuple[float, float]:
+    """Resolution-normalized sharpness on a canonical card image.
+
+    Returns (blur_score in [0, 1], laplacian_var).
+    """
     var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-    # Chuyển đổi phương sai sang thang đo [0, 1] bằng hàm bão hoà tuyến tính
-    score = min(1.0, var / 300.0)
-    return float(np.clip(score, 0.0, 1.0))
+    score = min(1.0, var / BLUR_SATURATION_VAR)
+    return float(np.clip(score, 0.0, 1.0)), var
 
 
-def measure_glare(hsv: np.ndarray) -> tuple[float, float]:
-    """Đo độ loá sáng trên kênh Value (V >= 250). Trả về (điểm_an_toàn, tỷ_lệ_loá)."""
-    v_channel = hsv[:, :, 2]
-    glare_pixels = int(np.count_nonzero(v_channel >= 250))
-    total_pixels = v_channel.size
+def measure_glare(rgb: np.ndarray) -> tuple[float, float]:
+    """Localized specular glare on the straightened card.
+
+    A glare pixel is clipped-bright (V >= 248, min channel >= 240, S <= 25) AND clearly
+    above the card's own median luminance (`median + GLARE_ABOVE_MEDIAN`), grouped into
+    connected blobs >= `MIN_GLARE_BLOB_SHARE` of card area. A clean white-background card
+    has median ~255, so its background never triggers false glare.
+
+    Returns (glare_score in [0, 1], glare_ratio).
+    """
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+    v = hsv[:, :, 2].astype(np.float32)
+    s = hsv[:, :, 1].astype(np.float32)
+    min_ch = rgb.min(axis=2).astype(np.float32)
+
+    median_v = float(np.median(v))
+    median_min = float(np.median(min_ch))
+    v_cut = max(248.0, median_v + GLARE_ABOVE_MEDIAN)
+    min_cut = max(240.0, median_min + GLARE_ABOVE_MEDIAN * 0.8)
+
+    raw_mask = ((v >= v_cut) & (min_ch >= min_cut) & (s <= 25.0)).astype(np.uint8)
+    total_pixels = int(v.size)
+    if not np.any(raw_mask):
+        return 1.0, 0.0
+
+    # Filter isolated pixels/text edges: keep contiguous specular glare blobs only
+    num_labels, _, stats, _ = cv2.connectedComponentsWithStats(raw_mask, connectivity=8)
+    min_blob_px = max(16, int(round(MIN_GLARE_BLOB_SHARE * total_pixels)))
+    glare_pixels = 0
+    for label_idx in range(1, num_labels):
+        area = int(stats[label_idx, cv2.CC_STAT_AREA])
+        if area >= min_blob_px:
+            glare_pixels += area
+
     glare_ratio = float(glare_pixels / max(1, total_pixels))
-    # Tỷ lệ loá càng cao thì điểm an toàn càng thấp
     score = max(0.0, 1.0 - (glare_ratio / MAX_GLARE_RATIO))
     return float(np.clip(score, 0.0, 1.0)), glare_ratio
+
+
+def measure_coverage(det: CardDetection) -> tuple[float, list[str]]:
+    """Score card presence, pixel resolution, aspect ratio, and framing in [0, 1]."""
+    if not det.is_card_like:
+        return 0.0, ["CARD_NOT_FOUND"]
+
+    reasons: list[str] = []
+    sub_scores: list[float] = []
+
+    # Minimum resolution on the card itself (catches 25% area crops and distant shots)
+    res_ratio = min(
+        det.card_width / MIN_CARD_LONG_PX,
+        det.card_height / MIN_CARD_SHORT_PX,
+    )
+    if res_ratio < 1.0:
+        # Steep penalty below minimum readable resolution so 25% crops clearly fail
+        res_score = float(np.clip(res_ratio * 0.45, 0.0, 0.45))
+        reasons.append("CARD_CROPPED")
+    else:
+        res_score = 1.0
+    sub_scores.append(res_score)
+
+    # Full-frame aspect ratio check when no inner quad was detected
+    if det.is_full_frame:
+        aspect_dev = abs(det.aspect_ratio - ID1_ASPECT) / ID1_ASPECT
+        if aspect_dev > 0.22:
+            sub_scores.append(float(np.clip(1.0 - aspect_dev, 0.0, 0.45)))
+            reasons.append("CARD_CROPPED")
+    else:
+        if det.clipped:
+            sub_scores.append(0.35)
+            reasons.append("CARD_CROPPED")
+        if det.area_ratio < MIN_AREA_RATIO:
+            sub_scores.append(
+                float(np.clip(det.area_ratio / MIN_AREA_RATIO * 0.45, 0.0, 0.45))
+            )
+            reasons.append("CARD_CROPPED")
+
+    return float(min(sub_scores)), sorted(set(reasons))
 
 
 class QualityGate(ScoredCheck):
     name = "quality_gate"
     number = 1
-    model_version = "opencv-v1"
+    model_version = "opencv-v2"
 
     def __init__(self, store: Callable[[], ImageStore] = open_store) -> None:
         self._store = store
 
-    def _assess_single_image(self, img: Image.Image, t: Timer) -> tuple[float, list[str], dict[str, float]]:
-        """Đánh giá chất lượng của một bức ảnh thẻ duy nhất."""
+    def _assess_single_image(
+        self, img: Image.Image, t: Timer
+    ) -> tuple[float, dict[str, float], dict[str, Any]]:
+        """Evaluate one card side on canonical resolution."""
+        with t.stage("card_detect"):
+            det = detect_card(img)
+
         with t.stage("cv_preprocess"):
-            # Chuyển ảnh PIL sang định dạng BGR của OpenCV
-            bgr = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
-            gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-            hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+            canonical = _straighten_canonical(img, det.quad)
+            rgb = np.asarray(canonical, dtype=np.uint8)
+            gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
 
         with t.stage("metrics"):
-            blur_score = measure_blur(gray)
-            glare_score, glare_ratio = measure_glare(hsv)
+            coverage_score, cov_reasons = measure_coverage(det)
+            blur_score, lap_var = measure_blur(gray)
+            glare_score, glare_ratio = measure_glare(rgb)
 
-        reasons: list[str] = []
-        if blur_score < 0.35:
-            reasons.append("CARD_BLURRED")
-        if glare_ratio > MAX_GLARE_RATIO:
-            reasons.append("CARD_GLARE")
-
-        # Điểm tổng hợp của ảnh là giá trị thấp nhất giữa độ nét và độ loá (nguyên tắc chai cổ chai)
-        overall_score = float(min(blur_score, glare_score))
-        evidence = {
+        overall_score = float(min(coverage_score, blur_score, glare_score))
+        components = {
+            "coverage_score": coverage_score,
+            "blur_score": blur_score,
+            "glare_score": glare_score,
+            "card_not_found": 0.0 if "CARD_NOT_FOUND" in cov_reasons else 1.0,
+            "card_cropped": 0.0 if "CARD_CROPPED" in cov_reasons else 1.0,
+        }
+        evidence: dict[str, Any] = {
+            "card_found": det.is_card_like,
+            "quad_detected": det.quad is not None,
+            "card_width_px": round(det.card_width, 1),
+            "card_height_px": round(det.card_height, 1),
+            "area_ratio": round(det.area_ratio, 4),
+            "coverage_score": round(coverage_score, 4),
             "blur_score": round(blur_score, 4),
+            "laplacian_var": round(lap_var, 2),
             "glare_ratio": round(glare_ratio, 4),
             "glare_score": round(glare_score, 4),
         }
-        return overall_score, reasons, evidence
+        return overall_score, components, evidence
 
     def _score(self, inp: CheckInput, t: Timer) -> Score:
         front_id = inp.refs.get("card_front")
@@ -85,31 +208,91 @@ class QualityGate(ScoredCheck):
         if front_id is None and back_id is None:
             raise CheckFailure("MISSING_INPUT")
 
+        store = self._store()
         scores: list[float] = []
-        reasons: list[str] = []
-        evidence: dict[str, object] = {}
+        evidence: dict[str, Any] = {}
+        min_components = {
+            "coverage_score": 1.0,
+            "blur_score": 1.0,
+            "glare_score": 1.0,
+            "card_not_found": 1.0,
+            "card_cropped": 1.0,
+        }
 
-        # Duyệt và đánh giá các mặt thẻ có trong request
-        for side_name, cap_id in [("front", front_id), ("back", back_id)]:
+        for side_name, cap_id in (("front", front_id), ("back", back_id)):
             if cap_id is None:
                 continue
             with t.stage(f"load_{side_name}"):
                 try:
-                    store = self._store()
                     card = load_card(store, cap_id)
                     img = load_image(store, card.image)
-                except (StoreError, ValueError):
+                except StoreError, ValueError:
                     raise CheckFailure("IMAGE_UNREADABLE")
 
-            s, r, ev = self._assess_single_image(img, t)
+            s, comp, ev = self._assess_single_image(img, t)
             scores.append(s)
-            reasons.extend(r)
+            for k, v in comp.items():
+                min_components[k] = min(min_components[k], v)
             evidence[f"{side_name}_metrics"] = ev
 
-        # Điểm chất lượng cuối cùng là điểm của mặt thẻ kém chất lượng nhất
         final_score = float(min(scores)) if scores else 0.0
-        return Score(
-            value=final_score,
+        evidence["_components"] = min_components
+        return Score(value=final_score, reasons=[], evidence=evidence)
+
+    def run(self, inp: CheckInput, cfg: CheckThreshold) -> CheckResult:
+        """Score card quality and derive diagnostic reasons strictly from `cfg`."""
+        t = Timer()
+        try:
+            s = self._score(inp, t)
+        except CheckFailure as e:
+            return check_result(
+                self.name,
+                cfg,
+                t,
+                status="error",
+                score=None,
+                reasons=[e.code],
+                evidence={},
+                model_version=self.model_version,
+            )
+
+        evidence = dict(s.evidence)
+        components: dict[str, float] = evidence.pop("_components", {})
+        if cfg.threshold is None:
+            return check_result(
+                self.name,
+                cfg,
+                t,
+                status="error",
+                score=s.value,
+                reasons=["THRESHOLD_NOT_SET"],
+                evidence=evidence,
+                model_version=self.model_version,
+            )
+
+        status = status_from_score(s.value, cfg)
+        reasons: list[str] = []
+        if status != "pass":
+            cut = cfg.threshold
+            if components.get("card_not_found", 1.0) < 0.5:
+                reasons.append("CARD_NOT_FOUND")
+            else:
+                if (
+                    components.get("card_cropped", 1.0) < 0.5
+                    or components.get("coverage_score", 1.0) < cut
+                ):
+                    reasons.append("CARD_CROPPED")
+                if components.get("blur_score", 1.0) < cut:
+                    reasons.append("CARD_BLURRED")
+                if components.get("glare_score", 1.0) < cut:
+                    reasons.append("GLARE_DETECTED")
+        return check_result(
+            self.name,
+            cfg,
+            t,
+            status=status,
+            score=s.value,
             reasons=sorted(set(reasons)),
             evidence=evidence,
+            model_version=self.model_version,
         )

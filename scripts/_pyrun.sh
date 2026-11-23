@@ -8,16 +8,12 @@
 # Exits 0 silently if no Python is found — hooks must never block the AI tool.
 set -u
 
-check_py() {
-  "$@" -c "pass" >/dev/null 2>&1
-}
-
-if command -v py >/dev/null 2>&1 && check_py py -3; then
-  PY="py -3"
-elif command -v python >/dev/null 2>&1 && check_py python; then
-  PY=python
-elif command -v python3 >/dev/null 2>&1 && check_py python3; then
+if command -v python3 >/dev/null 2>&1; then
   PY=python3
+elif command -v python >/dev/null 2>&1; then
+  PY=python
+elif command -v py >/dev/null 2>&1; then
+  PY="py -3"
 else
   # PATH lookup failed — probe standard Windows install locations.
   PY=""

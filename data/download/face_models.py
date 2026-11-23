@@ -17,7 +17,6 @@ licence, hashes). Never commit the files (data/README.md).
 
 import hashlib
 import json
-import shutil
 import sys
 import tempfile
 import urllib.request
@@ -71,8 +70,7 @@ def _fetch(model: dict) -> None:
         print(f"have     {model['dir']}")
         return
     print(f"download {model['url']}\nlicence  {model['licence']}")
-    WEIGHTS.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=WEIGHTS) as tmp:
+    with tempfile.TemporaryDirectory() as tmp:
         got = Path(tmp) / Path(model["url"]).name
         urllib.request.urlretrieve(model["url"], got)
         if got.suffix == ".zip":
@@ -86,7 +84,7 @@ def _fetch(model: dict) -> None:
                 raise SystemExit(f"{name}: sha256 {actual}, expected {expected}")
         dest.mkdir(parents=True, exist_ok=True)
         for name in files:
-            shutil.move(str(Path(tmp) / name), str(dest / name))
+            (Path(tmp) / name).replace(dest / name)
     manifest = {"source": model["url"], "licence": model["licence"], "sha256": files}
     (dest / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"saved    {dest}")

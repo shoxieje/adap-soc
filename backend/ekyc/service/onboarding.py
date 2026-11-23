@@ -17,6 +17,7 @@ from ekyc.agent.onboarding.explainer import explain_review
 from ekyc.agent.onboarding.graph import build_onboarding_graph
 from ekyc.checks.attempts import AttemptPattern
 from ekyc.checks.base import Check, check_result
+from ekyc.checks.document.ocr import CardFieldSink, card_field_sink_scope
 from ekyc.checks.person.duplicate import FaceIndex, face_index_scope
 from ekyc.checks.registry import ONBOARDING_CHECKS
 from ekyc.contracts.check import CheckInput, CheckResult
@@ -99,6 +100,7 @@ def run_onboarding(
     thresholds: Thresholds | None = None,
     recorder: CheckRunRecorder | None = None,
     face_index: FaceIndex | None = None,
+    card_field_sink: CardFieldSink | None = None,
     read_card_fields: Callable[[], Mapping[str, str]] | None = None,
     count_attempts: Callable[[str], int] | None = None,
     on_review_explanation: Callable[[str], None] | None = None,
@@ -156,7 +158,11 @@ def run_onboarding(
         llm=observed_llm,
         checkpointer=checkpointer,
     )
-    with trace_scope(), face_index_scope(face_index):
+    with (
+        trace_scope(),
+        face_index_scope(face_index),
+        card_field_sink_scope(card_field_sink),
+    ):
         final = graph.invoke(
             {"case_id": case_id, "results": [], "next_action": None},
             config={"recursion_limit": 100, "configurable": {"thread_id": case_id}},

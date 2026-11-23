@@ -18,10 +18,10 @@ required_checks:  # all must be present and `pass` for GREEN (R5)
   - attempt_pattern
 
 checks:
-  quality_gate:   {direction: higher_is_safer,   threshold: null}  # #1  M1, W2
-  ocr:            {direction: higher_is_safer,   threshold: null}  # #2  M1, W2: field confidence
+  quality_gate:   {direction: higher_is_safer,   threshold: 0.5}  # #1  M1: QG-1/r01, synthetic + augmented validation
+  ocr:            {direction: higher_is_safer,   threshold: 0.75, grey_zone: [0.6, 0.75]}  # #2  M1: OCR-1/r01, synthetic CCCD validation (grey -> R1b retake)
   cccd_rules:     {direction: higher_is_safer,   threshold: null}  # #3  M1, W3: rules, no score
-  forgery:        {direction: higher_is_riskier, threshold: null, hard_threshold: null}  # #4 M1, W4
+  forgery:        {direction: higher_is_riskier, threshold: 0.2892, hard_threshold: 0.9988}  # #4 M1: FRG-1/r03, forgery-split-v2 val (APCER 5%, hard BPCER 0.1%)
   face_match:     {direction: higher_is_safer,   threshold: 0.2925, grey_zone: [0.1928, 0.2925]}  # #5 M1: FACE-1/r02, Vietnamese tuning split (D-044)
   liveness:       {direction: higher_is_safer,   threshold: null}  # #6  M1, W3: CelebA-Spoof
   deepfake:       {direction: higher_is_riskier, threshold: null}  # #7  M1, report-only (R2b)

@@ -31,6 +31,7 @@ dependencies = [
     "xgboost>=3.4.1; sys_platform == 'darwin'",
     "pgvector>=0.4",
     "onnxruntime>=1.32.0",
+    "opencv-python-headless>=5.1.0.95",
     "procrastinate>=3,<4",
     "langgraph-checkpoint-postgres>=3.2.1,<4.0.0",
 ]
@@ -52,7 +53,6 @@ dev = [
 ]
 train = [
     "onnx>=1.23.2",
-    "opencv-python-headless>=5.1.0.95",
     "safetensors>=0.8.0",
     "torch>=2.15.0",
     "torchvision>=0.29.2",
