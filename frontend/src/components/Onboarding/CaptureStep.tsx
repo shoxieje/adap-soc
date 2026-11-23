@@ -26,7 +26,6 @@ import {
   CardTracker,
   cardHint,
   cardHintText,
-  frameScore,
 } from "./camera/cardHints"
 import { detectWithModel, loadCardModel } from "./camera/cardModel"
 import {
@@ -71,10 +70,9 @@ const ANALYSIS_MARGIN = 0.4 // the line detector's area: the guide plus 40% on e
 // matters: on real ID photos it finds 68% of cards there against 45% with a 40% margin.
 const MODEL_MARGIN = 0.1
 const MODEL_LONG_SIDE = 320
-const CARD_WINDOW = 4 // good samples (~0.5 s) before the sharpest of them is taken
-const BAD_RUN_RESET = 3 // bad samples in a row that restart the count
-const MANUAL_SHUTTER_AFTER_MS = 8_000 // D-033: offer the shutter if auto-capture stalls
-const MANUAL_SAMPLES = 4 // after a tap, the sharpest of the next 4 samples (dodges the shake)
+// The card is taken by the person, with the shutter (advice to Shox, 2026-11-23): the hints
+// only guide. After a tap, the sharpest of the next 4 samples is kept (dodges the tap's shake).
+const MANUAL_SAMPLES = 4
 const QR_EVERY = 4 // samples between two QR looks (~2 per second)
 const WRONG_SIDE_MS = 1500
 const JPEG_QUALITY = 0.95
@@ -290,18 +288,22 @@ function DevLine({ text }: { text: string }) {
   )
 }
 
-function ShutterButton({ onClick }: { onClick: () => void }) {
+function ShutterButton({
+  onClick,
+  disabled,
+}: {
+  onClick: () => void
+  disabled: boolean
+}) {
   return (
-    <div className="flex flex-col items-center gap-1">
-      <p className="text-sm text-white/70">Gặp khó? Tự bấm chụp.</p>
-      <Button
-        size="lg"
-        className="rounded-full bg-white text-black hover:bg-white/90"
-        onClick={onClick}
-      >
-        <Camera /> Chụp
-      </Button>
-    </div>
+    <Button
+      size="lg"
+      className="rounded-full bg-white text-black hover:bg-white/90"
+      onClick={onClick}
+      disabled={disabled}
+    >
+      <Camera /> Chụp
+    </Button>
   )
 }
 
@@ -370,7 +372,13 @@ async function faceOnCard(
   quad: Point[],
 ) {
   try {
-    const landmarker = await loadFaceLandmarker()
+    // Never holds the upload: a model not loaded within 1 s skips the check.
+    const landmarker = await Promise.race([
+      loadFaceLandmarker(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("face model not ready")), 1000),
+      ),
+    ])
     const card = rectifyRgba(rgba, w, h, quad)
     const canvas = document.createElement("canvas")
     canvas.width = card.width
@@ -410,7 +418,7 @@ function CardCamera({
   const [hint, setHint] = useState<CardHint | null>("no_card")
   const [retake, setRetake] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
-  const [showShutter, setShowShutter] = useState(false)
+  const [taking, setTaking] = useState(false) // between the tap and the upload
   const [dev, setDev] = useState("")
   const manual = useRef<number | null>(null) // samples left after a tap on the shutter
   const onDoneRef = useRef(onDone)
@@ -436,22 +444,17 @@ function CardCamera({
       onDoneRef.current(r.data.capture_id)
     } catch (e) {
       setRetake(rejectionMessage(e))
-      setBusy(null) // restarts the sampling loop and the shutter timer
+      setBusy(null) // restarts the sampling loop
+      setTaking(false)
     }
   }
   const uploadRef = useRef(upload)
   uploadRef.current = upload
 
-  // The 8 s count restarts with every attempt (a rejected upload clears `busy`).
+  // The face model (~13 MB) starts loading now, so the selfie step does not wait for it.
   useEffect(() => {
-    setShowShutter(false)
-    if (status !== "ready" || busy) return
-    const timer = setTimeout(
-      () => setShowShutter(true),
-      MANUAL_SHUTTER_AFTER_MS,
-    )
-    return () => clearTimeout(timer)
-  }, [status, busy])
+    loadFaceLandmarker().catch(() => undefined)
+  }, [])
 
   useEffect(() => {
     const video = videoRef.current
@@ -470,7 +473,6 @@ function CardCamera({
     const tracker = new CardTracker()
     const debouncer = new TimedHintDebouncer<CardHint>("no_card", "no_card")
     let ready = false // the last sample was good: STAY limits apply
-    let badRun = 0
     const glareSeen: boolean[] = [] // last 3 samples
     let glareOn = false
     let qr: BarcodeDetectorLike | null = null
@@ -479,16 +481,10 @@ function CardCamera({
     })
     let n = 0
     let wrongSideAt = Number.NEGATIVE_INFINITY
-    let window = 0
     type Crop = ReturnType<typeof cropAround>
     let best: { bitmap: ImageBitmap; score: number; crop: Crop | null } | null =
       null
     let done = false
-    const drop = () => {
-      best?.bitmap.close()
-      best = null
-      window = 0
-    }
 
     const submit = async (bitmap: ImageBitmap, cropped: Crop | null) => {
       done = true
@@ -501,14 +497,17 @@ function CardCamera({
         wrongSideAt = performance.now()
         bitmap.close()
         best = null
-        window = 0
         done = false
+        setTaking(false)
         return
       }
       const jpeg = await bitmapToJpeg(bitmap)
       bitmap.close()
       if (jpeg) void uploadRef.current(jpeg)
-      else done = false
+      else {
+        done = false
+        setTaking(false)
+      }
     }
 
     const stop = startSampler(video, async () => {
@@ -682,30 +681,7 @@ function CardCamera({
         return
       }
 
-      if (raw === null && quality && cropped) {
-        const score = frameScore(track, quality)
-        if (!best || score > best.score) {
-          best?.bitmap.close()
-          best = { bitmap, score, crop: cropped }
-        } else bitmap.close()
-        window++
-        badRun = 0
-        if (window >= CARD_WINDOW) {
-          const chosen = best!
-          best = null
-          window = 0
-          void submit(chosen.bitmap, chosen.crop)
-        }
-      } else {
-        bitmap.close()
-        // A few bad samples are tolerated (a shake, a reflection): the count restarts only
-        // after BAD_RUN_RESET in a row, or when the card is gone.
-        badRun++
-        if (badRun >= BAD_RUN_RESET || raw === "no_card") {
-          drop()
-          badRun = 0
-        }
-      }
+      bitmap.close()
 
       devLog({
         step: `card_${side}`,
@@ -721,7 +697,6 @@ function CardCamera({
         glareBlobs: quality?.glareBlobs,
         wrongSide,
         raw,
-        window,
       })
       if (import.meta.env.DEV)
         setDev(
@@ -743,14 +718,16 @@ function CardCamera({
       guide={view.w ? guideRect("card", view.w, view.h) : null}
       oval={false}
       met={hint === null}
-      message={hint ? cardHintText(hint, side) : "Giữ yên…"}
+      message={hint ? cardHintText(hint, side) : "Bấm Chụp."}
       busy={busy === "uploading" ? "Đang kiểm tra ảnh…" : null}
       bottom={
         <>
           <Instruction text={instruction} retake={retake} />
-          {status === "ready" && showShutter && !busy && (
+          {status === "ready" && !busy && (
             <ShutterButton
+              disabled={taking}
               onClick={() => {
+                setTaking(true)
                 manual.current = MANUAL_SAMPLES
               }}
             />
@@ -951,6 +928,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
         landmarker = l
       })
 
+    let failures = 0
     const stop = startSampler(video, () => {
       if (finishing) return
       const now = performance.now()
@@ -965,7 +943,20 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
           video.videoWidth,
           video.videoHeight,
         )
-        s = measurer.measure(landmarker.detectForVideo(video, now), video, oval)
+        try {
+          s = measurer.measure(
+            landmarker.detectForVideo(video, now),
+            video,
+            oval,
+          )
+          failures = 0
+        } catch (e) {
+          // A face model that throws on every frame (seen on WebKit) would leave the screen on
+          // "Đang chuẩn bị…" for ever: after 3 in a row, the timed prompts take over.
+          console.error("face landmarker failed on a frame", e)
+          if (++failures >= 3) setModel("timed")
+          return
+        }
       }
       const r = run.sample(s, now)
       if (r.discard) {

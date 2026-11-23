@@ -30,7 +30,8 @@ const AT: Record<Step, number> = {
 const CARD_STEPS = {
   front: {
     title: "Mặt trước căn cước",
-    instruction: "Đặt thẻ lên mặt phẳng tối màu, vừa trong khung. Ảnh tự chụp.",
+    instruction:
+      "Đặt thẻ lên mặt phẳng tối màu, vừa trong khung, rồi bấm Chụp.",
   },
   back: {
     title: "Mặt sau căn cước",

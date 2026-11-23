@@ -224,14 +224,3 @@ export function cardHint(
   if (q && q.sharpness < T.minSharpness) return "not_sharp"
   return null
 }
-
-/** Best-frame score within a window of good samples (higher is better). */
-export function frameScore(t: CardTrack, q: CardQuality): number {
-  const T = CARD_THRESHOLDS
-  const clip = (v: number) => Math.max(0, Math.min(1, v))
-  return (
-    0.6 * clip(q.sharpness / (2 * T.minSharpness)) +
-    0.2 * clip(t.fill) +
-    0.2 * clip(1 - t.motion / T.maxMotion)
-  )
-}
