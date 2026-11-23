@@ -8,9 +8,14 @@ Used by the commit-msg hook (.pre-commit-config.yaml) and by CI on every PR's co
 import re
 import sys
 
+_AI_ENTITY = (
+    r"\b(?:claude|anthropic|openai|codex|chatgpt|gpt(?:-|\d|\b)|"
+    r"copilot|cursor|gemini|antigravity|devin|aider)"
+)
+
 PATTERN = re.compile(
-    r"co-authored-by:.*(claude|anthropic|openai|codex|chatgpt|gpt-|copilot|cursor|gemini|devin|aider)"
-    r"|generated (with|by) .*(claude|codex|chatgpt|copilot|cursor|gemini|\bai\b)",
+    rf"^[ \t]*(?:[-*+][ \t]+)?(?:co-authored-by|assisted-by):.*{_AI_ENTITY}"
+    rf"|^(?:[^\w\r\n]|_)*(?-i:G)enerated[ \t]+(?:with|by)[ \t]+.*(?:{_AI_ENTITY}|\bai\b)",
     re.IGNORECASE,
 )
 
