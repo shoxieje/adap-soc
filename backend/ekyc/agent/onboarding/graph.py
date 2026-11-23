@@ -6,9 +6,8 @@ graph state is checkpointed per case when the caller hands in a checkpointer (ca
 this package may not import it (import boundary S-13).
 """
 
-import operator
-from collections.abc import Callable, Sequence
-from typing import Annotated, Any, TypedDict
+from collections.abc import Callable, Mapping, Sequence, Set
+from typing import Any, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
@@ -19,13 +18,13 @@ from ekyc.contracts.check import CheckResult
 from ekyc.contracts.planner import PlannerAction
 
 # (check name, case id) -> CheckResult. Injected by the service layer: the agent reaches checks
-# only through this registered, read-only callable.
+# only through this registered callable; it does not receive the check inputs.
 RunCheck = Callable[[str, str], CheckResult]
 
 
 class OnboardingState(TypedDict):
     case_id: str
-    results: Annotated[list[CheckResult], operator.add]
+    results: list[CheckResult]
     next_action: PlannerAction | None
 
 
@@ -34,16 +33,24 @@ def build_onboarding_graph(
     check_order: Sequence[str],
     run_check: RunCheck,
     llm: LLMClient,
+    prerequisites: Mapping[str, Set[str]] | None = None,
     checkpointer: BaseCheckpointSaver[str] | None = None,
 ) -> Any:
     def planner(state: OnboardingState) -> dict[str, Any]:
         completed = {r.check for r in state["results"]}
-        return {"next_action": plan(completed, check_order, llm)}
+        available = [
+            name
+            for name in check_order
+            if completed.issuperset((prerequisites or {}).get(name, ()))
+        ]
+        return {"next_action": plan(completed, available, llm)}
 
     def execute(state: OnboardingState) -> dict[str, Any]:
         action = state["next_action"]
         assert action is not None and action.action == "run_check"
-        return {"results": [run_check(action.target, state["case_id"])]}
+        return {
+            "results": [*state["results"], run_check(action.target, state["case_id"])]
+        }
 
     def route(state: OnboardingState) -> str:
         action = state["next_action"]

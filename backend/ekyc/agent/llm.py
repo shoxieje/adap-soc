@@ -20,6 +20,10 @@ class LLMUnavailable(Exception):
     """The LLM is off, failed, timed out or returned something that is not the schema."""
 
 
+class LLMInvalidOutput(LLMUnavailable):
+    """The model answered, but the answer did not match the schema."""
+
+
 class LLMClient(Protocol):
     def structured(
         self, *, prompt_id: str, data: Mapping[str, Any], schema: type[T]

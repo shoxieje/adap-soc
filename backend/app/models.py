@@ -422,13 +422,20 @@ class OnboardingSession(SQLModel, table=True):
     """Per-applicant onboarding session state and capture pointers."""
 
     __tablename__ = "onboarding_session"
+    __table_args__ = (
+        Index(
+            "ix_onboarding_session_id_hash_created_at", "id_number_hash", "created_at"
+        ),
+    )
 
     case_id: str = Field(primary_key=True, max_length=64)
     owner_id: uuid.UUID = Field(
         foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
     )
     status: str = Field(default="in_progress", max_length=24)
+    retake_hint: str | None = Field(default=None, max_length=16)
     card_retakes: int = 0
+    id_number_hash: str | None = Field(default=None, max_length=64)
     front_capture_id: str | None = Field(
         default=None, foreign_key="capture.id", max_length=32, ondelete="SET NULL"
     )
@@ -480,6 +487,7 @@ class ReviewCase(SQLModel, table=True):
     alert_id: str | None = Field(default=None, max_length=64)
     assigned_to: str | None = Field(default=None, max_length=64, index=True)
     decision_id: str | None = Field(default=None, max_length=64)
+    onboarding_summary: str | None = Field(default=None, max_length=4096)
     updated_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
     )

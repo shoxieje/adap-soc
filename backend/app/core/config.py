@@ -5,6 +5,7 @@ from pydantic import (
     EmailStr,
     HttpUrl,
     PostgresDsn,
+    SecretStr,
     computed_field,
     field_validator,
     model_validator,
@@ -71,6 +72,10 @@ class Settings(BaseSettings):
     # data/store/ at the repo root (/app/data/store in the backend container).
     IMAGE_STORE_KEY: str = "changethis"
     IMAGE_STORE_DIR: str | None = None
+
+    LLM_PROVIDER: Literal["disabled", "gemini"] = "disabled"
+    LLM_MODEL: str = "gemini-3.1-flash-lite"
+    GEMINI_API_KEY: SecretStr | None = None
 
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
         if value == "changethis":

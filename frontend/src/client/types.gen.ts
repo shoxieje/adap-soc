@@ -495,6 +495,10 @@ export type SessionPublic = {
      * Status
      */
     status: string;
+    /**
+     * Message
+     */
+    message: string;
 };
 
 /**

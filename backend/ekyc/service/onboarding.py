@@ -5,14 +5,17 @@ path as the deployed app (architecture §8). The agent never imports this module
 """
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date
+from functools import cache
 from typing import Protocol
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from ekyc.agent.llm import DisabledLLM, LLMClient, ObservedLLM
+from ekyc.agent.onboarding.explainer import explain_review
 from ekyc.agent.onboarding.graph import build_onboarding_graph
+from ekyc.checks.attempts import AttemptPattern
 from ekyc.checks.base import Check, check_result
 from ekyc.checks.person.duplicate import FaceIndex, face_index_scope
 from ekyc.checks.registry import ONBOARDING_CHECKS
@@ -96,29 +99,61 @@ def run_onboarding(
     thresholds: Thresholds | None = None,
     recorder: CheckRunRecorder | None = None,
     face_index: FaceIndex | None = None,
+    read_card_fields: Callable[[], Mapping[str, str]] | None = None,
+    count_attempts: Callable[[str], int] | None = None,
+    on_review_explanation: Callable[[str], None] | None = None,
     checkpointer: BaseCheckpointSaver[str] | None = None,
 ) -> Decision | RetakeRequest:
     """`as_of` is the day of the card capture: the API passes the capture date, the batch
     runner the applicant set's date, so a rerun gives the same outcome on any day.
     `card_retakes` is how many card retakes policy R1b already asked for in this case.
     `refs` are the case's capture ids (`card_front`, `card_back`, `liveness_capture`).
+    The identity reader supplies #3/#8/#9/#10 with the current front's OCR fields. The history
+    adapter records the ID digest and counts same-ID sessions, without committing.
     `face_index` is where #9 searches and enrols faces (`app.face_index.SqlFaceIndex`);
     without one #9 returns `error`. `checkpointer` keeps the graph state per case (the case id
     is the thread): `PostgresSaver` with `onboarding_checkpoint_serializer()`."""
     th = thresholds if thresholds is not None else load_thresholds()
+    observed_llm = ObservedLLM(llm if llm is not None else DisabledLLM())
+    attempts = AttemptPattern(
+        count_attempts, th.retry_budgets.attempts_per_id_number_24h
+    )
+    checks: dict[str, Check] = {**ONBOARDING_CHECKS, attempts.name: attempts}
+
+    @cache
+    def fields() -> Mapping[str, str]:
+        return read_card_fields() if read_card_fields is not None else {}
 
     def run_one(name: str, subject_id: str) -> CheckResult:
+        check_fields = (
+            dict(fields())
+            if name in {"cccd_rules", "blacklist"}
+            else {"id_number": fields().get("id_number", "")}
+            if name in {attempts.name, "duplicate_face"}
+            else {}
+        )
         return run_check(
-            ONBOARDING_CHECKS[name],
-            CheckInput(subject_id=subject_id, as_of=as_of, refs=dict(refs or {})),
+            checks[name],
+            CheckInput(
+                subject_id=subject_id,
+                as_of=as_of,
+                refs=dict(refs or {}),
+                fields=check_fields,
+            ),
             th.checks[name],
             recorder=recorder,
         )
 
     graph = build_onboarding_graph(
-        check_order=list(ONBOARDING_CHECKS),
+        check_order=list(checks),
+        prerequisites={
+            "cccd_rules": {"ocr"},
+            "blacklist": {"ocr"},
+            "duplicate_face": {"ocr"},
+            attempts.name: checks.keys() - {attempts.name},
+        },
         run_check=run_one,
-        llm=ObservedLLM(llm if llm is not None else DisabledLLM()),
+        llm=observed_llm,
         checkpointer=checkpointer,
     )
     with trace_scope(), face_index_scope(face_index):
@@ -127,10 +162,16 @@ def run_onboarding(
             config={"recursion_limit": 100, "configurable": {"thread_id": case_id}},
         )
     version = f"{POLICY_CODE_VERSION}+{thresholds_fingerprint(th)[:12]}"
-    return evaluate(
+    result = evaluate(
         case_id,
         final["results"],
         th,
         card_retakes=card_retakes,
         policy_version=version,
     )
+    if on_review_explanation is not None and isinstance(result, Decision):
+        if result.outcome in ("AMBER", "RED"):
+            on_review_explanation(
+                explain_review(final["results"], result.outcome, observed_llm)
+            )
+    return result

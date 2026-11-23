@@ -25,7 +25,7 @@ from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision, Flag, Outcome, RuleHit
 from ekyc.contracts.thresholds import Thresholds
 
-POLICY_CODE_VERSION = "v1-draft"
+POLICY_CODE_VERSION = "v1"
 
 _FACE_OR_LIVENESS = frozenset({"face_match", "liveness"})
 # #3 reason codes for a card field it could not read

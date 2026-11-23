@@ -1,71 +1,326 @@
-"""Run onboarding cases through the service layer with the Postgres checkpointer (L2 runner).
-
-    uv run --directory backend python ../eval/run_batch.py --case-id c1 --case-id c2 --as-of 2026-11-22
-
-The checkpoint tables come from the Alembic migrations (`alembic upgrade head`).
-"""
+"""Run a labelled synthetic L2 set through the real onboarding service."""
 
 import argparse
+import csv
+import hashlib
 import json
+import subprocess
 import sys
-from datetime import date
-from typing import Any
+from collections import Counter
+from collections.abc import Callable
+from contextlib import ExitStack
+from datetime import UTC, date, datetime, time
+from pathlib import Path
+from typing import Any, Literal
+
+import numpy as np
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
+from pydantic import BaseModel, ConfigDict, Field
+
+from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
+from ekyc.audit.log import InMemoryAuditLog, verify_chain
+from ekyc.checks.person.duplicate import Neighbour
+from ekyc.checks.person.faces import cosine
+from ekyc.contracts.check import CheckInput, CheckResult, CheckStatus
+from ekyc.contracts.decision import Decision
+from ekyc.contracts.thresholds import CheckThreshold
+from ekyc.eval.batch import run_batch
+from ekyc.policy.engine import RetakeRequest
+from ekyc.policy.thresholds import load_thresholds, thresholds_fingerprint
+from ekyc.service.onboarding import run_onboarding
+from ekyc.trace import trace_scope
+
+ROOT = Path(__file__).resolve().parents[1]
+CORE = frozenset(
+    {
+        "quality_gate",
+        "ocr",
+        "cccd_rules",
+        "face_match",
+        "liveness",
+        "blacklist",
+        "duplicate_face",
+        "attempt_pattern",
+    }
+)
 
 
-def _postgres_uri(database_url: str) -> str:
-    if database_url.startswith("postgresql+psycopg://"):
-        return database_url.replace("postgresql+psycopg://", "postgresql://", 1)
-    if database_url.startswith(("postgresql://", "postgres://")):
-        return database_url
-    raise ValueError("DATABASE_URL must use PostgreSQL")
+class Applicant(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: str = Field(pattern=r"^synthetic-[a-z0-9-]+$", max_length=64)
+    expected: Literal["GREEN", "AMBER", "RED", "RETAKE"]
+    refs: dict[str, str] = Field(default_factory=dict)
+    fixture_ocr: dict[str, str] = Field(default_factory=dict)
+    expected_checks: dict[str, CheckStatus] = Field(default_factory=dict)
 
 
-def main() -> None:
+class Dataset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: str = Field(pattern=r"^[a-z0-9][a-z0-9.-]+$")
+    as_of: date
+    seed: int
+    applicants: list[Applicant] = Field(min_length=1)
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.results: dict[str, CheckResult] = {}
+
+    def record(
+        self,
+        _inp: CheckInput,
+        _cfg: CheckThreshold,
+        result: CheckResult,
+        *,
+        trace_id: str,
+    ) -> None:
+        self.results[result.check] = result
+
+
+class EvalFaceIndex:
+    """Isolated exact-cosine gallery, discarded after the synthetic run."""
+
+    def __init__(self) -> None:
+        self.rows: dict[tuple[str, str], tuple[str, str | None, np.ndarray]] = {}
+
+    def enrol(
+        self,
+        embedding: np.ndarray,
+        *,
+        model_version: str,
+        case_id: str,
+        capture_id: str,
+        id_number: str | None,
+    ) -> None:
+        self.rows[model_version, capture_id] = (case_id, id_number, embedding.copy())
+
+    def nearest(
+        self,
+        embedding: np.ndarray,
+        *,
+        model_version: str,
+        exclude_case: str,
+        id_number: str | None,
+    ) -> Neighbour | None:
+        return max(
+            (
+                Neighbour(case, cosine(embedding, stored))
+                for (model, _), (case, number, stored) in self.rows.items()
+                if model == model_version
+                and case != exclude_case
+                and (id_number is None or number != id_number)
+            ),
+            key=lambda n: n.cosine,
+            default=None,
+        )
+
+
+def execute(
+    dataset: Dataset,
+    output: Path,
+    *,
+    dataset_sha256: str,
+    read_prepared_ocr: Callable[[Applicant], dict[str, str]] | None = None,
+) -> tuple[bool, int, int]:
+    applicants = {row.case_id: row for row in dataset.applicants}
+    if len(applicants) != len(dataset.applicants):
+        raise ValueError("case ids must be unique")
+    thresholds = load_thresholds()
+    audit = InMemoryAuditLog()
+    face_index = EvalFaceIndex()
+    attempt_history: Counter[str] = Counter()
+    cases: dict[str, dict[str, Any]] = {}
+    statuses: dict[str, Counter[str]] = {}
+    check_versions: dict[str, set[str]] = {}
+    errors: Counter[str] = Counter()
+    targeted_misses = 0
+
+    def run_case(
+        case_id: str,
+        *,
+        as_of: date,
+        card_retakes: int,
+        checkpointer: BaseCheckpointSaver[str] | None,
+    ) -> Decision | RetakeRequest:
+        nonlocal targeted_misses
+        row = applicants[case_id]
+        recorder = Recorder()
+
+        def count(id_number: str) -> int:
+            attempt_history[id_number] += 1
+            return attempt_history[id_number]
+
+        with trace_scope() as trace_id:
+            result = run_onboarding(
+                case_id,
+                as_of=as_of,
+                card_retakes=card_retakes,
+                refs=row.refs,
+                thresholds=thresholds,
+                checkpointer=checkpointer,
+                recorder=recorder,
+                read_card_fields=lambda: (
+                    read_prepared_ocr(row)
+                    if read_prepared_ocr is not None
+                    else row.fixture_ocr
+                ),
+                count_attempts=count,
+                face_index=face_index,
+            )
+        checks = recorder.results
+        targeted_misses += sum(
+            checks[name].status != expected
+            for name, expected in row.expected_checks.items()
+        )
+        for check in checks.values():
+            statuses.setdefault(check.check, Counter())[check.status] += 1
+            check_versions.setdefault(check.check, set()).add(check.model_version)
+            if check.status == "error":
+                errors.update(f"{check.check}:{reason}" for reason in check.reasons)
+        rule_trace = [hit.model_dump(mode="json") for hit in result.rule_trace]
+        actual = result.outcome if isinstance(result, Decision) else "RETAKE"
+        event = audit.append(
+            actor="system:l2",
+            event_type="onboarding.evaluated",
+            trace_id=trace_id,
+            at=datetime.combine(as_of, time(), tzinfo=UTC),
+            payload={"case_id": case_id, "outcome": actual, "rule_trace": rule_trace},
+        )
+        cases[case_id] = {
+            "case_id": case_id,
+            "expected": row.expected,
+            "actual": actual,
+            "policy_version": result.policy_version,
+            "rule_trace": json.dumps(rule_trace),
+            "audit_ref": event.payload_ref,
+        }
+        return result
+
+    outcomes = run_batch(
+        list(applicants),
+        as_of=dataset.as_of,
+        run_case=run_case,
+        checkpointer=InMemorySaver(serde=onboarding_checkpoint_serializer()),
+    )
+    events = audit.iter_events()
+    payloads = {
+        event.payload_ref: audit.get_payload(event.payload_ref) for event in events
+    }
+    if failure := verify_chain(events, payloads):
+        raise RuntimeError(f"audit chain failed at {failure.seq}: {failure.reason}")
+    matrix = Counter(
+        f"{applicants[row.case_id].expected}->{row.outcome}" for row in outcomes
+    )
+    outcome_misses = sum(
+        applicants[row.case_id].expected != row.outcome for row in outcomes
+    )
+    blocked = sorted(
+        name for name in CORE if not (statuses.get(name, Counter()).keys() - {"error"})
+    )
+    uses_fixture_ocr = any(row.fixture_ocr for row in dataset.applicants)
+    complete = not blocked and not uses_fixture_ocr
+    manifest = {
+        "git_sha": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip(),
+        "dirty_worktree": bool(
+            subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)
+        ),
+        "dataset": dataset.version,
+        "dataset_sha256": dataset_sha256,
+        "as_of": dataset.as_of.isoformat(),
+        "seed": dataset.seed,
+        "thresholds_sha256": thresholds_fingerprint(thresholds),
+        "llm": "disabled",
+        "planner_prompt": "planner_system/v1",
+        "model_versions": {
+            name: sorted(versions) for name, versions in sorted(check_versions.items())
+        },
+        "case_count": len(outcomes),
+        "matrix": dict(matrix),
+        "check_statuses": statuses,
+        "check_errors": errors,
+        "core_blocked": blocked,
+        "fixture_ocr": uses_fixture_ocr,
+        "targeted_check_mismatches": targeted_misses,
+        "outcome_mismatches": outcome_misses,
+        "complete_c2_onboarding": complete,
+        "audit_verified": True,
+    }
+    output.mkdir(parents=True, exist_ok=False)
+    with (output / "ledger.csv").open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=list(next(iter(cases.values()))))
+        writer.writeheader()
+        writer.writerows(cases.values())
+    with (output / "audit.jsonl").open("w", encoding="utf-8") as file:
+        for event in events:
+            file.write(
+                json.dumps(
+                    {
+                        "event": event.model_dump(mode="json"),
+                        "payload": payloads[event.payload_ref],
+                    }
+                )
+                + "\n"
+            )
+    report = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True)
+    (output / "manifest.json").write_text(report + "\n", encoding="utf-8")
+    sys.stdout.write(report + "\n")
+    return complete, targeted_misses, outcome_misses
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--allow-partial", action="store_true")
     parser.add_argument(
-        "--case-id", action="append", required=True, help="Case id to run (repeatable)"
+        "--prepared-db",
+        action="store_true",
+        help="Read OCR from a dedicated synthetic PostgreSQL database",
     )
-    parser.add_argument("--as-of", required=True, help="Capture date (YYYY-MM-DD)")
-    parser.add_argument("--card-retakes", type=int, default=0)
     args = parser.parse_args()
-    as_of = date.fromisoformat(args.as_of)
+    source = args.manifest.read_bytes()
+    dataset = Dataset.model_validate_json(source)
+    with ExitStack() as stack:
+        read_prepared_ocr = None
+        if args.prepared_db:
+            from sqlmodel import Session
 
-    from langgraph.checkpoint.postgres import PostgresSaver
-    from psycopg import Connection
-    from psycopg.rows import dict_row
+            from app.core.config import settings
+            from app.core.db import engine
+            from app.models import OnboardingSession
+            from app.onboarding_identity import SqlOnboardingIdentity
 
-    from app.core.config import settings
-    from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
-    from ekyc.eval.batch import run_batch
-    from ekyc.service.onboarding import run_onboarding
+            if any(row.fixture_ocr for row in dataset.applicants):
+                parser.error("--prepared-db requires a manifest without fixture_ocr")
+            session = stack.enter_context(Session(engine, autoflush=False))
 
-    database_url = _postgres_uri(str(settings.DATABASE_URL))
-    with Connection[dict[str, Any]].connect(
-        database_url,
-        autocommit=True,
-        prepare_threshold=0,
-        row_factory=dict_row,
-    ) as connection:
-        saver = PostgresSaver(
-            connection,
-            serde=onboarding_checkpoint_serializer(),
+            def read_case(row: Applicant) -> dict[str, str]:
+                prepared = session.get(OnboardingSession, row.case_id)
+                if (
+                    prepared is None
+                    or prepared.front_capture_id is None
+                    or prepared.front_capture_id != row.refs.get("card_front")
+                ):
+                    raise ValueError(f"no prepared session for {row.case_id}")
+                return SqlOnboardingIdentity(
+                    session, prepared, key=settings.IMAGE_STORE_KEY
+                ).read_fields()
+
+            read_prepared_ocr = read_case
+        completed, misses, outcome_misses = execute(
+            dataset,
+            args.output,
+            dataset_sha256=hashlib.sha256(source).hexdigest(),
+            read_prepared_ocr=read_prepared_ocr,
         )
-        outcomes = run_batch(
-            args.case_id,
-            as_of=as_of,
-            card_retakes=args.card_retakes,
-            run_case=run_onboarding,
-            checkpointer=saver,
-        )
-
-    json.dump(
-        [outcome.model_dump() for outcome in outcomes],
-        sys.stdout,
-        ensure_ascii=False,
-        separators=(",", ":"),
+    return int(
+        bool(misses)
+        or (not args.allow_partial and (not completed or bool(outcome_misses)))
     )
-    sys.stdout.write("\n")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

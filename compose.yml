@@ -135,6 +135,9 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/ekyc
       SENTRY_DSN: ${SENTRY_DSN:-}
       IMAGE_STORE_KEY: ${IMAGE_STORE_KEY:-changethis}
+      LLM_PROVIDER: ${LLM_PROVIDER:-disabled}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes:
       - ./data/weights:/app/data/weights:ro
       # the encrypted image store the api writes captures to

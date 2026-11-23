@@ -19,6 +19,7 @@ from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.jobs import finish_onboarding, jobs_app
 from app.models import Capture, CaptureKind, OnboardingSession
 from app.onboarding import RETAKE, SUBMITTED
+from ekyc.agent.onboarding.messages import applicant_message
 
 router = APIRouter(prefix="/onboarding/sessions", tags=["onboarding"])
 
@@ -35,10 +36,15 @@ class SubmitIn(CardIn):
 class SessionPublic(BaseModel):
     case_id: str
     status: str  # submitted | retake | approved | in_review
+    message: str
 
 
 def _public(s: OnboardingSession) -> SessionPublic:
-    return SessionPublic(case_id=s.case_id, status=s.status)
+    return SessionPublic(
+        case_id=s.case_id,
+        status=s.status,
+        message=applicant_message(s.status, retake_hint=s.retake_hint),
+    )
 
 
 def _own_capture(
@@ -124,6 +130,7 @@ def retake_card(
             session, applicant.id, body.card_back, CaptureKind.card_back
         )
         s.status = SUBMITTED
+        s.retake_hint = None
         session.add(s)
         session.flush()
         _enqueue(case_id)

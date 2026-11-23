@@ -39,7 +39,7 @@ class QueueItem(BaseModel):
 class CasePage(BaseModel):
     case: Case
     alert: Alert | None
-    explanation: dict[str, Any] | None  # the alert's TreeSHAP terms
+    explanation: dict[str, Any] | None  # alert TreeSHAP terms or onboarding summary
     decisions: list[Decision]  # oldest first; append-only
 
 
@@ -116,10 +116,13 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
     if row is None:
         raise _not_found(case_id)
     alert = _alert_row(session, row)
+    explanation = alert.explanation if alert else None
+    if row.kind == "onboarding" and row.onboarding_summary is not None:
+        explanation = {"summary": row.onboarding_summary}
     return CasePage(
         case=row.to_case(),
         alert=alert.to_alert() if alert else None,
-        explanation=alert.explanation if alert else None,
+        explanation=explanation,
         decisions=SqlDecisionStore(session).for_case(case_id),
     )
 

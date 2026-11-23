@@ -1,0 +1,134 @@
+import json
+from datetime import date
+from typing import Any
+
+import httpx
+import pytest
+
+from ekyc.agent.gemini import GeminiLLM
+from ekyc.agent.llm import LLMInvalidOutput, LLMUnavailable
+from ekyc.agent.onboarding.planner import PLANNER_PROMPT_ID, fallback_action, plan
+from ekyc.contracts.planner import PlannerAction
+from ekyc.service.onboarding import run_onboarding
+
+
+def _response(text: str, *, reason: str = "STOP") -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            "candidates": [
+                {
+                    "finishReason": reason,
+                    "content": {"parts": [{"text": text}]},
+                }
+            ]
+        },
+    )
+
+
+def test_gemini_sends_data_separately_and_returns_a_validated_action() -> None:
+    data = {"completed": [], "remaining": ["ocr"]}
+    answer = {
+        "action": "run_check",
+        "target": "ocr",
+        "user_message_key": "progress.checking",
+    }
+
+    def fake_gemini(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1beta/models/gemini-test:generateContent"
+        assert request.headers["x-goog-api-key"] == "test-key"
+        body = json.loads(request.content)
+        assert body["systemInstruction"]["parts"][0]["text"]
+        assert body["contents"][0]["role"] == "user"
+        assert json.loads(body["contents"][0]["parts"][0]["text"]) == data
+        assert (
+            body["generationConfig"]["responseJsonSchema"]
+            == PlannerAction.model_json_schema()
+        )
+        return _response(json.dumps(answer))
+
+    with httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http:
+        llm = GeminiLLM(model="gemini-test", api_key="test-key", http=http)
+        assert llm.structured(
+            prompt_id=PLANNER_PROMPT_ID, data=data, schema=PlannerAction
+        ) == PlannerAction.model_validate(answer)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "timeout",
+        "http",
+        "blocked",
+        "incomplete",
+        "invalid_json",
+        "invalid_action",
+    ],
+)
+def test_gemini_failures_use_the_fixed_planner(failure: str) -> None:
+    def fake_gemini(request: httpx.Request) -> httpx.Response:
+        if failure == "timeout":
+            raise httpx.ReadTimeout("provider detail", request=request)
+        if failure == "http":
+            return httpx.Response(429, text="provider detail")
+        if failure == "blocked":
+            return httpx.Response(
+                200, json={"promptFeedback": {"blockReason": "SAFETY"}}
+            )
+        if failure == "incomplete":
+            return _response("{}", reason="MAX_TOKENS")
+        if failure == "invalid_json":
+            return _response("not JSON")
+        return _response('{"action":"approve","target":"case","user_message_key":"k"}')
+
+    with httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http:
+        llm = GeminiLLM(model="gemini-test", api_key="test-key", http=http)
+        with pytest.raises(LLMUnavailable) as exc:
+            llm.structured(prompt_id=PLANNER_PROMPT_ID, data={}, schema=PlannerAction)
+        assert "provider detail" not in str(exc.value)
+        assert plan(set(), ["ocr"], llm) == fallback_action(set(), ["ocr"])
+
+
+def test_gemini_schema_mismatch_raises_invalid_output_without_response_text() -> None:
+    leaked = "SENSITIVE_RESPONSE_TEXT_12345"
+
+    def fake_gemini(request: httpx.Request) -> httpx.Response:
+        del request
+        return _response(
+            json.dumps(
+                {
+                    "action": "approve",
+                    "target": leaked,
+                    "user_message_key": "k",
+                }
+            )
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http:
+        llm = GeminiLLM(model="gemini-test", api_key="test-key", http=http)
+        with pytest.raises(LLMInvalidOutput) as exc:
+            llm.structured(prompt_id=PLANNER_PROMPT_ID, data={}, schema=PlannerAction)
+        assert leaked not in str(exc.value)
+        assert "approve" not in str(exc.value)
+        assert exc.value.__cause__ is None
+
+
+def test_gemini_can_reorder_checks_without_changing_the_decision() -> None:
+    chosen: list[str] = []
+
+    def fake_gemini(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        data: dict[str, Any] = json.loads(body["contents"][0]["parts"][0]["text"])
+        order = list(reversed(data["remaining"]))
+        action = fallback_action(set(), order)
+        chosen.append(action.target)
+        return _response(action.model_dump_json())
+
+    as_of = date(2026, 11, 18)
+    with httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http:
+        llm = GeminiLLM(model="gemini-test", api_key="test-key", http=http)
+        result = run_onboarding("case-gemini", as_of=as_of, card_retakes=0, llm=llm)
+
+    assert chosen and chosen[0] != "quality_gate"
+    assert chosen[-1] == "policy"
+    assert result == run_onboarding("case-gemini", as_of=as_of, card_retakes=0)

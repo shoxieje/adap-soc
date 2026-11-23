@@ -6,7 +6,7 @@
 ## Models
 | ID | Model | Used for | Train / reuse | Licence | Threshold (`thresholds.yaml`) | Owner | Active run (D-038) |
 |---|---|---|---|---|---|---|---|
-| LLM-1 | **Claude Opus 5.5** (`claude-opus-5-5`): demo and final checkpoint. **Gemini**: nightly runs (model id pinned here when the adapter lands). Development: each member's own choice. D-009 | Planner, explainer, investigator | API, no fine-tune | Provider ToS | n/a | M2 | — |
+| LLM-1 | **Claude Opus 5.5** (`claude-opus-5-5`): demo and final checkpoint. **Gemini 3.1 Flash-Lite** (`gemini-3.1-flash-lite`): configured for nightly runs. Development: each member's own choice. D-009 | Planner, explainer, investigator | API, no fine-tune | Provider ToS | n/a | M2 | — |
 | QG-1 | OpenCV (Laplacian variance, glare ratio) + card detector | #1 quality gate | Code | ✅ OpenCV Apache-2.0 | blur / glare **TBD** | M1 | — |
 | OCR-1 | PaddleOCR (text detection) + VietOCR `vgg_transformer` (recognition) | #2 OCR | Reuse | ⚠️ PaddleOCR Apache-2.0; VietOCR weights: check repo | field confidence **TBD** | M1 | — |
 | OCR-B0 | Tesseract with `vie` traineddata | #2 baseline (named in the brief) | Reuse | ✅ Apache-2.0 | — | M1 | — |
@@ -26,9 +26,9 @@ Store the text in `backend/ekyc/agent/prompts/<name>/vN.md`. Never edit an activ
 
 | Prompt | Version | Model | Purpose | Hard rules | Status |
 |---|---|---|---|---|---|
-| planner_system | v1 | LLM-1 | Choose the next `PlannerAction` | Output schema only; no outcome language | draft |
+| planner_system | v1 | LLM-1 | Choose the next `PlannerAction` | Output schema only; no outcome language | Implemented, live eval pending |
 | applicant_message | v1 | LLM-1 | Fill slots in approved message templates (VI) | Specific wording for quality issues; generic wording for risk failures | draft |
-| reviewer_explanation | v1 | LLM-1 | Summarise CheckResults + rule trace | Quote numbers verbatim; never "khớp" / "verified" on a non-GREEN case; mark the text as AI-written | draft |
+| reviewer_explanation | v1 | LLM-1 | Select check-status lines and optional score or threshold quotes for staff | Closed schema; all non-passing checks represented; each quote must match its source field; server renders and marks AI-selected summaries | Implemented, live eval pending |
 | investigator_system | v1 | LLM-1 | Investigate an alert using read-only tools; write a note | No arithmetic: ask `finance_tools` for every figure; no lock / decide | draft |
 
 ## LLM cost per session (fill in after the first runs)

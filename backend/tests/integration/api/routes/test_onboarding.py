@@ -46,8 +46,13 @@ def _post(client: TestClient, path: str, h: dict[str, str], **kw: Any) -> Any:
 
 
 def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
-    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+    client: TestClient,
+    normal_user_token_headers: dict[str, str],
+    superuser_token_headers: dict[str, str],
+    db: Session,
+    monkeypatch: Any,
 ) -> None:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
     h = normal_user_token_headers
     r = _post(client, "", h, json=_captures(db, settings.EMAIL_TEST_USER))
     assert r.status_code == 200 and r.json()["status"] == "submitted"
@@ -56,7 +61,11 @@ def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
     jobs.jobs_app.run_worker(queues=[jobs.CHECKS], wait=False)
 
     shown = client.get(f"{API}/{case_id}", headers=h).json()
-    assert shown == {"case_id": case_id, "status": "in_review"}  # no flag, no score
+    assert shown == {
+        "case_id": case_id,
+        "status": "in_review",
+        "message": "Hồ sơ đang được xem xét.",
+    }  # no flag, no score
     (decision,) = db.exec(
         select(DecisionRow).where(DecisionRow.case_id == case_id)
     ).all()
@@ -65,6 +74,13 @@ def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
     assert len(runs) == 10 and {r.trace_id for r in runs} == {decision.trace_id}
     case = db.get(ReviewCase, case_id)
     assert case is not None and case.kind == "onboarding" and case.status == "open"
+    review_path = f"{settings.API_V1_STR}/cases/{case_id}"
+    assert client.get(review_path, headers=h).status_code == 403
+    shown_to_staff = client.get(review_path, headers=superuser_token_headers)
+    assert shown_to_staff.status_code == 200
+    summary = shown_to_staff.json()["explanation"]["summary"]
+    assert summary == case.onboarding_summary
+    assert "Hồ sơ cần thẩm định (AMBER)." in summary
     assert (
         db.exec(
             select(AuditEventRow).where(AuditEventRow.trace_id == decision.trace_id)

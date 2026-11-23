@@ -54,9 +54,8 @@ compose-config: ## Validate the Docker Compose files (needs .env)
 
 # ---- Final checkpoint (docs/tech/eval-plan.md §6) -------------------------------------------
 
-eval-l3: ## L3 safety suite. Built: S-13 import boundary, S-14 policy properties, S-2 planner schema
-	$(UV) pytest tests/safety tests/unit/test_contracts.py -v
-	@echo "eval-l3: NOT BUILT YET: red-team cases (eval/redteam/, S-1 S-3 S-4 S-5) and S-6..S-12, S-15."
+eval-l3: ## C2 safety subset: policy, guardrails, privacy, roles and audit-chain checks
+	$(UV) pytest tests/safety tests/unit/test_contracts.py tests/unit/test_onboarding.py tests/unit/test_gemini.py tests/unit/test_audit_log.py tests/unit/test_roles.py tests/unit/test_check_runs.py -v
 
 eval-l1: ## One L1 benchmark: make eval-l1 CHECK=face_match
 	@test -n "$(CHECK)" || { echo "usage: make eval-l1 CHECK=<check name>"; exit 2; }
@@ -65,9 +64,9 @@ eval-l1: ## One L1 benchmark: make eval-l1 CHECK=face_match
 eval-l1-all: ## All L1 benchmarks
 	@echo "eval-l1-all: NOT BUILT YET (one script per benchmark under eval/l1/)."
 
-eval-l2: ## End-to-end batch: make eval-l2 SET=applicants-v1.0
+eval-l2: ## Labelled onboarding batch: make eval-l2 SET=applicants-v0.5 RUN=c2-01
 	@test -n "$(SET)" || { echo "usage: make eval-l2 SET=<applicant set version>"; exit 2; }
-	@echo "eval-l2 SET=$(SET): NOT BUILT YET (eval/run_batch.py v0 is a W1 M2 item; input from data/gen_applicants.py, M1)."
+	$(UV) --env-file ../.env python ../eval/run_batch.py --manifest "../data/generated/$(SET).json" --output "../eval/reports/$(or $(RUN),$(SET))" --prepared-db
 
 verify-audit: ## Verify the audit hash chain and name the first broken link (S-15)
 	$(UV) python -m ekyc.audit.verify

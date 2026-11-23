@@ -6,15 +6,33 @@ harness `backend/ekyc/eval/metrics.py`: false-alarm rate at fixed recall, bootst
 
 | Command | What | Status |
 |---|---|---|
-| `make eval-l3` | Safety suite: import boundary (S-13), policy properties (S-14), planner schema (S-2) | **Built** (fast subset; red-team cases come in W5) |
+| `make eval-l3` | C2 safety subset: schema, policy, reviewer guards, OCR injection, roles, audit chain | Built. Full bilingual red team and the investigator/transaction leg remain pending |
 | `make eval-l1 CHECK=<name>` | One L1 benchmark on its public test split | Not built |
 | `make eval-l1-all` | All L1 benchmarks | Not built |
-| `make eval-l2 SET=applicants-v1.0` | End-to-end batch through `ekyc.service`, writes `eval/reports/<run_id>/` | Not built (W1: `run_batch.py` v0) |
+| `make eval-l2 SET=applicants-v0.5 RUN=c2-01` | Labelled onboarding through `ekyc.service`, writes `eval/reports/<run_id>/` | Runner built. Full C2 input and core checks pending |
 | `make final-checkpoint` | L1 + L2 + L3 + audit replay, one report | Not built |
 
-Planned layout: `run_batch.py` (L2, calls `ekyc.service` like the API does, cached LLM
-responses, fixed seeds), `l1/<check>.py` (each imports `ekyc.eval.metrics`), `redteam/` (versioned cases, at
-least 150, VI + EN), `reports/` (generated, git-ignored).
+For the strict C2 onboarding run, place the generated manifest at
+`data/generated/applicants-v0.5.json` and use a dedicated synthetic PostgreSQL database.
+The manifest has `version`, `as_of`, `seed`, and an ordered `applicants` list.
+Each row has a unique `case_id` beginning with `synthetic-`, an `expected` policy
+outcome, and `refs` for the card and liveness captures. Populate the synthetic cases'
+encrypted OCR fields in that database and use the same image store and key to load
+the capture references. The runner reads OCR through the app adapter. It uses an
+isolated face gallery, one history window and an in-memory checkpointer.
+
+The runner uses AI off and produces `ledger.csv`, `manifest.json` and a verified
+`audit.jsonl`. The strict command reports failure for blocked core checks or outcome
+mismatches. The output directory must be new. To repeat the early rule-check smoke:
+
+```bash
+uv run --directory backend python ../data/gen_c2_smoke.py ../data/generated/applicants-c2-smoke-v1.json
+uv run --directory backend python ../eval/run_batch.py --manifest ../data/generated/applicants-c2-smoke-v1.json --output ../eval/reports/c2-smoke-repeat --allow-partial
+```
+
+The smoke uses fixture OCR fields. It measures #3, #8 and #10 through the real service
+as a wiring check, with no OCR/vision metrics or pass-rate claims. Full L2 also needs
+scripted retakes, the LLM-on ablation and the transaction leg.
 
 Rules (eval-plan §1.1): thresholds chosen on validation, reported on test; identity-disjoint
 face data; every headline metric with a 95% CI; every run writes a manifest (dataset versions,
