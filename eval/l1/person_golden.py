@@ -1,7 +1,7 @@
 """Golden person set v1 and the pretrained models' baselines on it (#6 passive liveness, #7 deepfake).
 
-    cd backend && uv run --no-sync python golden_person.py build    # writes the manifest once
-    cd backend && uv run --no-sync python golden_person.py score    # val printed, test sealed
+    uv run --directory backend --with pyarrow python ../eval/l1/person_golden.py build    # writes the manifest once
+    uv run --directory backend --with pyarrow python ../eval/l1/person_golden.py score    # val printed, test sealed
 
 Liveness (#6 passive, MiniFASNetV2 behind SCRFD, the check's own path): CelebA-Spoof test
 images (Zhang et al. 2020, non-commercial research, mirror Ar4ikov/celebA_spoof), five shards
@@ -40,7 +40,7 @@ from ekyc.eval.metrics import (
 )
 from ekyc.timing import Timer
 
-REPO = Path.home() / "Desktop" / "vinuni project"
+REPO = Path(__file__).resolve().parents[2]
 RAW = REPO / "data" / "raw"
 GOLD = RAW / "golden"
 MANIFEST = REPO / "data" / "manifests" / "golden-person-v1.csv"
@@ -75,7 +75,7 @@ def build() -> None:
                      "label": 1, "split": _split(p.name)})
     for faces, split_file in (("lfw", "lfw-identity-split-v1.json"),
                               ("face-celeb-vi", "face-celeb-vi-split-v1.json")):
-        ids = json.loads((Path.cwd().parent / "data" / "manifests" / split_file).read_text())["identities"]
+        ids = json.loads((REPO / "data" / "manifests" / split_file).read_text())["identities"]
         for ident, g in sorted(ids.items()):
             if g != "validation":
                 continue
