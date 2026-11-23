@@ -10,7 +10,7 @@ from ekyc.agent.onboarding.planner import fallback_action, plan
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.planner import PlannerAction
-from ekyc.eval.batch import run_batch
+from ekyc.eval.batch import count_session_attempt, run_batch
 from ekyc.service.onboarding import run_onboarding
 
 T = TypeVar("T", bound=BaseModel)
@@ -111,3 +111,10 @@ def test_the_batch_runner_reports_the_policy_outcome() -> None:
             "flags": ["CHECK_ERROR"],
         }
     ]
+
+
+def test_batch_attempt_history_counts_cases_not_retake_callbacks() -> None:
+    history: dict[str, set[str]] = {}
+    assert count_session_attempt(history, "synthetic-id", "case-1") == 1
+    assert count_session_attempt(history, "synthetic-id", "case-1") == 1
+    assert count_session_attempt(history, "synthetic-id", "case-2") == 2

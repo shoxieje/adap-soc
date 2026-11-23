@@ -424,7 +424,9 @@ class OnboardingSession(SQLModel, table=True):
     __tablename__ = "onboarding_session"
     __table_args__ = (
         Index(
-            "ix_onboarding_session_id_hash_created_at", "id_number_hash", "created_at"
+            "ix_onboarding_session_id_hash_submitted_at",
+            "id_number_hash",
+            "submitted_at",
         ),
     )
 
@@ -436,6 +438,7 @@ class OnboardingSession(SQLModel, table=True):
     retake_hint: str | None = Field(default=None, max_length=16)
     card_retakes: int = 0
     id_number_hash: str | None = Field(default=None, max_length=64)
+    submitted_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     front_capture_id: str | None = Field(
         default=None, foreign_key="capture.id", max_length=32, ondelete="SET NULL"
     )

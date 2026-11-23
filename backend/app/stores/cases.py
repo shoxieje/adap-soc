@@ -74,7 +74,6 @@ class SqlCaseStore:
         case_id: str,
         applicant_id: str,
         opened_at: datetime,
-        summary: str | None = None,
     ) -> Case:
         stmt = (
             insert(ReviewCase)
@@ -84,7 +83,6 @@ class SqlCaseStore:
                 status="open",
                 opened_at=opened_at,
                 applicant_id=applicant_id,
-                onboarding_summary=summary,
                 updated_at=get_datetime_utc(),
             )
             .on_conflict_do_nothing(index_elements=["case_id"])

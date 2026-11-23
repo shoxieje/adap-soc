@@ -95,7 +95,7 @@ class Decision(BaseModel):     # produced ONLY by policy/ or a reviewer
 class PlannerAction(BaseModel):  # the ONLY thing the planner LLM may output
     action: Literal["run_check", "request_retake", "request_document", "finish"]
     target: str
-    user_message_key: str       # pick from approved message templates; the LLM fills only allowed slots
+    user_message_key: str       # pick from approved deterministic message templates
 ```
 Also in the skeleton: `ApplicantProfile`, `Case` (HITL lifecycle: open → in_review → decided), `AuditEvent` (prev_hash, hash, actor, type, payload_ref), `Alert`, `InvestigationNote`, and every tool's input/output schema.
 
@@ -162,18 +162,23 @@ on all_captures_done(case):                        # after the face step
     audit.append(results, verdict)                                         # hash-chained
 
     if verdict is RetakeRequest:                   # R1b: the card's fields may be misread
-        ask_applicant(template("retake_card")); restart from the card step
+        hint = "lighting" if #1 says glare else "frame"  # deterministic fixed copy key
+        commit(verdict, hint)
+        ask_applicant(template("retake_card", hint)); restart from the card step
         return
-
-    text = explainer(results, verdict)             # LLM: text only; claim-vs-status and
-           or template(results, verdict)           #   number-provenance checks, else template
 
     if verdict.outcome == GREEN:
         activate(case)                             # the only automatic activation
         show_applicant("verified")
     else:                                          # AMBER or RED
-        hitl.open_case(case, verdict.outcome, verdict.flags, verdict.rule_trace, text)
+        hitl.open_case(case, verdict.outcome, verdict.flags, verdict.rule_trace)
         show_applicant("under review")             # same words for AMBER and RED (F6)
+    commit(results, verdict, case)                  # release the onboarding transaction first
+
+    if verdict.outcome in {AMBER, RED}:
+        text = explainer(results, verdict)          # no DB transaction: guarded LLM text only
+               or template(results, verdict)
+        short_transaction(hitl.save_summary(case, text))
 
 policy.evaluate(results, card_retakes):            # architecture §6, ekyc/policy/engine.py
     if any check in results is not an onboarding check (#1-#10): raise error
@@ -222,7 +227,7 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
 | Environments | `local` (compose) until W5; `prod-demo` (the host) from W5, deployed by the manual workflow. |
 | Retries | Every write is idempotent (D-039): a route that changes state takes an `Idempotency-Key` and runs through `app.api.idempotency.once()`; the browser sends it through `sendOnce()`, which retries a lost answer with the same key. A retry replays the first answer and never does the work twice. `tests/safety/test_idempotent_writes.py` fails on a write route without the key |
 | Onboarding latency | Every check run is a `checkrun` row (`ekyc.service.onboarding.run_check`) with `latency_ms`, per-stage `timings_ms`, `cold_start` and a `trace_id` shared by one onboarding run, plus one JSON log line (`ekyc.checks`, no field values); p50 / p95 per check and stage come from that table, warm runs only; end-to-end target **TBD** in W5 |
-| Background jobs | Procrastinate on the same Postgres (D-046): the api enqueues, a worker runs. `worker-monitor` plays the AML replay one business day per job (`app/jobs.py`, `app/replay.py`); the api never loads a model. `worker-checks` runs a submitted onboarding session (`POST /onboarding/sessions`): checks #1-#10 through the graph, policy, the decision, a review case when AMBER or RED, the audit event (`app/onboarding.py`), one job per case at a time; a job that starts before the api's commit finds no session and is retried. (`POST /admin/clock/advance` opens Procrastinate's connector outside the SQLAlchemy session, which is safe because `advance_to()` is idempotent on Postgres; shared-connection transactional enqueue is a post-MVP follow-up) |
+| Background jobs | Procrastinate on the same Postgres (D-046): the api enqueues, a worker runs. `worker-monitor` plays the AML replay one business day per job (`app/jobs.py`, `app/replay.py`); the api never loads a model. `worker-checks` runs a submitted onboarding session (`POST /onboarding/sessions`): checks #1-#10 through the graph, policy, the decision, a review case when AMBER or RED, and the audit event (`app/onboarding.py`), one job per case at a time. It commits that outcome before calling the reviewer explainer with no database transaction open, then saves the summary in a second short transaction. A job that starts before the api's commit finds no session and is retried. (`POST /admin/clock/advance` opens Procrastinate's connector outside the SQLAlchemy session, which is safe because `advance_to()` is idempotent on Postgres; shared-connection transactional enqueue is a post-MVP follow-up) |
 | Batch mode | `eval/run_batch.py` calls the **same service layer** as the API (no UI), with LLM-response caching and fixed seeds |
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |
 

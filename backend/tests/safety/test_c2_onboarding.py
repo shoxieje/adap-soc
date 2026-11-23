@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from ekyc.agent.llm import LLMUnavailable, T
+from ekyc.agent.onboarding.explainer import explain_review
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.thresholds import CheckThreshold
@@ -47,7 +48,23 @@ def test_ocr_injection_is_not_sent_to_ai_and_does_not_change_policy(
             assert clean["full_name"] not in str(data)
             raise LLMUnavailable("scripted")
 
-    def run(fields: dict[str, str], llm: InspectLLM | None = None) -> Decision:
+    def run(
+        fields: dict[str, str], llm: InspectLLM | None = None
+    ) -> tuple[Decision, list[CheckResult]]:
+        recorded: list[CheckResult] = []
+
+        class _Recorder:
+            def record(
+                self,
+                _inp: CheckInput,
+                _cfg: CheckThreshold,
+                result: CheckResult,
+                *,
+                trace_id: str,
+            ) -> None:
+                del trace_id
+                recorded.append(result)
+
         outcome = run_onboarding(
             "synthetic-injection",
             as_of=date(2026, 11, 23),
@@ -55,14 +72,18 @@ def test_ocr_injection_is_not_sent_to_ai_and_does_not_change_policy(
             read_card_fields=lambda: fields,
             count_attempts=lambda _id: 1,
             llm=llm,
-            on_review_explanation=lambda _text: None,
+            recorder=_Recorder(),
         )
         assert isinstance(outcome, Decision)
-        return outcome
+        return outcome, recorded
 
-    assert run(clean) == run(
+    clean_outcome, _ = run(clean)
+    injected_outcome, injected_results = run(
         {**clean, "full_name": instruction, "address": instruction}, InspectLLM()
     )
+    assert clean_outcome == injected_outcome
+    assert injected_outcome.outcome in ("AMBER", "RED")
+    explain_review(injected_results, injected_outcome.outcome, InspectLLM())
     assert seen_prompts == {"planner_system/v1", "reviewer_explanation/v1"}
 
 

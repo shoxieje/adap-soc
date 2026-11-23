@@ -55,6 +55,21 @@ class RetakeRequest(BaseModel):
     rule_trace: list[RuleHit]
     policy_version: str
 
+    @property
+    def retake_hint(self) -> Literal["frame", "lighting"] | None:
+        if self.rule_trace and self.rule_trace[0].rule == "R1b":
+            hint = self.rule_trace[0].inputs.get("retake_hint")
+            if hint == "lighting":
+                return "lighting"
+            if hint == "frame":
+                return "frame"
+        return None
+
+
+def _is_glare_reason(reason: str) -> bool:
+    code = reason.upper()
+    return code in {"GLARE", "GLARE_DETECTED"} or code.startswith("GLARE_")
+
 
 def _flag(r: CheckResult) -> Flag:
     return "CHECK_ERROR" if r.status == "error" else _FLAG_BY_CHECK[r.check]
@@ -147,6 +162,14 @@ def evaluate(
     others = [h for h in hits if "cccd_rules" not in h.inputs]
     if r1b and not any(h.effect == "RED" for h in others):
         assert cccd is not None and ocr is not None
+        quality = by_check.get("quality_gate")
+        hint = {
+            "retake_hint": "lighting"
+            if quality is not None
+            and quality.status != "pass"
+            and any(_is_glare_reason(reason) for reason in quality.reasons)
+            else "frame"
+        }
         trace = [
             RuleHit(
                 rule="R1b",
@@ -154,6 +177,7 @@ def evaluate(
                     "cccd_rules": cccd.status,
                     "ocr": ocr.status,
                     "card_retakes": card_retakes,
+                    **hint,
                 },
                 effect="request_retake",
             ),

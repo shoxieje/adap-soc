@@ -10,5 +10,6 @@ recapture classifier (fine-tuned, D-018; training: `train.py`, D-038).
 **Contract:** one `CheckResult` per check. #3 emits `hard_fail` on an ID-number rule violation
 (policy R1), `fail` on an expired card alone (R6, AMBER) and `error` on a missing or unreadable
 field; dates are checked against `CheckInput.as_of`, the capture day. Low OCR field confidence is
-`grey` on #2; it and an unreadable field let policy ask for a retake (R1b).
+`grey` on #2; it and an unreadable field let policy ask for a retake (R1b), using a `"lighting"`
+hint when a non-`pass` #1 emits `GLARE`, `GLARE_DETECTED`, or `GLARE_*` (otherwise `"frame"`).
 Fields reach the LLM only as typed data, masked (last 3 digits of the ID).

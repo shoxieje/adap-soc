@@ -3,8 +3,9 @@
 **Owner:** Lead.
 
 Consent → card front → card back → liveness selfie → result. The captures are real: each goes
-to `/api/v1/captures` (backend `ekyc/capture/`) and comes back as a capture id. The processing
-and the result are simulated until the onboarding API (M2) runs the checks on those ids.
+to `/api/v1/captures` (backend `ekyc/capture/`) and comes back as a capture id. Submitting sends
+those ids to the onboarding API (`/api/v1/onboarding/sessions`), polls until checks finish, and
+submits new card captures via `POST .../{case_id}/card` when R1b asks for a retake.
 
 Everything computed in the browser is **guidance only** (D-033): it never becomes a check and
 is never uploaded. The server re-derives everything (#1, #4-#7).

@@ -3,8 +3,8 @@
 `POST /onboarding/sessions` takes the applicant's own card front, card back and liveness
 capture ids, opens a session and enqueues `onboarding.finish` on the checks worker; the page
 polls `GET /onboarding/sessions/{case_id}`. After a `retake`, `POST .../{case_id}/card` sends
-a new card front and back and runs the session again. The applicant sees only the status,
-never a flag or a score (anti-probing). Applicant role; writes idempotent (D-039).
+a new card front and back and runs the session again. Polling returns public status and
+a Vietnamese template message. Applicant role; writes idempotent (D-039).
 """
 
 import uuid
@@ -12,12 +12,12 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api.deps import ApplicantUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.jobs import finish_onboarding, jobs_app
-from app.models import Capture, CaptureKind, OnboardingSession
+from app.models import Capture, CaptureKind, OnboardingSession, get_datetime_utc
 from app.onboarding import RETAKE, SUBMITTED
 from ekyc.agent.onboarding.messages import applicant_message
 
@@ -60,10 +60,16 @@ def _own_capture(
 
 
 def _own_session(
-    session: Session, owner_id: uuid.UUID, case_id: str
+    session: Session, owner_id: uuid.UUID, case_id: str, *, lock: bool = False
 ) -> OnboardingSession:
-    s = session.get(OnboardingSession, case_id)
-    if s is None or s.owner_id != owner_id:  # another applicant's case is not found
+    stmt = select(OnboardingSession).where(
+        OnboardingSession.case_id == case_id,
+        OnboardingSession.owner_id == owner_id,
+    )
+    if lock:
+        stmt = stmt.with_for_update(key_share=True)  # FOR NO KEY UPDATE on Postgres
+    s = session.exec(stmt).one_or_none()
+    if s is None:
         raise HTTPException(status_code=404, detail={"code": "SESSION_NOT_FOUND"})
     return s
 
@@ -84,6 +90,7 @@ def submit(
             case_id=f"case-{uuid.uuid4().hex[:16]}",
             owner_id=applicant.id,
             status=SUBMITTED,
+            submitted_at=get_datetime_utc(),
             front_capture_id=_own_capture(
                 session, applicant.id, body.card_front, CaptureKind.card_front
             ),
@@ -120,17 +127,24 @@ def retake_card(
     """409 NOT_RETAKE unless the session asked for a new card."""
 
     def work() -> SessionPublic:
-        s = _own_session(session, applicant.id, case_id)
+        s = _own_session(session, applicant.id, case_id, lock=True)
         if s.status != RETAKE:
             raise HTTPException(status_code=409, detail={"code": "NOT_RETAKE"})
-        s.front_capture_id = _own_capture(
+        front = _own_capture(
             session, applicant.id, body.card_front, CaptureKind.card_front
         )
-        s.back_capture_id = _own_capture(
+        back = _own_capture(
             session, applicant.id, body.card_back, CaptureKind.card_back
         )
-        s.status = SUBMITTED
-        s.retake_hint = None
+        if front == s.front_capture_id or back == s.back_capture_id:
+            raise HTTPException(
+                status_code=422, detail={"code": "RETAKE_REQUIRES_NEW_CARD"}
+            )
+        now = get_datetime_utc()
+        s.front_capture_id, s.back_capture_id = front, back
+        s.id_number_hash = None
+        s.status, s.retake_hint = SUBMITTED, None
+        s.submitted_at, s.updated_at = now, now
         session.add(s)
         session.flush()
         _enqueue(case_id)

@@ -6,7 +6,9 @@ import pytest
 
 from ekyc.agent.llm import DisabledLLM, LLMInvalidOutput, LLMUnavailable, T
 from ekyc.agent.onboarding.explainer import explain_review
-from ekyc.contracts.check import CheckResult
+from ekyc.contracts.check import CheckInput, CheckResult
+from ekyc.contracts.decision import Decision
+from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.service.onboarding import run_onboarding
 
 
@@ -149,14 +151,30 @@ def test_counts_accept_unambiguous_grouping_but_not_percentages() -> None:
 
 def test_review_note_cannot_change_the_deterministic_policy() -> None:
     as_of = date(2026, 11, 23)
-    notes: list[str] = []
+    recorded: list[CheckResult] = []
+
+    class _Recorder:
+        def record(
+            self,
+            _inp: CheckInput,
+            _cfg: CheckThreshold,
+            result: CheckResult,
+            *,
+            trace_id: str,
+        ) -> None:
+            del trace_id
+            recorded.append(result)
+
     llm = ScriptedLLM(_answer(status="pass"), _answer(quote="123"))
     result = run_onboarding(
         "case-synthetic",
         as_of=as_of,
         card_retakes=0,
         llm=llm,
-        on_review_explanation=notes.append,
+        recorder=_Recorder(),
     )
+    assert isinstance(result, Decision) and result.outcome in ("AMBER", "RED")
     assert result == run_onboarding("case-synthetic", as_of=as_of, card_retakes=0)
-    assert len(notes) == 1 and "cần thẩm định" in notes[0]
+    note = explain_review(recorded, result.outcome, llm)
+    assert "cần thẩm định" in note
+    assert llm.calls == 2

@@ -25,7 +25,7 @@ from ekyc.checks.person.faces import cosine
 from ekyc.contracts.check import CheckInput, CheckResult, CheckStatus
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.thresholds import CheckThreshold
-from ekyc.eval.batch import run_batch
+from ekyc.eval.batch import count_session_attempt, run_batch
 from ekyc.policy.engine import RetakeRequest
 from ekyc.policy.thresholds import load_thresholds, thresholds_fingerprint
 from ekyc.service.onboarding import run_onboarding
@@ -129,7 +129,7 @@ def execute(
     thresholds = load_thresholds()
     audit = InMemoryAuditLog()
     face_index = EvalFaceIndex()
-    attempt_history: Counter[str] = Counter()
+    attempt_history: dict[str, set[str]] = {}
     cases: dict[str, dict[str, Any]] = {}
     statuses: dict[str, Counter[str]] = {}
     check_versions: dict[str, set[str]] = {}
@@ -148,8 +148,7 @@ def execute(
         recorder = Recorder()
 
         def count(id_number: str) -> int:
-            attempt_history[id_number] += 1
-            return attempt_history[id_number]
+            return count_session_attempt(attempt_history, id_number, case_id)
 
         with trace_scope() as trace_id:
             result = run_onboarding(
