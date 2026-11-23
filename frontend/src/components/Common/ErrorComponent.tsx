@@ -3,7 +3,8 @@ import { Link } from "@tanstack/react-router"
 import { Button } from "@/components/ui/button"
 import { Wordmark } from "./Wordmark"
 
-const ErrorComponent = () => (
+// In development the error itself is shown under the text, so a crash can be reported as is.
+const ErrorComponent = ({ error }: { error?: unknown }) => (
   <div
     className="flex min-h-svh flex-col px-4 sm:px-6"
     data-testid="error-component"
@@ -12,15 +13,20 @@ const ErrorComponent = () => (
       <Wordmark />
     </header>
     <main className="flex flex-1 flex-col justify-center gap-4 py-12 sm:mx-auto sm:w-full sm:max-w-sm">
-      <p className="font-mono text-sm text-muted-foreground">Error</p>
-      <h1 className="text-2xl font-semibold tracking-tight">
-        Something went wrong
-      </h1>
+      <p className="font-mono text-sm text-muted-foreground">Lỗi</p>
+      <h1 className="text-2xl font-semibold tracking-tight">Đã có lỗi</h1>
       <p className="text-sm text-muted-foreground">
-        Reload the page. If it happens again, go back to your home page.
+        Tải lại trang. Nếu vẫn lỗi, quay về trang chủ.
       </p>
+      {import.meta.env.DEV && error instanceof Error && (
+        <pre className="max-h-60 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+          {error.message}
+          {"\n"}
+          {error.stack?.split("\n").slice(1, 6).join("\n")}
+        </pre>
+      )}
       <Button asChild className="w-fit">
-        <Link to="/">Go to your home page</Link>
+        <Link to="/">Về trang chủ</Link>
       </Button>
     </main>
   </div>

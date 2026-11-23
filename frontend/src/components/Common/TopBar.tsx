@@ -6,21 +6,37 @@ import { ThemeMenu } from "./ThemeMenu"
 import { UserMenu } from "./UserMenu"
 import { Wordmark } from "./Wordmark"
 
-type NavItem = { to: "/onboarding" | "/dashboard" | "/admin"; label: string }
+type NavItem = {
+  to:
+    | "/home"
+    | "/dashboard"
+    | "/accounts"
+    | "/transactions"
+    | "/network"
+    | "/log"
+    | "/admin"
+  label: string
+}
 
 export function TopBar() {
   const { user } = useAuth()
   const nav: NavItem[] =
     APP === "applicant"
-      ? [{ to: "/onboarding", label: "Verify identity" }]
+      ? []
       : [
-          { to: "/dashboard", label: "Review queue" },
-          ...(isAdmin(user) ? [{ to: "/admin", label: "Users" } as const] : []),
+          { to: "/dashboard", label: "Hàng chờ" },
+          { to: "/accounts", label: "Tài khoản" },
+          { to: "/transactions", label: "Giao dịch" },
+          { to: "/network", label: "Mạng lưới" },
+          { to: "/log", label: "Nhật ký" },
+          ...(isAdmin(user)
+            ? [{ to: "/admin", label: "Nhân viên" } as const]
+            : []),
         ]
 
   return (
     <header className="sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-6 px-4 sm:px-6">
         <Wordmark staff={APP === "staff"} />
         <nav className="flex items-center gap-1 text-sm">
           {nav.map((item) => (

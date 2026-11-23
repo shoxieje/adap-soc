@@ -12,7 +12,7 @@ function Layout() {
   return (
     <div className="flex min-h-svh flex-col">
       <TopBar />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6">
+      <main className="mx-auto w-full max-w-screen-2xl flex-1 px-4 py-8 sm:px-6">
         <Outlet />
       </main>
     </div>

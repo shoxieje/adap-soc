@@ -36,11 +36,11 @@ export interface View {
 }
 
 export const ACTION_TEXT: Record<string, string> = {
-  turn_left: "Slowly turn your head to the left.",
-  turn_right: "Slowly turn your head to the right.",
-  look_up: "Slowly look up.",
-  near: "Bring the phone closer.",
-  straight: "Look straight at the camera and hold still.",
+  turn_left: "Từ từ quay đầu sang trái.",
+  turn_right: "Từ từ quay đầu sang phải.",
+  look_up: "Từ từ ngước lên.",
+  near: "Đưa điện thoại lại gần.",
+  straight: "Nhìn thẳng vào camera và giữ yên.",
 }
 
 export const LIVENESS = {
@@ -175,7 +175,7 @@ export class LivenessRun {
       return this.out({
         phase: "finishing",
         step: null,
-        text: "Checking…",
+        text: "Đang kiểm tra…",
         hint: null,
         arrow: null,
       })
@@ -197,7 +197,7 @@ export class LivenessRun {
       return this.out({
         phase: "armed",
         step: null,
-        text: "Get ready…",
+        text: "Chuẩn bị…",
         hint: null,
         arrow: null,
       })
@@ -205,7 +205,7 @@ export class LivenessRun {
       return this.out({
         phase: "preroll",
         step: null,
-        text: "Get ready…",
+        text: "Chuẩn bị…",
         hint: null,
         arrow: null,
       })
@@ -228,7 +228,7 @@ export class LivenessRun {
         {
           phase: "armed",
           step: null,
-          text: "Get ready…",
+          text: "Chuẩn bị…",
           hint: null,
           arrow: null,
         },
@@ -248,7 +248,7 @@ export class LivenessRun {
       return this.out({
         phase: "preroll",
         step: null,
-        text: "Get ready…",
+        text: "Chuẩn bị…",
         hint,
         arrow: null,
       })
@@ -258,7 +258,7 @@ export class LivenessRun {
       return this.out({
         phase: "preroll",
         step: null,
-        text: "Get ready…",
+        text: "Chuẩn bị…",
         hint: null,
         arrow: null,
       })
@@ -274,7 +274,7 @@ export class LivenessRun {
       {
         phase: "armed",
         step: null,
-        text: "Get ready…",
+        text: "Chuẩn bị…",
         hint: null,
         arrow: null,
       },
@@ -312,7 +312,7 @@ export class LivenessRun {
       arrow,
     }
     if (now < this.shownAt)
-      return this.out({ ...base, text: "Get ready…", arrow: null })
+      return this.out({ ...base, text: "Chuẩn bị…", arrow: null })
     if (now < this.gapUntil)
       return this.out({ ...base, text: "…", arrow: null })
 
@@ -396,7 +396,7 @@ export class LivenessRun {
         {
           phase: "finishing",
           step: this.index,
-          text: "Checking…",
+          text: "Đang kiểm tra…",
           hint: null,
           arrow: null,
         },
@@ -411,7 +411,7 @@ export class LivenessRun {
     if (this.index === this.challenge.length - 1) {
       this.phase = "finishing"
       return this.out(
-        { ...base, phase: "finishing", text: "Checking…", arrow: null },
+        { ...base, phase: "finishing", text: "Đang kiểm tra…", arrow: null },
         ["stop"],
       )
     }
@@ -428,7 +428,7 @@ export class LivenessRun {
       {
         phase: this.phase,
         step: null,
-        text: "Let's start again.",
+        text: "Làm lại từ đầu nhé.",
         hint: null,
         arrow: null,
       },

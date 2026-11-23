@@ -7,11 +7,10 @@ import { cn } from "@/lib/utils"
 
 /** The applicant's steps, as the header names them. */
 export const STEP_NAMES = [
-  "Consent",
-  "Card front",
-  "Card back",
-  "Selfie",
-  "Result",
+  "Mặt trước",
+  "Mặt sau",
+  "Thông tin",
+  "Khuôn mặt",
 ] as const
 
 /**
@@ -36,12 +35,7 @@ export function OnboardingShell({
       <header className="sticky top-0 z-20 bg-background/90 backdrop-blur">
         <div className="grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 sm:px-6">
           <Wordmark asLink={false} />
-          <p className="text-sm tabular-nums text-muted-foreground">
-            <span className="text-foreground">
-              Step {at + 1} of {of}
-            </span>
-            <span className="hidden sm:inline"> · {STEP_NAMES[at]}</span>
-          </p>
+          <span />
           <div className="flex items-center justify-end gap-1">
             <ThemeMenu />
             <UserMenu />
@@ -49,7 +43,7 @@ export function OnboardingShell({
         </div>
         <div
           role="progressbar"
-          aria-label="Progress"
+          aria-label="Tiến độ"
           aria-valuemin={1}
           aria-valuemax={of}
           aria-valuenow={at + 1}
@@ -63,7 +57,9 @@ export function OnboardingShell({
       </header>
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-4 py-16 sm:px-6">
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          {title && (
+            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          )}
           {lede && <p className="text-pretty text-muted-foreground">{lede}</p>}
         </div>
         {children}
@@ -77,7 +73,7 @@ export function ProgressDots({ at, of }: { at: number; of: number }) {
   return (
     <div
       role="img"
-      aria-label={`Step ${at + 1} of ${of}`}
+      aria-label={`${at + 1}/${of}`}
       className="flex items-center gap-1.5"
     >
       {Array.from({ length: of }, (_, step) => step).map((step) => (

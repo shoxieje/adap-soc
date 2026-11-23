@@ -92,7 +92,20 @@ The onboarding wizard uses the live camera (D-033). Browsers allow the camera on
 
 The selfie step uses the MediaPipe face landmarker. `bun run dev` and `bun run build` first run `scripts/fetch-mediapipe.ts`, which copies the WASM runtime from `node_modules` and downloads the model (3.8 MB, checked against a pinned SHA-256) into `public/mediapipe/` (git-ignored). The first run needs network access.
 
-In `bun run dev` only, the capture screen shows the live hint metrics (brightness, glare, sharpness, motion) for tuning the thresholds in `src/components/Onboarding/camera/frameQuality.ts` and `faceHints.ts`, and a file picker for synthetic cards.
+In `bun run dev` only, the capture screen shows the live hint metrics (brightness, glare, sharpness, motion) for tuning the thresholds in `src/components/Onboarding/camera/frameQuality.ts` and `faceHints.ts`.
+
+## Mock Mode (demo without a backend)
+
+```bash
+bun run dev:mock
+```
+
+Every API call is answered in the browser by `src/mock` (an axios adapter installed when `VITE_MOCK_API=1`, set in `.env.mock`). The pages call the same functions as with the backend (`src/client` and `src/api/ekyc.ts`), so connecting the real API needs no page changes: run `bun run dev` instead.
+
+- The camera is real; the uploads land in the mock. Customer: sign up, or log in as `khach@example.com` (an existing account). Staff: open `/login?app=staff` in a second tab and log in as `reviewer@example.com`. Any password of 8+ characters works.
+- Both tabs share the same mock data (browser storage), so a decision on the staff side shows up on the customer's page.
+- The "Dữ liệu mẫu" button (bottom left) switches app, sets the next application's outcome, moves transactions forward 1/6/24 hours, plants random money-laundering accounts and resets the data.
+- All people, cards and numbers are synthetic; seeded card images carry the MẪU / SPECIMEN – SYNTHETIC watermark.
 
 ## Code Structure
 

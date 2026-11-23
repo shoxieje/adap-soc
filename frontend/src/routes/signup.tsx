@@ -7,6 +7,7 @@ import {
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { AuthLayout } from "@/components/Common/AuthLayout"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Form,
   FormControl,
@@ -23,18 +24,17 @@ import { APP } from "@/lib/role"
 
 const formSchema = z
   .object({
-    email: z.email({ message: "Invalid email address" }),
-    full_name: z.string().min(1, { message: "Full Name is required" }),
+    email: z.email({ message: "Email chưa đúng" }),
+    full_name: z.string().min(1, { message: "Nhập họ và tên" }),
     password: z
       .string()
-      .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
-    confirm_password: z
-      .string()
-      .min(1, { message: "Password confirmation is required" }),
+      .min(1, { message: "Nhập mật khẩu" })
+      .min(8, { message: "Mật khẩu cần ít nhất 8 ký tự" }),
+    confirm_password: z.string().min(1, { message: "Nhập lại mật khẩu" }),
+    terms: z.literal(true, { message: "Cần đồng ý để tiếp tục" }),
   })
   .refine((data) => data.password === data.confirm_password, {
-    message: "The passwords don't match",
+    message: "Hai mật khẩu chưa khớp",
     path: ["confirm_password"],
   })
 
@@ -54,7 +54,7 @@ export const Route = createFileRoute("/signup")({
   head: () => ({
     meta: [
       {
-        title: "Sign up · Agentic eKYC",
+        title: "Mở tài khoản · Agentic KYC/AML",
       },
     ],
   }),
@@ -71,6 +71,7 @@ function SignUp() {
       full_name: "",
       password: "",
       confirm_password: "",
+      terms: false as unknown as true,
     },
   })
 
@@ -78,7 +79,7 @@ function SignUp() {
     if (signUpMutation.isPending) return
 
     // exclude confirm_password from submission data
-    const { confirm_password: _confirm_password, ...submitData } = data
+    const { confirm_password: _c, terms: _t, ...submitData } = data
     signUpMutation.mutate(submitData)
   }
 
@@ -91,10 +92,10 @@ function SignUp() {
         >
           <div className="flex flex-col gap-1.5">
             <h1 className="text-2xl font-semibold tracking-tight">
-              Create an account
+              Mở tài khoản
             </h1>
             <p className="text-sm text-muted-foreground">
-              You will verify your identity right after.
+              Sau đó bạn chụp căn cước và quay khuôn mặt, khoảng hai phút.
             </p>
           </div>
 
@@ -104,11 +105,11 @@ function SignUp() {
               name="full_name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Full Name</FormLabel>
+                  <FormLabel>Họ và tên</FormLabel>
                   <FormControl>
                     <Input
                       data-testid="full-name-input"
-                      placeholder="User"
+                      placeholder="Như trên căn cước"
                       type="text"
                       {...field}
                     />
@@ -127,7 +128,7 @@ function SignUp() {
                   <FormControl>
                     <Input
                       data-testid="email-input"
-                      placeholder="user@example.com"
+                      placeholder="ban@example.com"
                       type="email"
                       {...field}
                     />
@@ -142,11 +143,11 @@ function SignUp() {
               name="password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Password</FormLabel>
+                  <FormLabel>Mật khẩu</FormLabel>
                   <FormControl>
                     <PasswordInput
                       data-testid="password-input"
-                      placeholder="Password"
+                      placeholder="Ít nhất 8 ký tự"
                       {...field}
                     />
                   </FormControl>
@@ -160,14 +161,38 @@ function SignUp() {
               name="confirm_password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Confirm Password</FormLabel>
+                  <FormLabel>Nhập lại mật khẩu</FormLabel>
                   <FormControl>
                     <PasswordInput
                       data-testid="confirm-password-input"
-                      placeholder="Confirm Password"
+                      placeholder="Nhập lại mật khẩu"
                       {...field}
                     />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="terms"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-start gap-2">
+                    <FormControl>
+                      <Checkbox
+                        data-testid="terms-checkbox"
+                        className="mt-0.5"
+                        checked={field.value === true}
+                        onCheckedChange={(v) => field.onChange(v === true)}
+                      />
+                    </FormControl>
+                    <FormLabel className="text-sm leading-5 font-normal text-muted-foreground">
+                      Tôi đồng ý với điều khoản sử dụng và cho phép dùng ảnh căn
+                      cước, video khuôn mặt của tôi để xác minh danh tính.
+                    </FormLabel>
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}
@@ -178,17 +203,17 @@ function SignUp() {
               className="w-full"
               loading={signUpMutation.isPending}
             >
-              Sign Up
+              Tiếp tục
             </LoadingButton>
           </div>
 
           <div className="text-sm text-muted-foreground">
-            Already have an account?{" "}
+            Đã có tài khoản?{" "}
             <RouterLink
               to="/login"
               className="font-medium text-foreground underline underline-offset-4"
             >
-              Log in
+              Đăng nhập
             </RouterLink>
           </div>
         </form>

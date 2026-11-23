@@ -134,8 +134,11 @@ export function measureCard(
   const exp = exposure(small)
 
   const text = textTiles(small)
-  const toFull = homography(corners(FULL.w, FULL.h), quad)
-  const scale = FULL.w / SMALL.w
+  // Sharpness is measured at the camera's own resolution, capped at 10 px/mm: upsampling a
+  // 5 px/mm card to 10 px/mm halves every gradient and made sharp webcam frames read as blurred.
+  const f = Math.min(1, pxPerMm(quad) / 10)
+  const toFull = homography(corners(FULL.w * f, FULL.h * f), quad)
+  const scale = (FULL.w / SMALL.w) * f
   const scores = text.map((t) => {
     const tw = Math.round(t.w * scale)
     const th = Math.round(t.h * scale)

@@ -20,10 +20,10 @@ export function Wordmark({
       )}
     >
       <span aria-hidden className="size-2.5 bg-current" />
-      Agentic eKYC
+      Agentic KYC/AML
       {staff && (
         <span className="rounded-md border px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-          Staff
+          Nhân viên
         </span>
       )}
     </span>

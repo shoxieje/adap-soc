@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun scripts/fetch-mediapipe.ts && vite",
+    "dev:mock": "bun scripts/fetch-mediapipe.ts && vite --mode mock",
     "build": "bun scripts/fetch-mediapipe.ts && tsc -p tsconfig.build.json && vite build",
     "lint": "biome check --write --unsafe --no-errors-on-unmatched --files-ignore-unknown=true ./",
     "preview": "vite preview",

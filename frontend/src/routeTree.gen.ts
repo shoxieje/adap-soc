@@ -16,10 +16,17 @@ import { Route as RecoverPasswordRouteImport } from './routes/recover-password'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
+import { Route as LayoutAccountsRouteImport } from './routes/_layout/accounts'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
+import { Route as LayoutDashboardRouteImport } from './routes/_layout/dashboard'
+import { Route as LayoutHomeRouteImport } from './routes/_layout/home'
+import { Route as LayoutLogRouteImport } from './routes/_layout/log'
+import { Route as LayoutNetworkRouteImport } from './routes/_layout/network'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
+import { Route as LayoutTransactionsRouteImport } from './routes/_layout/transactions'
 import { Route as LayoutDashboardIndexRouteImport } from './routes/_layout/dashboard/index'
 import { Route as LayoutDashboardCaseIdRouteImport } from './routes/_layout/dashboard/$caseId'
+import { Route as LayoutDashboardAlertsAlertIdRouteImport } from './routes/_layout/dashboard/alerts.$alertId'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -55,9 +62,34 @@ const LayoutIndexRoute = LayoutIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutAccountsRoute = LayoutAccountsRouteImport.update({
+  id: '/accounts',
+  path: '/accounts',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutAdminRoute = LayoutAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutDashboardRoute = LayoutDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutHomeRoute = LayoutHomeRouteImport.update({
+  id: '/home',
+  path: '/home',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutLogRoute = LayoutLogRouteImport.update({
+  id: '/log',
+  path: '/log',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutNetworkRoute = LayoutNetworkRouteImport.update({
+  id: '/network',
+  path: '/network',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
@@ -65,16 +97,27 @@ const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => LayoutRoute,
 } as any)
-const LayoutDashboardIndexRoute = LayoutDashboardIndexRouteImport.update({
-  id: '/dashboard/',
-  path: '/dashboard/',
+const LayoutTransactionsRoute = LayoutTransactionsRouteImport.update({
+  id: '/transactions',
+  path: '/transactions',
   getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutDashboardIndexRoute = LayoutDashboardIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => LayoutDashboardRoute,
 } as any)
 const LayoutDashboardCaseIdRoute = LayoutDashboardCaseIdRouteImport.update({
-  id: '/dashboard/$caseId',
-  path: '/dashboard/$caseId',
-  getParentRoute: () => LayoutRoute,
+  id: '/$caseId',
+  path: '/$caseId',
+  getParentRoute: () => LayoutDashboardRoute,
 } as any)
+const LayoutDashboardAlertsAlertIdRoute =
+  LayoutDashboardAlertsAlertIdRouteImport.update({
+    id: '/alerts/$alertId',
+    path: '/alerts/$alertId',
+    getParentRoute: () => LayoutDashboardRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
@@ -83,10 +126,17 @@ export interface FileRoutesByFullPath {
   '/recover-password': typeof RecoverPasswordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/accounts': typeof LayoutAccountsRoute
   '/admin': typeof LayoutAdminRoute
+  '/dashboard': typeof LayoutDashboardRouteWithChildren
+  '/home': typeof LayoutHomeRoute
+  '/log': typeof LayoutLogRoute
+  '/network': typeof LayoutNetworkRoute
   '/settings': typeof LayoutSettingsRoute
+  '/transactions': typeof LayoutTransactionsRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard/': typeof LayoutDashboardIndexRoute
+  '/dashboard/alerts/$alertId': typeof LayoutDashboardAlertsAlertIdRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -94,11 +144,17 @@ export interface FileRoutesByTo {
   '/recover-password': typeof RecoverPasswordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/accounts': typeof LayoutAccountsRoute
   '/admin': typeof LayoutAdminRoute
+  '/home': typeof LayoutHomeRoute
+  '/log': typeof LayoutLogRoute
+  '/network': typeof LayoutNetworkRoute
   '/settings': typeof LayoutSettingsRoute
+  '/transactions': typeof LayoutTransactionsRoute
   '/': typeof LayoutIndexRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard': typeof LayoutDashboardIndexRoute
+  '/dashboard/alerts/$alertId': typeof LayoutDashboardAlertsAlertIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -108,11 +164,18 @@ export interface FileRoutesById {
   '/recover-password': typeof RecoverPasswordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/_layout/accounts': typeof LayoutAccountsRoute
   '/_layout/admin': typeof LayoutAdminRoute
+  '/_layout/dashboard': typeof LayoutDashboardRouteWithChildren
+  '/_layout/home': typeof LayoutHomeRoute
+  '/_layout/log': typeof LayoutLogRoute
+  '/_layout/network': typeof LayoutNetworkRoute
   '/_layout/settings': typeof LayoutSettingsRoute
+  '/_layout/transactions': typeof LayoutTransactionsRoute
   '/_layout/': typeof LayoutIndexRoute
   '/_layout/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/_layout/dashboard/': typeof LayoutDashboardIndexRoute
+  '/_layout/dashboard/alerts/$alertId': typeof LayoutDashboardAlertsAlertIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -123,10 +186,17 @@ export interface FileRouteTypes {
     | '/recover-password'
     | '/reset-password'
     | '/signup'
+    | '/accounts'
     | '/admin'
+    | '/dashboard'
+    | '/home'
+    | '/log'
+    | '/network'
     | '/settings'
+    | '/transactions'
     | '/dashboard/$caseId'
     | '/dashboard/'
+    | '/dashboard/alerts/$alertId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -134,11 +204,17 @@ export interface FileRouteTypes {
     | '/recover-password'
     | '/reset-password'
     | '/signup'
+    | '/accounts'
     | '/admin'
+    | '/home'
+    | '/log'
+    | '/network'
     | '/settings'
+    | '/transactions'
     | '/'
     | '/dashboard/$caseId'
     | '/dashboard'
+    | '/dashboard/alerts/$alertId'
   id:
     | '__root__'
     | '/_layout'
@@ -147,11 +223,18 @@ export interface FileRouteTypes {
     | '/recover-password'
     | '/reset-password'
     | '/signup'
+    | '/_layout/accounts'
     | '/_layout/admin'
+    | '/_layout/dashboard'
+    | '/_layout/home'
+    | '/_layout/log'
+    | '/_layout/network'
     | '/_layout/settings'
+    | '/_layout/transactions'
     | '/_layout/'
     | '/_layout/dashboard/$caseId'
     | '/_layout/dashboard/'
+    | '/_layout/dashboard/alerts/$alertId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -214,11 +297,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutIndexRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/accounts': {
+      id: '/_layout/accounts'
+      path: '/accounts'
+      fullPath: '/accounts'
+      preLoaderRoute: typeof LayoutAccountsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/admin': {
       id: '/_layout/admin'
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof LayoutAdminRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/dashboard': {
+      id: '/_layout/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof LayoutDashboardRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/home': {
+      id: '/_layout/home'
+      path: '/home'
+      fullPath: '/home'
+      preLoaderRoute: typeof LayoutHomeRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/log': {
+      id: '/_layout/log'
+      path: '/log'
+      fullPath: '/log'
+      preLoaderRoute: typeof LayoutLogRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/network': {
+      id: '/_layout/network'
+      path: '/network'
+      fullPath: '/network'
+      preLoaderRoute: typeof LayoutNetworkRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/settings': {
@@ -228,37 +346,75 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutSettingsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/transactions': {
+      id: '/_layout/transactions'
+      path: '/transactions'
+      fullPath: '/transactions'
+      preLoaderRoute: typeof LayoutTransactionsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/dashboard/': {
       id: '/_layout/dashboard/'
-      path: '/dashboard'
+      path: '/'
       fullPath: '/dashboard/'
       preLoaderRoute: typeof LayoutDashboardIndexRouteImport
-      parentRoute: typeof LayoutRoute
+      parentRoute: typeof LayoutDashboardRoute
     }
     '/_layout/dashboard/$caseId': {
       id: '/_layout/dashboard/$caseId'
-      path: '/dashboard/$caseId'
+      path: '/$caseId'
       fullPath: '/dashboard/$caseId'
       preLoaderRoute: typeof LayoutDashboardCaseIdRouteImport
-      parentRoute: typeof LayoutRoute
+      parentRoute: typeof LayoutDashboardRoute
+    }
+    '/_layout/dashboard/alerts/$alertId': {
+      id: '/_layout/dashboard/alerts/$alertId'
+      path: '/alerts/$alertId'
+      fullPath: '/dashboard/alerts/$alertId'
+      preLoaderRoute: typeof LayoutDashboardAlertsAlertIdRouteImport
+      parentRoute: typeof LayoutDashboardRoute
     }
   }
 }
 
-interface LayoutRouteChildren {
-  LayoutAdminRoute: typeof LayoutAdminRoute
-  LayoutSettingsRoute: typeof LayoutSettingsRoute
-  LayoutIndexRoute: typeof LayoutIndexRoute
+interface LayoutDashboardRouteChildren {
   LayoutDashboardCaseIdRoute: typeof LayoutDashboardCaseIdRoute
   LayoutDashboardIndexRoute: typeof LayoutDashboardIndexRoute
+  LayoutDashboardAlertsAlertIdRoute: typeof LayoutDashboardAlertsAlertIdRoute
+}
+
+const LayoutDashboardRouteChildren: LayoutDashboardRouteChildren = {
+  LayoutDashboardCaseIdRoute: LayoutDashboardCaseIdRoute,
+  LayoutDashboardIndexRoute: LayoutDashboardIndexRoute,
+  LayoutDashboardAlertsAlertIdRoute: LayoutDashboardAlertsAlertIdRoute,
+}
+
+const LayoutDashboardRouteWithChildren = LayoutDashboardRoute._addFileChildren(
+  LayoutDashboardRouteChildren,
+)
+
+interface LayoutRouteChildren {
+  LayoutAccountsRoute: typeof LayoutAccountsRoute
+  LayoutAdminRoute: typeof LayoutAdminRoute
+  LayoutDashboardRoute: typeof LayoutDashboardRouteWithChildren
+  LayoutHomeRoute: typeof LayoutHomeRoute
+  LayoutLogRoute: typeof LayoutLogRoute
+  LayoutNetworkRoute: typeof LayoutNetworkRoute
+  LayoutSettingsRoute: typeof LayoutSettingsRoute
+  LayoutTransactionsRoute: typeof LayoutTransactionsRoute
+  LayoutIndexRoute: typeof LayoutIndexRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
+  LayoutAccountsRoute: LayoutAccountsRoute,
   LayoutAdminRoute: LayoutAdminRoute,
+  LayoutDashboardRoute: LayoutDashboardRouteWithChildren,
+  LayoutHomeRoute: LayoutHomeRoute,
+  LayoutLogRoute: LayoutLogRoute,
+  LayoutNetworkRoute: LayoutNetworkRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
+  LayoutTransactionsRoute: LayoutTransactionsRoute,
   LayoutIndexRoute: LayoutIndexRoute,
-  LayoutDashboardCaseIdRoute: LayoutDashboardCaseIdRoute,
-  LayoutDashboardIndexRoute: LayoutDashboardIndexRoute,
 }
 
 const LayoutRouteWithChildren =

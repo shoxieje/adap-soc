@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test"
 import { ID1_ASPECT, type Quad } from "./cardDetect"
 import { CardTracker, cardHint } from "./cardHints"
 import type { CardQuality } from "./cardQuality"
+import { TimedHintDebouncer } from "./debounce"
 
 // The rectangle on screen, mapped to video pixels; a 1920 × 1080 frame.
 const FRAME = { w: 1920, h: 1080 }
@@ -35,7 +36,7 @@ function hintFor(cx: number, cy: number, width: number) {
   let track = tracker.push(quad, 1, FRAME, GUIDE)
   track = tracker.push(quad, 1, FRAME, GUIDE)
   track = tracker.push(quad, 1, FRAME, GUIDE)
-  return cardHint(track, GOOD, false, null)
+  return cardHint(track, GOOD, false, false)
 }
 
 const CX = GUIDE.x + GUIDE.w / 2
@@ -50,9 +51,25 @@ describe("the card must fit inside the rectangle", () => {
     expect(hintFor(CX, CY - 80, 780)).toBe("move_into_frame")
   })
   test("too small for the rectangle: move closer", () => {
-    expect(hintFor(CX, CY, 600)).toBe("move_closer")
+    expect(hintFor(CX, CY, 520)).toBe("move_closer")
   })
   test("bigger than the rectangle: move back", () => {
-    expect(hintFor(CX, CY, 880)).toBe("move_back")
+    expect(hintFor(CX, CY, 960)).toBe("move_back")
+  })
+})
+
+describe("the card pill stays calm", () => {
+  test("a hint shows only after holding 700 ms, and a blip is ignored", () => {
+    const d = new TimedHintDebouncer<string>("no_card", "no_card")
+    expect(d.next("hold_still", 0)).toBe("no_card")
+    expect(d.next("hold_still", 300)).toBe("no_card")
+    expect(d.next("glare", 400)).toBe("no_card") // a one-sample blip resets the clock
+    expect(d.next("hold_still", 500)).toBe("no_card")
+    expect(d.next("hold_still", 1300)).toBe("hold_still")
+  })
+  test("all good shows within 300 ms", () => {
+    const d = new TimedHintDebouncer<string>("no_card", "no_card")
+    d.next(null, 0)
+    expect(d.next(null, 350)).toBeNull()
   })
 })

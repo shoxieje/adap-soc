@@ -1,74 +1,82 @@
-import { CircleCheck, Clock } from "lucide-react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 
+import { confirmFields, getMyApplication, submitApplication } from "@/api/ekyc"
+import type { CardField } from "@/api/types"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { LoadingButton } from "@/components/ui/loading-button"
 import { Spinner } from "@/components/ui/spinner"
 import { CaptureStep } from "./CaptureStep"
+import { releaseCamera } from "./camera/useCamera"
 import { OnboardingShell, ProgressDots, STEP_NAMES } from "./OnboardingShell"
 
-// The captures are real: each card side and the liveness challenge are uploaded to
-// /captures (D-033, D-035) and come back as capture ids. MOCK from there: the processing and
-// the result are simulated until the onboarding API (M2) runs the checks on those ids.
+// The captures are real: each card side and the liveness clip go to /captures (D-033, D-035).
+// The application around them (fields read from the card, submit, outcome) goes through
+// api/ekyc.ts, mocked until the onboarding API (M2) lands.
 
-type CaptureKey = "front" | "back" | "selfie"
-type Step = "consent" | CaptureKey | "processing" | "result"
-type MockResult = "verified" | "under_review"
-
-const ORDER: Step[] = [
-  "consent",
-  "front",
-  "back",
-  "selfie",
-  "processing",
-  "result",
-]
+type Step = "loading" | "front" | "back" | "confirm" | "selfie" | "submitting"
+const AT: Record<Step, number> = {
+  loading: 0,
+  front: 0,
+  back: 1,
+  confirm: 2,
+  selfie: 3,
+  submitting: 3,
+}
 
 const CARD_STEPS = {
   front: {
-    title: "ID card: front",
-    instruction:
-      "Place the card on a flat, dark surface and fit it inside the frame. The photo is taken automatically.",
+    title: "Mặt trước căn cước",
+    instruction: "Đặt thẻ lên mặt phẳng tối màu, vừa trong khung. Ảnh tự chụp.",
   },
   back: {
-    title: "ID card: back",
-    instruction: "Turn the card over. Keep the chip and the QR code sharp.",
+    title: "Mặt sau căn cước",
+    instruction: "Lật thẻ lại. Giữ mã QR rõ nét.",
   },
 }
 
 export function Wizard() {
-  const [step, setStep] = useState<Step>("consent")
-  const [consent, setConsent] = useState(false)
-  // Capture ids from the server: what the onboarding API (M2) will run the checks on.
-  const [captures, setCaptures] = useState<Partial<Record<CaptureKey, string>>>(
-    {},
-  )
-  // Dev-only simulation switch (see DevPanel).
-  const [simulatedResult, setSimulatedResult] = useState<MockResult>("verified")
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [step, setStep] = useState<Step>("loading")
+  const app = useQuery({
+    queryKey: ["myApplication"],
+    queryFn: getMyApplication,
+  })
 
-  const go = (offset: number) => setStep(ORDER[ORDER.indexOf(step) + offset])
+  // The camera stays open from the first card side to the face video; off when this goes.
+  useEffect(() => releaseCamera, [])
 
-  const captured = (key: CaptureKey, captureId: string) => {
-    setCaptures((prev) => ({ ...prev, [key]: captureId }))
-    go(1)
-  }
-
+  // Where to start: an application already sent goes to the home page; otherwise the first
+  // capture still missing (a reload in the middle resumes there).
   useEffect(() => {
-    if (step !== "processing") return
-    const timer = setTimeout(() => setStep("result"), 1500)
-    return () => clearTimeout(timer)
-  }, [step])
+    if (step !== "loading" || !app.isSuccess) return
+    const a = app.data
+    if (a && a.status !== "collecting") {
+      navigate({ to: "/home", replace: true })
+      return
+    }
+    if (!a?.captured.front) setStep("front")
+    else if (!a.captured.back) setStep("back")
+    else setStep("confirm")
+  }, [step, app.isSuccess, app.data, navigate])
 
-  const restart = () => {
-    setCaptures({})
-    setConsent(false)
-    setStep("consent")
-  }
+  const submit = useMutation({
+    mutationFn: submitApplication,
+    onSuccess: (a) => {
+      queryClient.setQueryData(["myApplication"], a)
+      // A short beat so the checks read as work being done, then the home page.
+      setTimeout(() => navigate({ to: "/home", replace: true }), 1200)
+    },
+    onError: () => setStep("selfie"),
+  })
 
-  // Five steps: consent, front, back, selfie, result (processing shares the last one).
-  const at = Math.min(ORDER.indexOf(step), STEP_NAMES.length - 1)
-  const progress = <ProgressDots at={at} of={STEP_NAMES.length} />
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: ["myApplication"] })
+  const progress = <ProgressDots at={AT[step]} of={STEP_NAMES.length} />
 
   if (step === "front" || step === "back") {
     return (
@@ -78,8 +86,13 @@ export function Wizard() {
         side={step}
         {...CARD_STEPS[step]}
         progress={progress}
-        onDone={(id) => captured(step, id)}
-        onBack={() => go(-1)}
+        onDone={async () => {
+          await refresh()
+          setStep(step === "front" ? "back" : "confirm")
+        }}
+        onBack={() =>
+          step === "back" ? setStep("front") : navigate({ to: "/home" })
+        }
       />
     )
   }
@@ -88,113 +101,122 @@ export function Wizard() {
     return (
       <CaptureStep
         kind="selfie"
-        title="Selfie"
+        title="Khuôn mặt"
         progress={progress}
-        onDone={(id) => captured("selfie", id)}
-        onBack={() => go(-1)}
+        onDone={() => {
+          releaseCamera()
+          setStep("submitting")
+          submit.mutate()
+        }}
+        onBack={() => setStep("confirm")}
       />
     )
   }
 
-  if (step === "consent") {
+  if (step === "confirm" && app.data?.fields) {
     return (
-      <OnboardingShell
-        at={at}
-        title="Verify your identity"
-        lede="You will scan both sides of your CCCD with your camera, then record a short video of your face. It takes about two minutes."
-      >
-        {/* PLACEHOLDER wording: the PDPA consent text is still to be written. */}
-        <p className="text-sm text-muted-foreground">
-          We use the photos and the video, including your facial biometric data,
-          only to verify your identity. A person may review your application.
-        </p>
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id="consent"
-            className="mt-0.5"
-            checked={consent}
-            onCheckedChange={(v) => setConsent(v === true)}
-          />
-          <Label htmlFor="consent" className="leading-5">
-            I agree to the processing of my personal and biometric data for
-            identity verification.
-          </Label>
-        </div>
-        <Button size="lg" disabled={!consent} onClick={() => go(1)}>
-          Start
-        </Button>
-        {import.meta.env.DEV && (
-          <DevPanel
-            result={simulatedResult}
-            onResult={setSimulatedResult}
-            captures={captures}
-          />
-        )}
-      </OnboardingShell>
+      <ConfirmFields
+        fields={app.data.fields}
+        onBack={() => setStep("back")}
+        onDone={() => {
+          if (app.data?.captured.selfie) {
+            setStep("submitting")
+            submit.mutate()
+          } else setStep("selfie")
+        }}
+      />
     )
   }
 
-  if (step === "processing") {
+  if (step === "submitting") {
     return (
       <OnboardingShell
-        at={at}
-        title="Checking your documents"
-        lede="This usually takes less than a minute."
+        at={AT.submitting}
+        title="Đang kiểm tra hồ sơ"
+        lede="Thường chưa tới một phút."
       >
         <Spinner className="size-8" />
       </OnboardingShell>
     )
   }
 
-  // Risk outcomes get generic wording (anti-probing, PRD §4.1).
-  const verified = simulatedResult === "verified"
   return (
-    <OnboardingShell
-      at={at}
-      title={verified ? "You are verified" : "Your application is under review"}
-      lede={
-        verified
-          ? "Your account is active."
-          : "A member of our team will check it. We will let you know the result."
-      }
-    >
-      {verified ? (
-        <CircleCheck className="size-10" strokeWidth={1.5} />
-      ) : (
-        <Clock className="size-10 text-muted-foreground" strokeWidth={1.5} />
-      )}
-      <Button variant="outline" className="self-start" onClick={restart}>
-        Start again
-      </Button>
+    <OnboardingShell at={0} title="">
+      <Spinner className="size-8 self-center" />
     </OnboardingShell>
   )
 }
 
-function DevPanel(props: {
-  result: MockResult
-  onResult: (v: MockResult) => void
-  captures: Partial<Record<CaptureKey, string>>
+/** Wireframe kyc-04: what was read from the card, each line editable before going on. */
+function ConfirmFields({
+  fields,
+  onBack,
+  onDone,
+}: {
+  fields: CardField[]
+  onBack: () => void
+  onDone: () => void
 }) {
+  const queryClient = useQueryClient()
+  const [values, setValues] = useState(
+    () =>
+      Object.fromEntries(fields.map((f) => [f.key, f.value])) as Record<
+        string,
+        string
+      >,
+  )
+  const save = useMutation({
+    mutationFn: () =>
+      confirmFields(fields.map((f) => ({ key: f.key, value: values[f.key] }))),
+    onSuccess: (a) => {
+      queryClient.setQueryData(["myApplication"], a)
+      onDone()
+    },
+  })
+  const empty = fields.some((f) => !values[f.key]?.trim())
+
   return (
-    <div className="mt-6 flex flex-col gap-2 rounded-md border border-dashed p-3 text-sm">
-      <p className="font-medium text-muted-foreground">Dev: simulate</p>
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id="sim-review"
-          checked={props.result === "under_review"}
-          onCheckedChange={(v) =>
-            props.onResult(v === true ? "under_review" : "verified")
-          }
-        />
-        <Label htmlFor="sim-review">Result: under review (AMBER / RED)</Label>
-      </div>
-      {Object.keys(props.captures).length > 0 && (
-        <p className="font-mono text-xs text-muted-foreground">
-          {Object.entries(props.captures)
-            .map(([k, v]) => `${k} ${v}`)
-            .join(" · ")}
-        </p>
-      )}
-    </div>
+    <OnboardingShell
+      at={AT.confirm}
+      title="Kiểm tra thông tin"
+      lede="Đọc từ căn cước của bạn. Sửa nếu có chỗ chưa đúng."
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!empty) save.mutate()
+        }}
+      >
+        {fields.map((f) => (
+          <div key={f.key} className="grid gap-1.5">
+            <Label htmlFor={`f-${f.key}`} className="text-muted-foreground">
+              {f.label}
+            </Label>
+            <Input
+              id={`f-${f.key}`}
+              value={values[f.key] ?? ""}
+              inputMode={f.key === "id_number" ? "numeric" : undefined}
+              onChange={(e) =>
+                setValues((v) => ({ ...v, [f.key]: e.target.value }))
+              }
+            />
+          </div>
+        ))}
+        <div className="mt-2 flex gap-2">
+          <Button type="button" variant="outline" onClick={onBack}>
+            Chụp lại
+          </Button>
+          <LoadingButton
+            type="submit"
+            className="flex-1"
+            disabled={empty}
+            loading={save.isPending}
+          >
+            Xác nhận
+          </LoadingButton>
+        </div>
+      </form>
+    </OnboardingShell>
   )
 }

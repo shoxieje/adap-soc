@@ -394,5 +394,8 @@ export function detectQuad(
   return best
 }
 
-/** Card-likeness: a blank rectangle and a photo-like one both fall outside (initial guesses). */
-export const TEXTURED_RANGE: [number, number] = [0.15, 0.7]
+/**
+ * Card-likeness: a blank rectangle falls below. The upper end was 0.7, which rejected every
+ * printed card at guide size (they measure 0.8–1.0); only near-solid texture is refused now.
+ */
+export const TEXTURED_RANGE: [number, number] = [0.1, 0.98]

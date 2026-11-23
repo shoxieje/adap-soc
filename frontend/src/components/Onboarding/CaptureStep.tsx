@@ -9,7 +9,6 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
-  useId,
   useRef,
   useState,
 } from "react"
@@ -18,6 +17,7 @@ import { CapturesService } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { sendOnce } from "@/lib/idempotent"
+import { MOCK } from "@/lib/role"
 import { cn } from "@/lib/utils"
 import { detectQuad } from "./camera/cardDetect"
 import {
@@ -33,7 +33,7 @@ import {
   measureCard,
   rectifyRgba,
 } from "./camera/cardQuality"
-import { HintDebouncer } from "./camera/debounce"
+import { TimedHintDebouncer } from "./camera/debounce"
 import { devLog, saveDevLog } from "./camera/devlog"
 import { FACE_HINT_TEXT } from "./camera/faceHints"
 import { loadFaceLandmarker } from "./camera/faceLandmarker"
@@ -64,9 +64,11 @@ import {
 import { startSampler } from "./camera/sampler"
 import { type CameraStatus, useCamera } from "./camera/useCamera"
 
-const SAMPLE_LONG_SIDE = 320 // card detection runs on the frame at this size
-const CARD_WINDOW = 10 // good samples in a row (~1.25 s) before the card is taken
-const MANUAL_SHUTTER_AFTER_MS = 20_000 // D-033: offer the shutter if auto-capture stalls
+const SAMPLE_LONG_SIDE = 480 // card detection runs on the area around the guide at this size
+const ANALYSIS_MARGIN = 0.4 // the analysed area: the guide plus 40% of its size on each side
+const CARD_WINDOW = 8 // good samples (of the last few, ~1 s) before the card is taken
+const BAD_RUN_RESET = 3 // bad samples in a row that restart the count
+const MANUAL_SHUTTER_AFTER_MS = 8_000 // D-033: offer the shutter if auto-capture stalls
 const MANUAL_SAMPLES = 4 // after a tap, the sharpest of the next 4 samples (dodges the shake)
 const QR_EVERY = 4 // samples between two QR looks (~2 per second)
 const WRONG_SIDE_MS = 1500
@@ -106,7 +108,7 @@ export function CaptureStep(
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Back"
+          aria-label="Quay lại"
           className="text-white hover:bg-white/15 hover:text-white"
           onClick={props.onBack}
         >
@@ -210,7 +212,7 @@ function CameraSurface({
       )}
       {status === "starting" && (
         <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm">
-          <Spinner /> Starting camera…
+          <Spinner /> Đang mở camera…
         </div>
       )}
       {busy && (
@@ -238,13 +240,13 @@ function CameraSurface({
           <div className="max-w-sm">
             <p className="font-medium">
               {status === "denied"
-                ? "Camera access is blocked"
-                : "No camera available"}
+                ? "Camera đang bị chặn"
+                : "Không tìm thấy camera"}
             </p>
             <p className="text-sm text-white/75">
               {status === "denied"
-                ? "Allow camera access for this site in your browser settings, then reload the page."
-                : "We need a live camera to verify your identity. Please use a phone or a computer with a camera."}
+                ? "Cho phép trang này dùng camera trong cài đặt trình duyệt, rồi tải lại trang."
+                : "Cần camera để xác minh danh tính. Hãy dùng điện thoại hoặc máy tính có camera."}
             </p>
           </div>
         ) : (
@@ -272,7 +274,7 @@ function Instruction({
 }
 
 function DevLine({ text }: { text: string }) {
-  if (!import.meta.env.DEV) return null
+  if (!import.meta.env.DEV || MOCK) return null
   return (
     <div className="flex items-center gap-3 font-mono text-[10px] text-white/60">
       <span>{text}</span>
@@ -283,45 +285,16 @@ function DevLine({ text }: { text: string }) {
   )
 }
 
-/** Dev builds only: synthetic cards are images, and filming a screen is a recapture (D-033). */
-function DevFilePicker({ onPick }: { onPick: (image: Blob) => void }) {
-  const id = useId()
-  if (!import.meta.env.DEV) return null
-  return (
-    <div className="text-xs text-white/60">
-      <label
-        htmlFor={id}
-        className="cursor-pointer underline underline-offset-4"
-      >
-        Dev: use an image file instead
-      </label>
-      <input
-        id={id}
-        type="file"
-        accept="image/jpeg,image/png"
-        className="sr-only"
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) onPick(file)
-          e.target.value = ""
-        }}
-      />
-    </div>
-  )
-}
-
 function ShutterButton({ onClick }: { onClick: () => void }) {
   return (
     <div className="flex flex-col items-center gap-1">
-      <p className="text-sm text-white/70">
-        Having trouble? Take the photo yourself.
-      </p>
+      <p className="text-sm text-white/70">Gặp khó? Tự bấm chụp.</p>
       <Button
         size="lg"
         className="rounded-full bg-white text-black hover:bg-white/90"
         onClick={onClick}
       >
-        <Camera /> Take photo
+        <Camera /> Chụp
       </Button>
     </div>
   )
@@ -418,9 +391,18 @@ function CardCamera({
   instruction: string
   onDone: (captureId: string) => void
 }) {
-  const { videoRef, status } = useCamera("card")
+  const { videoRef, status, stream } = useCamera("card")
   const viewRef = useRef<HTMLDivElement>(null)
   const view = useViewSize(viewRef)
+  // Through a ref, as the selfie does: a resize (a phone's address bar) must not restart the
+  // count of good samples.
+  const viewSize = useRef(view)
+  viewSize.current = view
+  const hasView = view.w > 0
+  // A laptop webcam (no facing, or facing the user) is shown as a mirror, so the card moves
+  // on screen the way the hand moves. A phone's back camera is not mirrored.
+  const mirrored =
+    stream?.getVideoTracks()[0]?.getSettings().facingMode !== "environment"
   const [hint, setHint] = useState<CardHint | null>("no_card")
   const [retake, setRetake] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
@@ -469,12 +451,16 @@ function CardCamera({
 
   useEffect(() => {
     const video = videoRef.current
-    if (status !== "ready" || !video || view.w === 0 || busy) return
+    if (status !== "ready" || !video || !hasView || busy) return
     const sample = document.createElement("canvas")
     const sctx = sample.getContext("2d", { willReadFrequently: true })!
     const crop = document.createElement("canvas")
     const tracker = new CardTracker()
-    const debouncer = new HintDebouncer<CardHint>()
+    const debouncer = new TimedHintDebouncer<CardHint>("no_card", "no_card")
+    let ready = false // the last sample was good: STAY limits apply
+    let badRun = 0
+    const glareSeen: boolean[] = [] // last 3 samples
+    let glareOn = false
     let qr: BarcodeDetectorLike | null = null
     void qrDetector().then((d) => {
       qr = d
@@ -519,28 +505,50 @@ function CardCamera({
       const bitmap = await createImageBitmap(video)
       const vw = bitmap.width
       const vh = bitmap.height
-      const s = SAMPLE_LONG_SIDE / Math.max(vw, vh)
-      sample.width = Math.round(vw * s)
-      sample.height = Math.round(vh * s)
-      sctx.drawImage(bitmap, 0, 0, sample.width, sample.height)
+      const { w: cw, h: ch } = viewSize.current
+      const guide = toVideoRect(guideRect("card", cw, ch), cw, ch, vw, vh)
+      // What the person sees (object-cover crops the frame) and, inside it, the area around
+      // the guide that is analysed: the card is found at a useful size whatever the camera's
+      // resolution or orientation.
+      const visible = toVideoRect({ x: 0, y: 0, w: cw, h: ch }, cw, ch, vw, vh)
+      const mx = guide.w * ANALYSIS_MARGIN
+      const my = guide.h * ANALYSIS_MARGIN
+      const ax = Math.max(visible.x, guide.x - mx)
+      const ay = Math.max(visible.y, guide.y - my)
+      const area = {
+        x: ax,
+        y: ay,
+        w: Math.min(visible.x + visible.w, guide.x + guide.w + mx) - ax,
+        h: Math.min(visible.y + visible.h, guide.y + guide.h + my) - ay,
+      }
+      const s = SAMPLE_LONG_SIDE / Math.max(area.w, area.h)
+      sample.width = Math.round(area.w * s)
+      sample.height = Math.round(area.h * s)
+      sctx.drawImage(
+        bitmap,
+        area.x,
+        area.y,
+        area.w,
+        area.h,
+        0,
+        0,
+        sample.width,
+        sample.height,
+      )
       const gray = toGray(
         sctx.getImageData(0, 0, sample.width, sample.height).data,
       )
-      const guide = toVideoRect(
-        guideRect("card", view.w, view.h),
-        view.w,
-        view.h,
-        vw,
-        vh,
-      )
       const guideSmall = {
-        x: guide.x * s,
-        y: guide.y * s,
+        x: (guide.x - area.x) * s,
+        y: (guide.y - area.y) * s,
         w: guide.w * s,
         h: guide.h * s,
       }
       const quad = detectQuad(gray, sample.width, sample.height, guideSmall)
-      const track = tracker.push(quad, 1 / s, { w: vw, h: vh }, guide)
+      const track = tracker.push(quad, 1 / s, visible, guide, {
+        x: area.x,
+        y: area.y,
+      })
 
       let quality: CardQuality | null = null
       let cropped: ReturnType<typeof cropAround> | null = null
@@ -553,6 +561,13 @@ function CardCamera({
       ) {
         cropped = cropAround(bitmap, track.quad, crop)
         quality = measureCard(cropped.rgba, cropped.w, cropped.h, cropped.quad)
+        // Glare shows after 2 of the last 3 samples and clears after 3 clean ones.
+        glareSeen.push(quality.glare)
+        if (glareSeen.length > 3) glareSeen.shift()
+        const hits = glareSeen.filter(Boolean).length
+        if (hits >= 2) glareOn = true
+        else if (hits === 0 && glareSeen.length === 3) glareOn = false
+        quality = { ...quality, glare: glareOn }
       }
 
       // Front step: a QR code on the card means the back is shown. Only the box is used;
@@ -579,7 +594,8 @@ function CardCamera({
         )
       }
       const wrongSide = now - wrongSideAt < WRONG_SIDE_MS
-      const raw = cardHint(track, quality, wrongSide, debouncer.current)
+      const raw = cardHint(track, quality, wrongSide, ready)
+      ready = raw === null
       setHint(debouncer.next(raw, now))
 
       // Manual shutter: the sharpest of the next few samples, whatever the hints say.
@@ -608,6 +624,7 @@ function CardCamera({
           best = { bitmap, score, crop: cropped }
         } else bitmap.close()
         window++
+        badRun = 0
         if (window >= CARD_WINDOW) {
           const chosen = best!
           best = null
@@ -616,7 +633,13 @@ function CardCamera({
         }
       } else {
         bitmap.close()
-        drop()
+        // A few bad samples are tolerated (a shake, a reflection): the count restarts only
+        // after BAD_RUN_RESET in a row, or when the card is gone.
+        badRun++
+        if (badRun >= BAD_RUN_RESET || raw === "no_card") {
+          drop()
+          badRun = 0
+        }
       }
 
       devLog({
@@ -647,19 +670,19 @@ function CardCamera({
       stop()
       best?.bitmap.close()
     }
-  }, [status, videoRef, view, side, busy])
+  }, [status, videoRef, hasView, side, busy])
 
   return (
     <CameraSurface
       viewRef={viewRef}
       videoRef={videoRef}
       status={status}
-      mirrored={false}
+      mirrored={mirrored}
       guide={view.w ? guideRect("card", view.w, view.h) : null}
       oval={false}
       met={hint === null}
-      message={hint ? cardHintText(hint, side) : "Hold still…"}
-      busy={busy === "uploading" ? "Checking photo…" : null}
+      message={hint ? cardHintText(hint, side) : "Giữ yên…"}
+      busy={busy === "uploading" ? "Đang kiểm tra ảnh…" : null}
       bottom={
         <>
           <Instruction text={instruction} retake={retake} />
@@ -670,7 +693,6 @@ function CardCamera({
               }}
             />
           )}
-          <DevFilePicker onPick={(image) => void upload(image)} />
           <DevLine text={dev} />
         </>
       }
@@ -695,7 +717,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
   const [screen, setScreen] = useState<View>({
     phase: "preroll",
     step: null,
-    text: "Getting ready…",
+    text: "Đang chuẩn bị…",
     hint: null,
     arrow: null,
   })
@@ -944,16 +966,14 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
   const tips =
     screen.phase === "tips" && !blocked ? (
       <>
-        <p className="text-lg font-medium">A few tips before you try again</p>
+        <p className="text-lg font-medium">Vài lưu ý trước khi thử lại</p>
         <ul className="max-w-sm list-disc space-y-1 text-left text-sm text-white/80">
-          <li>Face a window or a lamp, with no bright light behind you.</li>
+          <li>Quay mặt về phía cửa sổ hoặc đèn, không có đèn sáng sau lưng.</li>
           <li>
-            Hold the phone at eye level and keep only your face in the oval.
+            Cầm điện thoại ngang tầm mắt, chỉ để khuôn mặt bạn trong khung.
           </li>
-          <li>
-            Follow each instruction slowly, and turn the way the arrow shows.
-          </li>
-          <li>Keep this page open until the check finishes.</li>
+          <li>Làm từ từ từng bước, quay theo hướng mũi tên.</li>
+          <li>Giữ trang này mở cho tới khi xong.</li>
         </ul>
         <Button
           size="lg"
@@ -963,7 +983,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
             setScreen({ ...screen, phase: "preroll" })
           }}
         >
-          Try again
+          Thử lại
         </Button>
       </>
     ) : null
@@ -979,7 +999,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
       met={recording || (screen.phase === "armed" && !screen.hint)}
       message={blocked ?? hintText ?? screen.text}
       overlay={recording ? arrow : null}
-      busy={busy ? "Checking…" : null}
+      busy={busy ? "Đang kiểm tra…" : null}
       cover={tips}
       bottom={
         <>
@@ -989,14 +1009,14 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
           {recording && (
             <p className="flex items-center gap-2 text-xs text-white/70">
               <span className="size-2 animate-pulse rounded-full bg-white" />{" "}
-              Recording
+              Đang quay
             </p>
           )}
           <Instruction
             text={
               model === "timed"
-                ? "Follow the instructions on the screen. The recording starts by itself."
-                : "Fit your face in the oval, then follow the instructions. The recording starts by itself."
+                ? "Làm theo hướng dẫn trên màn hình. Video tự quay."
+                : "Đưa khuôn mặt vào khung, rồi làm theo hướng dẫn. Video tự quay."
             }
             retake={blocked ?? retake}
           />

@@ -1,0 +1,767 @@
+// The mock backend, plugged in under axios (VITE_MOCK_API=1). Every call the app makes, generated
+// client or api/ekyc.ts, lands here instead of the network, so turning the flag off sends the
+// same requests to the real API with no page changes.
+
+import {
+  type AxiosAdapter,
+  AxiosError,
+  AxiosHeaders,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from "axios"
+import type {
+  AccountSummary,
+  AmlAlert,
+  MyApplication,
+  MyTransaction,
+  QueueItem,
+  ReviewCase,
+  Transaction,
+} from "@/api/types"
+import { specimen } from "./specimen"
+import {
+  appFor,
+  captured,
+  decideAlert,
+  decideApp,
+  evaluate,
+  getImage,
+  log,
+  type MockAccount,
+  type MockAlert,
+  type MockApp,
+  type MockState,
+  type MockTxn,
+  type MockUser,
+  maskId,
+  mutate,
+  nextId,
+  pushTxn,
+  putImage,
+  startApp,
+  submit,
+  THRESHOLD,
+  tick,
+  world,
+} from "./world"
+
+type Req = {
+  method: string
+  path: string
+  params: Record<string, string>
+  query: Record<string, string>
+  body: unknown
+  user: MockUser | null
+}
+type Handler = (req: Req) => unknown | Promise<unknown>
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly detail: unknown,
+  ) {
+    super(typeof detail === "string" ? detail : "error")
+  }
+}
+const fail = (status: number, detail: unknown): never => {
+  throw new HttpError(status, detail)
+}
+
+const iso = (t: number) => new Date(t).toISOString()
+const needUser = (r: Req) => r.user ?? fail(401, "Not authenticated")
+const needStaff = (r: Req) => {
+  const u = needUser(r)
+  if (u.role !== "reviewer") fail(403, "Not a staff account")
+  return u
+}
+
+// ------------------------------------------------------------------ shapes
+
+const publicUser = (u: MockUser) => ({ ...u, is_active: true })
+
+function myApplication(a: MockApp | null): MyApplication | null {
+  if (!a) return null
+  return {
+    id: a.id,
+    status: a.status,
+    captured: {
+      front: !!a.images.front,
+      back: !!a.images.back,
+      selfie: !!a.images.selfie,
+    },
+    fields: a.fields,
+    submitted_at: a.submitted_at ? iso(a.submitted_at) : null,
+    message: a.message,
+  }
+}
+
+const txn = (t: MockTxn): Transaction => ({ ...t, at: iso(t.at) })
+
+function summary(s: MockState, a: MockAccount): AccountSummary {
+  return {
+    id: a.id,
+    number: a.number,
+    holder: a.holder,
+    balance: a.balance,
+    status: a.status,
+    opened_at: iso(a.opened_at),
+    max_score: a.max_score,
+    open_alerts: s.alerts.filter(
+      (x) => x.account === a.id && x.status === "open",
+    ).length,
+    txn_count: s.txns.filter((x) => x.from === a.id || x.to === a.id).length,
+  }
+}
+
+function reviewCase(s: MockState, a: MockApp): ReviewCase {
+  const u = s.users.find((x) => x.id === a.user_id)
+  if (!a.decision) fail(404, "Not submitted")
+  return {
+    id: a.id,
+    applicant: {
+      id: a.user_id,
+      full_name: u?.full_name ?? "",
+      email: u?.email ?? "",
+      masked_id: maskId(a.id_number),
+    },
+    status: a.status,
+    opened_at: iso(a.submitted_at ?? a.opened_at),
+    images: [
+      {
+        label: "Mặt trước CCCD",
+        src:
+          getImage(a.images.front) ??
+          specimen(`${a.id}-f`, "front", a.fields ?? []),
+      },
+      {
+        label: "Mặt sau CCCD",
+        src:
+          getImage(a.images.back) ??
+          specimen(`${a.id}-b`, "back", a.fields ?? []),
+      },
+      {
+        label: "Ảnh khuôn mặt",
+        src: getImage(a.images.selfie) ?? specimen(`${a.id}-s`, "selfie", []),
+      },
+    ],
+    fields: a.fields ?? [],
+    results: a.results,
+    decision: a.decision as NonNullable<MockApp["decision"]>,
+    explanation: a.explanation,
+    reviewer_decision: a.reviewer,
+  }
+}
+
+function amlAlert(s: MockState, a: MockAlert): AmlAlert {
+  const acc = s.accounts.find((x) => x.id === a.account) as MockAccount
+  return {
+    id: a.id,
+    account: summary(s, acc),
+    score: a.score,
+    threshold: THRESHOLD,
+    opened_at: iso(a.opened_at),
+    window: { from: iso(a.from), to: iso(a.to) },
+    rules: a.rules,
+    shap: a.shap,
+    transactions: s.txns.filter((x) => a.txns.includes(x.id)).map(txn),
+    note: a.note,
+    status: a.status,
+    decision: a.decision ? { ...a.decision, at: iso(a.decision.at) } : null,
+  }
+}
+
+/** A photo from the camera, shrunk so the reviewer's tab (another tab, same storage) can show it. */
+async function thumbnail(blob: Blob): Promise<string | null> {
+  try {
+    const bmp = await createImageBitmap(blob)
+    const scale = Math.min(1, 720 / Math.max(bmp.width, bmp.height))
+    const c = document.createElement("canvas")
+    c.width = Math.round(bmp.width * scale)
+    c.height = Math.round(bmp.height * scale)
+    c.getContext("2d")?.drawImage(bmp, 0, 0, c.width, c.height)
+    return c.toDataURL("image/jpeg", 0.72)
+  } catch {
+    return null
+  }
+}
+
+const formFile = (body: unknown, name: string) =>
+  body instanceof FormData ? (body.get(name) as Blob | null) : null
+
+// ------------------------------------------------------------------ routes
+
+const routes: [string, string, Handler][] = [
+  // auth (generated client)
+  [
+    "POST",
+    "/api/v1/login/access-token",
+    ({ body }) => {
+      const form =
+        body instanceof URLSearchParams
+          ? body
+          : new URLSearchParams(String(body))
+      const email = (form.get("username") ?? "").trim().toLowerCase()
+      const u =
+        world().users.find((x) => x.email === email) ??
+        fail(400, "Incorrect email or password")
+      return { access_token: `mock:${u.id}`, token_type: "bearer" }
+    },
+  ],
+  ["POST", "/api/v1/login/test-token", (r) => publicUser(needUser(r))],
+  ["GET", "/api/v1/users/me", (r) => publicUser(needUser(r))],
+  [
+    "PATCH",
+    "/api/v1/users/me",
+    (r) =>
+      mutate((s) => {
+        const u = s.users.find((x) => x.id === needUser(r).id) as MockUser
+        Object.assign(u, r.body as object)
+        return publicUser(u)
+      }),
+  ],
+  [
+    "PATCH",
+    "/api/v1/users/me/password",
+    () => ({ message: "Password updated successfully" }),
+  ],
+  [
+    "POST",
+    "/api/v1/users/signup",
+    ({ body }) =>
+      mutate((s) => {
+        const b = body as { email: string; full_name?: string }
+        const email = b.email.trim().toLowerCase()
+        if (s.users.some((x) => x.email === email))
+          fail(400, "The user with this email already exists in the system")
+        const u: MockUser = {
+          id: nextId(s, "u-", 3),
+          email,
+          full_name: b.full_name ?? "",
+          role: "applicant",
+          is_superuser: false,
+          created_at: iso(tick(s)),
+        }
+        s.users.push(u)
+        log(
+          s,
+          "applicant",
+          `${u.full_name || email} tạo tài khoản và đồng ý điều khoản.`,
+        )
+        return publicUser(u)
+      }),
+  ],
+  [
+    "GET",
+    "/api/v1/users/",
+    (r) => {
+      needStaff(r)
+      const data = world().users.map(publicUser)
+      return { data, count: data.length }
+    },
+  ],
+
+  // captures (generated client)
+  [
+    "POST",
+    "/api/v1/captures/card/:side",
+    async (r) => {
+      const u = needUser(r)
+      const img = formFile(r.body, "image")
+      const thumb = img ? await thumbnail(img) : null
+      return mutate((s) => {
+        const app = appFor(s, u.id)
+        const a = app && app.status === "collecting" ? app : startApp(s, u)
+        const key = `${a.id}-${r.params.side}`
+        if (thumb) putImage(key, thumb)
+        a.images[r.params.side as "front" | "back"] = key
+        captured(s, a)
+        return { capture_id: `cap-${key}`, kind: `card_${r.params.side}` }
+      })
+    },
+  ],
+  [
+    "POST",
+    "/api/v1/captures/liveness/sessions",
+    (r) =>
+      mutate((s) => {
+        const u = needUser(r)
+        const nonce = crypto.randomUUID()
+        s.sessions[nonce] = u.id
+        const pool = ["turn_left", "turn_right", "look_up"]
+        const challenge = pool
+          .sort(() => Math.random() - 0.5)
+          .map((action) => ({ action, gap_ms: 400 }))
+        return { nonce, challenge, cap_ms: 20_000 }
+      }),
+  ],
+  [
+    "POST",
+    "/api/v1/captures/liveness/sessions/:nonce",
+    async (r) => {
+      const u = needUser(r)
+      const still = formFile(r.body, "still")
+      const thumb = still ? await thumbnail(still) : null
+      return mutate((s) => {
+        if (s.sessions[r.params.nonce] !== u.id)
+          fail(400, { code: "LIVENESS_SESSION_INVALID" })
+        delete s.sessions[r.params.nonce]
+        const a = appFor(s, u.id) ?? startApp(s, u)
+        const key = `${a.id}-selfie`
+        if (thumb) putImage(key, thumb)
+        a.images.selfie = key
+        return { capture_id: `cap-${key}`, kind: "liveness" }
+      })
+    },
+  ],
+
+  // the applicant (api/ekyc.ts)
+  [
+    "GET",
+    "/api/v1/onboarding/me",
+    (r) => myApplication(appFor(world(), needUser(r).id)),
+  ],
+  [
+    "PATCH",
+    "/api/v1/onboarding/me/fields",
+    (r) =>
+      mutate((s) => {
+        const a = appFor(s, needUser(r).id) ?? fail(404, "No application")
+        const edits = (r.body as { fields: { key: string; value: string }[] })
+          .fields
+        for (const e of edits) {
+          const f = a.fields?.find((x) => x.key === e.key)
+          if (f) f.value = e.value.trim()
+        }
+        return myApplication(a)
+      }),
+  ],
+  [
+    "POST",
+    "/api/v1/onboarding/me/submit",
+    (r) =>
+      mutate((s) => {
+        const a = appFor(s, needUser(r).id) ?? fail(404, "No application")
+        if (a.status !== "collecting") return myApplication(a)
+        if (!a.images.front || !a.images.back || !a.images.selfie)
+          fail(409, "Captures missing")
+        submit(s, a)
+        return myApplication(a)
+      }),
+  ],
+  [
+    "POST",
+    "/api/v1/onboarding/me/restart",
+    (r) => mutate((s) => myApplication(startApp(s, needUser(r)))),
+  ],
+  [
+    "GET",
+    "/api/v1/me/account",
+    (r) => {
+      const s = world()
+      const a = s.accounts.find((x) => x.user_id === needUser(r).id)
+      return a
+        ? {
+            id: a.id,
+            number: a.number,
+            holder: a.holder,
+            balance: a.balance,
+            status: a.status,
+            opened_at: iso(a.opened_at),
+          }
+        : null
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/me/transactions",
+    (r) => {
+      const s = world()
+      const a = s.accounts.find((x) => x.user_id === needUser(r).id)
+      if (!a) return []
+      return s.txns
+        .filter((x) => x.from === a.id || x.to === a.id)
+        .reverse()
+        .slice(0, 100)
+        .map((x): MyTransaction => {
+          const inbound = x.to === a.id
+          const other = s.accounts.find(
+            (o) => o.id === (inbound ? x.from : x.to),
+          )
+          return {
+            ...txn(x),
+            direction: inbound ? "in" : "out",
+            counterparty:
+              other?.holder ??
+              (inbound ? "Nạp từ ngân hàng khác" : "Chuyển ra ngân hàng khác"),
+          }
+        })
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/me/payees",
+    (r) => {
+      const a = world().accounts.find(
+        (x) => x.number === r.query.number?.replace(/\s/g, ""),
+      )
+      return a ? { number: a.number, holder: a.holder } : null
+    },
+  ],
+  [
+    "POST",
+    "/api/v1/me/transfers",
+    (r) =>
+      mutate((s) => {
+        const me =
+          s.accounts.find((x) => x.user_id === needUser(r).id) ??
+          fail(404, "No account")
+        if (me.status === "locked") fail(403, { code: "ACCOUNT_LOCKED" })
+        const b = r.body as { to: string; amount: number; note: string }
+        const to =
+          s.accounts.find((x) => x.number === b.to.replace(/\s/g, "")) ??
+          fail(404, { code: "PAYEE_NOT_FOUND" })
+        if (b.amount > me.balance) fail(400, { code: "INSUFFICIENT_FUNDS" })
+        const t = pushTxn(s, {
+          at: tick(s),
+          from: me.id,
+          to: to.id,
+          amount: b.amount,
+          channel: "transfer",
+          note: b.note,
+        })
+        evaluate(s, t.at - 60 * 60_000, t.at + 1, me.id)
+        return { ...txn(t), direction: "out", counterparty: to.holder }
+      }),
+  ],
+
+  // staff
+  [
+    "GET",
+    "/api/v1/review/queue",
+    (r) => {
+      needStaff(r)
+      const s = world()
+      const kyc: QueueItem[] = s.apps
+        .filter((a) => a.decision && (a.status === "in_review" || a.reviewer))
+        .map((a) => {
+          const u = s.users.find((x) => x.id === a.user_id)
+          return {
+            kind: "kyc",
+            id: a.id,
+            title: u?.full_name ?? a.id,
+            subtitle: "Mở tài khoản",
+            outcome: a.decision?.outcome ?? null,
+            score: null,
+            opened_at: iso(a.submitted_at ?? a.opened_at),
+            status: a.status === "in_review" ? "open" : "decided",
+          }
+        })
+      const aml: QueueItem[] = s.alerts.map((a) => {
+        const acc = s.accounts.find((x) => x.id === a.account)
+        return {
+          kind: "aml",
+          id: a.id,
+          title: acc?.holder ?? a.account,
+          subtitle: "Cảnh báo rửa tiền",
+          outcome: null,
+          score: a.score,
+          opened_at: iso(a.opened_at),
+          status: a.status,
+        }
+      })
+      return [...kyc, ...aml].sort((a, b) =>
+        b.opened_at.localeCompare(a.opened_at),
+      )
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/review/cases/:id",
+    (r) => {
+      needStaff(r)
+      const s = world()
+      return reviewCase(
+        s,
+        s.apps.find((a) => a.id === r.params.id) ?? fail(404, "Case not found"),
+      )
+    },
+  ],
+  [
+    "POST",
+    "/api/v1/review/cases/:id/decision",
+    (r) =>
+      mutate((s) => {
+        const u = needStaff(r)
+        const a =
+          s.apps.find((x) => x.id === r.params.id) ??
+          fail(404, "Case not found")
+        if (a.status !== "in_review") fail(409, "Already decided")
+        const b = r.body as {
+          action: "approve" | "reject" | "request_documents"
+          reason: string | null
+        }
+        decideApp(s, a, b.action, b.reason, u.full_name)
+        return reviewCase(s, a)
+      }),
+  ],
+  [
+    "GET",
+    "/api/v1/aml/alerts/:id",
+    (r) => {
+      needStaff(r)
+      const s = world()
+      return amlAlert(
+        s,
+        s.alerts.find((a) => a.id === r.params.id) ??
+          fail(404, "Alert not found"),
+      )
+    },
+  ],
+  [
+    "POST",
+    "/api/v1/aml/alerts/:id/decision",
+    (r) =>
+      mutate((s) => {
+        const u = needStaff(r)
+        const a =
+          s.alerts.find((x) => x.id === r.params.id) ??
+          fail(404, "Alert not found")
+        if (a.status !== "open") fail(409, "Already decided")
+        const b = r.body as {
+          action: "dismiss" | "watch" | "lock"
+          note: string | null
+        }
+        decideAlert(s, a, b.action, b.note, u.full_name)
+        return amlAlert(s, a)
+      }),
+  ],
+  [
+    "GET",
+    "/api/v1/aml/accounts/names",
+    (r) => {
+      needStaff(r)
+      return Object.fromEntries(
+        world().accounts.map((a) => [
+          a.id,
+          { holder: a.holder, number: a.number },
+        ]),
+      )
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/aml/accounts",
+    (r) => {
+      needStaff(r)
+      const s = world()
+      const q = (r.query.q ?? "").toLowerCase().trim()
+      const st = r.query.status ?? "all"
+      let items = s.accounts.map((a) => summary(s, a))
+      if (q)
+        items = items.filter(
+          (a) =>
+            a.holder.toLowerCase().includes(q) ||
+            a.number.includes(q.replace(/\s/g, "")),
+        )
+      if (st === "active" || st === "locked")
+        items = items.filter((a) => a.status === st)
+      if (st === "alert") items = items.filter((a) => a.open_alerts > 0)
+      const key = (r.query.sort ?? "max_score") as keyof AccountSummary
+      const dir = r.query.dir === "asc" ? 1 : -1
+      items.sort((a, b) => {
+        const x = a[key] ?? -1
+        const y = b[key] ?? -1
+        return (x > y ? 1 : x < y ? -1 : 0) * dir
+      })
+      return { items, total: items.length }
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/aml/accounts/:id",
+    (r) => {
+      needStaff(r)
+      const s = world()
+      const a =
+        s.accounts.find((x) => x.id === r.params.id) ??
+        fail(404, "Account not found")
+      return {
+        account: summary(s, a),
+        transactions: s.txns
+          .filter((x) => x.from === a.id || x.to === a.id)
+          .reverse()
+          .slice(0, 60)
+          .map(txn),
+        alerts: s.alerts.filter((x) => x.account === a.id).map((x) => x.id),
+      }
+    },
+  ],
+  [
+    "POST",
+    "/api/v1/aml/accounts/:id/unlock",
+    (r) =>
+      mutate((s) => {
+        needStaff(r)
+        const a =
+          s.accounts.find((x) => x.id === r.params.id) ??
+          fail(404, "Account not found")
+        a.status = "active"
+        log(s, "reviewer", `Mở khoá tài khoản ${a.number}.`, {
+          kind: "account",
+          id: a.id,
+        })
+        return summary(s, a)
+      }),
+  ],
+  [
+    "GET",
+    "/api/v1/aml/transactions",
+    (r) => {
+      needStaff(r)
+      const s = world()
+      const inAlert = new Map<string, string>()
+      for (const a of s.alerts) for (const t of a.txns) inAlert.set(t, a.id)
+      const q = (r.query.q ?? "").toLowerCase().trim()
+      const holder = (id: string | null) =>
+        (id
+          ? (s.accounts.find((a) => a.id === id)?.holder ?? "")
+          : "ngân hàng khác"
+        ).toLowerCase()
+      let items = s.txns.map((t) => ({
+        ...txn(t),
+        alert: inAlert.get(t.id) ?? null,
+      }))
+      if (r.query.flagged === "true") items = items.filter((t) => t.alert)
+      if (r.query.channel)
+        items = items.filter((t) => t.channel === r.query.channel)
+      if (r.query.min)
+        items = items.filter((t) => t.amount >= Number(r.query.min))
+      if (r.query.account)
+        items = items.filter(
+          (t) => t.from === r.query.account || t.to === r.query.account,
+        )
+      if (q)
+        items = items.filter(
+          (t) =>
+            t.id.toLowerCase().includes(q) ||
+            t.note.toLowerCase().includes(q) ||
+            holder(t.from).includes(q) ||
+            holder(t.to).includes(q),
+        )
+      const dir = r.query.dir === "asc" ? 1 : -1
+      items.sort(
+        (a, b) =>
+          (r.query.sort === "amount"
+            ? a.amount - b.amount
+            : a.at.localeCompare(b.at)) * dir,
+      )
+      const total = items.length
+      return { items: items.slice(0, Number(r.query.limit ?? 200)), total }
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/audit/log",
+    (r) => {
+      needStaff(r)
+      const q = (r.query.q ?? "").toLowerCase()
+      return world()
+        .log.filter(
+          (l) =>
+            (!r.query.actor || l.actor === r.query.actor) &&
+            (!q || l.text.toLowerCase().includes(q)),
+        )
+        .slice(-400)
+        .reverse()
+        .map((l) => ({ ...l, at: iso(l.at) }))
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/aml/model",
+    () => ({
+      name: "AML-1",
+      version: "r02",
+      threshold: THRESHOLD,
+      pr_auc: 0.517,
+      recall: 0.542,
+      false_alarm_rate: 0.001,
+    }),
+  ],
+]
+
+const compiled = routes.map(([method, pattern, handler]) => {
+  const keys: string[] = []
+  const re = new RegExp(
+    `^${pattern.replace(/:(\w+)/g, (_, k) => {
+      keys.push(k)
+      return "([^/]+)"
+    })}/?$`,
+  )
+  return { method, re, keys, handler }
+})
+
+function currentUser(config: InternalAxiosRequestConfig) {
+  const h = AxiosHeaders.from(config.headers)
+  const token = String(h.get("Authorization") ?? "").replace(/^Bearer /, "")
+  return token.startsWith("mock:")
+    ? (world().users.find((u) => `mock:${u.id}` === token) ?? null)
+    : null
+}
+
+export const mockAdapter: AxiosAdapter = async (config) => {
+  const url = new URL(config.url ?? "", "http://mock")
+  const method = (config.method ?? "get").toUpperCase()
+  const query: Record<string, string> = Object.fromEntries(url.searchParams)
+  for (const [k, v] of Object.entries(config.params ?? {}))
+    if (v !== undefined && v !== null && v !== "") query[k] = String(v)
+  let body = config.data
+  if (typeof body === "string") {
+    try {
+      body = JSON.parse(body)
+    } catch {
+      // form-encoded: leave as text
+    }
+  }
+  await new Promise((r) => setTimeout(r, 120 + Math.random() * 180))
+  const respond = (status: number, data: unknown): AxiosResponse => ({
+    data,
+    status,
+    statusText: String(status),
+    headers: {},
+    config,
+  })
+  for (const route of compiled) {
+    if (route.method !== method) continue
+    const m = url.pathname.match(route.re)
+    if (!m) continue
+    const params = Object.fromEntries(
+      route.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]),
+    )
+    try {
+      const data = await route.handler({
+        method,
+        path: url.pathname,
+        params,
+        query,
+        body,
+        user: currentUser(config),
+      })
+      return respond(200, data ?? null)
+    } catch (err) {
+      if (!(err instanceof HttpError)) throw err
+      const res = respond(err.status, { detail: err.detail })
+      throw new AxiosError(
+        `Request failed with status code ${err.status}`,
+        String(err.status),
+        config,
+        null,
+        res,
+      )
+    }
+  }
+  const res = respond(404, {
+    detail: `Mock: no route for ${method} ${url.pathname}`,
+  })
+  throw new AxiosError("Not found", "404", config, null, res)
+}

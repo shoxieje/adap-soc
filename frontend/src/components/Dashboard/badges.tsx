@@ -1,10 +1,10 @@
+import type { CheckStatus, Outcome } from "@/api/types"
 import { cn } from "@/lib/utils"
-import type { CheckStatus, Outcome } from "@/mocks/ekyc"
 
 const OUTCOME: Record<Outcome, { label: string; dot: string }> = {
-  GREEN: { label: "Green", dot: "bg-outcome-green" },
-  AMBER: { label: "Amber", dot: "bg-outcome-amber" },
-  RED: { label: "Red", dot: "bg-outcome-red" },
+  GREEN: { label: "Xanh", dot: "bg-outcome-green" },
+  AMBER: { label: "Vàng", dot: "bg-outcome-amber" },
+  RED: { label: "Đỏ", dot: "bg-outcome-red" },
 }
 
 /** The policy outcome: the only coloured thing in the interface, as a dot beside the word. */
@@ -19,14 +19,14 @@ export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
 }
 
 const STATUS: Record<CheckStatus, { label: string; className: string }> = {
-  pass: { label: "Pass", className: "text-muted-foreground" },
-  grey: { label: "Grey zone", className: "border border-dashed" },
-  fail: { label: "Fail", className: "border border-foreground" },
+  pass: { label: "Đạt", className: "text-muted-foreground" },
+  grey: { label: "Vùng xám", className: "border border-dashed" },
+  fail: { label: "Không đạt", className: "border border-foreground" },
   hard_fail: {
-    label: "Hard fail",
+    label: "Chặn",
     className: "bg-foreground text-background",
   },
-  error: { label: "Error", className: "text-muted-foreground line-through" },
+  error: { label: "Lỗi", className: "text-muted-foreground line-through" },
 }
 
 /** A check's status in black and white: the heavier the mark, the worse the result. */
@@ -47,7 +47,7 @@ export function StatusBadge({ status }: { status: CheckStatus }) {
 export function MockDataBadge() {
   return (
     <span className="rounded-md border border-dashed px-1.5 py-0.5 text-xs text-muted-foreground">
-      Sample data
+      Dữ liệu mẫu
     </span>
   )
 }

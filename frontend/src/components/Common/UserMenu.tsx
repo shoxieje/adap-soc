@@ -23,7 +23,7 @@ export function UserMenu() {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Account"
+          aria-label="Tài khoản"
           data-testid="user-menu"
           className="rounded-full border text-xs font-medium"
         >
@@ -39,9 +39,9 @@ export function UserMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/settings">Settings</Link>
+          <Link to="/settings">Cài đặt</Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={logout}>Log out</DropdownMenuItem>
+        <DropdownMenuItem onClick={logout}>Đăng xuất</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

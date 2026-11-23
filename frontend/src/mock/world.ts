@@ -1,0 +1,1211 @@
+// MOCK DATA, synthetic only: no real names, ID numbers or faces (AGENTS.md).
+// The whole mock backend in one place: the state, its persistence, the onboarding policy
+// stand-in and a small transaction world with the four AML rules, a score and alerts.
+// Numbers are illustrative except the model card (AML-1 r02, eval/results/report.md).
+
+import type {
+  AlertRule,
+  CardField,
+  CheckResult,
+  Decision,
+  Flag,
+  LogEntry,
+  Outcome,
+  ReviewerDecision,
+  RuleHit,
+  ShapItem,
+  Transaction,
+} from "@/api/types"
+
+// ------------------------------------------------------------------ state
+
+export interface MockUser {
+  id: string
+  email: string
+  full_name: string
+  role: "applicant" | "reviewer"
+  is_superuser: boolean
+  created_at: string
+}
+
+export interface MockApp {
+  id: string
+  user_id: string
+  status: "collecting" | "in_review" | "verified" | "rejected"
+  opened_at: number
+  submitted_at: number | null
+  images: { front?: string; back?: string; selfie?: string } // image keys
+  id_number: string
+  fields: CardField[] | null
+  results: CheckResult[]
+  decision: Decision | null
+  explanation: string
+  reviewer: ReviewerDecision | null
+  message: string | null
+}
+
+export interface MockAccount {
+  id: string
+  user_id: string | null
+  number: string
+  holder: string
+  balance: number
+  status: "active" | "locked"
+  opened_at: number
+  pattern: Pattern | null // set on accounts the world makes launder; never shown to staff
+  max_score: number | null
+}
+
+export interface MockTxn extends Omit<Transaction, "at"> {
+  at: number
+}
+
+export interface MockAlert {
+  id: string
+  account: string
+  score: number
+  opened_at: number
+  from: number
+  to: number
+  rules: AlertRule[]
+  shap: ShapItem[]
+  txns: string[]
+  note: string
+  status: "open" | "decided"
+  decision: {
+    action: "dismiss" | "watch" | "lock"
+    note: string | null
+    by: string
+    at: number
+  } | null
+}
+
+export interface MockLog extends Omit<LogEntry, "at"> {
+  at: number
+}
+
+type Pattern = "fan_in" | "fan_out" | "burst" | "pass_through"
+type Pending = Omit<MockTxn, "id">
+
+export interface MockState {
+  v: 3
+  clock: number
+  lastEval: number
+  users: MockUser[]
+  apps: MockApp[]
+  accounts: MockAccount[]
+  txns: MockTxn[]
+  pending: Pending[]
+  alerts: MockAlert[]
+  log: MockLog[]
+  sessions: Record<string, string> // liveness nonce -> user id
+  settings: { nextOutcome: "auto" | Outcome }
+  seq: number
+}
+
+const KEY = "ekyc-mock-state"
+const IMG = "ekyc-mock-img:"
+const HOUR = 3_600_000
+const MIN = 60_000
+export const THRESHOLD = 0.583
+export const POLICY_VERSION = "v1-draft+mock"
+
+let state: MockState | null = null
+const listeners = new Set<() => void>()
+
+export function onChange(fn: () => void) {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+
+function load(): MockState | null {
+  try {
+    const raw = localStorage.getItem(KEY)
+    const s = raw ? (JSON.parse(raw) as MockState) : null
+    return s?.v === 3 ? s : null
+  } catch {
+    return null
+  }
+}
+
+function save(s: MockState) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s))
+  } catch {
+    // storage full or blocked: the mock keeps working in memory
+  }
+}
+
+export function world(): MockState {
+  if (!state) {
+    state = load()
+    if (!state) {
+      // Saved at once, so a reload or a second tab sees the same people and money.
+      state = seed()
+      save(state)
+    }
+  }
+  return state
+}
+
+/** Every write goes through here: re-read (another tab may have written), change, save. */
+export function mutate<T>(fn: (s: MockState) => T): T {
+  state = load() ?? world()
+  const out = fn(state)
+  save(state)
+  for (const l of listeners) l()
+  return out
+}
+
+// Another tab wrote: drop the cached copy so the next read sees it.
+window.addEventListener("storage", (e) => {
+  if (e.key === KEY) {
+    state = load()
+    for (const l of listeners) l()
+  }
+})
+
+export function reset() {
+  for (const k of Object.keys(localStorage))
+    if (k.startsWith(IMG)) localStorage.removeItem(k)
+  state = seed()
+  save(state)
+  for (const l of listeners) l()
+}
+
+export function putImage(key: string, dataUrl: string) {
+  try {
+    localStorage.setItem(IMG + key, dataUrl)
+  } catch {
+    // too big for storage: the reviewer sees the placeholder
+  }
+}
+export const getImage = (key?: string) =>
+  key ? localStorage.getItem(IMG + key) : null
+
+// ------------------------------------------------------------------ helpers
+
+const R = Math.random
+const ri = (a: number, b: number) => a + Math.floor(R() * (b - a + 1))
+const pick = <T>(a: readonly T[]) => a[Math.floor(R() * a.length)]
+const shuffle = <T>(a: T[]) => {
+  const b = a.slice()
+  for (let i = b.length - 1; i > 0; i--) {
+    const j = Math.floor(R() * (i + 1))
+    ;[b[i], b[j]] = [b[j], b[i]]
+  }
+  return b
+}
+const gauss = () => {
+  let u = 0
+  let v = 0
+  while (!u) u = R()
+  while (!v) v = R()
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+}
+export const nextId = (s: MockState, prefix: string, width = 4) =>
+  `${prefix}${String(++s.seq).padStart(width, "0")}`
+const vndShort = (n: number) =>
+  n >= 1e9
+    ? `${(n / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tỷ`
+    : n >= 1e6
+      ? `${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} triệu`
+      : `${Math.round(n / 1e3).toLocaleString("vi-VN")} nghìn`
+const hhmm = (t: number) =>
+  new Date(t).toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+const ddmm = (t: number) =>
+  new Date(t).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })
+
+export function log(
+  s: MockState,
+  actor: LogEntry["actor"],
+  text: string,
+  ref: LogEntry["ref"] = null,
+  at = s.clock,
+) {
+  s.log.push({ id: nextId(s, "L", 6), at, actor, text, ref })
+  if (s.log.length > 600) s.log.splice(0, s.log.length - 600)
+}
+
+/** The clock moves at least as fast as real time, and never backwards. */
+export function tick(s: MockState) {
+  s.clock = Math.max(s.clock + MIN, Date.now())
+  return s.clock
+}
+
+// ------------------------------------------------------------------ synthetic people
+
+const HO = [
+  "Nguyễn",
+  "Trần",
+  "Lê",
+  "Phạm",
+  "Hoàng",
+  "Phan",
+  "Vũ",
+  "Võ",
+  "Đặng",
+  "Bùi",
+  "Đỗ",
+  "Hồ",
+  "Ngô",
+  "Dương",
+  "Lý",
+]
+const DEM = [
+  "Văn",
+  "Thị",
+  "Minh",
+  "Ngọc",
+  "Thu",
+  "Đức",
+  "Thanh",
+  "Quốc",
+  "Bảo",
+  "Hữu",
+  "Khánh",
+  "Gia",
+]
+const TEN = [
+  "An",
+  "Bình",
+  "Châu",
+  "Dũng",
+  "Giang",
+  "Hà",
+  "Hải",
+  "Hạnh",
+  "Hiếu",
+  "Huy",
+  "Hương",
+  "Khang",
+  "Khoa",
+  "Lan",
+  "Linh",
+  "Long",
+  "Mai",
+  "My",
+  "Nam",
+  "Ngân",
+  "Phúc",
+  "Quân",
+  "Quỳnh",
+  "Sơn",
+  "Tâm",
+  "Thảo",
+  "Trang",
+  "Trung",
+  "Tuấn",
+  "Vy",
+  "Yến",
+]
+const PLACES = [
+  "Hà Nội",
+  "Hải Phòng",
+  "Nam Định",
+  "Thanh Hoá",
+  "Nghệ An",
+  "Huế",
+  "Đà Nẵng",
+  "Bình Định",
+  "Khánh Hoà",
+  "Lâm Đồng",
+  "TP. Hồ Chí Minh",
+  "Cần Thơ",
+]
+
+export const randomName = () => `${pick(HO)} ${pick(DEM)} ${pick(TEN)}`
+// Synthetic numbers start 000 0..: no province code, so never a real CCCD.
+const randomIdNumber = () =>
+  `0000${ri(9, 9)}${String(ri(0, 9_999_999)).padStart(7, "0")}`
+const accountNumber = () =>
+  `${ri(1, 9)}${String(ri(0, 999_999_999)).padStart(9, "0")}`
+export const maskId = (id: string) => `•••••••••${id.slice(-3)}`
+
+function readFields(fullName: string, idNumber: string): CardField[] {
+  const year = ri(1970, 2004)
+  const f = (key: CardField["key"], label: string, v: string): CardField => ({
+    key,
+    label,
+    read: v,
+    value: v,
+  })
+  return [
+    f("id_number", "Số CCCD", idNumber),
+    f("full_name", "Họ và tên", fullName.toUpperCase()),
+    f(
+      "date_of_birth",
+      "Ngày sinh",
+      `${String(ri(1, 28)).padStart(2, "0")}/${String(ri(1, 12)).padStart(2, "0")}/${year}`,
+    ),
+    f("sex", "Giới tính", R() < 0.5 ? "Nam" : "Nữ"),
+    f("home", "Quê quán", pick(PLACES)),
+    f("address", "Nơi thường trú", `${ri(1, 200)} đường Mẫu, ${pick(PLACES)}`),
+    f("expiry", "Có giá trị đến", `01/01/${2031 + ri(0, 14)}`),
+  ]
+}
+
+// ------------------------------------------------------------------ onboarding policy (stand-in)
+
+export const CHECKS: { name: string; label: string }[] = [
+  { name: "quality_gate", label: "Ảnh đạt chất lượng" },
+  { name: "ocr", label: "Đọc chữ trên thẻ (OCR)" },
+  { name: "cccd_rules", label: "Quy tắc số CCCD" },
+  { name: "forgery", label: "Giả mạo giấy tờ" },
+  { name: "blacklist", label: "Danh sách đen" },
+  { name: "face_match", label: "Khớp khuôn mặt" },
+  { name: "liveness", label: "Người thật" },
+  { name: "deepfake", label: "Video giả (deepfake)" },
+  { name: "duplicate_face", label: "Khuôn mặt trùng hồ sơ khác" },
+  { name: "attempt_pattern", label: "Số lần thử bất thường" },
+]
+
+const PASSING: Record<
+  string,
+  Omit<CheckResult, "check" | "status" | "reasons">
+> = {
+  quality_gate: {
+    score: 0.91,
+    direction: "higher_is_safer",
+    threshold: 0.6,
+    grey_zone: null,
+  },
+  ocr: {
+    score: 0.94,
+    direction: "higher_is_safer",
+    threshold: 0.8,
+    grey_zone: [0.75, 0.85],
+  },
+  cccd_rules: {
+    score: null,
+    direction: "higher_is_safer",
+    threshold: null,
+    grey_zone: null,
+  },
+  forgery: {
+    score: 0.08,
+    direction: "higher_is_riskier",
+    threshold: 0.5,
+    grey_zone: [0.4, 0.6],
+  },
+  blacklist: {
+    score: 0.12,
+    direction: "higher_is_riskier",
+    threshold: 0.85,
+    grey_zone: [0.75, 0.9],
+  },
+  face_match: {
+    score: 0.82,
+    direction: "higher_is_safer",
+    threshold: 0.6,
+    grey_zone: [0.55, 0.65],
+  },
+  liveness: {
+    score: 0.95,
+    direction: "higher_is_safer",
+    threshold: 0.7,
+    grey_zone: [0.65, 0.75],
+  },
+  deepfake: {
+    score: 0.05,
+    direction: "higher_is_riskier",
+    threshold: 0.5,
+    grey_zone: [0.4, 0.6],
+  },
+  duplicate_face: {
+    score: 0.21,
+    direction: "higher_is_riskier",
+    threshold: 0.7,
+    grey_zone: [0.65, 0.75],
+  },
+  attempt_pattern: {
+    score: 0.1,
+    direction: "higher_is_riskier",
+    threshold: 0.6,
+    grey_zone: null,
+  },
+}
+
+interface Scenario {
+  outcome: Outcome
+  check: string
+  score: number
+  status: CheckResult["status"]
+  reason: string
+  rule: string
+  flag: Flag
+  explanation: string
+}
+
+const SCENARIOS: Scenario[] = [
+  {
+    outcome: "AMBER",
+    check: "face_match",
+    score: 0.58,
+    status: "grey",
+    reason: "FACE_SCORE_IN_GREY_ZONE",
+    rule: "R3",
+    flag: "FACE_MISMATCH",
+    explanation:
+      "Điểm khớp khuôn mặt là 0,58, nằm trong vùng chưa chắc chắn 0,55–0,65 quanh ngưỡng 0,60, nên chính sách chuyển hồ sơ cho người duyệt (quy tắc R3). Chín bước còn lại đều đạt. Nên so ảnh khuôn mặt với ảnh trên thẻ bằng mắt.",
+  },
+  {
+    outcome: "AMBER",
+    check: "deepfake",
+    score: 0.57,
+    status: "grey",
+    reason: "DEEPFAKE_SCORE_IN_GREY_ZONE",
+    rule: "R2b",
+    flag: "DEEPFAKE_SUSPECTED",
+    explanation:
+      "Điểm video giả là 0,57, trong vùng chưa chắc chắn 0,40–0,60. Bước này chỉ báo cáo, nên chỉ có thể đưa hồ sơ sang AMBER chứ không thành RED (quy tắc R2b). Các bước khác đều đạt.",
+  },
+  {
+    outcome: "RED",
+    check: "forgery",
+    score: 0.92,
+    status: "hard_fail",
+    reason: "RECAPTURE_SUSPECTED",
+    rule: "R1",
+    flag: "FORGED_DOCUMENT",
+    explanation:
+      "Điểm giả mạo giấy tờ của mặt trước là 0,92, cao hơn ngưỡng 0,50: có dấu hiệu chụp lại từ màn hình hoặc bản in (quy tắc R1). Các bước kiểm tra khuôn mặt đều đạt.",
+  },
+  {
+    outcome: "RED",
+    check: "duplicate_face",
+    score: 0.91,
+    status: "hard_fail",
+    reason: "FACE_ON_OTHER_ID",
+    rule: "R1",
+    flag: "DUPLICATE_IDENTITY",
+    explanation:
+      "Khuôn mặt khớp 0,91 với một hồ sơ khác đã mở bằng số CCCD khác, cao hơn ngưỡng 0,70. Có thể một người dùng nhiều giấy tờ (quy tắc R1). Nên mở hồ sơ kia để so.",
+  },
+]
+
+function runPolicy(
+  forced: "auto" | Outcome,
+): Pick<MockApp, "results" | "decision" | "explanation"> {
+  const outcome: Outcome =
+    forced !== "auto"
+      ? forced
+      : R() < 0.55
+        ? "GREEN"
+        : R() < 0.65
+          ? "AMBER"
+          : "RED"
+  const sc =
+    outcome === "GREEN"
+      ? null
+      : pick(SCENARIOS.filter((x) => x.outcome === outcome))
+  const results: CheckResult[] = CHECKS.map(({ name }) => ({
+    check: name,
+    ...PASSING[name],
+    status: "pass",
+    reasons: [],
+    ...(sc && sc.check === name
+      ? { score: sc.score, status: sc.status, reasons: [sc.reason] }
+      : {}),
+  }))
+  const trace: RuleHit[] = sc
+    ? [
+        {
+          rule: sc.rule,
+          inputs: { [sc.check]: sc.score, status: sc.status },
+          effect: sc.outcome,
+          flag: sc.flag,
+        },
+      ]
+    : []
+  return {
+    results,
+    decision: {
+      outcome,
+      decided_by: "policy",
+      rule_trace: trace,
+      flags: sc ? [sc.flag] : [],
+      policy_version: POLICY_VERSION,
+    },
+    explanation: sc
+      ? sc.explanation
+      : "Mười bước kiểm tra đều đạt. Chính sách tự duyệt hồ sơ (GREEN).",
+  }
+}
+
+export function appFor(s: MockState, userId: string) {
+  const mine = s.apps.filter((a) => a.user_id === userId)
+  return mine[mine.length - 1] ?? null
+}
+
+export function startApp(s: MockState, user: MockUser): MockApp {
+  const app: MockApp = {
+    id: nextId(s, "KYC-"),
+    user_id: user.id,
+    status: "collecting",
+    opened_at: tick(s),
+    submitted_at: null,
+    images: {},
+    id_number: randomIdNumber(),
+    fields: null,
+    results: [],
+    decision: null,
+    explanation: "",
+    reviewer: null,
+    message: null,
+  }
+  s.apps.push(app)
+  return app
+}
+
+export function captured(s: MockState, app: MockApp) {
+  if (app.images.front && app.images.back && !app.fields) {
+    const name =
+      s.users.find((u) => u.id === app.user_id)?.full_name || randomName()
+    app.fields = readFields(name, app.id_number)
+  }
+}
+
+export function submit(s: MockState, app: MockApp) {
+  Object.assign(app, runPolicy(s.settings.nextOutcome))
+  app.submitted_at = tick(s)
+  const user = s.users.find((u) => u.id === app.user_id)
+  const outcome = app.decision?.outcome
+  log(
+    s,
+    "policy",
+    `Hồ sơ ${app.id} (${user?.full_name}): ${outcome}${app.decision?.flags.length ? `, ${app.decision.flags.join(", ")}` : ""}.`,
+    { kind: "kyc", id: app.id },
+  )
+  if (outcome === "GREEN") {
+    app.status = "verified"
+    openAccount(s, app)
+  } else {
+    app.status = "in_review"
+    log(s, "agent", `Đã viết ghi chú cho ${app.id}. Chờ người duyệt.`, {
+      kind: "kyc",
+      id: app.id,
+    })
+  }
+}
+
+function openAccount(s: MockState, app: MockApp) {
+  const user = s.users.find((u) => u.id === app.user_id)
+  if (!user || s.accounts.some((a) => a.user_id === user.id)) return
+  const acc: MockAccount = {
+    id: nextId(s, "A", 5),
+    user_id: user.id,
+    number: accountNumber(),
+    holder: user.full_name,
+    balance: 0,
+    status: "active",
+    opened_at: s.clock,
+    pattern: null,
+    max_score: null,
+  }
+  s.accounts.push(acc)
+  pushTxn(s, {
+    at: s.clock,
+    from: null,
+    to: acc.id,
+    amount: 5_000_000,
+    channel: "deposit",
+    note: "Nạp tiền lần đầu",
+  })
+  log(s, "system", `Mở tài khoản ${acc.number} cho ${user.full_name}.`, {
+    kind: "account",
+    id: acc.id,
+  })
+}
+
+const REJECT_MESSAGE: Record<string, string> = {
+  "Ảnh không rõ": "Ảnh giấy tờ chưa đủ rõ để đọc thông tin.",
+  "Khuôn mặt không khớp": "Khuôn mặt chưa khớp với ảnh trên thẻ.",
+}
+
+export function decideApp(
+  s: MockState,
+  app: MockApp,
+  action: ReviewerDecision["action"],
+  reason: string | null,
+  by: string,
+) {
+  app.reviewer = { action, reason, by, at: new Date(tick(s)).toISOString() }
+  if (action === "approve") {
+    app.status = "verified"
+    app.message = null
+    openAccount(s, app)
+  } else if (action === "reject") {
+    app.status = "rejected"
+    // Generic on purpose: never say which risk check failed (FR-6, S-9).
+    app.message =
+      (reason && REJECT_MESSAGE[reason]) ??
+      "Hồ sơ chưa đáp ứng điều kiện mở tài khoản."
+  } else {
+    app.status = "rejected"
+    app.message = "Chúng tôi cần ảnh giấy tờ rõ hơn. Bạn hãy chụp lại."
+  }
+  const label = {
+    approve: "Duyệt",
+    reject: "Từ chối",
+    request_documents: "Yêu cầu thêm giấy tờ",
+  }[action]
+  log(
+    s,
+    "reviewer",
+    `${label} hồ sơ ${app.id}${reason ? `: ${reason}` : ""}.`,
+    { kind: "kyc", id: app.id },
+  )
+}
+
+// ------------------------------------------------------------------ transactions and AML
+
+export function pushTxn(s: MockState, t: Pending) {
+  const txn: MockTxn = {
+    ...t,
+    id: nextId(s, "GD", 6),
+    amount: Math.round(t.amount),
+  }
+  s.txns.push(txn)
+  const from = t.from ? s.accounts.find((a) => a.id === t.from) : null
+  const to = t.to ? s.accounts.find((a) => a.id === t.to) : null
+  if (from) from.balance = Math.max(0, from.balance - txn.amount)
+  if (to) to.balance += txn.amount
+  if (s.txns.length > 4000) s.txns.splice(0, s.txns.length - 4000)
+  return txn
+}
+
+const NOTES = [
+  "tiền ăn trưa",
+  "trả tiền nhà",
+  "gửi mẹ",
+  "tiền điện",
+  "mua hàng online",
+  "cà phê",
+  "góp quỹ lớp",
+  "trả nợ",
+  "tiền học",
+  "đi chợ",
+  "chia tiền ăn",
+  "quà sinh nhật",
+]
+const CHANNELS: Transaction["channel"][] = [
+  "transfer",
+  "transfer",
+  "transfer",
+  "qr",
+  "qr",
+  "card",
+]
+const HOUR_LOAD = [
+  0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.6, 0.9, 1.2, 1.3, 1.3, 1.4, 1.5, 1.3, 1.2,
+  1.2, 1.3, 1.4, 1.5, 1.5, 1.4, 1.1, 0.8, 0.4,
+]
+
+function others(s: MockState, a: MockAccount, k: number) {
+  return shuffle(
+    s.accounts.filter((x) => x.id !== a.id && x.status === "active"),
+  ).slice(0, k)
+}
+
+/** Schedules one laundering episode for `a` starting at `t0`. */
+function plan(s: MockState, a: MockAccount, t0: number) {
+  const P = s.pending
+  const m = (n: number) => t0 + n * MIN
+  if (a.pattern === "fan_in") {
+    const src = others(s, a, ri(3, 6))
+    let total = 0
+    src.forEach((x, i) => {
+      const amt = ri(9, 25) * 1e6 + ri(0, 9) * 1e5
+      total += amt
+      P.push({
+        at: m(i * ri(3, 8)),
+        from: x.id,
+        to: a.id,
+        amount: amt,
+        channel: "transfer",
+        note: "",
+      })
+    })
+    const dst = others(s, a, 1)[0]
+    P.push({
+      at: m(42 + ri(0, 10)),
+      from: a.id,
+      to: dst?.id ?? null,
+      amount: total * (0.92 + R() * 0.07),
+      channel: "transfer",
+      note: "",
+    })
+  } else if (a.pattern === "fan_out") {
+    const big = ri(50, 150) * 1e6
+    P.push({
+      at: m(0),
+      from: null,
+      to: a.id,
+      amount: big,
+      channel: "deposit",
+      note: "",
+    })
+    const dst = others(s, a, ri(5, 8))
+    let left = big * (0.9 + R() * 0.08)
+    dst.forEach((x, i) => {
+      const amt =
+        i === dst.length - 1
+          ? left
+          : Math.round(((left / (dst.length - i)) * (0.8 + R() * 0.4)) / 1e5) *
+            1e5
+      left -= amt
+      P.push({
+        at: m(6 + i * ri(3, 6)),
+        from: a.id,
+        to: x.id,
+        amount: amt,
+        channel: "transfer",
+        note: "",
+      })
+    })
+  } else if (a.pattern === "burst") {
+    P.push({
+      at: m(0),
+      from: null,
+      to: a.id,
+      amount: 80e6,
+      channel: "deposit",
+      note: "",
+    })
+    const dst = others(s, a, ri(2, 4))
+    const n = ri(10, 14)
+    for (let i = 0; i < n; i++)
+      P.push({
+        at: m(3 + i * ri(2, 4)),
+        from: a.id,
+        to: pick(dst).id,
+        amount: pick([5e6, 5e6, 10e6]),
+        channel: "qr",
+        note: "",
+      })
+  } else {
+    const src = others(s, a, 1)[0]
+    const amt = ri(30, 90) * 1e6
+    P.push({
+      at: m(0),
+      from: src?.id ?? null,
+      to: a.id,
+      amount: amt,
+      channel: src ? "transfer" : "deposit",
+      note: "",
+    })
+    const dst = others(s, a, ri(1, 2))
+    dst.forEach((x, i) => {
+      P.push({
+        at: m(12 + i * ri(5, 12)),
+        from: a.id,
+        to: x.id,
+        amount: (amt * (0.92 + R() * 0.13)) / dst.length,
+        channel: "transfer",
+        note: "",
+      })
+    })
+  }
+}
+
+/** Accounts the world makes launder, chosen at random; their episodes over the next 2 days. */
+export function plantLaunderers(s: MockState, share = 0.1, withinHours = 24) {
+  const pool = s.accounts.filter((a) => a.status === "active")
+  const bad = shuffle(pool).slice(
+    0,
+    Math.max(1, Math.round(pool.length * share)),
+  )
+  const patterns: Pattern[] = ["fan_in", "fan_out", "burst", "pass_through"]
+  bad.forEach((a, i) => {
+    a.pattern = patterns[i % 4]
+    // One or two episodes in the next `withinHours`, often in the small hours.
+    for (let e = 0; e < ri(1, 2); e++) {
+      let t = s.clock + ri(1, Math.max(2, withinHours - 1)) * HOUR
+      if (R() < 0.4) {
+        const night = new Date(t)
+        night.setHours(ri(0, 4), 0, 0, 0)
+        if (night.getTime() > s.clock) t = night.getTime()
+      }
+      plan(s, a, t + ri(0, 50) * MIN)
+    }
+  })
+  return bad.length
+}
+
+/** Moves the world forward `hours`: everyday payments, planned episodes, then the hourly checks. */
+export function simulate(s: MockState, hours: number) {
+  const t1 = s.clock + hours * HOUR
+  const active = s.accounts.filter((a) => a.status === "active")
+  for (let t = s.clock; t < t1; t += 10 * MIN) {
+    const lam = active.length * 0.03 * HOUR_LOAD[new Date(t).getHours()]
+    let k = 0
+    let p = Math.exp(-lam)
+    let c = p
+    const r = R()
+    while (r > c && k < 8) {
+      k++
+      p *= lam / k
+      c += p
+    }
+    for (let i = 0; i < k; i++) {
+      const a = pick(active)
+      const b = pick(active)
+      if (a === b) continue
+      const amt = Math.min(
+        2e7,
+        Math.max(2e4, Math.round(Math.exp(12.6 + gauss() * 0.9) / 1e3) * 1e3),
+      )
+      s.pending.push({
+        at: t + ri(0, 9) * MIN,
+        from: a.id,
+        to: b.id,
+        amount: amt,
+        channel: pick(CHANNELS),
+        note: pick(NOTES),
+      })
+    }
+  }
+  s.pending.sort((a, b) => a.at - b.at)
+  while (s.pending.length && s.pending[0].at < t1) {
+    const p = s.pending.shift() as Pending
+    const from = p.from ? s.accounts.find((a) => a.id === p.from) : null
+    if (from?.status === "locked") {
+      log(
+        s,
+        "system",
+        `Chặn lệnh chuyển ${vndShort(p.amount)} từ tài khoản đang khoá ${from.number}.`,
+        { kind: "account", id: from.id },
+        p.at,
+      )
+      continue
+    }
+    pushTxn(s, { ...p, at: Math.max(p.at, s.clock) })
+  }
+  s.clock = t1
+  while (s.lastEval + 30 * MIN <= s.clock) {
+    s.lastEval += 30 * MIN
+    evaluate(s, s.lastEval - HOUR, s.lastEval)
+  }
+}
+
+const FEATURES: Record<string, string> = {
+  in_n: "Số người gửi đến trong 1 giờ",
+  out_n: "Số người nhận trong 1 giờ",
+  n_out: "Số lần chuyển đi trong 1 giờ",
+  pass: "Tiền vào bao nhiêu, ra gần hết",
+  night: "Giao dịch lúc 0–5 giờ sáng",
+  fresh: "Tài khoản mở chưa đến 7 ngày",
+  round: "Số tiền tròn chẵn",
+}
+
+/** The four hard rules and the score for one account over [t0, t1). */
+export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
+  const window = s.txns.filter((x) => x.at >= t0 && x.at < t1)
+  const ids = new Set<string>()
+  for (const x of window) {
+    if (x.from) ids.add(x.from)
+    if (x.to) ids.add(x.to)
+  }
+  for (const id of ids) {
+    if (only && id !== only) continue
+    const acc = s.accounts.find((a) => a.id === id)
+    if (!acc) continue
+    const tx = window.filter((x) => x.from === id || x.to === id)
+    const ins = tx.filter((x) => x.to === id)
+    const outs = tx.filter((x) => x.from === id)
+    const sumIn = ins.reduce((a, x) => a + x.amount, 0)
+    const sumOut = outs.reduce((a, x) => a + x.amount, 0)
+    const ratio = sumIn ? sumOut / sumIn : 0
+    const f = {
+      in_n: new Set(ins.map((x) => x.from ?? "ext")).size,
+      out_n: new Set(outs.map((x) => x.to ?? "ext")).size,
+      n_out: outs.length,
+      pass: sumIn >= 10e6 && ratio >= 0.9 && ratio <= 1.1 ? 1 : 0,
+      night: tx.some((x) => new Date(x.at).getHours() < 5) ? 1 : 0,
+      fresh: s.clock - acc.opened_at < 7 * 24 * HOUR ? 1 : 0,
+      round:
+        outs.length >= 3 &&
+        outs.filter((x) => x.amount % 1e6 === 0).length / outs.length > 0.6
+          ? 1
+          : 0,
+    }
+    const rules: AlertRule[] = []
+    if (f.in_n >= 3)
+      rules.push({
+        code: "FAN_IN",
+        label: "Gom tiền",
+        detail: `${f.in_n} tài khoản chuyển vào trong 1 giờ`,
+      })
+    if (f.out_n >= 5)
+      rules.push({
+        code: "RAPID_FAN_OUT",
+        label: "Phân tán tiền nhanh",
+        detail: `chuyển cho ${f.out_n} tài khoản trong 1 giờ`,
+      })
+    if (f.n_out >= 10)
+      rules.push({
+        code: "BURST",
+        label: "Chuyển dồn dập",
+        detail: `${f.n_out} lần chuyển trong 1 giờ`,
+      })
+    if (f.pass)
+      rules.push({
+        code: "PASS_THROUGH",
+        label: "Chuyển tiếp",
+        detail: `nhận ${vndShort(sumIn)}, chuyển đi ${vndShort(sumOut)} (${Math.round(ratio * 100)}%) trong cùng giờ`,
+      })
+    const interesting =
+      rules.length > 0 || f.in_n >= 2 || f.out_n >= 3 || f.n_out >= 4
+    if (!interesting) continue
+    if (rules.length)
+      log(
+        s,
+        "rule",
+        `${rules.map((r) => r.label).join(", ")}: tài khoản ${acc.number} (${rules.map((r) => r.detail).join("; ")}).`,
+        { kind: "account", id },
+        t1,
+      )
+    const c: Record<string, number> = {
+      in_n: 0.9 * Math.max(0, f.in_n - 2),
+      out_n: 0.8 * Math.max(0, f.out_n - 2),
+      n_out: 0.25 * Math.max(0, f.n_out - 3),
+      pass: 2.4 * f.pass,
+      night: 0.8 * f.night,
+      fresh: 0.6 * f.fresh,
+      round: 0.5 * f.round,
+    }
+    const z = -4 + Object.values(c).reduce((a, b) => a + b, 0) + gauss() * 0.5
+    const score = 1 / (1 + Math.exp(-z))
+    acc.max_score = Math.max(acc.max_score ?? 0, score)
+    log(
+      s,
+      "model",
+      `Điểm ${score.toFixed(2).replace(".", ",")} cho tài khoản ${acc.number}${score >= THRESHOLD ? " (vượt ngưỡng)" : ""}.`,
+      { kind: "account", id },
+      t1,
+    )
+    if (score < THRESHOLD) continue
+    const shap: ShapItem[] = Object.entries(c)
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => ({ feature: k, label: FEATURES[k], value: v / 8 }))
+      .sort((a, b) => b.value - a.value)
+    const note = investigatorNote(
+      acc,
+      f,
+      sumIn,
+      sumOut,
+      ratio,
+      t0,
+      t1,
+      score,
+      ins.length,
+    )
+    const open = s.alerts.find((a) => a.account === id && a.status === "open")
+    if (open) {
+      const fresh = tx.filter((x) => !open.txns.includes(x.id))
+      if (!fresh.length) continue
+      open.txns.push(...fresh.map((x) => x.id))
+      open.score = Math.max(open.score, score)
+      open.rules = [
+        ...open.rules,
+        ...rules.filter((r) => !open.rules.some((o) => o.code === r.code)),
+      ]
+      open.to = t1
+      open.note = note
+      log(
+        s,
+        "agent",
+        `Cập nhật ghi chú ${open.id}: thêm ${fresh.length} giao dịch.`,
+        { kind: "aml", id: open.id },
+        t1,
+      )
+    } else {
+      const alert: MockAlert = {
+        id: nextId(s, "AML-"),
+        account: id,
+        score,
+        opened_at: t1,
+        from: t0,
+        to: t1,
+        rules,
+        shap,
+        txns: tx.map((x) => x.id),
+        note,
+        status: "open",
+        decision: null,
+      }
+      s.alerts.push(alert)
+      log(
+        s,
+        "model",
+        `Mở cảnh báo ${alert.id} cho tài khoản ${acc.number}, điểm ${score.toFixed(2).replace(".", ",")}.`,
+        { kind: "aml", id: alert.id },
+        t1,
+      )
+      log(
+        s,
+        "agent",
+        `Đã đọc ${tx.length} giao dịch và viết ghi chú cho ${alert.id}.`,
+        { kind: "aml", id: alert.id },
+        t1,
+      )
+    }
+  }
+}
+
+function investigatorNote(
+  acc: MockAccount,
+  f: Record<string, number>,
+  sumIn: number,
+  sumOut: number,
+  ratio: number,
+  t0: number,
+  t1: number,
+  score: number,
+  nIn: number,
+) {
+  const parts: string[] = []
+  if (f.in_n >= 2)
+    parts.push(
+      `nhận ${nIn} khoản từ ${f.in_n} tài khoản, tổng ${vndShort(sumIn)}`,
+    )
+  else if (sumIn) parts.push(`nhận ${vndShort(sumIn)}`)
+  if (sumOut)
+    parts.push(
+      `chuyển đi ${vndShort(sumOut)}${sumIn ? ` (${Math.round(ratio * 100)}% tiền vào)` : ""} qua ${f.n_out} lần cho ${f.out_n} tài khoản`,
+    )
+  let s = `Từ ${hhmm(t0)} đến ${hhmm(t1)} ngày ${ddmm(t0)}, tài khoản ${acc.number} ${parts.join(", rồi ")}.`
+  if (f.fresh) s += " Tài khoản mở chưa đến 7 ngày."
+  if (f.night) s += " Có giao dịch lúc nửa đêm."
+  s +=
+    score >= 0.85
+      ? " Nên khoá tài khoản và hỏi khách về nguồn tiền."
+      : " Nên xem lịch sử giao dịch trước khi quyết định."
+  return s
+}
+
+export function decideAlert(
+  s: MockState,
+  alert: MockAlert,
+  action: "dismiss" | "watch" | "lock",
+  note: string | null,
+  by: string,
+) {
+  alert.status = "decided"
+  alert.decision = { action, note, by, at: tick(s) }
+  const acc = s.accounts.find((a) => a.id === alert.account)
+  if (acc && action === "lock") acc.status = "locked"
+  const label = {
+    dismiss: "Bỏ qua",
+    watch: "Theo dõi",
+    lock: "Khoá tài khoản",
+  }[action]
+  log(
+    s,
+    "reviewer",
+    `${label} theo cảnh báo ${alert.id}${acc ? ` (${acc.number})` : ""}. Quyết định được ghi làm nhãn cho lần học sau.`,
+    { kind: "aml", id: alert.id },
+  )
+}
+
+// ------------------------------------------------------------------ seed
+
+function seed(): MockState {
+  const now = Date.now()
+  const s: MockState = {
+    v: 3,
+    clock: now - 32 * HOUR,
+    lastEval: now - 30 * HOUR,
+    users: [],
+    apps: [],
+    accounts: [],
+    txns: [],
+    pending: [],
+    alerts: [],
+    log: [],
+    sessions: {},
+    settings: { nextOutcome: "auto" },
+    seq: 0,
+  }
+  const iso = (t: number) => new Date(t).toISOString()
+  s.users.push({
+    id: "u-reviewer",
+    email: "reviewer@example.com",
+    full_name: "Thẩm định viên Mẫu",
+    role: "reviewer",
+    is_superuser: true,
+    created_at: iso(now),
+  })
+  s.users.push({
+    id: "u-demo",
+    email: "khach@example.com",
+    full_name: "Nguyễn Văn Mẫu",
+    role: "applicant",
+    is_superuser: false,
+    created_at: iso(now),
+  })
+  for (let i = 0; i < 38; i++) {
+    const holder = randomName()
+    s.accounts.push({
+      id: nextId(s, "A", 5),
+      user_id: null,
+      number: accountNumber(),
+      holder,
+      balance: ri(2, 80) * 1e6,
+      status: "active",
+      opened_at: s.clock - (R() < 0.15 ? ri(1, 5) : ri(30, 900)) * 24 * HOUR,
+      pattern: null,
+      max_score: null,
+    })
+  }
+  // The demo customer already has an account, so their login lands on the account page;
+  // new sign-ups go through the camera.
+  {
+    const demo = s.users.find((u) => u.id === "u-demo") as MockUser
+    const app = startApp(s, demo)
+    app.opened_at = s.clock - 3 * MIN
+    app.fields = readFields(demo.full_name, app.id_number)
+    Object.assign(app, runPolicy("GREEN"))
+    app.submitted_at = s.clock
+    app.status = "verified"
+    openAccount(s, app)
+  }
+  // three applicants waiting for a reviewer
+  for (const outcome of ["AMBER", "RED", "AMBER"] as Outcome[]) {
+    const full_name = randomName()
+    const u: MockUser = {
+      id: nextId(s, "u-", 3),
+      email: `mau${s.seq}@example.com`,
+      full_name,
+      role: "applicant",
+      is_superuser: false,
+      created_at: iso(s.clock),
+    }
+    s.users.push(u)
+    const app = startApp(s, u)
+    app.opened_at = s.clock - ri(10, 200) * MIN
+    app.fields = readFields(full_name, app.id_number)
+    Object.assign(app, runPolicy(outcome))
+    app.submitted_at = app.opened_at + 3 * MIN
+    app.status = "in_review"
+    log(
+      s,
+      "policy",
+      `Hồ sơ ${app.id} (${full_name}): ${outcome}.`,
+      { kind: "kyc", id: app.id },
+      app.submitted_at,
+    )
+  }
+  plantLaunderers(s, 0.12, 27)
+  simulate(s, 29)
+  // The demo opens on a few alerts: if the model missed most episodes, run a few more.
+  for (let i = 0; i < 3 && s.alerts.length < 2; i++) {
+    plantLaunderers(s, 0.05, 2)
+    simulate(s, 1)
+  }
+  return s
+}
