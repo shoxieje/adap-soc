@@ -132,7 +132,7 @@ def main() -> int:
             rejected.append((str(medium_dir), f"unknown medium folder; one of {MEDIA}"))
             continue
         for path in sorted(p for p in medium_dir.iterdir() if p.is_file()):
-            rel = str(path.relative_to(DATA))
+            rel = path.relative_to(DATA).as_posix()
             try:
                 if path.suffix.lower() not in (".jpg", ".jpeg"):
                     raise Rejected("not a JPEG: set the camera to 'Most Compatible'")

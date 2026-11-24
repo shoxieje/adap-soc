@@ -71,7 +71,7 @@ def build() -> None:
                          "label": int(x["Class"] == "spoof"), "split": _split(name)})
     for p in sorted((GOLD / "sd-faces").glob("*.png")):
         rows.append({"item": f"sd:{p.name}", "task": "deepfake", "source": "deepfake-faces-stimuli",
-                     "ref": str(p.relative_to(RAW)), "sha256": _sha(p.read_bytes()),
+                     "ref": p.relative_to(RAW).as_posix(), "sha256": _sha(p.read_bytes()),
                      "label": 1, "split": _split(p.name)})
     for faces, split_file in (("lfw", "lfw-identity-split-v1.json"),
                               ("face-celeb-vi", "face-celeb-vi-split-v1.json")):
@@ -83,7 +83,7 @@ def build() -> None:
             if pics:
                 p = pics[0]
                 rows.append({"item": f"{faces}:{ident}", "task": "deepfake", "source": faces,
-                             "ref": str(p.relative_to(RAW)), "sha256": _sha(p.read_bytes()),
+                             "ref": p.relative_to(RAW).as_posix(), "sha256": _sha(p.read_bytes()),
                              "label": 0, "split": _split(ident)})
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     with MANIFEST.open("w", newline="", encoding="utf-8") as fh:

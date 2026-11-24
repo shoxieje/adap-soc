@@ -1,9 +1,9 @@
 """L1 for #12: the harness never reads the test part. No IBM file, no served model."""
 
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -133,3 +133,19 @@ def test_the_val_run_writes_a_summary_and_a_report_from_the_pinned_model(
     assert summary["patterns"] == {"unpatterned": 100}
     report = (out / "report.md").read_text(encoding="utf-8")
     assert "aml-1/r99" in report and "Khớp nhật ký | có" in report
+
+
+def test_a_repo_path_is_shown_with_forward_slashes_on_windows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """summary.json records the same config path on every machine."""
+
+    class WindowsPath(PureWindowsPath):
+        def resolve(self) -> WindowsPath:
+            return self
+
+    monkeypatch.setattr(
+        l1_run, "MANIFEST", WindowsPath(r"C:\repo\data\manifests\ibm-aml.json")
+    )
+    shown = l1_run._shown(cast(Path, WindowsPath(r"C:\repo\backend\ekyc\models.yaml")))
+    assert shown == "backend/ekyc/models.yaml"

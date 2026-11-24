@@ -64,7 +64,7 @@ def _git() -> str:
 def _shown(path: Path) -> str:
     """A repo file as its repo path; a file elsewhere as given."""
     try:
-        return str(path.resolve().relative_to(MANIFEST.parents[2]))
+        return path.resolve().relative_to(MANIFEST.parents[2]).as_posix()
     except ValueError:
         return str(path)
 

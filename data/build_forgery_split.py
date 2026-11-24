@@ -58,7 +58,7 @@ def _sha256(path: Path) -> str:
 
 def _row(path: Path, source: str, label: str, attack: str, doc_id: str, split: str,
          quad: list[list[float]] | None = None, side: str = "front") -> dict[str, str]:  # fmt: skip
-    rel = str(path.relative_to(DATA))
+    rel = path.relative_to(DATA).as_posix()
     return {
         "sample_id": hashlib.sha256(rel.encode()).hexdigest()[:16],
         "path": rel,

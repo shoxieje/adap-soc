@@ -153,7 +153,7 @@ def main() -> int:
             path = OUT / label / kind / f"{identity}.jpg"
             path.parent.mkdir(parents=True, exist_ok=True)
             img.save(path, "JPEG", quality=rng.randint(80, 95))
-            rows.append({"path": str(path.relative_to(DATA)), "label": label,
+            rows.append({"path": path.relative_to(DATA).as_posix(), "label": label,
                          "attack_type": kind, "identity": identity})  # fmt: skip
         if (n + 1) % 500 == 0:
             print(f"{n + 1}/{len(tuning)}", flush=True)

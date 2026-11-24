@@ -216,7 +216,7 @@ def main() -> int:
                 assert ok
                 path.write_bytes(buf.tobytes())
                 attack = medium + ("+edit" if r["content"] == "edit" else "")
-                rows.append({"path": str(path.relative_to(DATA)), "card": r["card"],
+                rows.append({"path": path.relative_to(DATA).as_posix(), "card": r["card"],
                              "identity": r["identity"], "split": r["split"], "label": "recapture",
                              "attack_type": attack, "content": r["content"], "phone": "simulated",
                              "quad": json.dumps(quad)})  # fmt: skip
