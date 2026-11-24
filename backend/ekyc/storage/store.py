@@ -24,6 +24,10 @@ class StoreError(Exception):
     """A missing, unreadable or tampered blob."""
 
 
+class BlobNotFoundError(StoreError):
+    """A blob whose reference is not present in the store (e.g. deleted)."""
+
+
 def new_ref(kind: str) -> str:
     """A fresh reference, e.g. `img-3f2a…` (128 random bits)."""
     if not kind.isalpha() or not kind.islower():
@@ -57,7 +61,7 @@ class ImageStore:
         try:
             blob = self._path(ref).read_bytes()
         except FileNotFoundError:
-            raise StoreError(f"{ref} not found")
+            raise BlobNotFoundError(f"{ref} not found")
         try:
             return self._aead.decrypt(blob[:12], blob[12:], ref.encode())
         except InvalidTag:

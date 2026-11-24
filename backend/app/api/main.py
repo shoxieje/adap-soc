@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     captures,
     cases,
+    images,
     login,
     onboarding,
     private,
@@ -17,6 +18,7 @@ api_router.include_router(login.router)
 api_router.include_router(users.router)
 api_router.include_router(utils.router)
 api_router.include_router(captures.router)
+api_router.include_router(images.router)
 api_router.include_router(replay.router)
 api_router.include_router(cases.router)
 api_router.include_router(onboarding.router)

@@ -213,6 +213,34 @@ export type Case = {
 };
 
 /**
+ * CaseImageLink
+ */
+export type CaseImageLink = {
+    /**
+     * Kind
+     */
+    kind: 'card_front' | 'card_back' | 'face';
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+};
+
+/**
+ * CaseImages
+ */
+export type CaseImages = {
+    /**
+     * Images
+     */
+    images: Array<CaseImageLink>;
+};
+
+/**
  * CasePage
  */
 export type CasePage = {
@@ -1246,6 +1274,34 @@ export type capturesUploadLivenessResponses = {
 
 export type capturesUploadLivenessResponse = capturesUploadLivenessResponses[keyof capturesUploadLivenessResponses];
 
+export type imagesReadImageData = {
+    body?: never;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/v1/images/{token}';
+};
+
+export type imagesReadImageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type imagesReadImageError = imagesReadImageErrors[keyof imagesReadImageErrors];
+
+export type imagesReadImageResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type replayReadClockData = {
     body?: never;
     path?: never;
@@ -1397,6 +1453,36 @@ export type casesReadCaseResponses = {
 };
 
 export type casesReadCaseResponse = casesReadCaseResponses[keyof casesReadCaseResponses];
+
+export type casesReadCaseImagesData = {
+    body?: never;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/v1/cases/{case_id}/images';
+};
+
+export type casesReadCaseImagesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type casesReadCaseImagesError = casesReadCaseImagesErrors[keyof casesReadCaseImagesErrors];
+
+export type casesReadCaseImagesResponses = {
+    /**
+     * Successful Response
+     */
+    200: CaseImages;
+};
+
+export type casesReadCaseImagesResponse = casesReadCaseImagesResponses[keyof casesReadCaseImagesResponses];
 
 export type casesClaimData = {
     body?: never;

@@ -12,6 +12,7 @@ database and every contract hold references (`img-…`), never bytes.
 | `store.py` | `ImageStore.put / get / delete` by reference; `open_store()` from the environment |
 | `captures.py` | `load_card(store, capture_id)`, `load_liveness(store, capture_id)`: the record a check starts from |
 | `fields.py` | `FieldCipher`: OCR'd card fields encrypted per value for the `cardfield` table, bound to the row, field and column (`ocr` / `corrected`); `keyed_hash()` / `id_number_hash()`: HMAC for the check input hash and for #9 / #10. Every key derived from `IMAGE_STORE_KEY` with its own label |
+| `links.py` | `sign_image_token()`, `verify_image_token()`, `LINK_TTL_SECONDS`: 60 s HMAC-SHA256 image-link tokens derived with the `image-link` label |
 
 How a check reads its input:
 
@@ -29,6 +30,14 @@ frames = [store.get(f.image) for f in live.frames]  # JPEGs at ~decode_fps
 To make captures without the wizard: `data/make_capture.py` (same ingest as the upload routes).
 Outside the app, load the settings with `uv run --env-file ../.env …`.
 
-**Contract:** nothing outside this package sees raw image bytes except the checks that need them.
+How staff read images: a reviewer calls `GET /api/v1/cases/{case_id}/images`, which appends one
+`case.images_viewed` audit event (`case_id` and image kinds only, never refs) and returns 60 s
+signed `/api/v1/images/{token}` URLs minted by `links.py`. Each `<img src>` fetches the
+decrypted JPEG directly from `/api/v1/images/{token}` with `Cache-Control: no-store`,
+`Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff` (no bearer header needed;
+the signature is the authorization).
+
+**Contract:** nothing outside this package sees raw image bytes except the checks that need them
+and the signed staff image route.
 Never reachable from `ekyc.agent` (import boundary). Not built yet: the retention job and
 delete-on-request (PDPA); the clip itself is never stored, only its frames.

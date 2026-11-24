@@ -1,6 +1,7 @@
 """The review queue on real Postgres: a played replay day fills it, ranked by score; a reviewer
 claims a case and decides it once, with a reason code, and the decision is audited."""
 
+import time
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -9,11 +10,24 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlmodel import Session, select
 
+from app.api.routes.captures import get_store
 from app.core.config import settings
 from app.core.db import engine
-from app.models import AuditEventRow
+from app.models import (
+    AuditEventRow,
+    Capture,
+    CaptureKind,
+    OnboardingSession,
+    User,
+)
+from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore, SqlDecisionStore
+from ekyc.contracts.capture import CardCapture
 from ekyc.contracts.decision import Decision, RuleHit
+from ekyc.contracts.liveness import LivenessCapture, LivenessFrame
+from ekyc.storage.captures import new_capture_id, save_capture
+from ekyc.storage.links import sign_image_token
+from ekyc.storage.store import new_ref
 from tests.integration.api.routes.test_replay import _post as _replay_post
 from tests.integration.api.routes.test_replay import _work, synthetic  # noqa: F401
 
@@ -218,3 +232,170 @@ def test_applicants_cannot_see_or_decide_cases(
         json={"action": "approve", "reason_code": "OK"},
     )
     assert r.status_code == 403
+
+
+def _onboarding_case_with_photos(
+    db: Session,
+) -> tuple[str, dict[str, bytes], dict[str, str]]:
+    user = db.exec(select(User).where(User.email == settings.EMAIL_TEST_USER)).one()
+    store, now = get_store(), datetime.now(UTC)
+    expected = {
+        "card_front": b"\xff\xd8\xff\xe0front-jpeg",
+        "card_back": b"\xff\xd8\xff\xe0back-jpeg",
+        "face": b"\xff\xd8\xff\xe0face-still-jpeg",
+    }
+    refs = {k: new_ref("img") for k in expected}
+    for k, data in expected.items():
+        store.put(refs[k], data)
+
+    front_id, back_id, live_id = new_capture_id(), new_capture_id(), new_capture_id()
+    for side, cid, ref in (
+        ("front", front_id, refs["card_front"]),
+        ("back", back_id, refs["card_back"]),
+    ):
+        save_capture(
+            store,
+            CardCapture(
+                capture_id=cid,
+                side="front" if side == "front" else "back",
+                image=ref,
+                mime="image/jpeg",
+                width=640,
+                height=480,
+                captured_at=now,
+            ),
+        )
+    save_capture(
+        store,
+        LivenessCapture(
+            capture_id=live_id,
+            session_nonce="nonce-test",
+            challenge=["straight"],
+            still=refs["face"],
+            frames=[LivenessFrame(t_ms=0, image=refs["face"])],
+            decode_fps=10,
+            duration_ms=1000,
+            width=640,
+            height=480,
+        ),
+    )
+    for cid, kind in (
+        (front_id, CaptureKind.card_front),
+        (back_id, CaptureKind.card_back),
+        (live_id, CaptureKind.liveness),
+    ):
+        db.add(Capture(id=cid, owner_id=user.id, kind=kind))
+    case_id = f"onb-{uuid.uuid4().hex[:8]}"
+    db.add(
+        OnboardingSession(
+            case_id=case_id,
+            owner_id=user.id,
+            status="in_review",
+            front_capture_id=front_id,
+            back_capture_id=back_id,
+            liveness_capture_id=live_id,
+        )
+    )
+    SqlCaseStore(db).open_for_applicant(
+        case_id=case_id, applicant_id=str(user.id), opened_at=now
+    )
+    db.commit()
+    return case_id, expected, refs
+
+
+def _image_view_events(
+    db: Session, case_id: str
+) -> list[tuple[AuditEventRow, dict[str, Any]]]:
+    db.expire_all()
+    audit = SqlAuditLog(db)
+    rows = db.exec(
+        select(AuditEventRow).where(AuditEventRow.type == "case.images_viewed")
+    ).all()
+    return [
+        (e, p)
+        for e in rows
+        if (p := audit.get_payload(e.payload_ref)) is not None
+        and p.get("case_id") == case_id
+    ]
+
+
+def test_reviewer_views_case_images_through_signed_links_and_view_is_audited(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    normal_user_token_headers: dict[str, str],
+    db: Session,
+) -> None:
+    case_id, expected, refs = _onboarding_case_with_photos(db)
+    assert (
+        client.get(
+            f"{API}/{case_id}/images", headers=normal_user_token_headers
+        ).status_code
+        == 403
+    )
+
+    r = client.get(f"{API}/{case_id}/images", headers=superuser_token_headers)
+    assert r.status_code == 200
+    items = r.json()["images"]
+    assert [i["kind"] for i in items] == ["card_front", "card_back", "face"]
+
+    (event_row, payload) = _image_view_events(db, case_id)[0]
+    assert len(_image_view_events(db, case_id)) == 1
+    assert event_row.actor.startswith("reviewer:")
+    assert payload == {"case_id": case_id, "kinds": ["card_front", "card_back", "face"]}
+    assert all(ref not in str(payload) for ref in refs.values())
+
+    for item in items:
+        img = client.get(item["url"])
+        assert img.status_code == 200 and img.content == expected[item["kind"]]
+        assert img.headers["content-type"] == "image/jpeg"
+        assert img.headers["cache-control"] == "no-store"
+        assert img.headers["referrer-policy"] == "no-referrer"
+        assert img.headers["x-content-type-options"] == "nosniff"
+    assert len(_image_view_events(db, case_id)) == 1
+
+    get_store().delete(refs["face"])
+    face_url = next(i["url"] for i in items if i["kind"] == "face")
+    gone = client.get(face_url)
+    assert gone.status_code == 410 and gone.json()["detail"] == {"code": "IMAGE_GONE"}
+
+    expired = sign_image_token(
+        key=settings.IMAGE_STORE_KEY,
+        ref=refs["card_front"],
+        sub="reviewer-1",
+        exp=int(time.time()) - 1,
+    )
+    resp = client.get(f"{settings.API_V1_STR}/images/{expired}")
+    assert resp.status_code == 404 and resp.json()["detail"] == {"code": "LINK_INVALID"}
+
+
+def test_case_images_rejects_unknown_and_transaction_alert_cases(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    h = superuser_token_headers
+    missing = client.get(f"{API}/missing/images", headers=h)
+    assert missing.status_code == 404
+    assert missing.json()["detail"]["code"] == "CASE_NOT_FOUND"
+
+    _play_a_day(client, h)
+    alert_case_id = client.get(API, headers=h).json()[0]["case"]["case_id"]
+    conflict = client.get(f"{API}/{alert_case_id}/images", headers=h)
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["code"] == "NOT_AN_ONBOARDING_CASE"
+
+
+def test_an_erased_capture_gets_no_link_and_the_rest_still_show(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    case_id, _, refs = _onboarding_case_with_photos(db)
+    onboarding = db.get(OnboardingSession, case_id)
+    assert onboarding is not None
+    front_id = onboarding.front_capture_id
+    store = get_store()
+    store.delete(f"cap-{front_id}")
+    store.delete(refs["card_front"])
+
+    r = client.get(f"{API}/{case_id}/images", headers=superuser_token_headers)
+    assert r.status_code == 200
+    assert [i["kind"] for i in r.json()["images"]] == ["card_back", "face"]
+    (_, payload) = _image_view_events(db, case_id)[0]
+    assert payload["kinds"] == ["card_back", "face"]

@@ -8,6 +8,8 @@ are idempotent (D-039); a decision is recorded, the case closed and the audit ev
 one transaction (`ekyc.service.review`).
 """
 
+import time
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -16,7 +18,9 @@ from sqlmodel import Session, col, select
 
 from app.api.deps import ReviewerUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
-from app.models import AlertRow, ReviewCase
+from app.api.routes.captures import StoreDep
+from app.core.config import settings
+from app.models import AlertRow, OnboardingSession, ReviewCase
 from app.replay import current_run
 from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore, SqlDecisionStore
@@ -25,6 +29,9 @@ from ekyc.contracts.case import Case, CaseStatus
 from ekyc.contracts.decision import Decision, ReviewerAction
 from ekyc.hitl.store import CaseAlreadyDecidedError, CaseNotFoundError
 from ekyc.service.review import record_reviewer_decision
+from ekyc.storage.captures import load_card, load_liveness
+from ekyc.storage.links import LINK_TTL_SECONDS, sign_image_token
+from ekyc.storage.store import BlobNotFoundError
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
@@ -47,6 +54,19 @@ class CasePage(BaseModel):
 class DecisionIn(BaseModel):
     action: ReviewerAction
     reason_code: str = Field(min_length=1, max_length=64)
+
+
+ImageKind = Literal["card_front", "card_back", "face"]
+
+
+class CaseImageLink(BaseModel):
+    kind: ImageKind
+    url: str
+    expires_at: datetime
+
+
+class CaseImages(BaseModel):
+    images: list[CaseImageLink]
 
 
 def _alert_row(session: Session, row: ReviewCase) -> AlertRow | None:
@@ -141,6 +161,61 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
         explanation=explanation,
         decisions=SqlDecisionStore(session).for_case(case_id),
     )
+
+
+@router.get("/{case_id}/images", response_model=CaseImages)
+def read_case_images(
+    case_id: str, session: SessionDep, reviewer: ReviewerUser, store: StoreDep
+) -> Any:
+    """Mint 60 s signed links for an onboarding case's photos and audit the view."""
+    row = session.get(ReviewCase, case_id)
+    if row is None:
+        raise _not_found(case_id)
+    if row.kind != "onboarding":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "NOT_AN_ONBOARDING_CASE", "case_id": case_id},
+        )
+    onboarding = session.get(OnboardingSession, case_id)
+    refs: list[tuple[ImageKind, str]] = []
+    if onboarding is not None:
+        wanted: list[tuple[ImageKind, str | None, bool]] = [
+            ("card_front", onboarding.front_capture_id, True),
+            ("card_back", onboarding.back_capture_id, True),
+            ("face", onboarding.liveness_capture_id, False),
+        ]
+        for kind, capture_id, is_card in wanted:
+            if capture_id is None:
+                continue
+            try:
+                ref = (
+                    load_card(store, capture_id).image
+                    if is_card
+                    else load_liveness(store, capture_id).still
+                )
+            except BlobNotFoundError:
+                continue  # erased (retention or a deletion request): no link for it
+            refs.append((kind, ref))
+    exp = int(time.time()) + LINK_TTL_SECONDS
+    expires_at = datetime.fromtimestamp(exp, tz=UTC)
+    images = [
+        CaseImageLink(
+            kind=kind,
+            url=(
+                f"{settings.API_V1_STR}/images/"
+                f"{sign_image_token(key=settings.IMAGE_STORE_KEY, ref=ref, sub=str(reviewer.id), exp=exp)}"
+            ),
+            expires_at=expires_at,
+        )
+        for kind, ref in refs
+    ]
+    SqlAuditLog(session).append(
+        actor=f"reviewer:{reviewer.id}",
+        event_type="case.images_viewed",
+        payload={"case_id": case_id, "kinds": [item.kind for item in images]},
+    )
+    session.commit()
+    return CaseImages(images=images)
 
 
 @router.post("/{case_id}/claim", response_model=Case)
