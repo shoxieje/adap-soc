@@ -23,7 +23,7 @@ repos:
     hooks:
       - id: no-ai-attribution
         name: no AI attribution in the commit message (AGENTS.md)
-        entry: python3 scripts/check-no-ai-attribution.py
+        entry: uv run python scripts/check-no-ai-attribution.py
         language: unsupported
         stages: [commit-msg]
 

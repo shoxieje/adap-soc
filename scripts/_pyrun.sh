@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Cross-platform Python launcher for AI log hooks.
-# Tries python3 → python → py -3 on PATH; on Windows, falls back to common
+# Tries python3 → python → py -3 on PATH, each only if it really runs (the Windows Store
+# alias named python3 exists but does not run); on Windows, falls back to common
 # Python install locations because Git Bash launched by some hooks gets a
 # stripped PATH that omits the Windows Python directory.
 # Designed to be sourced or called as: bash scripts/_pyrun.sh <script> [args...]
@@ -8,11 +9,15 @@
 # Exits 0 silently if no Python is found — hooks must never block the AI tool.
 set -u
 
-if command -v python3 >/dev/null 2>&1; then
+check_py() {
+  "$@" -c "pass" >/dev/null 2>&1
+}
+
+if command -v python3 >/dev/null 2>&1 && check_py python3; then
   PY=python3
-elif command -v python >/dev/null 2>&1; then
+elif command -v python >/dev/null 2>&1 && check_py python; then
   PY=python
-elif command -v py >/dev/null 2>&1; then
+elif command -v py >/dev/null 2>&1 && check_py py -3; then
   PY="py -3"
 else
   # PATH lookup failed — probe standard Windows install locations.

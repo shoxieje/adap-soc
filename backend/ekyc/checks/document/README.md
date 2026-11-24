@@ -2,10 +2,11 @@
 
 **Owner:** M1.
 
-#1 quality gate (OpenCV blur / glare / crop / card present), #2 OCR (PaddleOCR + VietOCR;
-Tesseract `vie` is baseline B0), #3 CCCD format and ID-number rules (architecture §4.1: no
-official checksum; structure from Circular 59/2021/TT-BCA, verify against the text), #4 forgery /
-recapture classifier (fine-tuned, D-018; training: `train.py`, D-038).
+#1 quality gate (OpenCV blur / glare / crop / card present), #2 OCR (PaddleOCR PP-OCRv3 DBNet +
+VieSVTR v7 on the 229-char VietOCR vocab; Tesseract `vie` is baseline B0), #3 CCCD format and
+ID-number rules (architecture §4.1: no official checksum; structure from Circular 59/2021/TT-BCA,
+verify against the text), #4 forgery / recapture classifier (fine-tuned, D-018; training:
+`train.py`, D-038).
 
 **Contract:** one `CheckResult` per check. #3 emits `hard_fail` on an ID-number rule violation
 (policy R1), `fail` on an expired card alone (R6, AMBER) and `error` on a missing or unreadable

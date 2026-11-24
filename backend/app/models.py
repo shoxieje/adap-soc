@@ -267,8 +267,9 @@ class CheckRun(SQLModel, table=True):
 
 
 class CardField(SQLModel, table=True):
-    """One field #2 read from one card side, encrypted (`ekyc.storage.fields.FieldCipher`,
-    bound to the row, the field and the column). The applicant's correction (D-034) sits next to the OCR value,
+    """One field #2 read from the card, encrypted (`ekyc.storage.fields.FieldCipher`, bound to
+    the row, the field and the column). `capture_id` is the card front the read belongs to:
+    the back's fields (expiry, issue date) sit under it too, so one OCR run is one field set. The applicant's correction (D-034) sits next to the OCR value,
     never in its place."""
 
     __table_args__ = (UniqueConstraint("check_run_id", "field"),)

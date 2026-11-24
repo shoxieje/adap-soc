@@ -102,11 +102,16 @@ def finish(session: Session, case_id: str) -> OnboardingSession:
             refs=refs,
             llm=llm,
             recorder=SqlCheckRunRecorder(
-                session, owner_id=s.owner_id, source="app", key=key
+                session,
+                owner_id=s.owner_id,
+                source="app",
+                key=key,
+                on_ocr_recorded=identity.persist_staged,
             ),
             face_index=SqlFaceIndex(
                 session, owner_id=s.owner_id, source="app", key=key
             ),
+            card_field_sink=identity,
             read_card_fields=identity.read_fields,
             count_attempts=identity.count_attempts,
             checkpointer=PostgresSaver(conn, serde=onboarding_checkpoint_serializer()),

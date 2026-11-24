@@ -3,6 +3,7 @@
 import hashlib
 import json
 import uuid
+from collections.abc import Callable
 
 from sqlmodel import Session
 
@@ -72,7 +73,13 @@ class SqlCheckRunRecorder:
     transaction (an idempotent write, D-039) commits it with the rest of its work."""
 
     def __init__(
-        self, session: Session, *, owner_id: uuid.UUID | None, source: str, key: str
+        self,
+        session: Session,
+        *,
+        owner_id: uuid.UUID | None,
+        source: str,
+        key: str,
+        on_ocr_recorded: Callable[[uuid.UUID], None] | None = None,
     ) -> None:
         self.session, self.owner_id, self.source, self.key = (
             session,
@@ -80,6 +87,7 @@ class SqlCheckRunRecorder:
             source,
             key,
         )
+        self.on_ocr_recorded = on_ocr_recorded
 
     def record(
         self,
@@ -89,14 +97,16 @@ class SqlCheckRunRecorder:
         *,
         trace_id: str,
     ) -> None:
-        self.session.add(
-            check_run_row(
-                inp,
-                cfg,
-                result,
-                owner_id=self.owner_id,
-                source=self.source,
-                trace_id=trace_id,
-                key=self.key,
-            )
+        row = check_run_row(
+            inp,
+            cfg,
+            result,
+            owner_id=self.owner_id,
+            source=self.source,
+            trace_id=trace_id,
+            key=self.key,
         )
+        self.session.add(row)
+        if result.check == "ocr" and self.on_ocr_recorded is not None:
+            self.session.flush()
+            self.on_ocr_recorded(row.id)

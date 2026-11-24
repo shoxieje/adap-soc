@@ -1,5 +1,7 @@
 """Postgres inputs for onboarding checks #8 and #10."""
 
+import uuid
+from collections.abc import Mapping
 from datetime import timedelta
 
 from sqlalchemy import func, text
@@ -20,6 +22,48 @@ class SqlOnboardingIdentity:
         self.session = session
         self.current = current
         self.key = key
+        self._staged: tuple[str, dict[str, str], dict[str, float]] | None = None
+
+    def save(
+        self,
+        *,
+        case_id: str,
+        capture_id: str,
+        fields: Mapping[str, str],
+        confidences: Mapping[str, float],
+    ) -> None:
+        """Stage extracted OCR fields until `SqlCheckRunRecorder` flushes the OCR CheckRun."""
+        if case_id != self.current.case_id:
+            return
+        self._staged = (capture_id, dict(fields), dict(confidences))
+
+    def persist_staged(self, check_run_id: uuid.UUID) -> None:
+        """Encrypt and insert staged OCR fields into `cardfield` without committing."""
+        if self._staged is None:
+            return
+        capture_id, fields, confidences = self._staged
+        self._staged = None
+        cipher = FieldCipher(self.key)
+        for field_name, raw_value in fields.items():
+            if not raw_value:
+                continue
+            self.session.add(
+                CardField(
+                    case_id=self.current.case_id,
+                    owner_id=self.current.owner_id,
+                    capture_id=capture_id,
+                    check_run_id=check_run_id,
+                    field=field_name[:32],
+                    ocr_value=cipher.encrypt(
+                        raw_value,
+                        check_run_id=check_run_id,
+                        field=field_name[:32],
+                        column="ocr",
+                    ),
+                    ocr_confidence=float(confidences.get(field_name, 0.0)),
+                )
+            )
+        self.session.flush()
 
     def read_fields(self) -> dict[str, str]:
         """Use the latest encrypted OCR field set for this case's current card front."""
