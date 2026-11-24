@@ -1,6 +1,6 @@
 """#12 feature labels: what each model input is called and means, for the reviewer (Vietnamese).
 
-One entry per column of `model.MODEL_INPUTS`: a `reason_code` (a fixed upper-case id; the
+One entry per column of `model.GRAPH_MODEL_INPUTS` (`MODEL_INPUTS` and the graph features): a `reason_code` (a fixed upper-case id; the
 columns of one family share it, e.g. both sides' number of currencies), the `group` of the code,
 a short `label`, a one-sentence `description` of what the column measures, and its `unit`.
 Plain text, written by hand: no model and no LLM makes these words.
@@ -18,9 +18,10 @@ Velocity rules (B1, D-041) keep their own names as reason codes: they are the ev
 already carries in `velocity_rule_hits`. Their descriptions read the thresholds from
 `rules.py`, so a changed minimum changes the sentence too.
 
-A column added to `MODEL_INPUTS` (the graph features, W3) has no label until it is added here:
-`LABELS` is built from the lists of the feature modules, so a missing family raises at import,
-and the test names any column left out.
+A column added to the model inputs has no label until it is added here: `LABELS` is built from
+the lists of the feature modules (the graph features, D-042, included), so a missing family
+raises at import, and the test names any column left out. A model without the graph features
+simply never contributes those columns to an alert.
 """
 
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from ekyc.risk.aml.features import (
     PAYMENT_FORMATS,
     SIDES,
 )
+from ekyc.risk.aml.graph_features import NODE_FEATURES
 from ekyc.risk.aml.model import MODEL_INPUTS, MONEY_SUFFIX
 from ekyc.risk.aml.rules import (
     BURST_OUT_MIN,
@@ -52,7 +54,13 @@ MERGED = "Đã gộp {n} yếu tố cùng loại; giá trị là của yếu t�
 
 Unit = Literal["flag", "count", "share", "money"]
 Group = Literal[
-    "velocity", "payment_format", "currency", "counterparty", "activity", "amount"
+    "velocity",
+    "payment_format",
+    "currency",
+    "counterparty",
+    "activity",
+    "amount",
+    "graph",
 ]
 
 
@@ -134,6 +142,37 @@ _ACCOUNT: dict[str, tuple[str, Group, str, str, Unit]] = {
         "count",
     ),
 }
+# per account and day (graph_features.py `NODE_FEATURES`): the same five fields
+_NODE: dict[str, tuple[str, Group, str, str, Unit]] = {
+    "reach_in2": (
+        "REACH_IN_TWO_STEPS",
+        "graph",
+        "Số tài khoản trong hai bước chuyển vào",
+        "Số tài khoản khác nhau mà tiền có thể đã đi từ đó đến {who} qua tối đa hai lần chuyển trong ngày",
+        "count",
+    ),
+    "reach_out2": (
+        "REACH_OUT_TWO_STEPS",
+        "graph",
+        "Số tài khoản trong hai bước chuyển ra",
+        "Số tài khoản khác nhau mà tiền từ {who} có thể đã đi đến qua tối đa hai lần chuyển trong ngày",
+        "count",
+    ),
+    "via_in": (
+        "MANY_PATHS_IN",
+        "graph",
+        "Số trung gian nhiều nhất, chiều vào",
+        "Số tài khoản trung gian nhiều nhất mà tiền từ một tài khoản khác có thể đã đi qua để đến {who} trong hai lần chuyển trong ngày",
+        "count",
+    ),
+    "via_out": (
+        "MANY_PATHS_OUT",
+        "graph",
+        "Số trung gian nhiều nhất, chiều ra",
+        "Số tài khoản trung gian nhiều nhất mà tiền từ {who} có thể đã đi qua để đến một tài khoản khác trong hai lần chuyển trong ngày",
+        "count",
+    ),
+}
 _SEE_FINANCE = "là một yếu tố đóng góp vào điểm; xem số tiền bằng công cụ tài chính"
 
 
@@ -201,6 +240,21 @@ def _build() -> dict[str, FeatureLabel]:
             labels[f"{side}_{name}"] = FeatureLabel(
                 code, group, f"{label} ({who})", description.format(who=who), unit
             )
+    for side in SIDES:
+        for name in NODE_FEATURES:
+            code, group, label, description, unit = _NODE[name]
+            who = WHO[side]
+            labels[f"{side}_{name}"] = FeatureLabel(
+                code, group, f"{label} ({who})", description.format(who=who), unit
+            )
+    labels["cycle_len"] = FeatureLabel(
+        "SHORT_CYCLE",
+        "graph",
+        "Độ dài vòng chuyển tiền ngắn nhất",
+        "Độ dài, từ 2 đến 4, của vòng ngắn nhất đưa tiền từ tài khoản nhận quay lại tài khoản gửi "
+        "qua các giao dịch trong ngày; 0 nếu giao dịch không nằm trên vòng nào",
+        "count",
+    )
     labels["amount_usd_equiv"] = FeatureLabel(
         "AMOUNT_THIS_TXN",
         "amount",

@@ -22,7 +22,7 @@ import xgboost as xgb
 
 from ekyc.risk.aml.data import Part, load_hismall, load_manifest, rows_in
 from ekyc.risk.aml.fx import fx_sha256, load_fx
-from ekyc.risk.aml.model import MODEL_FILE, MODEL_INPUTS, inputs, pinned, save
+from ekyc.risk.aml.model import MODEL_FILE, inputs, pinned, save
 from ekyc.risk.aml.split import SOURCE
 from ekyc.timing import Timer
 from ekyc.weights import weights_dir
@@ -60,7 +60,7 @@ def train(
     seed: int = SEED,
 ) -> TrainResult:
     """Fit on train; stop early on the validation aucpr. Never sees the test part."""
-    names = list(MODEL_INPUTS)
+    names = list(x_train.columns)
     dtrain = xgb.DMatrix(
         x_train[names].to_numpy("float32"), label=y_train, feature_names=names
     )
@@ -137,17 +137,20 @@ def run(
     spw_power: float = 1.0,
     rounds: int = 500,
     seed: int = SEED,
+    graph: bool = False,
 ) -> Path:
     """Fit on the frozen split's train part, choose the operating point on its val part, and
     write `<out_root>/aml-1/<run>/` (`model.json`, `manifest.json`). Returns that directory.
 
     `scale_pos_weight` is (legitimate / laundering) ** `spw_power` on train: 1.0, or 0.5 to
-    compare on validation. The test part is never selected.
+    compare on validation. With `graph` the model also takes the graph features (D-042); the
+    split, parameters, seed, stopping and operating point are the same. The test part is never
+    selected.
     """
     parts: dict[Part, pd.DataFrame] = {
         part: rows_in(df, manifest, part) for part in ("train", "val")
     }
-    x = {part: inputs(frame, fx) for part, frame in parts.items()}
+    x = {part: inputs(frame, fx, graph=graph) for part, frame in parts.items()}
     y = {part: _labels(frame) for part, frame in parts.items()}
     spw = float((y["train"] == 0).sum() / (y["train"] == 1).sum()) ** spw_power
     result = train(
@@ -176,7 +179,7 @@ def run(
         "spw_power": spw_power,
         "scale_pos_weight": spw,
         "best_iteration": result.best_iteration,
-        "features": list(MODEL_INPUTS),
+        "features": list(x["train"].columns),
         "libraries": {
             "python": platform.python_version(),
             "xgboost": xgb.__version__,
@@ -223,6 +226,9 @@ def main(argv: list[str] | None = None) -> int:
         "--spw-power", type=float, default=1.0, help="1.0 = neg/pos, 0.5 = sqrt"
     )
     p.add_argument("--rounds", type=int, default=500)
+    p.add_argument(
+        "--graph", action="store_true", help="add the graph features (D-042) as inputs"
+    )
     args = p.parse_args(argv)
     sha = _git("rev-parse", "HEAD") + (
         "-dirty" if _git("status", "--porcelain") else ""
@@ -236,6 +242,7 @@ def main(argv: list[str] | None = None) -> int:
         fx_sha256=fx_sha256(),
         spw_power=args.spw_power,
         rounds=args.rounds,
+        graph=args.graph,
     )
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     val = json.dumps(manifest["val"], indent=2)

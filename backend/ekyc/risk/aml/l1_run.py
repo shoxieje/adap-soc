@@ -130,7 +130,7 @@ def main(argv: list[str]) -> int:
         train_b1 = b1_on(load_part(source, manifest, "train"), fx)
     part = load_part(source, manifest, args.part)  # the other parts are not held
 
-    x = inputs(part, fx)
+    x = inputs(part, fx, graph=model.uses_graph)
     y = part["is_laundering"].to_numpy()
     score = model.score(x)
     groups = part["from_account"].astype(str).to_numpy()

@@ -1,6 +1,6 @@
 """The #12 feature labels: every model input is named, in words a reviewer can read.
 
-When a column joins `MODEL_INPUTS` (the graph features, W3), `test_every_model_input_has_a_label`
+When a column joins `MODEL_INPUTS` or the graph features, `test_every_model_input_has_a_label`
 names it: add its entry to `ekyc/risk/aml/labels.py`.
 """
 
@@ -16,7 +16,7 @@ from ekyc.risk.aml.labels import (
     MERGED,
     MONEY_COLUMNS,
 )
-from ekyc.risk.aml.model import MODEL_INPUTS, MONEY_SUFFIX
+from ekyc.risk.aml.model import GRAPH_MODEL_INPUTS, MODEL_INPUTS, MONEY_SUFFIX
 from ekyc.risk.aml.rules import (
     BURST_OUT_MIN,
     PASS_THROUGH_TENTHS,
@@ -61,8 +61,9 @@ def all_words() -> list[str]:
 
 
 def test_every_model_input_has_a_label_and_the_table_has_no_extra() -> None:
-    assert set(LABELS) == set(MODEL_INPUTS)
-    assert len(LABELS) == len(MODEL_INPUTS) == 42
+    assert set(LABELS) == set(GRAPH_MODEL_INPUTS)
+    assert len(LABELS) == len(GRAPH_MODEL_INPUTS) == 51
+    assert set(MODEL_INPUTS) < set(LABELS) and len(MODEL_INPUTS) == 42
 
 
 def test_reason_codes_are_fixed_upper_case_ids() -> None:

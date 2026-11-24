@@ -68,7 +68,7 @@ def score_window(
     if len(days) != 1:
         raise ValueError(f"a window is one calendar day, the frame has {len(days)}")
     start = days[0].to_pydatetime()
-    x = inputs(frame, fx)
+    x = inputs(frame, fx, graph=model.uses_graph)
     raw_scores = model.score(x)
     if on_scored is not None:
         on_scored(x, raw_scores)

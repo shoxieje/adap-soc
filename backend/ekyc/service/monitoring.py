@@ -52,7 +52,7 @@ def drift_baseline(
 ) -> dict[str, Any]:
     """The reference the drift report compares each replayed day with: #12's inputs and
     scores on the train days in `train`, featured one window at a time as replay does."""
-    xs = [inputs(day, fx) for _, _, day in windows(train)]
+    xs = [inputs(day, fx, graph=model.uses_graph) for _, _, day in windows(train)]
     return build_bin_profile(
         np.concatenate([model.score(x) for x in xs]), pd.concat(xs, axis=0)
     )

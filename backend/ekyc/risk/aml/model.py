@@ -8,7 +8,9 @@ MODEL_HASH_MISMATCH, MODEL_UNREADABLE), which becomes a `CheckResult` with statu
 never a pass.
 
 Inputs are `MODEL_INPUTS`: the `window_features` columns and the `velocity_rules` columns,
-all computed by the code training used. Contributions are XGBoost's own TreeSHAP
+all computed by the code training used. A model with the graph features (D-042) has the
+`GRAPH_MODEL_INPUTS` instead, those columns and the `graph_features` ones; the model's own
+file says which, and `inputs(..., graph=True)` builds them. Contributions are XGBoost's own TreeSHAP
 (`pred_contribs`), in log-odds: the terms plus the bias add up to the model's margin.
 """
 
@@ -26,20 +28,29 @@ from ekyc.contracts.alert import FeatureContribution
 from ekyc.io import file_sha256, write_once
 from ekyc.risk.aml.features import FEATURES, window_features
 from ekyc.risk.aml.fx import usd_amounts
+from ekyc.risk.aml.graph_features import GRAPH_FEATURES, graph_features
 from ekyc.risk.aml.rules import RULES, velocity_rules
 
 MODEL_INPUTS: tuple[str, ...] = (*FEATURES, *RULES)
+GRAPH_MODEL_INPUTS: tuple[str, ...] = (*MODEL_INPUTS, *GRAPH_FEATURES)
 MODEL_FILE = "model.json"
 MONEY_SUFFIX = "_usd_equiv"  # an amount through fx_v1: its value never leaves the model
 DIGITS = 6  # contributions are rounded to this many decimals, so the text never wobbles
 
 
-def inputs(part: pd.DataFrame, fx: dict[str, Decimal]) -> pd.DataFrame:
+def inputs(
+    part: pd.DataFrame, fx: dict[str, Decimal], *, graph: bool = False
+) -> pd.DataFrame:
     """The `MODEL_INPUTS` of each transaction of `part` (whole windows), in `part`'s order:
-    the one place the features are built, for training and for replay."""
+    the one place the features are built, for training and for replay. With `graph`, the
+    `GRAPH_MODEL_INPUTS`: the same columns, then the graph features."""
     usd = usd_amounts(part, fx)
-    both = pd.concat([window_features(part, usd), velocity_rules(part, usd)], axis=1)
-    return both[list(MODEL_INPUTS)]
+    frames = [window_features(part, usd), velocity_rules(part, usd)]
+    if graph:
+        frames.append(graph_features(part))
+    return pd.concat(frames, axis=1)[
+        list(GRAPH_MODEL_INPUTS if graph else MODEL_INPUTS)
+    ]
 
 
 def save(booster: xgb.Booster, run_dir: Path) -> str:
@@ -55,8 +66,10 @@ def _read(path: Path, model_version: str) -> AmlModel:
     """The loader `pinned` hands `PinnedModel`: any failure here is MODEL_UNREADABLE."""
     booster = xgb.Booster()
     booster.load_model(bytearray(path.read_bytes()))
-    if booster.feature_names != list(MODEL_INPUTS):
-        raise ValueError("the model's inputs are not MODEL_INPUTS")
+    if booster.feature_names not in (list(MODEL_INPUTS), list(GRAPH_MODEL_INPUTS)):
+        raise ValueError(
+            "the model's inputs are not MODEL_INPUTS or GRAPH_MODEL_INPUTS"
+        )
     return AmlModel(booster, model_version)
 
 
@@ -74,21 +87,30 @@ class AmlModel:
     booster: xgb.Booster
     model_version: str  # "<model id>/<run>", e.g. "aml-1/r01"
 
+    @property
+    def names(self) -> tuple[str, ...]:
+        """The model's inputs, in its own order: `MODEL_INPUTS` or `GRAPH_MODEL_INPUTS`."""
+        return tuple(self.booster.feature_names or MODEL_INPUTS)
+
+    @property
+    def uses_graph(self) -> bool:
+        return self.names == GRAPH_MODEL_INPUTS
+
     def _matrix(self, x: pd.DataFrame) -> xgb.DMatrix:
-        missing = [c for c in MODEL_INPUTS if c not in x.columns]
+        missing = [c for c in self.names if c not in x.columns]
         if missing:
             raise ValueError(f"missing inputs: {', '.join(missing)}")
-        values = x[list(MODEL_INPUTS)].to_numpy("float32")
+        values = x[list(self.names)].to_numpy("float32")
         if np.isnan(values).any():
             raise ValueError("NaN in the inputs: a feature is never missing")
-        return xgb.DMatrix(values, feature_names=list(MODEL_INPUTS))
+        return xgb.DMatrix(values, feature_names=list(self.names))
 
     def score(self, x: pd.DataFrame) -> npt.NDArray[np.float64]:
         """The probability of laundering, one per row, in `x`'s order."""
         return np.asarray(self.booster.predict(self._matrix(x)), dtype="float64")
 
     def contributions(self, x: pd.DataFrame) -> npt.NDArray[np.float64]:
-        """TreeSHAP in log-odds: one column per `MODEL_INPUTS` then the bias."""
+        """TreeSHAP in log-odds: one column per input of the model (`names`) then the bias."""
         return np.asarray(
             self.booster.predict(self._matrix(x), pred_contribs=True), dtype="float64"
         )
@@ -96,18 +118,18 @@ class AmlModel:
     def top_contributions(
         self, x: pd.DataFrame, k: int = 5
     ) -> list[list[FeatureContribution]]:
-        """For each row the `k` largest terms by size; equal sizes keep `MODEL_INPUTS` order."""
+        """For each row the `k` largest terms by size; equal sizes keep the model's input order."""
         shap = self.contributions(x)[:, :-1]
         top: list[list[int]] = np.argsort(-np.abs(shap), axis=1, kind="stable")[
             :, :k
         ].tolist()
-        values = x[list(MODEL_INPUTS)].to_numpy("float64")
+        values = x[list(self.names)].to_numpy("float64")
         return [
             [
                 FeatureContribution(
-                    feature=MODEL_INPUTS[j],
+                    feature=self.names[j],
                     value=None
-                    if MODEL_INPUTS[j].endswith(MONEY_SUFFIX)
+                    if self.names[j].endswith(MONEY_SUFFIX)
                     else round(float(values[i, j]), DIGITS),
                     shap=round(float(shap[i, j]), DIGITS),
                 )
