@@ -1,8 +1,10 @@
 """Background jobs on Postgres (Procrastinate): the api enqueues, a worker runs them.
 
 Jobs are rows in the `procrastinate_*` tables (created by an Alembic migration), taken with
-`SKIP LOCKED`. A job's `lock` runs at most one job per key at a time; its `queueing_lock`
-refuses a second queued job for the same key, so a double click enqueues one day.
+`SKIP LOCKED`. Every enqueue runs through `defer_in_session()` on the caller's SQLModel
+session and transaction, so a job commits or rolls back with the change that asked for it. A
+job's `lock` runs at most one job per key at a time; its `queueing_lock` refuses a second
+queued job for the same key, so a double click enqueues one day.
 
 Jobs that exist:
 
@@ -19,8 +21,11 @@ loads a model.
 
 from datetime import date
 from functools import cache
+from typing import Any
 
 from procrastinate import App, PsycopgConnector, RetryStrategy
+from procrastinate.tasks import Task
+from procrastinate.types import JSONValue
 from sqlmodel import Session
 
 from app import onboarding
@@ -41,6 +46,31 @@ def _conninfo() -> str:
 
 
 jobs_app = App(connector=PsycopgConnector(conninfo=_conninfo()))
+
+
+def defer_in_session(
+    session: Session,
+    task: Task[Any, Any, Any],
+    *,
+    lock: str | None = None,
+    queueing_lock: str | None = None,
+    **kwargs: JSONValue,
+) -> int:
+    """Defer `task` on `session`'s active connection and transaction.
+
+    The job row (and Postgres NOTIFY) commits or rolls back with `session`.
+    Wrapped in a SAVEPOINT so a queueing-lock collision (`AlreadyEnqueued`)
+    does not abort the surrounding transaction.
+    """
+    with session.begin_nested():
+        conn = session.connection().connection.driver_connection
+        if conn is None:
+            raise RuntimeError("Session has no active driver connection")
+        return task.configure(
+            lock=lock,
+            queueing_lock=queueing_lock,
+            connection=conn,
+        ).defer(**kwargs)
 
 
 @cache
@@ -68,8 +98,6 @@ def advance_day(run_id: str, day: str) -> None:
         session.commit()
 
 
-# the api enqueues before its transaction commits: a job that runs first and finds no session
-# fails and is retried a moment later
 @jobs_app.task(
     name=FINISH_ONBOARDING,
     queue=CHECKS,

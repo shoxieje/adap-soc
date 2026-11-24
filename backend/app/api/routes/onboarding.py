@@ -16,7 +16,7 @@ from sqlmodel import Session, select
 
 from app.api.deps import ApplicantUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
-from app.jobs import finish_onboarding, jobs_app
+from app.jobs import defer_in_session, finish_onboarding
 from app.models import Capture, CaptureKind, OnboardingSession, get_datetime_utc
 from app.onboarding import RETAKE, SUBMITTED
 from ekyc.agent.onboarding.messages import applicant_message
@@ -74,11 +74,14 @@ def _own_session(
     return s
 
 
-def _enqueue(case_id: str) -> None:
-    with jobs_app.open():
-        finish_onboarding.configure(lock=case_id, queueing_lock=case_id).defer(
-            case_id=case_id
-        )
+def _enqueue(session: Session, case_id: str) -> None:
+    defer_in_session(
+        session,
+        finish_onboarding,
+        lock=case_id,
+        queueing_lock=case_id,
+        case_id=case_id,
+    )
 
 
 @router.post("", response_model=SessionPublic)
@@ -103,7 +106,7 @@ def submit(
         )
         session.add(s)
         session.flush()
-        _enqueue(s.case_id)
+        _enqueue(session, s.case_id)
         return _public(s)
 
     return once(
@@ -147,7 +150,7 @@ def retake_card(
         s.submitted_at, s.updated_at = now, now
         session.add(s)
         session.flush()
-        _enqueue(case_id)
+        _enqueue(session, case_id)
         return _public(s)
 
     return once(

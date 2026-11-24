@@ -11,9 +11,14 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlmodel import Session
 
 from app import jobs
+from app.api.routes import replay as replay_routes
 from app.core.config import settings
+from app.core.db import engine
+from app.models import BusinessClock
 from app.replay import Replayer
 from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.replay.config import C1Config
@@ -59,6 +64,20 @@ def _post(
 
 def _work() -> None:
     jobs.jobs_app.run_worker(queues=[jobs.MONITOR], wait=False)
+
+
+def _count_replay_jobs(run_id: str) -> int:
+    with Session(engine) as other:
+        return int(
+            other.connection()
+            .execute(
+                text(
+                    "SELECT count(*) FROM procrastinate_jobs "
+                    "WHERE task_name = :task AND lock = :lock"
+                ).bindparams(task=jobs.ADVANCE_DAY, lock=run_id)
+            )
+            .scalar_one()
+        )
 
 
 def test_a_reset_then_each_click_plays_the_next_business_day(
@@ -112,3 +131,55 @@ def test_applicants_cannot_drive_the_replay(
 ) -> None:
     assert client.get(API, headers=normal_user_token_headers).status_code == 403
     assert _post(client, "/advance", normal_user_token_headers).status_code == 403
+
+
+def test_rolled_back_advance_leaves_no_job(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = superuser_token_headers
+    reset = _post(client, "/reset", h, json={"business_start": "2026-12-23"})
+    assert reset.status_code == 200
+    run_id = reset.json()["run_id"]
+    called: list[str] = []
+
+    def fail_after_enqueue(_day: date, run: BusinessClock) -> date:
+        called.append(run.run_id)
+        raise RuntimeError("abort before commit")
+
+    monkeypatch.setattr(replay_routes, "_shown", fail_after_enqueue)
+    with pytest.raises(RuntimeError, match="abort before commit"):
+        _post(client, "/advance", h)
+
+    assert called == [run_id]
+    assert _count_replay_jobs(run_id) == 0
+
+
+def test_committed_advance_hides_job_until_commit_then_leaves_one_job(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = superuser_token_headers
+    reset = _post(client, "/reset", h, json={"business_start": "2026-12-23"})
+    assert reset.status_code == 200
+    run_id = reset.json()["run_id"]
+    real_shown = replay_routes._shown
+    mid_tx_counts: list[int] = []
+
+    def observe_before_commit(day: date, run: BusinessClock) -> date:
+        mid_tx_counts.append(_count_replay_jobs(run.run_id))
+        return real_shown(day, run)
+
+    monkeypatch.setattr(replay_routes, "_shown", observe_before_commit)
+    queued = _post(client, "/advance", h)
+    assert queued.status_code == 200
+    assert mid_tx_counts == [0]
+    assert _count_replay_jobs(run_id) == 1
+
+    second = _post(client, "/advance", h)
+    assert second.status_code == 409
+    assert second.json()["detail"]["code"] == "ADVANCE_IN_PROGRESS"
+    assert _count_replay_jobs(run_id) == 1
+    _work()

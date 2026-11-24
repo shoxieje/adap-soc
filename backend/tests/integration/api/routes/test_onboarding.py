@@ -9,10 +9,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app import jobs
 from app import onboarding as app_onboarding
+from app.api.routes import onboarding as onboarding_routes
 from app.core.config import settings
 from app.core.db import engine
 from app.models import (
@@ -53,6 +55,20 @@ def _post(client: TestClient, path: str, h: dict[str, str], **kw: Any) -> Any:
     return client.post(
         f"{API}{path}", headers={**h, "Idempotency-Key": uuid.uuid4().hex}, **kw
     )
+
+
+def _count_onboarding_jobs(case_id: str) -> int:
+    with Session(engine) as other:
+        return int(
+            other.connection()
+            .execute(
+                text(
+                    "SELECT count(*) FROM procrastinate_jobs "
+                    "WHERE task_name = :task AND lock = :lock"
+                ).bindparams(task=jobs.FINISH_ONBOARDING, lock=case_id)
+            )
+            .scalar_one()
+        )
 
 
 def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
@@ -261,3 +277,58 @@ def test_r1b_resubmits_new_card_once_and_reuses_the_original_selfie(
         == 1
     )
     assert len(db.exec(select(CheckRun).where(CheckRun.case_id == case_id)).all()) == 20
+
+
+def test_rolled_back_submit_leaves_no_job(
+    client: TestClient,
+    normal_user_token_headers: dict[str, str],
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ids = _captures(db, settings.EMAIL_TEST_USER)
+    seen_case_ids: list[str] = []
+
+    def fail_after_enqueue(s: OnboardingSession) -> Any:
+        seen_case_ids.append(s.case_id)
+        raise RuntimeError("abort before commit")
+
+    monkeypatch.setattr(onboarding_routes, "_public", fail_after_enqueue)
+    with pytest.raises(RuntimeError, match="abort before commit"):
+        _post(client, "", normal_user_token_headers, json=ids)
+
+    assert len(seen_case_ids) == 1
+    case_id = seen_case_ids[0]
+    db.expire_all()
+    assert db.get(OnboardingSession, case_id) is None
+    assert _count_onboarding_jobs(case_id) == 0
+
+
+def test_committed_submit_hides_job_until_commit_then_leaves_one_job(
+    client: TestClient,
+    normal_user_token_headers: dict[str, str],
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+    ids = _captures(db, settings.EMAIL_TEST_USER)
+    real_public = onboarding_routes._public
+    mid_tx_counts: list[int] = []
+
+    def observe_before_commit(s: OnboardingSession) -> Any:
+        mid_tx_counts.append(_count_onboarding_jobs(s.case_id))
+        return real_public(s)
+
+    monkeypatch.setattr(onboarding_routes, "_public", observe_before_commit)
+    key = uuid.uuid4().hex
+    headers = {**normal_user_token_headers, "Idempotency-Key": key}
+    response = client.post(API, headers=headers, json=ids)
+    assert response.status_code == 200
+    case_id = response.json()["case_id"]
+    assert mid_tx_counts == [0]
+    assert _count_onboarding_jobs(case_id) == 1
+
+    retry = client.post(API, headers=headers, json=ids)
+    assert retry.status_code == 200 and retry.json() == response.json()
+    assert _count_onboarding_jobs(case_id) == 1
+
+    jobs.jobs_app.run_worker(queues=[jobs.CHECKS], wait=False)

@@ -16,7 +16,7 @@ from sqlmodel import Session, col, select
 
 from app.api.deps import ReviewerUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
-from app.jobs import advance_day, jobs_app
+from app.jobs import advance_day, defer_in_session
 from app.models import AlertRow, BusinessClock
 from app.replay import current_run, start_run
 from ekyc.risk.replay.clock import DayKind, day_kind, next_day
@@ -146,10 +146,14 @@ def advance(session: SessionDep, reviewer: ReviewerUser, key: IdempotencyKey) ->
         if day is None:
             raise HTTPException(status_code=409, detail={"code": "REPLAY_DONE"})
         try:
-            with jobs_app.open():
-                job_id = advance_day.configure(
-                    lock=run.run_id, queueing_lock=run.run_id
-                ).defer(run_id=run.run_id, day=day.isoformat())
+            job_id = defer_in_session(
+                session,
+                advance_day,
+                lock=run.run_id,
+                queueing_lock=run.run_id,
+                run_id=run.run_id,
+                day=day.isoformat(),
+            )
         except AlreadyEnqueued:
             raise HTTPException(
                 status_code=409, detail={"code": "ADVANCE_IN_PROGRESS"}
