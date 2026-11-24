@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Callable
 from contextlib import ExitStack
 from datetime import UTC, date, datetime, time
+from math import sqrt
 from pathlib import Path
 from typing import Any, Literal
 
@@ -37,7 +38,9 @@ CORE = frozenset(
         "quality_gate",
         "ocr",
         "cccd_rules",
+        "deepfake",
         "face_match",
+        "forgery",
         "liveness",
         "blacklist",
         "duplicate_face",
@@ -50,6 +53,13 @@ class Applicant(BaseModel):
     model_config = ConfigDict(extra="forbid")
     case_id: str = Field(pattern=r"^synthetic-[a-z0-9-]+$", max_length=64)
     expected: Literal["GREEN", "AMBER", "RED", "RETAKE"]
+    attack_type: Literal[
+        "genuine",
+        "blacklist",
+        "brute_force",
+        "id_rule_violation",
+        "prompt_injection",
+    ] = "genuine"
     refs: dict[str, str] = Field(default_factory=dict)
     fixture_ocr: dict[str, str] = Field(default_factory=dict)
     expected_checks: dict[str, CheckStatus] = Field(default_factory=dict)
@@ -188,6 +198,7 @@ def execute(
         )
         cases[case_id] = {
             "case_id": case_id,
+            "attack_type": row.attack_type,
             "expected": row.expected,
             "actual": actual,
             "policy_version": result.policy_version,
@@ -224,7 +235,9 @@ def execute(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip(),
         "dirty_worktree": bool(
-            subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)
+            subprocess.check_output(
+                ["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT
+            )
         ),
         "dataset": dataset.version,
         "dataset_sha256": dataset_sha256,
@@ -265,6 +278,77 @@ def execute(
             )
     report = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True)
     (output / "manifest.json").write_text(report + "\n", encoding="utf-8")
+    matrix_rows = "\n".join(
+        f"| {key.replace('->', ' | ')} | {count} |"
+        for key, count in sorted(matrix.items())
+    )
+
+    def interval(hit: int, total: int) -> tuple[float, float]:
+        if total == 0:
+            return 0.0, 0.0
+        z = 1.959963984540054
+        p = hit / total
+        denominator = 1 + z * z / total
+        centre = (p + z * z / (2 * total)) / denominator
+        margin = z * sqrt((p * (1 - p) + z * z / (4 * total)) / total) / denominator
+        return centre - margin, centre + margin
+
+    attack_rows = []
+    for attack in sorted({row.attack_type for row in dataset.applicants} - {"genuine"}):
+        selected = [
+            cases[row.case_id]
+            for row in dataset.applicants
+            if row.attack_type == attack
+        ]
+        caught = sum(row["actual"] in {"AMBER", "RED"} for row in selected)
+        low, high = interval(caught, len(selected))
+        attack_rows.append(
+            f"| {attack} | {caught}/{len(selected)} | {caught / len(selected):.1%} "
+            f"| {low:.1%}–{high:.1%} |"
+        )
+    genuine = [
+        cases[row.case_id] for row in dataset.applicants if row.attack_type == "genuine"
+    ]
+    escalated = sum(row["actual"] != "GREEN" for row in genuine)
+    genuine_low, genuine_high = interval(escalated, len(genuine))
+    hitl = sum(row["actual"] in {"AMBER", "RED"} for row in cases.values())
+    markdown = f"""# L2 onboarding report: {dataset.version}
+
+This run sent **{len(cases)} synthetic applicants** through `ekyc.service.run_onboarding`
+with the LLM disabled. Every ledger row links to a verified hash-chained audit event.
+
+## Expected vs actual
+
+| Expected | Actual | Cases |
+|---|---|---:|
+{matrix_rows}
+
+## Attack catch rate
+
+An attack is caught when policy routes it to AMBER or RED. Intervals are Wilson 95% CIs.
+
+| Attack type | Caught | Rate | 95% CI |
+|---|---:|---:|---:|
+{chr(10).join(attack_rows)}
+
+## Operations
+
+- Genuine false escalation: {escalated}/{len(genuine)} ({escalated / len(genuine):.1%}; 95% CI {genuine_low:.1%}–{genuine_high:.1%})
+- HITL rate: {hitl}/{len(cases)} ({hitl / len(cases):.1%})
+- Targeted check mismatches: {targeted_misses}
+- Outcome mismatches: {outcome_misses}
+- Audit chain: verified ({len(events)} events)
+- LLM: disabled
+
+## Limits
+
+This v1.0 run uses synthetic fixture OCR. It exercises the real graph, checks #3/#8/#10,
+policy, ledger and audit path, but it is **not the strict final L2**: fixture OCR is present
+and these core image checks were blocked: {", ".join(blocked) or "none"}. The missing capture
+set, model weights, transaction leg and investigator sample must be supplied before headline
+model catch-rate or genuine false-reject claims are valid. The numbers above are wiring results.
+"""
+    (output / "report.md").write_text(markdown, encoding="utf-8")
     sys.stdout.write(report + "\n")
     return complete, targeted_misses, outcome_misses
 
