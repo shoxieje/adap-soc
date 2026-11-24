@@ -31,3 +31,5 @@ Model (AML-1, v0): `train.py` (`python -m ekyc.risk.aml.train [--spw-power 0.5]`
 **Contract:** `AML_DETECTOR.run()` -> `CheckResult` (`higher_is_riskier`).
 
 Reviewer words: `labels.py` (a reason code, a Vietnamese label and a sentence for each of the 42 model inputs; money stays hidden) and `reasons.py` (`reasons()`: an alert's explanation and rule hits -> the reviewer's reasons, rules first, SHAP terms merged by code). Fixed text, no LLM. See data.md §5.
+
+L1 on the validation part (owner: M3): `l1_data.py` reads one part of the CSV without holding the rest, B1 on a part, average precision, and the laundering pattern of each row (`HI-Small_Patterns.txt`, for the per-pattern recall). The harness itself (`l1.py`, `l1_report.py`, run through `eval/l1/aml.py`) follows in the next two PRs.
