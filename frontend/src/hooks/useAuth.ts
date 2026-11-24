@@ -8,12 +8,12 @@ import {
   type UserRegister,
   UsersService,
 } from "@/client"
-import { belongsHere, WRONG_APP_MESSAGE } from "@/lib/role"
+import { belongsHere, TOKEN, WRONG_APP_MESSAGE } from "@/lib/role"
 import { handleError } from "@/utils"
 import useCustomToast from "./useCustomToast"
 
 const isLoggedIn = () => {
-  return localStorage.getItem("access_token") !== null
+  return localStorage.getItem(TOKEN) !== null
 }
 
 const useAuth = () => {
@@ -31,11 +31,11 @@ const useAuth = () => {
     const response = await LoginService.loginAccessToken({
       body: data,
     })
-    localStorage.setItem("access_token", response.data.access_token)
+    localStorage.setItem(TOKEN, response.data.access_token)
     // Each host is one app (D-037): an account from the other app is logged straight out.
     const { data: user } = await UsersService.readUserMe()
     if (!belongsHere(user)) {
-      localStorage.removeItem("access_token")
+      localStorage.removeItem(TOKEN)
       throw new Error(WRONG_APP_MESSAGE)
     }
   }
@@ -65,7 +65,7 @@ const useAuth = () => {
   })
 
   const logout = () => {
-    localStorage.removeItem("access_token")
+    localStorage.removeItem(TOKEN)
     queryClient.clear()
     navigate({ to: "/login" })
   }

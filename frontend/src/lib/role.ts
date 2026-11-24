@@ -25,6 +25,10 @@ function pickApp(): App {
 
 export const APP: App = pickApp()
 
+/** Where the login is kept. In mock mode each app keeps its own, so a staff tab and a customer
+ * tab side by side stay logged in as two people. */
+export const TOKEN = MOCK ? `access_token:${APP}` : "access_token"
+
 export const HOME = APP === "staff" ? "/dashboard" : "/home"
 
 /** Whether this account may use the app on this host. */
@@ -62,15 +66,14 @@ export function requireApp(app: App, { admin = false } = {}) {
  * token, or a role changed by an admin) is ended and sent to this app's login.
  */
 export async function requireAccount() {
-  if (localStorage.getItem("access_token") === null)
-    throw redirect({ to: "/login" })
+  if (localStorage.getItem(TOKEN) === null) throw redirect({ to: "/login" })
   // An expired or foreign token (say, one left from the real backend when the mock runs on
   // the same localhost) answers 401: treat it as logged out, not as a crash.
   const data = await UsersService.readUserMe()
     .then((r) => r.data)
     .catch(() => null)
   if (!data || !belongsHere(data)) {
-    localStorage.removeItem("access_token")
+    localStorage.removeItem(TOKEN)
     throw redirect({ to: "/login" })
   }
 }

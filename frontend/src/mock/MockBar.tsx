@@ -21,8 +21,9 @@ export function MockBar() {
   }
   const switchTo = (app: "applicant" | "staff") => {
     sessionStorage.setItem("mock-app", app)
-    if (app === "staff") localStorage.setItem("access_token", "mock:u-reviewer")
-    else localStorage.removeItem("access_token")
+    if (app === "staff")
+      localStorage.setItem("access_token:staff", "mock:u-reviewer")
+    else localStorage.removeItem("access_token:applicant")
     window.location.href = "/"
   }
 

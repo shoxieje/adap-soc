@@ -12,16 +12,16 @@ import { client } from "./client/client.gen"
 import { ThemeProvider } from "./components/theme-provider"
 import { Toaster } from "./components/ui/sonner"
 import "./index.css"
-import { MOCK } from "./lib/role"
+import { MOCK, TOKEN } from "./lib/role"
 import { routeTree } from "./routeTree.gen"
 
 client.setConfig({
   baseURL: import.meta.env.VITE_API_URL ?? "",
-  auth: () => localStorage.getItem("access_token") || "",
+  auth: () => localStorage.getItem(TOKEN) || "",
 })
 // The hand-written calls (src/api) use the same instance without the generated `auth` step.
 client.instance.interceptors.request.use((config) => {
-  const token = localStorage.getItem("access_token")
+  const token = localStorage.getItem(TOKEN)
   if (token && !config.headers.Authorization)
     config.headers.Authorization = `Bearer ${token}`
   return config
@@ -32,7 +32,7 @@ const handleApiError = (error: Error) => {
     error instanceof AxiosError &&
     [401, 403].includes(error.response?.status ?? 0)
   ) {
-    localStorage.removeItem("access_token")
+    localStorage.removeItem(TOKEN)
     window.location.href = "/login"
   }
 }
