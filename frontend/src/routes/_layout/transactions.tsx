@@ -224,7 +224,7 @@ function Transactions() {
                   <Link
                     to="/dashboard/alerts/$alertId"
                     params={{ alertId: t.alert }}
-                    className="inline-flex items-center gap-1.5 font-mono text-xs hover:underline"
+                    className="inline-flex items-center gap-1.5 tabular-nums text-xs hover:underline"
                   >
                     <span className="size-2 rounded-full bg-outcome-red" />
                     {t.alert}

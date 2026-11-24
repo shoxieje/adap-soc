@@ -15,7 +15,7 @@ export function ScoreDot({
         ? "bg-outcome-amber"
         : "bg-border"
   return (
-    <span className="inline-flex items-center gap-1.5 font-mono text-sm tabular-nums">
+    <span className="inline-flex items-center gap-1.5 text-sm tabular-nums">
       <span aria-hidden className={cn("size-2 rounded-full", dot)} />
       {score.toFixed(2)}
     </span>

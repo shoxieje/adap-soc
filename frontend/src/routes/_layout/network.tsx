@@ -175,6 +175,14 @@ function Network() {
   }
   const max = Math.max(1, ...[...edges.values()].map((e) => e.amount))
   const replaying = t !== null
+  // Focus on the flagged accounts and the money of their alerts; everything else is faint context.
+  const flagged = replaying ? flaggedSoFar : alertAccounts
+  const near = new Set(flagged)
+  for (const e of edges.values())
+    if (e.flagged) {
+      near.add(e.a)
+      near.add(e.b)
+    }
 
   return (
     <div className="flex flex-col gap-6">
@@ -189,7 +197,7 @@ function Network() {
 
       <div className="grid gap-8 xl:grid-cols-[1fr_300px]">
         <div className="flex flex-col gap-3">
-          <div className="rounded-md border">
+          <div>
             <svg
               viewBox={`0 0 ${W} ${H}`}
               className="w-full"
@@ -212,7 +220,7 @@ function Network() {
                         ? "var(--outcome-red)"
                         : "currentColor"
                     }
-                    strokeOpacity={e.hot ? 0.7 : 0.12}
+                    strokeOpacity={e.flagged ? 0.8 : e.hot ? 0.3 : 0.06}
                     strokeWidth={0.5 + (e.amount / max) * 4}
                   />
                 )
@@ -220,9 +228,8 @@ function Network() {
               {ids.map((id) => {
                 const p = pos.get(id)
                 if (!p) return null
-                const hit = replaying
-                  ? flaggedSoFar.has(id)
-                  : alertAccounts.has(id)
+                const hit = flagged.has(id)
+                const context = !near.has(id)
                 const isLocked = !replaying && locked.has(id)
                 return (
                   // biome-ignore lint/a11y/noStaticElementInteractions: a mouse shortcut; every account is also reachable from the accounts table
@@ -237,7 +244,8 @@ function Network() {
                     <circle
                       cx={p.x}
                       cy={p.y}
-                      r={hit ? 7 : 5}
+                      r={hit ? 7 : context ? 3 : 4.5}
+                      opacity={context ? 0.25 : 1}
                       fill={
                         isLocked
                           ? "var(--background)"
@@ -307,7 +315,6 @@ function Network() {
                 Đã khoá
               </span>
             )}
-            <span>Nét đậm: giao dịch trong giờ gần nhất</span>
           </p>
         </div>
 

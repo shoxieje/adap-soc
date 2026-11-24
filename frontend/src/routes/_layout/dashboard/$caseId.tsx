@@ -13,18 +13,12 @@ import {
 import {
   CHECK_LABEL,
   FLAG_LABEL,
+  REASON_LABEL,
   REVIEW_ACTION,
 } from "@/components/Staff/labels"
+import { ScoreBar } from "@/components/Staff/ScoreBar"
 import { AiNote, Section } from "@/components/Staff/Section"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { dateTime, score } from "@/lib/format"
 
 export const Route = createFileRoute("/_layout/dashboard/$caseId")({
@@ -50,12 +44,6 @@ const OPTIONS: DecisionOption<ReviewAction>[] = [
   },
 ]
 
-/** "≥ 0,60" when a higher score is safer, "< 0,50" when it is riskier. */
-function passWhen(r: CheckResult) {
-  if (r.threshold === null) return "–"
-  return `${r.direction === "higher_is_safer" ? "≥" : "<"} ${score(r.threshold)}`
-}
-
 function CaseView() {
   const { caseId } = Route.useParams()
   const queryClient = useQueryClient()
@@ -79,15 +67,19 @@ function CaseView() {
       <p className="text-sm text-muted-foreground">Không tìm thấy hồ sơ.</p>
     )
   const c = query.data
+  const flagged = c.results.filter((r) => r.status !== "pass")
+  const passed = c.results.filter((r) => r.status === "pass")
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-10">
       <Header c={c} />
+
+      {c.explanation && <AiNote text={c.explanation} />}
 
       <div className="grid grid-cols-3 gap-3">
         {c.images.map((img) => (
           <figure key={img.label} className="flex flex-col gap-1.5">
-            <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md border bg-muted">
+            <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md bg-muted">
               {img.src ? (
                 <img
                   src={img.src}
@@ -107,91 +99,51 @@ function CaseView() {
         ))}
       </div>
 
-      <div className="grid gap-8 xl:grid-cols-[1fr_320px]">
-        <Section
-          title="Kiểm tra"
-          note="Vùng xám là khoảng điểm chưa chắc chắn."
-        >
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Kiểm tra</TableHead>
-                <TableHead className="text-right">Điểm</TableHead>
-                <TableHead>Đạt khi</TableHead>
-                <TableHead>Kết quả</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {c.results.map((r) => (
-                <TableRow key={r.check} className="hover:bg-transparent">
-                  <TableCell className="font-medium">
-                    {CHECK_LABEL[r.check] ?? r.check}
-                    {r.reasons.length > 0 && (
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        {r.reasons.join(", ")}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">
-                    {score(r.score)}
-                  </TableCell>
-                  <TableCell className="font-mono text-muted-foreground">
-                    {passWhen(r)}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={r.status} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Section>
-
-        <div className="flex flex-col gap-8">
-          <Section title="Thông tin trên thẻ">
-            <dl className="flex flex-col divide-y border-y text-sm">
-              {c.fields.map((f) => (
-                <div key={f.key} className="flex flex-col gap-0.5 py-2">
-                  <dt className="text-xs text-muted-foreground">{f.label}</dt>
-                  <dd>
-                    {f.value}
-                    {f.value !== f.read && (
-                      <span className="block text-xs text-muted-foreground">
-                        Khách sửa, thẻ đọc:{" "}
-                        <span className="line-through">{f.read}</span>
-                      </span>
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </Section>
-          {c.decision.rule_trace.length > 0 && (
-            <Section title="Vì sao cần người duyệt">
-              <ul className="flex flex-col gap-1 font-mono text-xs">
-                {c.decision.rule_trace.map((h) => (
-                  <li key={h.rule} className="flex justify-between gap-2">
-                    <span>
-                      {h.rule}{" "}
-                      <span className="text-muted-foreground">
-                        {Object.entries(h.inputs)
-                          .filter(([k]) => k !== "status")
-                          .map(([k, v]) => `${CHECK_LABEL[k] ?? k} ${v}`)
-                          .join(", ")}
-                      </span>
-                    </span>
-                    <span>→ {h.effect}</span>
-                  </li>
+      <div className="grid gap-10 xl:grid-cols-[1fr_320px]">
+        <Section title="Kiểm tra">
+          <ul className="flex flex-col divide-y border-y">
+            {flagged.map((r) => (
+              <CheckRow key={r.check} r={r} />
+            ))}
+          </ul>
+          {passed.length > 0 && (
+            <details className="group">
+              <summary className="cursor-pointer list-none text-sm text-muted-foreground hover:text-foreground">
+                {flagged.length > 0
+                  ? `${passed.length} kiểm tra khác đạt`
+                  : `Cả ${passed.length} kiểm tra đạt`}
+                <span className="ml-1 inline-block transition-transform group-open:rotate-90">
+                  ›
+                </span>
+              </summary>
+              <ul className="mt-2 flex flex-col divide-y border-y">
+                {passed.map((r) => (
+                  <CheckRow key={r.check} r={r} />
                 ))}
               </ul>
-            </Section>
+            </details>
           )}
-        </div>
-      </div>
+        </Section>
 
-      <Section title="Ghi chú">
-        <AiNote text={c.explanation} />
-      </Section>
+        <Section title="Thông tin trên thẻ">
+          <dl className="flex flex-col divide-y border-y text-sm">
+            {c.fields.map((f) => (
+              <div key={f.key} className="flex flex-col gap-0.5 py-2">
+                <dt className="text-xs text-muted-foreground">{f.label}</dt>
+                <dd>
+                  {f.value}
+                  {f.value !== f.read && (
+                    <span className="block text-xs text-muted-foreground">
+                      Khách sửa, thẻ đọc:{" "}
+                      <span className="line-through">{f.read}</span>
+                    </span>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+      </div>
 
       <Section title="Quyết định">
         {c.reviewer_decision ? (
@@ -214,32 +166,53 @@ function CaseView() {
   )
 }
 
+/** A check: its name and, when it did not pass, why; its score on the bar; its status. */
+function CheckRow({ r }: { r: CheckResult }) {
+  const reason = r.reasons.map((x) => REASON_LABEL[x]).find(Boolean)
+  return (
+    <li className="flex items-center gap-4 py-2.5">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">
+          {CHECK_LABEL[r.check] ?? r.check}
+        </span>
+        {reason && (
+          <span className="block text-xs text-muted-foreground">{reason}</span>
+        )}
+      </span>
+      <ScoreBar r={r} />
+      <span className="w-10 text-right text-sm tabular-nums">
+        {score(r.score)}
+      </span>
+      <span className="w-20">
+        <StatusBadge status={r.status} />
+      </span>
+    </li>
+  )
+}
+
 function Header({ c }: { c: ReviewCase }) {
   return (
-    <div className="flex flex-col gap-2 border-b pb-6">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">
           {c.applicant.full_name}
         </h1>
         <OutcomeBadge outcome={c.decision.outcome} />
+        {c.decision.flags.map((f) => (
+          <span
+            key={f}
+            className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium"
+          >
+            {FLAG_LABEL[f]}
+          </span>
+        ))}
       </div>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        <span className="font-mono">{c.id}</span>
+        <span>{c.id}</span>
         <span>{c.applicant.email}</span>
-        <span>
-          CCCD <span className="font-mono">{c.applicant.masked_id}</span>
-        </span>
+        <span>CCCD {c.applicant.masked_id}</span>
         <span>{dateTime(c.opened_at)}</span>
       </p>
-      {c.decision.flags.length > 0 && (
-        <p className="flex flex-wrap gap-1.5 pt-1">
-          {c.decision.flags.map((f) => (
-            <span key={f} className="rounded-md border px-1.5 py-0.5 text-xs">
-              {FLAG_LABEL[f]}
-            </span>
-          ))}
-        </p>
-      )}
     </div>
   )
 }

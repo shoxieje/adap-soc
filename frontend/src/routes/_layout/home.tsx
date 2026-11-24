@@ -199,7 +199,7 @@ function AccountCard({ acc }: { acc: Account }) {
           <span className="text-sm text-muted-foreground">
             Tài khoản thanh toán
           </span>
-          <span className="font-mono text-sm tabular-nums">
+          <span className="text-sm tabular-nums">
             {accountNumber(acc.number)}
           </span>
         </div>

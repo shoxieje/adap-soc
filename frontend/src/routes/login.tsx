@@ -152,7 +152,7 @@ function Login() {
           {MOCK && (
             <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
               Dữ liệu mẫu: đăng nhập bằng{" "}
-              <span className="font-mono">
+              <span className="tabular-nums">
                 {APP === "staff" ? "reviewer@example.com" : "khach@example.com"}
               </span>{" "}
               với mật khẩu bất kỳ từ 8 ký tự.

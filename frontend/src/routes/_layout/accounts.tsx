@@ -151,7 +151,7 @@ function Accounts() {
                 onClick={() => navigate({ search: { open: a.id } })}
               >
                 <TableCell className="font-medium">{a.holder}</TableCell>
-                <TableCell className="font-mono text-muted-foreground">
+                <TableCell className="tabular-nums text-muted-foreground">
                   {accountNumber(a.number)}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
@@ -221,7 +221,7 @@ function AccountPanel({ id, onClose }: { id: string; onClose: () => void }) {
               <h2 className="text-lg font-semibold">
                 {detail.data.account.holder}
               </h2>
-              <p className="font-mono text-sm text-muted-foreground">
+              <p className="tabular-nums text-sm text-muted-foreground">
                 {accountNumber(detail.data.account.number)}
               </p>
               <p className="text-sm text-muted-foreground">
@@ -261,7 +261,7 @@ function AccountPanel({ id, onClose }: { id: string; onClose: () => void }) {
                     key={alertId}
                     to="/dashboard/alerts/$alertId"
                     params={{ alertId }}
-                    className="rounded-md border px-2 py-1 font-mono text-xs hover:bg-accent"
+                    className="rounded-md border px-2 py-1 tabular-nums text-xs hover:bg-accent"
                   >
                     {alertId}
                   </Link>

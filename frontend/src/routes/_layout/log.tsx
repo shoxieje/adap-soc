@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_layout/log")({
 })
 
 function Ref({ r }: { r: NonNullable<LogEntry["ref"]> }) {
-  const cls = "font-mono text-xs text-muted-foreground hover:text-foreground"
+  const cls = "tabular-nums text-xs text-muted-foreground hover:text-foreground"
   if (r.kind === "kyc")
     return (
       <Link to="/dashboard/$caseId" params={{ caseId: r.id }} className={cls}>

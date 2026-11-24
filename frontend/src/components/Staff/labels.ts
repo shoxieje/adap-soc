@@ -64,4 +64,12 @@ export const ACTOR: Record<LogEntry["actor"], string> = {
   system: "Hệ thống",
 }
 
-export const AI_LABEL = "Do AI viết, không có giá trị quyết định"
+export const AI_LABEL = "Trợ lý AI · chỉ để tham khảo"
+
+/** A check's reason code, in the reviewer's words. An unknown code is not shown. */
+export const REASON_LABEL: Record<string, string> = {
+  FACE_SCORE_IN_GREY_ZONE: "Điểm sát ngưỡng, nên so ảnh bằng mắt",
+  DEEPFAKE_SCORE_IN_GREY_ZONE: "Điểm sát ngưỡng, nên xem lại video",
+  RECAPTURE_SUSPECTED: "Có thể chụp lại từ màn hình hoặc bản in",
+  FACE_ON_OTHER_ID: "Khuôn mặt đã có trong hồ sơ khác",
+}

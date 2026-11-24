@@ -1,5 +1,7 @@
 import type { ReactNode } from "react"
 
+import { AI_LABEL } from "./labels"
+
 export function Section({
   title,
   note,
@@ -20,13 +22,13 @@ export function Section({
   )
 }
 
-/** The investigator / explainer agent's text: grey box, always labelled as non-binding. */
+/** The explainer / investigator agent's text, read first; its label says it does not decide. */
 export function AiNote({ text }: { text: string }) {
   return (
-    <div className="flex flex-col gap-2 rounded-md bg-muted px-4 py-3">
-      <p className="text-sm leading-relaxed whitespace-pre-line">{text}</p>
-      <p className="text-xs text-muted-foreground">
-        Do AI viết, không có giá trị quyết định
+    <div className="flex flex-col gap-1.5 border-l-2 border-foreground pl-4">
+      <p className="text-xs font-medium text-muted-foreground">{AI_LABEL}</p>
+      <p className="max-w-3xl text-[15px] leading-relaxed whitespace-pre-line">
+        {text}
       </p>
     </div>
   )

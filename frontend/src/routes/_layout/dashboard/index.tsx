@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Navigate } from "@tanstack/react-router"
 
 import { getModel, getQueue } from "@/api/ekyc"
 
@@ -16,34 +16,27 @@ function Overview() {
   const model = useQuery({ queryKey: ["model"], queryFn: getModel })
   const open = (queue.data ?? []).filter((q) => q.status === "open")
 
+  // Open the first waiting case at once, as a mail client opens the top message.
+  const first = open[0]
+  if (first)
+    return first.kind === "kyc" ? (
+      <Navigate to="/dashboard/$caseId" params={{ caseId: first.id }} replace />
+    ) : (
+      <Navigate
+        to="/dashboard/alerts/$alertId"
+        params={{ alertId: first.id }}
+        replace
+      />
+    )
+  if (queue.isPending) return null
+
   return (
     <div className="flex min-h-[60svh] flex-col justify-between gap-10">
-      <div className="flex flex-col gap-8">
-        <dl className="flex flex-wrap gap-x-12 gap-y-4">
-          {[
-            [
-              "Hồ sơ mở tài khoản chờ duyệt",
-              open.filter((q) => q.kind === "kyc").length,
-            ],
-            [
-              "Cảnh báo rửa tiền chờ xử lý",
-              open.filter((q) => q.kind === "aml").length,
-            ],
-          ].map(([term, value]) => (
-            <div key={term} className="flex flex-col gap-0.5">
-              <dt className="text-xs text-muted-foreground">{term}</dt>
-              <dd className="text-3xl font-semibold tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="text-sm text-muted-foreground">
-          Chọn một hồ sơ ở bên trái.
-        </p>
-      </div>
+      <p className="text-lg font-medium">Không còn hồ sơ nào chờ</p>
       {model.data && (
         <p className="border-t pt-4 text-xs text-muted-foreground">
           Mô hình {model.data.name} {model.data.version} · ngưỡng cảnh báo{" "}
-          {model.data.threshold.toFixed(3)} · bắt được {pct(model.data.recall)}{" "}
+          {model.data.threshold.toFixed(2)} · bắt được {pct(model.data.recall)}{" "}
           ca rửa tiền · báo nhầm {pct(model.data.false_alarm_rate)} tài khoản
           sạch
         </p>

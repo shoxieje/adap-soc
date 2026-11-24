@@ -80,6 +80,8 @@ function AlertView() {
     <div className="flex flex-col gap-8">
       <Header a={a} />
 
+      {a.note && <AiNote text={a.note} />}
+
       <div className="grid gap-8 xl:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-8">
           <Section
@@ -158,20 +160,13 @@ function AlertView() {
               </ul>
             )}
           </Section>
-          <Section title="Vì sao mô hình cho điểm này">
+          <Section title="Mô hình dựa vào">
             <Shap items={a.shap} />
           </Section>
         </div>
       </div>
 
-      <Section title="Ghi chú điều tra">
-        <AiNote text={a.note} />
-      </Section>
-
-      <Section
-        title="Quyết định"
-        note="Quyết định của bạn được dùng làm nhãn để huấn luyện lại mô hình."
-      >
+      <Section title="Quyết định">
         {a.decision ? (
           <DecisionRecord
             label={ALERT_ACTION[a.decision.action]}
@@ -193,13 +188,13 @@ function AlertView() {
 }
 
 function Header({ a }: { a: AmlAlert }) {
-  const pct = Math.min(100, a.score * 100)
   return (
-    <div className="flex flex-col gap-4 border-b pb-6">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">
           {a.account.holder}
         </h1>
+        <ScoreDot score={a.score} threshold={a.threshold} />
         {a.account.status === "locked" && (
           <span className="inline-flex items-center gap-1 rounded-md border border-foreground px-1.5 py-0.5 text-xs font-medium">
             <Lock className="size-3" /> Đã khoá
@@ -207,36 +202,18 @@ function Header({ a }: { a: AmlAlert }) {
         )}
       </div>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        <span className="font-mono">{a.id}</span>
+        <span className="tabular-nums">{a.id}</span>
         <Link
           to="/accounts"
           search={{ open: a.account.id }}
-          className="font-mono hover:text-foreground"
+          className="tabular-nums hover:text-foreground"
         >
           {accountNumber(a.account.number)}
         </Link>
         <span>Số dư {vnd(a.account.balance)}</span>
         <span>{dateTime(a.opened_at)}</span>
+        <span>Ngưỡng cảnh báo {a.threshold.toFixed(2)}</span>
       </p>
-      <div className="flex max-w-md flex-col gap-1.5">
-        <div className="flex items-baseline justify-between text-sm">
-          <span className="text-muted-foreground">Điểm rủi ro</span>
-          <ScoreDot score={a.score} threshold={a.threshold} />
-        </div>
-        <div className="relative h-1.5 rounded-full bg-muted">
-          <div
-            className="absolute inset-y-0 left-0 rounded-full bg-foreground"
-            style={{ width: `${pct}%` }}
-          />
-          <div
-            className="absolute -inset-y-1 w-px bg-destructive"
-            style={{ left: `${a.threshold * 100}%` }}
-          />
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Vạch đỏ là ngưỡng cảnh báo {a.threshold.toFixed(3)}
-        </p>
-      </div>
     </div>
   )
 }
@@ -244,32 +221,26 @@ function Header({ a }: { a: AmlAlert }) {
 function Shap({ items }: { items: AmlAlert["shap"] }) {
   const max = Math.max(0.01, ...items.map((s) => Math.abs(s.value)))
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="flex flex-col divide-y border-y">
       {items.map((s) => (
-        <li
-          key={s.feature}
-          className="grid grid-cols-[1fr_120px] items-center gap-3 text-xs"
-        >
-          <span className="truncate" title={s.label}>
-            {s.label}
+        <li key={s.feature} className="flex flex-col gap-1.5 py-2">
+          <span className="flex items-baseline justify-between gap-3 text-sm">
+            <span>{s.label}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {s.value >= 0 ? "tăng điểm" : "giảm điểm"}
+            </span>
           </span>
-          <span className="relative h-2">
+          <span className="h-1 rounded-full bg-muted">
             <span
               className={cn(
-                "absolute inset-y-0 rounded-sm",
-                s.value >= 0
-                  ? "left-1/2 bg-foreground"
-                  : "right-1/2 bg-muted-foreground/50",
+                "block h-full rounded-full",
+                s.value >= 0 ? "bg-foreground" : "bg-muted-foreground/40",
               )}
-              style={{ width: `${(Math.abs(s.value) / max) * 50}%` }}
+              style={{ width: `${(Math.abs(s.value) / max) * 100}%` }}
             />
-            <span className="absolute inset-y-[-2px] left-1/2 w-px bg-border" />
           </span>
         </li>
       ))}
-      <li className="pt-1 text-xs text-muted-foreground">
-        Phải: làm tăng điểm. Trái: làm giảm.
-      </li>
     </ul>
   )
 }

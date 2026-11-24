@@ -450,7 +450,7 @@ const SCENARIOS: Scenario[] = [
     rule: "R3",
     flag: "FACE_MISMATCH",
     explanation:
-      "Điểm khớp khuôn mặt là 0,58, nằm trong vùng chưa chắc chắn 0,55–0,65 quanh ngưỡng 0,60, nên chính sách chuyển hồ sơ cho người duyệt (quy tắc R3). Chín bước còn lại đều đạt. Nên so ảnh khuôn mặt với ảnh trên thẻ bằng mắt.",
+      "Khuôn mặt khớp 0,58, sát ngưỡng 0,60 nên máy không tự quyết được. Chín kiểm tra còn lại đều đạt. Hãy so ảnh khuôn mặt với ảnh trên thẻ bằng mắt.",
   },
   {
     outcome: "AMBER",
@@ -461,7 +461,7 @@ const SCENARIOS: Scenario[] = [
     rule: "R2b",
     flag: "DEEPFAKE_SUSPECTED",
     explanation:
-      "Điểm video giả là 0,57, trong vùng chưa chắc chắn 0,40–0,60. Bước này chỉ báo cáo, nên chỉ có thể đưa hồ sơ sang AMBER chứ không thành RED (quy tắc R2b). Các bước khác đều đạt.",
+      "Điểm video giả là 0,57, sát ngưỡng 0,50. Các kiểm tra khác đều đạt. Hãy xem lại video khuôn mặt trước khi duyệt.",
   },
   {
     outcome: "RED",
@@ -472,7 +472,7 @@ const SCENARIOS: Scenario[] = [
     rule: "R1",
     flag: "FORGED_DOCUMENT",
     explanation:
-      "Điểm giả mạo giấy tờ của mặt trước là 0,92, cao hơn ngưỡng 0,50: có dấu hiệu chụp lại từ màn hình hoặc bản in (quy tắc R1). Các bước kiểm tra khuôn mặt đều đạt.",
+      "Mặt trước thẻ có dấu hiệu chụp lại từ màn hình hoặc bản in (điểm 0,92, ngưỡng 0,50). Khuôn mặt đều đạt, nên vấn đề nằm ở giấy tờ.",
   },
   {
     outcome: "RED",
@@ -483,7 +483,7 @@ const SCENARIOS: Scenario[] = [
     rule: "R1",
     flag: "DUPLICATE_IDENTITY",
     explanation:
-      "Khuôn mặt khớp 0,91 với một hồ sơ khác đã mở bằng số CCCD khác, cao hơn ngưỡng 0,70. Có thể một người dùng nhiều giấy tờ (quy tắc R1). Nên mở hồ sơ kia để so.",
+      "Khuôn mặt này khớp 0,91 với một hồ sơ khác mở bằng số CCCD khác. Có thể một người dùng nhiều giấy tờ. Hãy mở hồ sơ kia để so.",
   },
 ]
 
