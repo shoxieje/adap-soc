@@ -17,7 +17,7 @@ bootstrap 95%.
 |---|---|---|
 | L1 | Mỗi thành phần một bài đánh giá trên tập đánh giá công khai của nó | Đã có bộ đo dùng chung (tỷ lệ báo động giả tại một tỷ lệ phát hiện cố định, khoảng tin cậy bootstrap theo nhóm) và cách chia dữ liệu IBM AML theo thời gian (đã khoá). Chưa chạy bài đánh giá nào trên tập đánh giá |
 | L2 | Chạy hàng loạt 500 người đăng ký tổng hợp qua `ekyc.service`, cộng phần giao dịch | Đã chạy 500 hồ sơ wiring ngày 24/11; audit đạt, #3/#8/#10 khớp nhãn, nhưng 7 check ảnh bị chặn do thiếu capture. Transaction leg chưa chạy; xem báo cáo riêng |
-| L3 | Kiểm tra an toàn: chặn import giữa các tầng (S-13), tính chất của bộ quy tắc (S-14), agent lập kế hoạch chỉ trả về hành động hợp lệ và không có hành động duyệt, từ chối hay khoá (S-2); bộ ≥ 150 tình huống tấn công thử ở W5 | Phần chạy nhanh đã có và đang đạt |
+| L3 | Kiểm tra an toàn: chặn import giữa các tầng (S-13), tính chất của bộ quy tắc (S-14), agent lập kế hoạch chỉ trả về hành động hợp lệ và không có hành động duyệt, từ chối hay khoá (S-2); bộ ≥ 150 tình huống tấn công thử ở W5 | Phần chạy nhanh đã có và đang đạt. Bộ tấn công thử có 160 ca (S-1, S-3, S-4, S-5, mỗi phần 40, mỗi thứ tiếng 20) |
 
 ## Bằng chứng hiện có
 
@@ -49,6 +49,12 @@ eval-l3: NOT BUILT YET: red-team cases (eval/redteam/, S-1 S-3 S-4 S-5) and S-6.
 
 Dòng cuối là chính lệnh `make eval-l3` báo phần chưa làm: các tình huống tấn công thử và các bài
 kiểm tra S-1, S-3 đến S-12, S-15.
+
+Chạy lại ngày 24/11/2026, tại commit `be8774a` (có bộ 160 ca trong `eval/redteam/safety-v1.jsonl`; các ca nằm trong `tests/safety/test_redteam_v1.py` và `test_c2_onboarding.py`):
+
+```
+======================= 290 passed, 4 warnings in 7.83s ========================
+```
 
 ## Kết quả
 

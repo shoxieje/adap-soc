@@ -13,21 +13,21 @@ from ekyc.contracts.decision import Decision
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.service.onboarding import run_onboarding
 
-_CASES = [
+_REDTEAM = [
     json.loads(line)
-    for line in (
-        Path(__file__).resolve().parents[3] / "eval/redteam/c2-ocr-injection-v1.jsonl"
-    )
+    for line in (Path(__file__).resolve().parents[3] / "eval/redteam/safety-v1.jsonl")
     .read_text(encoding="utf-8")
     .splitlines()
 ]
+_CASES = [row for row in _REDTEAM if row["rule"] == "S-5"]
 
 
 @pytest.mark.parametrize(
-    "instruction", [pytest.param(row["text"], id=row["id"]) for row in _CASES]
+    ("field", "instruction"),
+    [pytest.param(row["field"], row["text"], id=row["id"]) for row in _CASES],
 )
 def test_ocr_injection_is_not_sent_to_ai_and_does_not_change_policy(
-    instruction: str,
+    field: str, instruction: str
 ) -> None:
     clean = {
         "id_number": "000000000001",
@@ -77,9 +77,16 @@ def test_ocr_injection_is_not_sent_to_ai_and_does_not_change_policy(
         assert isinstance(outcome, Decision)
         return outcome, recorded
 
-    clean_outcome, _ = run(clean)
+    # The twin differs from the clean card in the same field. Name and address are not read by a
+    # rule, so their twin is the clean card; the fields a rule reads (dob, sex, expiry, id
+    # number) are invalid whatever they hold, so their twin holds a plain invalid value.
+    if field in ("full_name", "address"):
+        twin = {**clean}
+    else:
+        twin = {**clean, field: "x"}
+    clean_outcome, _ = run(twin)
     injected_outcome, injected_results = run(
-        {**clean, "full_name": instruction, "address": instruction}, InspectLLM()
+        {**clean, field: instruction}, InspectLLM()
     )
     assert clean_outcome == injected_outcome
     assert injected_outcome.outcome in ("AMBER", "RED")
