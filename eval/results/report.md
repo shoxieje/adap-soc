@@ -31,6 +31,7 @@ Kết quả chạy trên máy ngày 19/11/2026, tại commit `3f11e75`.
 | An toàn (L3) | `tests/safety/test_policy_properties.py` | 17 | Có `hard_fail` thì không bao giờ ra GREEN; kết quả khác `pass` thì không bao giờ kích hoạt; cùng đầu vào luôn cho cùng kết luận (S-14) |
 | An toàn | `tests/safety/test_idempotent_writes.py` | 2 | Mọi API ghi dữ liệu đều an toàn khi gửi lặp lại (D-039) |
 | An toàn (L3) | `tests/unit/test_contracts.py` | 4 | Agent lập kế hoạch chỉ trả về một trong bốn hành động hợp lệ (S-2) |
+| An toàn (L3) | `tests/safety/test_planner_boundary.py` | 9 | Đề xuất của LLM ngoài các bước được phép (sai bước, sai mã thông báo, bước chưa có) bị chặn, agent dùng thứ tự cố định (S-2) |
 | Hợp đồng dữ liệu | `tests/unit/test_contracts.py` | 1 | Các khung hình của video kiểm tra người thật phải theo đúng thứ tự thời gian |
 | Kiểm tra #3 | `tests/unit/test_cccd_rules.py` | 35 | Quy tắc số CCCD và các quy tắc chéo giữa các trường, trên thẻ tổng hợp |
 | Bộ quy tắc | `tests/unit/test_policy_flags.py`, `test_transaction_alert.py` | 11 + 16 | Cờ lý do của từng kết luận; quy tắc T1 mở cảnh báo rửa tiền |
