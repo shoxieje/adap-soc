@@ -33,6 +33,8 @@
 | 11 | Fraud detector (offline) | PaySim time-split test | PR-AUC; false-alarm rate at recall = 80%; recall at false-alarm rate = 1% | Chosen W5 | **B1 velocity rules only** |
 | 11b | Fraud benchmark #2 | IEEE-CIS (time-based split of train; Kaggle test has no labels) | PR-AUC, ROC-AUC, false-alarm rate at fixed recall | Chosen W5 | Velocity-style rules |
 
+Row 12's comparison with B1 is also made **at B1's own recall**: the model's false-alarm rate at the highest threshold that reaches the recall B1 gets, chosen on the rows measured (each bootstrap resample), with the model's recall there reported (ties can put it above B1's). It compares two curves; the deployed operating point stays the validation threshold above.
+
 ## 3. L2: End-to-end run (the "whole dataset through the system")
 L2 has two legs. Both write to the same **case ledger** (`eval/reports/<run_id>/ledger.csv`): one row per applicant and per alert, with the expected outcome, the actual outcome, the rule trace and the audit reference.
 
