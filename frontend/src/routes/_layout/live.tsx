@@ -257,7 +257,7 @@ function Detail({ s }: { s: LiveSession }) {
       )}
 
       {s.trace.length > 0 && (
-        <Section title="Máy đã làm gì" note={duration(traceEnd(s.trace))}>
+        <Section title="Các bước xử lý" note={duration(traceEnd(s.trace))}>
           <Trace spans={s.trace} />
         </Section>
       )}

@@ -99,7 +99,10 @@ function AlertView() {
             </div>
           </Section>
           {a.onward.length > 0 && (
-            <Section title="Tiền đi tiếp" note="6 giờ sau cảnh báo">
+            <Section
+              title="Người nhận chuyển tiếp cho ai"
+              note="trong 6 giờ sau"
+            >
               <MoneyTrail
                 center={a.account.id}
                 transactions={a.transactions}
@@ -178,7 +181,7 @@ function AlertView() {
         </div>
       </div>
 
-      <Section title="Máy đã làm gì" note={duration(traceEnd(a.trace))}>
+      <Section title="Các bước xử lý" note={duration(traceEnd(a.trace))}>
         <Trace spans={a.trace} />
       </Section>
 

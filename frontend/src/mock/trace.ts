@@ -107,11 +107,7 @@ export function kycTrace(
     const read = add("tool.read_checks", agent.id, end(policy) + 2, n(15, 40), {
       "kiểm tra": results.length,
     })
-    const llm = add("llm.generate", agent.id, end(read), n(1200, 2200), {
-      "mô hình": "gemini-3.1-flash-lite",
-      "token vào": n(900, 1400),
-      "token ra": n(90, 180),
-    })
+    const llm = add("llm.generate", agent.id, end(read), n(1200, 2200), {})
     const guard = add("guard.note", agent.id, end(llm), n(5, 15), {
       "kết quả": "giữ bản viết",
     })
@@ -138,7 +134,7 @@ export function amlTrace(
     root.id,
     end(feats),
     n(20, 60),
-    { "mô hình": "AML-1 r02", điểm: comma(score), ngưỡng: comma(threshold) },
+    { điểm: comma(score), ngưỡng: comma(threshold) },
     score >= threshold ? "flag" : "ok",
   )
   const ruleRun = add("rules", root.id, end(feats), n(4, 10), {
@@ -174,11 +170,7 @@ export function amlTrace(
     },
   )
   const draft = add("note.template", agent.id, end(t3), n(3, 8))
-  const llm = add("llm.generate", agent.id, end(draft), n(1100, 2000), {
-    "mô hình": "gemini-3.1-flash-lite",
-    "token vào": n(1200, 2000),
-    "token ra": n(120, 220),
-  })
+  const llm = add("llm.generate", agent.id, end(draft), n(1100, 2000), {})
   const guard = add("guard.note", agent.id, end(llm), n(5, 15), {
     "kết quả": "giữ bản viết",
   })

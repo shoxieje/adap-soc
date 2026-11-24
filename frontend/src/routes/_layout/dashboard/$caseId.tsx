@@ -146,7 +146,7 @@ function CaseView() {
         </Section>
       </div>
 
-      <Section title="Máy đã làm gì" note={duration(traceEnd(c.trace))}>
+      <Section title="Các bước xử lý" note={duration(traceEnd(c.trace))}>
         <Trace spans={c.trace} />
       </Section>
 
