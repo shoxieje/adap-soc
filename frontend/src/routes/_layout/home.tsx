@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import {
+  createFileRoute,
+  Link,
+  Navigate,
+  useNavigate,
+} from "@tanstack/react-router"
 import { ArrowDownLeft, ArrowUpRight, Clock, Lock, Phone } from "lucide-react"
 import type { ReactNode } from "react"
 
@@ -41,6 +46,8 @@ function Home() {
     )
 
   const a = app.data
+  // Sent and still being checked: the onboarding page waits for the outcome.
+  if (a?.status === "checking") return <Navigate to="/onboarding" replace />
   if (!a || a.status === "collecting")
     return <NotStarted resume={!!a?.captured.front} />
   if (a.status === "in_review")

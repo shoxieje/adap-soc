@@ -16,6 +16,7 @@ import type {
   ShapItem,
   Transaction,
 } from "@/api/types"
+import { kycTrace, traceEnd } from "./trace"
 
 // ------------------------------------------------------------------ state
 
@@ -31,8 +32,12 @@ export interface MockUser {
 export interface MockApp {
   id: string
   user_id: string
-  status: "collecting" | "in_review" | "verified" | "rejected"
+  status: "collecting" | "checking" | "in_review" | "verified" | "rejected"
   opened_at: number
+  /** Wall-clock ms of the last capture or step, for the live page (the mock clock runs ahead). */
+  live_at?: number
+  /** Wall-clock ms the checks started; the run plays out over its trace from here. */
+  checks_from?: number
   submitted_at: number | null
   images: { front?: string; back?: string; selfie?: string } // image keys
   id_number: string
@@ -569,9 +574,44 @@ export function captured(s: MockState, app: MockApp) {
   }
 }
 
+/** The trace of an application's checks, the same on every read. */
+export function appTrace(app: MockApp) {
+  if (!app.decision) return []
+  return kycTrace(
+    app.id,
+    app.results,
+    app.decision.outcome,
+    app.decision.rule_trace[0]?.rule ?? null,
+  )
+}
+
+/** Sent: the checks worker takes over. The result lands when its run ends (settle). */
 export function submit(s: MockState, app: MockApp) {
   Object.assign(app, runPolicy(s.settings.nextOutcome))
   app.submitted_at = tick(s)
+  app.status = "checking"
+  app.checks_from = Date.now()
+  app.live_at = app.checks_from
+}
+
+/** Every run whose trace has ended gets its outcome: an account, or a case for a reviewer. */
+export function settle(s: MockState) {
+  for (const app of s.apps) {
+    if (app.status !== "checking") continue
+    if (Date.now() < (app.checks_from ?? 0) + traceEnd(appTrace(app))) continue
+    finish(s, app)
+  }
+}
+
+export const settleDue = (s: MockState) =>
+  s.apps.some(
+    (a) =>
+      a.status === "checking" &&
+      Date.now() >= (a.checks_from ?? 0) + traceEnd(appTrace(a)),
+  )
+
+function finish(s: MockState, app: MockApp) {
+  app.live_at = Date.now()
   const user = s.users.find((u) => u.id === app.user_id)
   const outcome = app.decision?.outcome
   log(

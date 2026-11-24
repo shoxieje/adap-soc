@@ -73,3 +73,29 @@ export const REASON_LABEL: Record<string, string> = {
   RECAPTURE_SUSPECTED: "Có thể chụp lại từ màn hình hoặc bản in",
   FACE_ON_OTHER_ID: "Khuôn mặt đã có trong hồ sơ khác",
 }
+
+/** A span's name in the reviewer's words; `check.<name>` reads as the check. */
+export const SPAN_LABEL: Record<string, string> = {
+  onboarding: "Kiểm tra hồ sơ",
+  policy: "Chính sách quyết định",
+  "agent.explainer": "Trợ lý AI viết ghi chú",
+  "agent.investigator": "Trợ lý AI điều tra",
+  "tool.read_checks": "Đọc kết quả kiểm tra",
+  "tool.transactions": "Đọc giao dịch",
+  "tool.counterparties": "Tra người nhận, người gửi",
+  "tool.graph": "Lần theo dòng tiền",
+  "note.template": "Viết ghi chú theo mẫu",
+  "llm.generate": "Mô hình ngôn ngữ viết lại",
+  "guard.note": "Soát số liệu trong ghi chú",
+  "aml.alert": "Cảnh báo rửa tiền",
+  features: "Tính đặc trưng giao dịch",
+  "model.score": "Mô hình chấm điểm",
+  rules: "Chạy quy tắc",
+  rule: "Quy tắc",
+  "alert.open": "Mở cảnh báo",
+}
+
+export const spanLabel = (name: string) =>
+  name.startsWith("check.")
+    ? (CHECK_LABEL[name.slice(6)] ?? name)
+    : (SPAN_LABEL[name] ?? name)

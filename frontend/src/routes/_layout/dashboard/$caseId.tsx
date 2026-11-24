@@ -18,6 +18,7 @@ import {
 } from "@/components/Staff/labels"
 import { ScoreBar } from "@/components/Staff/ScoreBar"
 import { AiNote, Section } from "@/components/Staff/Section"
+import { duration, Trace, traceEnd } from "@/components/Staff/Trace"
 import { Skeleton } from "@/components/ui/skeleton"
 import { dateTime, score } from "@/lib/format"
 
@@ -144,6 +145,10 @@ function CaseView() {
           </dl>
         </Section>
       </div>
+
+      <Section title="Máy đã làm gì" note={duration(traceEnd(c.trace))}>
+        <Trace spans={c.trace} />
+      </Section>
 
       <Section title="Quyết định">
         {c.reviewer_decision ? (

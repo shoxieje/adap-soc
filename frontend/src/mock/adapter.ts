@@ -12,6 +12,7 @@ import {
 import type {
   AccountSummary,
   AmlAlert,
+  LiveSession,
   MyApplication,
   MyTransaction,
   QueueItem,
@@ -19,8 +20,11 @@ import type {
   Transaction,
 } from "@/api/types"
 import { specimen } from "./specimen"
+import { amlTrace, spanEnd, traceAt } from "./trace"
 import {
   appFor,
+  appTrace,
+  CHECKS,
   captured,
   decideAlert,
   decideApp,
@@ -38,6 +42,8 @@ import {
   nextId,
   pushTxn,
   putImage,
+  settle,
+  settleDue,
   startApp,
   submit,
   THRESHOLD,
@@ -148,8 +154,21 @@ function reviewCase(s: MockState, a: MockApp): ReviewCase {
     results: a.results,
     decision: a.decision as NonNullable<MockApp["decision"]>,
     explanation: a.explanation,
+    trace: appTrace(a),
     reviewer_decision: a.reviewer,
   }
+}
+
+/** The second step of the money: what the alert's payees paid on, up to six hours after it. */
+function onward(s: MockState, a: MockAlert) {
+  const paid = new Set(
+    s.txns
+      .filter((x) => a.txns.includes(x.id) && x.from === a.account && x.to)
+      .map((x) => x.to),
+  )
+  return s.txns.filter(
+    (x) => paid.has(x.from) && x.at >= a.from && x.at <= a.to + 6 * 3_600_000,
+  )
 }
 
 function amlAlert(s: MockState, a: MockAlert): AmlAlert {
@@ -164,9 +183,65 @@ function amlAlert(s: MockState, a: MockAlert): AmlAlert {
     rules: a.rules,
     shap: a.shap,
     transactions: s.txns.filter((x) => a.txns.includes(x.id)).map(txn),
+    onward: onward(s, a).map(txn),
     note: a.note,
+    trace: amlTrace(
+      a.id,
+      a.score,
+      THRESHOLD,
+      a.rules.map((r) => r.label),
+      a.txns.length,
+    ),
     status: a.status,
     decision: a.decision ? { ...a.decision, at: iso(a.decision.at) } : null,
+  }
+}
+
+/** How far back the live page looks: someone who stopped half way drops off after this. */
+const LIVE_WINDOW = 30 * 60_000
+
+function liveSession(s: MockState, a: MockApp): LiveSession {
+  const u = s.users.find((x) => x.id === a.user_id)
+  const full = appTrace(a)
+  const elapsed =
+    a.status === "checking" ? Date.now() - (a.checks_from ?? 0) : Infinity
+  const trace = a.decision ? traceAt(full, elapsed) : []
+  const checks = CHECKS.map(({ name }) => {
+    const span = full.find((x) => x.name === `check.${name}`)
+    const result = a.results.find((x) => x.check === name) ?? null
+    const state: LiveSession["checks"][number]["state"] =
+      !a.decision || !span || span.start_ms > elapsed
+        ? "waiting"
+        : spanEnd(span) > elapsed
+          ? "running"
+          : "done"
+    return { check: name, state, result: state === "done" ? result : null }
+  })
+  const step: LiveSession["step"] =
+    a.status === "collecting"
+      ? !a.images.front
+        ? "card_front"
+        : !a.images.back
+          ? "card_back"
+          : "face"
+      : a.status === "checking"
+        ? "checking"
+        : "done"
+  return {
+    id: a.id,
+    name: u?.full_name ?? a.id,
+    step,
+    status: a.status,
+    started_at: iso(a.opened_at),
+    updated_at: iso(a.live_at ?? a.opened_at),
+    images: [
+      { label: "Mặt trước", src: getImage(a.images.front) },
+      { label: "Mặt sau", src: getImage(a.images.back) },
+      { label: "Khuôn mặt", src: getImage(a.images.selfie) },
+    ],
+    checks,
+    outcome: a.status === "checking" || !a.decision ? null : a.decision.outcome,
+    trace,
   }
 }
 
@@ -274,6 +349,7 @@ const routes: [string, string, Handler][] = [
         const key = `${a.id}-${r.params.side}`
         if (thumb) putImage(key, thumb)
         a.images[r.params.side as "front" | "back"] = key
+        a.live_at = Date.now()
         captured(s, a)
         return { capture_id: `cap-${key}`, kind: `card_${r.params.side}` }
       })
@@ -309,6 +385,7 @@ const routes: [string, string, Handler][] = [
         const key = `${a.id}-selfie`
         if (thumb) putImage(key, thumb)
         a.images.selfie = key
+        a.live_at = Date.now()
         return { capture_id: `cap-${key}`, kind: "liveness" }
       })
     },
@@ -332,6 +409,7 @@ const routes: [string, string, Handler][] = [
           const f = a.fields?.find((x) => x.key === e.key)
           if (f) f.value = e.value.trim()
         }
+        a.live_at = Date.now()
         return myApplication(a)
       }),
   ],
@@ -351,7 +429,12 @@ const routes: [string, string, Handler][] = [
   [
     "POST",
     "/api/v1/onboarding/me/restart",
-    (r) => mutate((s) => myApplication(startApp(s, needUser(r)))),
+    (r) =>
+      mutate((s) => {
+        const a = startApp(s, needUser(r))
+        a.live_at = Date.now()
+        return myApplication(a)
+      }),
   ],
   [
     "GET",
@@ -472,6 +555,19 @@ const routes: [string, string, Handler][] = [
       return [...kyc, ...aml].sort((a, b) =>
         b.opened_at.localeCompare(a.opened_at),
       )
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/review/live",
+    (r) => {
+      needStaff(r)
+      const s = world()
+      const since = Date.now() - LIVE_WINDOW
+      return s.apps
+        .filter((a) => (a.live_at ?? 0) >= since)
+        .sort((a, b) => (b.live_at ?? 0) - (a.live_at ?? 0))
+        .map((a) => liveSession(s, a))
     },
   ],
   [
@@ -724,6 +820,7 @@ export const mockAdapter: AxiosAdapter = async (config) => {
     }
   }
   await new Promise((r) => setTimeout(r, 120 + Math.random() * 180))
+  if (settleDue(world())) mutate(settle)
   const respond = (status: number, data: unknown): AxiosResponse => ({
     data,
     status,

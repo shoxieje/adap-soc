@@ -10,6 +10,7 @@ type NavItem = {
   to:
     | "/home"
     | "/dashboard"
+    | "/live"
     | "/accounts"
     | "/transactions"
     | "/network"
@@ -25,6 +26,7 @@ export function TopBar() {
       ? []
       : [
           { to: "/dashboard", label: "Hàng chờ" },
+          { to: "/live", label: "Trực tiếp" },
           { to: "/accounts", label: "Tài khoản" },
           { to: "/transactions", label: "Giao dịch" },
           { to: "/network", label: "Mạng lưới" },

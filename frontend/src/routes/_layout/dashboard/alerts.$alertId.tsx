@@ -12,8 +12,10 @@ import {
 } from "@/components/Staff/DecisionForm"
 import { EgoGraph } from "@/components/Staff/EgoGraph"
 import { ALERT_ACTION, CHANNEL } from "@/components/Staff/labels"
+import { MoneyTrail } from "@/components/Staff/MoneyTrail"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
 import { AiNote, Section } from "@/components/Staff/Section"
+import { duration, Trace, traceEnd } from "@/components/Staff/Trace"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -96,6 +98,16 @@ function AlertView() {
               />
             </div>
           </Section>
+          {a.onward.length > 0 && (
+            <Section title="Tiền đi tiếp" note="6 giờ sau cảnh báo">
+              <MoneyTrail
+                center={a.account.id}
+                transactions={a.transactions}
+                onward={a.onward}
+                names={names.data ?? {}}
+              />
+            </Section>
+          )}
           <Section
             title="Giao dịch trong cảnh báo"
             note={`${a.transactions.length} giao dịch`}
@@ -165,6 +177,10 @@ function AlertView() {
           </Section>
         </div>
       </div>
+
+      <Section title="Máy đã làm gì" note={duration(traceEnd(a.trace))}>
+        <Trace spans={a.trace} />
+      </Section>
 
       <Section title="Quyết định">
         {a.decision ? (

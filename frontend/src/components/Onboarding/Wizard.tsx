@@ -46,6 +46,8 @@ export function Wizard() {
   const app = useQuery({
     queryKey: ["myApplication"],
     queryFn: getMyApplication,
+    // Sent: ask again until the checks are done.
+    refetchInterval: (q) => (q.state.data?.status === "checking" ? 800 : false),
   })
 
   // The camera stays open from the first card side to the face video; off when this goes.
@@ -56,6 +58,10 @@ export function Wizard() {
   useEffect(() => {
     if (step !== "loading" || !app.isSuccess) return
     const a = app.data
+    if (a?.status === "checking") {
+      setStep("submitting")
+      return
+    }
     if (a && a.status !== "collecting") {
       navigate({ to: "/home", replace: true })
       return
@@ -67,13 +73,21 @@ export function Wizard() {
 
   const submit = useMutation({
     mutationFn: submitApplication,
-    onSuccess: (a) => {
-      queryClient.setQueryData(["myApplication"], a)
-      // A short beat so the checks read as work being done, then the home page.
-      setTimeout(() => navigate({ to: "/home", replace: true }), 1200)
-    },
+    onSuccess: (a) => queryClient.setQueryData(["myApplication"], a),
     onError: () => setStep("selfie"),
   })
+
+  // The checks are done: the home page shows the outcome.
+  const status = app.data?.status
+  useEffect(() => {
+    if (
+      step === "submitting" &&
+      status &&
+      status !== "collecting" &&
+      status !== "checking"
+    )
+      navigate({ to: "/home", replace: true })
+  }, [step, status, navigate])
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ["myApplication"] })

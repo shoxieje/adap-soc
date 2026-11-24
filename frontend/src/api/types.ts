@@ -63,6 +63,7 @@ export interface CardField {
 
 export type ApplicationStatus =
   | "collecting" // captures still coming in
+  | "checking" // sent; the checks worker is running the checks and the policy
   | "in_review" // AMBER / RED: a reviewer decides
   | "verified"
   | "rejected"
@@ -141,6 +142,7 @@ export interface ReviewCase {
   decision: Decision
   explanation: string // AI-written, non-binding (FR-11)
   reviewer_decision: ReviewerDecision | null
+  trace: Span[]
 }
 
 export type AlertAction = "dismiss" | "watch" | "lock"
@@ -167,7 +169,10 @@ export interface AmlAlert {
   rules: AlertRule[]
   shap: ShapItem[]
   transactions: Transaction[]
+  /** What the accounts paid in the alert paid on, up to six hours after it (the second step). */
+  onward: Transaction[]
   note: string // AI-written, non-binding
+  trace: Span[]
   status: "open" | "decided"
   decision: {
     action: AlertAction
@@ -216,4 +221,50 @@ export interface ModelInfo {
   pr_auc: number
   recall: number
   false_alarm_rate: number
+}
+
+// ------------------------------------------------------------------ what the machine did
+
+/**
+ * One step of a run, as an OpenTelemetry span: a name such as `check.face_match`, `policy`,
+ * `agent.explainer`, `tool.read_checks` or `llm.generate`, its parent, and when it started and
+ * how long it took, in ms from the start of the run. `attrs` are the span's attributes, already
+ * safe to show (no prompt or image content).
+ */
+export interface Span {
+  id: string
+  parent: string | null
+  name: string
+  start_ms: number
+  dur_ms: number
+  status: "ok" | "flag" | "error" | "running"
+  attrs: Record<string, string | number>
+}
+
+/** Where someone onboarding is right now. */
+export type LiveStep = "card_front" | "card_back" | "face" | "checking" | "done"
+
+export interface LiveCheck {
+  check: string
+  state: "waiting" | "running" | "done"
+  result: CheckResult | null
+}
+
+/**
+ * One onboarding in progress or just finished, for the live page. The real API will push these
+ * as Server-Sent Events from `GET /api/v1/review/live` (one `session` event per change); until
+ * then the page asks for the list every half second.
+ */
+export interface LiveSession {
+  id: string
+  name: string
+  step: LiveStep
+  status: ApplicationStatus
+  started_at: string
+  updated_at: string
+  /** The three captures, each null until it is taken. */
+  images: CaseImage[]
+  checks: LiveCheck[]
+  outcome: Outcome | null
+  trace: Span[]
 }

@@ -10,6 +10,7 @@ import type {
   AlertAction,
   AmlAlert,
   CardField,
+  LiveSession,
   LogEntry,
   ModelInfo,
   MyApplication,
@@ -54,6 +55,7 @@ export const findPayee = (number: string) =>
 // ------------------------------------------------------------------ staff
 
 export const getQueue = () => get<QueueItem[]>("/api/v1/review/queue")
+export const getLive = () => get<LiveSession[]>("/api/v1/review/live")
 export const getCase = (id: string) =>
   get<ReviewCase>(`/api/v1/review/cases/${id}`)
 export const decideCase = (
