@@ -1,1 +1,148 @@
 """Investigator agent: explains alerts with registered read-only tools."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import TYPE_CHECKING, Protocol
+from uuid import uuid4
+
+from pydantic_core import to_json
+
+from ekyc.agent.llm import DisabledLLM, LLMClient
+from ekyc.contracts.alert import Alert, AlertExplanation, InvestigationNote
+from ekyc.contracts.transaction import Transaction
+
+if TYPE_CHECKING:
+    from ekyc.contracts.finance import (
+        AccountSummary,
+        AmountTotals,
+        FinanceWindow,
+        RelatedAccounts,
+    )
+    from ekyc.risk.aml.reasons import Reason
+
+
+class ReasonsTool(Protocol):
+    def __call__(
+        self, explanation: AlertExplanation, /, *, velocity_rule_hits: Sequence[str]
+    ) -> list[Reason]: ...
+
+
+@dataclass(frozen=True)
+class InvestigationTools:
+    window: Callable[..., FinanceWindow]  # called with start=, end=, as_of=
+    account_summary: Callable[
+        [str, Iterable[Transaction], FinanceWindow], AccountSummary
+    ]
+    amount_totals: Callable[[str, Iterable[Transaction], FinanceWindow], AmountTotals]
+    related_accounts: Callable[
+        [str, Iterable[Transaction], FinanceWindow], RelatedAccounts
+    ]
+    reasons: ReasonsTool
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, object]
+    result: object
+
+
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def numbers_come_from_tools(text: str, calls: Sequence[ToolCall]) -> bool:
+    """Whether every number in `text` appears in the results of `calls` (S-3), spelled the same."""
+    seen = {n for call in calls for n in _NUMBER.findall(to_json(call.result).decode())}
+    return set(_NUMBER.findall(text)) <= seen
+
+
+def investigate(
+    alert: Alert,
+    explanation: AlertExplanation | None,
+    transactions: Iterable[Transaction],
+    as_of: datetime,
+    *,
+    tools: InvestigationTools,
+    llm: LLMClient = DisabledLLM(),  # noqa: ARG001 - reserved for the rendering client
+) -> tuple[InvestigationNote, tuple[ToolCall, ...]]:
+    """Render a Vietnamese note and return the tool calls that supplied its evidence."""
+    calls: list[ToolCall] = []
+
+    def record[T](name: str, arguments: dict[str, object], result: T) -> T:
+        calls.append(ToolCall(uuid4().hex, name, arguments, result))
+        return result
+
+    def finance_arguments() -> dict[str, object]:
+        # the rows are the service's input, not the call's: keep their count, not the day's data
+        return {"account_id": account, "window": window, "txn_count": len(rows)}
+
+    window = tools.window(start=alert.window_start, end=alert.window_end, as_of=as_of)
+    rows = tuple(transactions)
+    account = alert.account_id
+    summary = record(
+        "account_summary",
+        finance_arguments(),
+        tools.account_summary(account, rows, window),
+    )
+    totals = record(
+        "amount_totals", finance_arguments(), tools.amount_totals(account, rows, window)
+    )
+    related = record(
+        "related_accounts",
+        finance_arguments(),
+        tools.related_accounts(account, rows, window),
+    )
+
+    model_reasons: list[Reason] = []
+    # Scoring and rule evidence use the whole window and are available when the alert opens.
+    if (
+        explanation is not None
+        and alert.flag != "CHECK_ERROR"
+        and as_of >= max(alert.window_end, alert.opened_at)
+    ):
+        hits = tuple(alert.velocity_rule_hits)
+        model_reasons = record(
+            "reasons",
+            {"explanation": explanation, "velocity_rule_hits": hits},
+            tools.reasons(explanation, velocity_rule_hits=hits),
+        )
+
+    sent = ", ".join(
+        f"{stats.total} {currency}" for currency, stats in totals.sent.items()
+    )
+    received = ", ".join(
+        f"{stats.total} {currency}" for currency, stats in totals.received.items()
+    )
+    peers = ", ".join(dict.fromkeys(item.account_id for item in related.relationships))
+    if related.truncated:
+        peers += f" (danh sách bị cắt, tổng {related.total_paths} đường liên quan)"
+    lines = [
+        f"Tóm tắt tài khoản {summary.source.account_id}",
+        f"Đã gửi {summary.sent} giao dịch, đã nhận {summary.received} giao dịch, "
+        f"có {summary.counterparties} tài khoản đối tác trực tiếp.",
+        f"Tổng tiền đã gửi — {sent or 'Không có giao dịch'}.",
+        f"Tổng tiền đã nhận — {received or 'Không có giao dịch'}.",
+        f"Tài khoản liên quan — {peers or 'Không có dữ liệu'}.",
+        "Lý do từ mô hình",
+    ]
+    lines.extend(
+        f"- {reason.label} ({reason.value}). {reason.text}" for reason in model_reasons
+    )
+    if not model_reasons:
+        lines.append("Không có lý do từ mô hình tại mốc xem xét.")
+
+    text = "\n".join(lines)
+    note = InvestigationNote(
+        note_id=uuid4().hex,
+        alert_id=alert.alert_id,
+        text=text,
+        tool_call_ids=[call.id for call in calls],
+        prompt_version="template-vi-v1",
+        provenance_checked=numbers_come_from_tools(text, calls),
+    )
+    return note, tuple(calls)
