@@ -1,0 +1,363 @@
+"""Check-by-check onboarding commits, resumability, and lock-free checks on real Postgres."""
+
+import threading
+import uuid
+from collections.abc import Callable
+
+import pytest
+from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg import connect
+from psycopg.rows import dict_row
+from sqlmodel import Session, col, select
+
+from app import onboarding as app_onboarding
+from app.check_runs import CommittingCheckRunRecorder
+from app.core.config import settings
+from app.core.db import engine
+from app.live_review import CHANNEL
+from app.models import (
+    AuditEventRow,
+    AuditPayloadRow,
+    Capture,
+    CaptureKind,
+    CheckRun,
+    DecisionRow,
+    OnboardingSession,
+    get_datetime_utc,
+)
+from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
+from ekyc.checks.base import Check, check_result
+from ekyc.checks.registry import ONBOARDING_CHECKS
+from ekyc.contracts.check import CheckInput, CheckResult
+from ekyc.contracts.thresholds import CheckThreshold
+from ekyc.service import onboarding as onboarding_service
+from ekyc.timing import Timer
+from tests.integration.utils.user import create_random_user
+
+
+def _conninfo() -> str:
+    return str(settings.DATABASE_URL).replace(
+        "postgresql+psycopg://", "postgresql://", 1
+    )
+
+
+def _create_submitted_session(db: Session) -> str:
+    user = create_random_user(db)
+    front_id, back_id, live_id = uuid.uuid4().hex, uuid.uuid4().hex, uuid.uuid4().hex
+    db.add(Capture(id=front_id, owner_id=user.id, kind=CaptureKind.card_front))
+    db.add(Capture(id=back_id, owner_id=user.id, kind=CaptureKind.card_back))
+    db.add(Capture(id=live_id, owner_id=user.id, kind=CaptureKind.liveness))
+    case_id = f"case-{uuid.uuid4().hex[:12]}"
+    db.add(
+        OnboardingSession(
+            case_id=case_id,
+            owner_id=user.id,
+            status=app_onboarding.SUBMITTED,
+            submitted_at=get_datetime_utc(),
+            front_capture_id=front_id,
+            back_capture_id=back_id,
+            liveness_capture_id=live_id,
+        )
+    )
+    db.commit()
+    return case_id
+
+
+def _delete_checkpoint(case_id: str) -> None:
+    with connect(
+        _conninfo(), autocommit=True, prepare_threshold=0, row_factory=dict_row
+    ) as conn:
+        PostgresSaver(conn, serde=onboarding_checkpoint_serializer()).delete_thread(
+            case_id
+        )
+
+
+class _StubCheck:
+    def __init__(
+        self,
+        name: str,
+        number: int,
+        *,
+        status: str = "pass",
+        calls: list[str] | None = None,
+        on_run: Callable[[str], None] | None = None,
+    ) -> None:
+        self.name = name
+        self.number = number
+        self._status = status
+        self._calls = calls
+        self._on_run = on_run
+
+    def run(self, inp: CheckInput, cfg: CheckThreshold) -> CheckResult:
+        if self._calls is not None:
+            self._calls.append(self.name)
+        if self._on_run is not None:
+            self._on_run(inp.subject_id)
+        score = 0.95 if cfg.direction == "higher_is_safer" else 0.05
+        if self._status == "grey" and cfg.grey_zone is not None:
+            score = sum(cfg.grey_zone) / 2.0
+        return check_result(
+            self.name,
+            cfg,
+            Timer(),
+            status=self._status,  # type: ignore[arg-type]
+            score=score,
+            reasons=[] if self._status == "pass" else ["STUB_GREY"],
+            evidence={},
+            model_version="stub-pg/v1",
+        )
+
+
+def _stub_checks(
+    *,
+    calls: list[str] | None = None,
+    hooks: dict[str, Callable[[str], None]] | None = None,
+    statuses: dict[str, str] | None = None,
+) -> dict[str, Check]:
+    return {
+        name: _StubCheck(
+            name,
+            chk.number,
+            status=(statuses or {}).get(name, "pass"),
+            calls=calls,
+            on_run=(hooks or {}).get(name),
+        )
+        for name, chk in ONBOARDING_CHECKS.items()
+    }
+
+
+def test_each_check_commits_and_notifies_before_later_checks_and_decision(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+    case_id = _create_submitted_session(db)
+    seen_mid_run: list[tuple[set[str], int]] = []
+
+    def observe_before_check_6(cid: str) -> None:
+        with Session(engine) as other:
+            committed_checks = {
+                r.check_name
+                for r in other.exec(
+                    select(CheckRun).where(CheckRun.case_id == cid)
+                ).all()
+            }
+            decisions = other.exec(
+                select(DecisionRow).where(DecisionRow.case_id == cid)
+            ).all()
+            seen_mid_run.append((committed_checks, len(decisions)))
+
+    monkeypatch.setattr(
+        onboarding_service,
+        "ONBOARDING_CHECKS",
+        _stub_checks(hooks={"face_match": observe_before_check_6}),
+    )
+
+    try:
+        with connect(_conninfo(), autocommit=True) as listener:
+            listener.execute(f"LISTEN {CHANNEL}")
+            app_onboarding.finish(case_id)
+            notifies = [
+                n.payload
+                for n in listener.notifies(timeout=0.3)
+                if n.payload == case_id
+            ]
+
+        assert len(seen_mid_run) == 1
+        committed_before_6, decisions_before_6 = seen_mid_run[0]
+        assert committed_before_6 == {
+            "quality_gate",
+            "ocr",
+            "cccd_rules",
+            "forgery",
+            "blacklist",
+        }
+        assert decisions_before_6 == 0
+        # 10 per-check commits + 1 final decision commit = 11 distinct notifications.
+        assert len(notifies) == 11
+    finally:
+        _delete_checkpoint(case_id)
+
+
+def test_retry_after_check_5_failure_runs_only_checks_6_to_10_and_matches_clean_run(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+    clean_case = _create_submitted_session(db)
+    retry_case = _create_submitted_session(db)
+    statuses = {"face_match": "grey"}
+
+    try:
+        monkeypatch.setattr(
+            onboarding_service, "ONBOARDING_CHECKS", _stub_checks(statuses=statuses)
+        )
+        app_onboarding.finish(clean_case)
+        with Session(engine) as s:
+            clean_decision = s.exec(
+                select(DecisionRow).where(DecisionRow.case_id == clean_case)
+            ).one()
+            clean_expected = (
+                clean_decision.outcome,
+                clean_decision.flags,
+                clean_decision.rule_trace,
+            )
+
+        calls: list[str] = []
+        monkeypatch.setattr(
+            onboarding_service,
+            "ONBOARDING_CHECKS",
+            _stub_checks(calls=calls, statuses=statuses),
+        )
+        real_record = CommittingCheckRunRecorder.record
+        should_fail = True
+
+        def fail_on_check_6(
+            self: CommittingCheckRunRecorder,
+            inp: CheckInput,
+            cfg: CheckThreshold,
+            result: CheckResult,
+            *,
+            trace_id: str,
+        ) -> None:
+            if should_fail and result.check == "face_match":
+                raise RuntimeError("simulated worker failure on check 6")
+            real_record(self, inp, cfg, result, trace_id=trace_id)
+
+        monkeypatch.setattr(CommittingCheckRunRecorder, "record", fail_on_check_6)
+
+        with pytest.raises(RuntimeError, match="simulated worker failure on check 6"):
+            app_onboarding.finish(retry_case)
+
+        with Session(engine) as s:
+            partial = s.exec(
+                select(CheckRun).where(CheckRun.case_id == retry_case)
+            ).all()
+            assert {r.check_name for r in partial} == {
+                "quality_gate",
+                "ocr",
+                "cccd_rules",
+                "forgery",
+                "blacklist",
+            }
+            assert (
+                s.exec(
+                    select(DecisionRow).where(DecisionRow.case_id == retry_case)
+                ).first()
+                is None
+            )
+            row = s.get(OnboardingSession, retry_case)
+            assert row is not None and row.status == app_onboarding.SUBMITTED
+
+        should_fail = False
+        calls.clear()
+        app_onboarding.finish(retry_case)
+
+        assert calls == ["face_match", "liveness", "deepfake", "duplicate_face"]
+        with Session(engine) as s:
+            all_runs = s.exec(
+                select(CheckRun).where(CheckRun.case_id == retry_case)
+            ).all()
+            assert len(all_runs) == 10
+            assert {r.check_name for r in all_runs} == set(ONBOARDING_CHECKS) | {
+                "attempt_pattern"
+            }
+            retried_decision = s.exec(
+                select(DecisionRow).where(DecisionRow.case_id == retry_case)
+            ).one()
+            assert (
+                retried_decision.outcome,
+                retried_decision.flags,
+                retried_decision.rule_trace,
+            ) == clean_expected
+            explanation = app_onboarding.pending_review_explanation(s, retry_case)
+            assert explanation is not None and len(explanation.results) == 10
+    finally:
+        _delete_checkpoint(clean_case)
+        _delete_checkpoint(retry_case)
+
+
+def test_no_session_row_lock_is_held_while_checks_run(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+    case_id = _create_submitted_session(db)
+    locked_ok = False
+
+    def try_nowait_lock(cid: str) -> None:
+        nonlocal locked_ok
+        with Session(engine) as other:
+            row = other.exec(
+                select(OnboardingSession)
+                .where(OnboardingSession.case_id == cid)
+                .with_for_update(nowait=True)
+            ).one()
+            assert row.case_id == cid
+            locked_ok = True
+
+    monkeypatch.setattr(
+        onboarding_service,
+        "ONBOARDING_CHECKS",
+        _stub_checks(hooks={"quality_gate": try_nowait_lock}),
+    )
+
+    try:
+        app_onboarding.finish(case_id)
+        assert locked_ok is True
+    finally:
+        _delete_checkpoint(case_id)
+
+
+def test_two_concurrent_runners_of_the_same_case_end_with_one_decision(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+    case_id = _create_submitted_session(db)
+    barrier = threading.Barrier(2, timeout=5.0)
+
+    def wait_for_peer(_cid: str) -> None:
+        barrier.wait()
+
+    monkeypatch.setattr(
+        onboarding_service,
+        "ONBOARDING_CHECKS",
+        _stub_checks(hooks={"quality_gate": wait_for_peer}),
+    )
+
+    errors: list[BaseException] = []
+
+    def run_worker() -> None:
+        try:
+            app_onboarding.finish(case_id)
+        except BaseException as exc:
+            errors.append(exc)
+
+    try:
+        t1 = threading.Thread(target=run_worker)
+        t2 = threading.Thread(target=run_worker)
+        t1.start()
+        t2.start()
+        t1.join(timeout=15.0)
+        t2.join(timeout=15.0)
+        assert not t1.is_alive() and not t2.is_alive()
+        assert not errors, errors
+
+        with Session(engine) as s:
+            decisions = s.exec(
+                select(DecisionRow).where(DecisionRow.case_id == case_id)
+            ).all()
+            assert len(decisions) == 1
+            audits = [
+                ev
+                for ev, payload in s.exec(
+                    select(AuditEventRow, AuditPayloadRow)
+                    .join(
+                        AuditPayloadRow,
+                        col(AuditPayloadRow.payload_ref)
+                        == col(AuditEventRow.payload_ref),
+                    )
+                    .where(AuditEventRow.type == "onboarding.decided")
+                ).all()
+                if payload.payload and payload.payload.get("case_id") == case_id
+            ]
+            assert len(audits) == 1
+    finally:
+        _delete_checkpoint(case_id)

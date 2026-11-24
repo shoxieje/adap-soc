@@ -112,3 +112,46 @@ class SqlCheckRunRecorder:
             self.session.flush()
             self.on_ocr_recorded(row.id)
         notify_case(self.session, inp.subject_id)
+
+
+class CommittingCheckRunRecorder:
+    """Commits each CheckRun (plus any per-check writes and `pg_notify`) in its own short
+    transaction the moment that check returns."""
+
+    def __init__(
+        self,
+        session_factory: Callable[[], Session],
+        *,
+        owner_id: uuid.UUID | None,
+        source: str,
+        key: str,
+        on_recorded: Callable[[Session, CheckRun], None] | None = None,
+    ) -> None:
+        self._session_factory = session_factory
+        self.owner_id, self.source, self.key = owner_id, source, key
+        self.on_recorded = on_recorded
+
+    def record(
+        self,
+        inp: CheckInput,
+        cfg: CheckThreshold,
+        result: CheckResult,
+        *,
+        trace_id: str,
+    ) -> None:
+        with self._session_factory() as session:
+            row = check_run_row(
+                inp,
+                cfg,
+                result,
+                owner_id=self.owner_id,
+                source=self.source,
+                trace_id=trace_id,
+                key=self.key,
+            )
+            session.add(row)
+            if self.on_recorded is not None:
+                session.flush()
+                self.on_recorded(session, row)
+            notify_case(session, inp.subject_id)
+            session.commit()

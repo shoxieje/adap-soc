@@ -8,7 +8,7 @@ import logging
 from collections.abc import Callable, Mapping
 from datetime import date
 from functools import cache
-from typing import Protocol
+from typing import Any, Protocol
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
@@ -156,14 +156,21 @@ def run_onboarding(
         llm=observed_llm,
         checkpointer=checkpointer,
     )
+    config: dict[str, Any] = {
+        "recursion_limit": 100,
+        "configurable": {"thread_id": case_id},
+    }
+    resuming = checkpointer is not None and bool(graph.get_state(config).next)
     with (
         trace_scope(),
         face_index_scope(face_index),
         card_field_sink_scope(card_field_sink),
     ):
         final = graph.invoke(
-            {"case_id": case_id, "results": [], "next_action": None},
-            config={"recursion_limit": 100, "configurable": {"thread_id": case_id}},
+            None
+            if resuming
+            else {"case_id": case_id, "results": [], "next_action": None},
+            config=config,
         )
     version = f"{POLICY_CODE_VERSION}+{thresholds_fingerprint(th)[:12]}"
     result = evaluate(

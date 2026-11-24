@@ -11,9 +11,14 @@ Jobs that exist:
 - `replay.advance_day(run_id, day)`, queue `monitor`: plays one AML replay day
   (`app.replay.advance_to`) and commits it. Locked per run.
 - `onboarding.finish(case_id)`, queue `checks`: runs checks #1-#10 and policy on a submitted
-  session (`app.onboarding.finish`) and commits the outcome, then calls the reviewer explainer
-  without a database transaction and stores its summary in a second short transaction. Locked
-  per case, so the graph's checkpoint (thread = case id) has one writer.
+  session (`app.onboarding.finish`) without holding a row lock while checks or the planner run.
+  Each `CheckRun` (with its card fields or face embedding and `pg_notify`) commits in its own
+  short transaction as soon as that check returns, and the graph resumes from its Postgres
+  checkpoint (`thread = case id`) on retry. Only the final short transaction locks the
+  `OnboardingSession` row `FOR UPDATE`, re-checks `submitted`, and commits the decision, review
+  case, audit event and new status; then the reviewer explainer runs without a database
+  transaction and saves its summary in another short transaction. Locked per case, so the
+  graph's checkpoint has one writer.
 - `privacy.retention_erase(timestamp)`, queue `checks` (daily): erases identity data for
   abandoned and rejected onboarding sessions past retention (`app.privacy.run_retention`).
 
@@ -107,9 +112,7 @@ def advance_day(run_id: str, day: str) -> None:
     retry=RetryStrategy(max_attempts=5, wait=1),
 )
 def finish_onboarding(case_id: str) -> None:
-    with Session(engine) as session:
-        onboarding.finish(session, case_id)
-        session.commit()
+    onboarding.finish(case_id)
     with Session(engine) as session:
         explanation = onboarding.pending_review_explanation(session, case_id)
     if explanation is None:
