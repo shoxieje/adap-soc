@@ -84,7 +84,9 @@ def _total(amounts: list[Decimal]) -> Decimal:
     # Reserve digits for the full span of the inputs and any carry from adding them.
     highest = max(amount.adjusted() for amount in amounts)
     lowest = min(int(amount.as_tuple().exponent) for amount in amounts)
-    with localcontext(Context(prec=highest - lowest + len(str(len(amounts))))):
+    # Digits from the highest place to the lowest are `highest - lowest + 1`; the carry of a sum
+    # of n amounts adds at most len(str(n)) more.
+    with localcontext(Context(prec=highest - lowest + 1 + len(str(len(amounts))))):
         return sum(amounts, Decimal(0))
 
 

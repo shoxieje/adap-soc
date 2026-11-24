@@ -275,3 +275,21 @@ def test_unknown_account_has_explicit_empty_results() -> None:
     assert summary.currencies == summary.payment_formats == []
     assert amounts.sent == amounts.received == {}
     assert related.relationships == []
+
+
+@pytest.mark.parametrize(
+    ("amounts", "expected"),
+    [
+        (["12.34", "90.00"], Decimal("102.34")),
+        (["9", "9"], Decimal("18")),
+        (["99.99", "0.01"], Decimal("100.00")),
+        (["999999.99"] * 11, Decimal("10999999.89")),
+    ],
+)
+def test_a_total_keeps_every_digit_when_the_sum_carries(
+    amounts: list[str], expected: Decimal
+) -> None:
+    rows = [_txn(f"t{i}", a, "US Dollar") for i, a in enumerate(amounts)]
+    total = paid_by(A, rows).totals["US Dollar"]
+    assert total == expected
+    assert str(total) == str(expected)

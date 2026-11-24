@@ -132,3 +132,36 @@ def test_gemini_can_reorder_checks_without_changing_the_decision() -> None:
     assert chosen and chosen[0] != "quality_gate"
     assert chosen[-1] == "policy"
     assert result == run_onboarding("case-gemini", as_of=as_of, card_retakes=0)
+
+
+def test_a_model_id_with_a_dot_reaches_gemini() -> None:
+    seen: list[str] = []
+
+    def fake_gemini(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        return _response(
+            json.dumps(
+                {
+                    "action": "run_check",
+                    "target": "ocr",
+                    "user_message_key": "progress.checking",
+                }
+            )
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http:
+        llm = GeminiLLM(model="gemini-3.1-flash-lite", api_key="k", http=http)
+        llm.structured(
+            prompt_id=PLANNER_PROMPT_ID,
+            data={"completed": [], "remaining": ["ocr"]},
+            schema=PlannerAction,
+        )
+    assert seen == ["/v1beta/models/gemini-3.1-flash-lite:generateContent"]
+
+
+@pytest.mark.parametrize("model", ["../x", "a/b", ".hidden", "a b", ""])
+def test_a_model_id_that_could_change_the_path_is_refused(model: str) -> None:
+    with httpx.Client(transport=httpx.MockTransport(lambda r: _response("{}"))) as http:
+        llm = GeminiLLM(model=model, api_key="k", http=http)
+        with pytest.raises(LLMUnavailable):
+            llm.structured(prompt_id=PLANNER_PROMPT_ID, data={}, schema=PlannerAction)

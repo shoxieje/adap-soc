@@ -26,7 +26,10 @@ class GeminiLLM:
     ) -> T:
         if not re.fullmatch(r"[a-zA-Z0-9_-]+/v[1-9][0-9]*", prompt_id):
             raise LLMUnavailable("Invalid prompt id")
-        if not re.fullmatch(r"[a-zA-Z0-9_-]+", self._model) or not self._api_key:
+        if (
+            not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", self._model)
+            or not self._api_key
+        ):
             raise LLMUnavailable("Gemini is not configured")
 
         try:

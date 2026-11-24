@@ -215,7 +215,7 @@ def main() -> int:
                                        [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(80, 96))])
                 assert ok
                 path.write_bytes(buf.tobytes())
-                attack = medium + ("+edit" if r["content"] == "edit" else "")
+                attack = medium + ("" if r["content"] == "genuine" else "+edit")
                 rows.append({"path": path.relative_to(DATA).as_posix(), "card": r["card"],
                              "identity": r["identity"], "split": r["split"], "label": "recapture",
                              "attack_type": attack, "content": r["content"], "phone": "simulated",
