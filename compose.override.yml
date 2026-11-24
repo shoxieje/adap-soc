@@ -68,6 +68,20 @@ services:
       SMTP_PORT: "1025"
       SMTP_TLS: "false"
 
+  # The same development settings as the backend: without FASTAPI_ENV the default "changethis"
+  # secrets of .env.example stop the app at import (app/core/config.py).
+  prestart:
+    environment:
+      FASTAPI_ENV: "development"
+
+  worker-monitor:
+    environment:
+      FASTAPI_ENV: "development"
+
+  worker-checks:
+    environment:
+      FASTAPI_ENV: "development"
+
   mailpit:
     image: axllent/mailpit
     ports:

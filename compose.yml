@@ -49,12 +49,35 @@ services:
       # Define the port inside of the Docker service to use
       - traefik.http.services.adminer.loadbalancer.server.port=8080
 
+  # Runs the migrations and creates the first superuser (scripts/prestart.sh), then exits.
+  # The backend starts only after it succeeds, so a fresh database has its tables.
+  prestart:
+    image: agentic-ekyc-backend:latest
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+        restart: true
+    command: bash scripts/prestart.sh
+    environment:
+      PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
+      SECRET_KEY: ${SECRET_KEY:?Variable not set}
+      FIRST_SUPERUSER: ${FIRST_SUPERUSER:?Variable not set}
+      FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?Variable not set}
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/ekyc
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      IMAGE_STORE_KEY: ${IMAGE_STORE_KEY:-changethis}
+
   backend:
     image: agentic-ekyc-backend:latest
     depends_on:
       db:
         condition: service_healthy
         restart: true
+      prestart:
+        condition: service_completed_successfully
     environment:
       PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
       SECRET_KEY: ${SECRET_KEY:?Variable not set}
@@ -95,7 +118,8 @@ services:
       - traefik.http.routers.backend-http.entrypoints=http
 
   # The AML replay's worker (app/jobs.py): plays one business day per job, so the api never
-  # loads a model. Same image as the backend; migrations are the backend's, so it waits for it.
+  # loads a model. Same image as the backend; the backend waits for the migrations, so it waits
+  # for the backend.
   worker-monitor:
     image: agentic-ekyc-backend:latest
     command: ["python", "-m", "app.worker", "monitor"]
