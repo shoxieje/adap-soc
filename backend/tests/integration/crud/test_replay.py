@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 from sqlmodel import Session, col, select
 
-from app.models import AlertRow, BusinessClock, DriftReportRow
+from app.models import AlertRow, BusinessClock, DriftReportRow, InvestigationNoteRow
 from app.replay import DayReplayed, ReplayError, advance_to, current_run, start_run
 from ekyc.contracts.thresholds import Thresholds
 from ekyc.policy.thresholds import load_thresholds
@@ -142,3 +142,33 @@ def test_nothing_is_kept_when_the_day_is_not_committed(
     )
     db.refresh(run)
     assert run.last_day is None
+
+
+def test_every_alert_a_day_opens_gets_one_investigator_note(
+    db: Session, served: Served
+) -> None:
+    run = start_run(db, date(2026, 12, 23))
+    _play(db, run.run_id, DAYS[0], served)
+    db.commit()
+
+    alerts = {a.alert_id: a for a in _alerts(db, run.run_id)}
+    notes = list(
+        db.exec(
+            select(InvestigationNoteRow).where(
+                InvestigationNoteRow.run_id == run.run_id
+            )
+        ).all()
+    )
+    assert alerts and sorted(n.alert_id for n in notes) == sorted(alerts)
+    for row in notes:
+        note = row.to_note()
+        assert note.provenance_checked
+        assert alerts[note.alert_id].account_id in note.text
+        assert note.prompt_version == "template-vi-v1"
+
+    _play(db, run.run_id, DAYS[0], served)  # played already: no second note
+    db.commit()
+    again = db.exec(
+        select(InvestigationNoteRow).where(InvestigationNoteRow.run_id == run.run_id)
+    ).all()
+    assert len(again) == len(notes)

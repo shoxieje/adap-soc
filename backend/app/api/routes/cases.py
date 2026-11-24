@@ -23,8 +23,12 @@ from app.core.config import settings
 from app.models import AlertRow, OnboardingSession, ReviewCase
 from app.replay import current_run
 from app.stores.audit import SqlAuditLog
-from app.stores.cases import SqlCaseStore, SqlDecisionStore
-from ekyc.contracts.alert import Alert
+from app.stores.cases import (
+    SqlCaseStore,
+    SqlDecisionStore,
+    SqlInvestigationNoteStore,
+)
+from ekyc.contracts.alert import Alert, InvestigationNote
 from ekyc.contracts.case import Case, CaseStatus
 from ekyc.contracts.decision import Decision, ReviewerAction
 from ekyc.hitl.store import CaseAlreadyDecidedError, CaseNotFoundError
@@ -49,6 +53,9 @@ class CasePage(BaseModel):
     alert: Alert | None
     explanation: dict[str, Any] | None  # alert TreeSHAP terms or onboarding summary
     decisions: list[Decision]  # oldest first; append-only
+    notes: list[
+        InvestigationNote
+    ] = []  # transaction alerts: the investigator's, oldest first
 
 
 class DecisionIn(BaseModel):
@@ -160,6 +167,11 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
         alert=alert.to_alert() if alert else None,
         explanation=explanation,
         decisions=SqlDecisionStore(session).for_case(case_id),
+        notes=SqlInvestigationNoteStore(session).for_alert(
+            row.alert_id, run_id=row.run_id
+        )
+        if row.alert_id is not None
+        else [],
     )
 
 

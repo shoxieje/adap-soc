@@ -25,12 +25,17 @@ from sqlmodel import Session, col, select
 from app.alert_store import SqlAlertStore
 from app.models import AlertRow, BusinessClock, DriftReportRow, get_datetime_utc
 from app.stores.audit import SqlAuditLog
-from app.stores.cases import SqlCaseStore
+from app.stores.cases import SqlCaseStore, SqlInvestigationNoteStore
+from ekyc.agent.investigator import InvestigationTools, investigate
+from ekyc.contracts.alert import Alert
 from ekyc.contracts.check import CheckResult
+from ekyc.contracts.finance import FinanceWindow
 from ekyc.contracts.thresholds import Thresholds
+from ekyc.contracts.transaction import Transaction
 from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.aml.fx import load_fx
 from ekyc.risk.aml.model import AmlModel
+from ekyc.risk.aml.reasons import reasons
 from ekyc.risk.aml.split import SOURCE
 from ekyc.risk.drift.psi import compute_drift_from_profile
 from ekyc.risk.replay.clock import (
@@ -42,6 +47,7 @@ from ekyc.risk.replay.clock import (
 )
 from ekyc.risk.replay.config import load_c1, load_model
 from ekyc.risk.replay.prepare import CACHE_DIR, DayFrames, load_part
+from ekyc.risk.tools.finance import account_summary, amount_totals, related_accounts
 from ekyc.service.monitoring import c1_thresholds, drift_baseline, replay_aml_windows
 from ekyc.trace import trace_scope
 from ekyc.weights import weights_dir
@@ -187,6 +193,7 @@ def advance_to(
                     run_id=run_id, alert_id=alert.alert_id, opened_at=opened_at
                 )[1]
             )
+            _investigate(session, run_id, opened, day_df)
             clock.last_day, clock.advanced_at = day, get_datetime_utc()
             session.add(clock)
             session.flush()
@@ -241,6 +248,75 @@ def advance_to(
         model_version=model_version,
         already=already,
     )
+
+
+INVESTIGATION_TOOLS = InvestigationTools(
+    window=FinanceWindow,
+    account_summary=account_summary,
+    amount_totals=amount_totals,
+    related_accounts=related_accounts,
+    reasons=reasons,
+)
+
+
+def _transactions(rows: pd.DataFrame) -> list[Transaction]:
+    """Day-frame rows as `Transaction`s; amounts are the file's text, so `Decimal` is exact."""
+    return [
+        Transaction(
+            txn_id=str(r["txn_id"]),
+            at=r["at"].to_pydatetime(),
+            from_account=str(r["from_account"]),
+            to_account=str(r["to_account"]),
+            amount_paid=Decimal(str(r["amount_paid"])),
+            payment_currency=str(r["payment_currency"]),
+            amount_received=Decimal(str(r["amount_received"])),
+            receiving_currency=str(r["receiving_currency"]),
+            payment_format=str(r["payment_format"]),
+        )
+        for r in rows.to_dict("records")
+    ]
+
+
+def _investigate(
+    session: Session, run_id: str, opened: list[Alert], day_df: pd.DataFrame
+) -> None:
+    """One investigator note per alert opened today, from the day's rows, stored with the run.
+
+    The note's rows are the alert account's own and its direct counterparties', so the
+    relationship tool can follow paths one hop beyond (agent/investigator/README.md). `as_of`
+    is the window's close on the file's timeline (D-040), when the alert opens.
+    """
+    if not opened:
+        return
+    notes = SqlInvestigationNoteStore(session)
+    rows = session.exec(
+        select(AlertRow).where(
+            AlertRow.run_id == run_id,
+            col(AlertRow.alert_id).in_([a.alert_id for a in opened]),
+        )
+    ).all()
+    explanations = {r.alert_id: r.to_explanation() for r in rows}
+    sent = day_df.groupby("from_account", observed=True).indices
+    received = day_df.groupby("to_account", observed=True).indices
+    empty = np.empty(0, dtype=np.int64)
+
+    def touching(account: str) -> npt.NDArray[np.int64]:
+        return np.concatenate([sent.get(account, empty), received.get(account, empty)])
+
+    for alert in opened:
+        own = touching(alert.account_id)
+        peers = set(day_df["to_account"].iloc[own]) | set(
+            day_df["from_account"].iloc[own]
+        )
+        idx = np.unique(np.concatenate([own, *(touching(p) for p in peers)]))
+        note, _ = investigate(
+            alert,
+            explanations.get(alert.alert_id),
+            _transactions(day_df.iloc[idx]),
+            max(alert.window_end, alert.opened_at),
+            tools=INVESTIGATION_TOOLS,
+        )
+        notes.add(note, run_id=run_id)
 
 
 def _record_drift(
