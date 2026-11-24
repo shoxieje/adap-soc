@@ -7,7 +7,7 @@
 ### 1.1 Named in the brief
 | Dataset | Use (check #) | Size | Access | Licence | Owner | Status |
 |---|---|---|---|---|---|---|
-| **PaySim** (Kaggle `ealaxi/paysim1`) | #11 fraud detector, L1 only | ~6.36 M txns, 0.13% fraud (8,213) | Kaggle download | ⚠️ check Kaggle page | M3 | |
+| **PaySim** (Kaggle `ealaxi/paysim1`) | #11 fraud detector, L1 only | ~6.36 M txns, 0.13% fraud (8,213) | Kaggle download (`ealaxi/paysim1`, file `PS_20174392719_1491204439457_log.csv`) | CC BY-SA 4.0 (Kaggle page) | M3 | split frozen: `paysim-split v1` |
 | **IEEE-CIS Fraud Detection** (Kaggle competition) | #11b second fraud benchmark, L1 only | ~590 k train txns, 3.5% fraud (20,663) | Must join the competition to download | ⚠️ competition rules; reported as non-commercial research, **no redistribution** | M3 | |
 | **IBM Transactions for AML** (Kaggle; IBM's AMLworld generator, Altman et al. 2023; our reading of the brief's "IBM AMLSim"). Use **HI-Small** | **#12 AML detector: the live transaction data** (replay, L2 transaction leg) and L1 | HI-Small: 5,078,345 txns, 5,177 laundering (0.102%, 1 in 981; counted from the file, W1), ≈ 515 k accounts; nominal span 10 days (1-10 Sep 2022) plus a tail of 1,108 rows to 18 Sep | Kaggle download (`data/download/ibm_aml.py`) | ✅ CDLA-Sharing-1.0 | M3 | Downloaded; split v1 frozen |
 | IBM AMLSim (simulator code) | Optional: generate more graphs | — | GitHub | ⚠️ | M3 | Not needed if HI-Small is enough |
@@ -139,7 +139,7 @@ again until it exits 0. Then `build_forgery_split.py` writes `forgery-split v2`.
 | applicants v0.1 | W2 | 100 applicants, stubs | First L2 run (C1) |
 | applicants v0.5 | W3 | ~200 applicants, real images, all labels | First L2 run on real checks (C2) |
 | applicants v1.0 | W4 | 500 applicants, all labels | Final L2 |
-| paysim-split v1 | W3 | Frozen time split | #11 |
+| paysim-split v1 | W3 | Frozen time split by `step` (`data/manifests/paysim-split-v1.json`): train steps 1-520 (6,082,007 rows, 5,781 fraud), val 521-631 (191,147 / 1,180), test 632-743 (89,466 rows; its fraud count is in the manifest only) | #11 |
 | ieeecis-split v1 | W4 | Frozen time split | #11b |
 | elliptic-split v1 | W5 | Temporal split (paper protocol: train / test by time step); validation = the last time steps of the train range | #12b |
 
@@ -149,4 +149,5 @@ again until it exits 0. Then `build_forgery_split.py` writes `forgery-split v2`.
 - In `forgery-split v2` the genuine CCCDs are flat renders with a simulated capture, while the CCCD recaptures are real camera photos: within the CCCD cards, "a real camera" could become a shortcut to "recapture". The other sources' genuine images are real captures, which works against it; report #4 per source and per attack type, and treat a high CCCD recapture score as measured on our own cards, not on real CCCD fraud.
 - No public Vietnamese CCCD dataset was found. One paper (IJACSA 2022) reports a 3,256-card set, but its availability is unconfirmed.
 - IBM AML and PaySim are simulated, not Vietnamese e-wallet data.
+- `paysim-split v1` splits the 743 steps 70 / 15 / 15, but the rows are not spread evenly over the steps: train holds 95.6% of the rows and 0.095% of them are fraud, val holds 3.0% and 0.62% are fraud (6.5 times train's rate). Val numbers will not carry to test unchanged.
 - IBM HI-Small nominally spans 10 days (1–10 Sep 2022): the time split is 6 / 2 / 2 days and drift (E5) has few windows. Counted in W1: the rows past the nominal end (11–18 Sep, 1,108 rows) are 57–73% laundering per day (patterns completing) and are the dropped tail of `ibmaml-hismall-split v1`; the file holds 5,177 laundering transactions (published counts differ). The laundering share is not flat over the ten days: 0.03–0.05% on 1–2 Sep (the two highest-volume days), 0.08–0.21% after; the test part (0.11%) is a little denser than train (0.08%).
