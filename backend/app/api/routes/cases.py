@@ -8,7 +8,7 @@ are idempotent (D-039); a decision is recorded, the case closed and the audit ev
 one transaction (`ekyc.service.review`).
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -34,6 +34,7 @@ Kind = Literal["onboarding", "transaction_alert"]
 class QueueItem(BaseModel):
     case: Case
     alert: Alert | None  # transaction-alert cases
+    decision: Decision | None  # latest policy/reviewer decision, if one exists
 
 
 class CasePage(BaseModel):
@@ -75,19 +76,34 @@ def read_queue(
     session: SessionDep,
     _: ReviewerUser,
     kind: Kind = "transaction_alert",
-    status: CaseStatus | None = None,
+    status: Annotated[list[CaseStatus] | None, Query()] = None,
     limit: int = Query(default=50, ge=1, le=500),
 ) -> Any:
+    """`status` may repeat (`?status=open&status=in_review`); absent means every status."""
+
+    def items(pairs: list[tuple[ReviewCase, AlertRow | None]]) -> list[QueueItem]:
+        latest = SqlDecisionStore(session).latest_for_cases(
+            [c.case_id for c, _ in pairs]
+        )
+        return [
+            QueueItem(
+                case=c.to_case(),
+                alert=a.to_alert() if a else None,
+                decision=latest.get(c.case_id),
+            )
+            for c, a in pairs
+        ]
+
     if kind == "onboarding":
         stmt = select(ReviewCase).where(ReviewCase.kind == "onboarding")
         if status is not None:
-            stmt = stmt.where(ReviewCase.status == status)
+            stmt = stmt.where(col(ReviewCase.status).in_(status))
         rows = session.exec(
             stmt.order_by(col(ReviewCase.opened_at), col(ReviewCase.case_id)).limit(
                 limit
             )
         ).all()
-        return [QueueItem(case=r.to_case(), alert=None) for r in rows]
+        return items([(r, None) for r in rows])
     run = current_run(session)
     if run is None:
         return []
@@ -101,13 +117,13 @@ def read_queue(
         .where(ReviewCase.run_id == run.run_id)
     )
     if status is not None:
-        alert_stmt = alert_stmt.where(ReviewCase.status == status)
+        alert_stmt = alert_stmt.where(col(ReviewCase.status).in_(status))
     pairs = session.exec(
         alert_stmt.order_by(
             col(AlertRow.score).desc().nulls_first(), col(ReviewCase.case_id)
         ).limit(limit)
     ).all()
-    return [QueueItem(case=c.to_case(), alert=a.to_alert()) for c, a in pairs]
+    return items([(c, a) for c, a in pairs])
 
 
 @router.get("/{case_id}", response_model=CasePage)

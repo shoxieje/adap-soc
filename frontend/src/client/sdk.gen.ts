@@ -391,6 +391,8 @@ export class ReplayService {
 export class CasesService {
     /**
      * Read Queue
+     *
+     * `status` may repeat (`?status=open&status=in_review`); absent means every status.
      */
     public static readQueue<ThrowOnError extends boolean = true>(options?: Options<casesReadQueueData, ThrowOnError>) {
         return (options?.client ?? client).get<casesReadQueueResponses, casesReadQueueErrors, ThrowOnError>({

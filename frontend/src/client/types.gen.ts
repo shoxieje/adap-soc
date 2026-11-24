@@ -412,6 +412,7 @@ export type PrivateUserCreate = {
 export type QueueItem = {
     case: Case;
     alert: Alert | null;
+    decision: Decision | null;
 };
 
 /**
@@ -1338,7 +1339,7 @@ export type casesReadQueueData = {
         /**
          * Status
          */
-        status?: 'open' | 'in_review' | 'decided' | null;
+        status?: Array<'open' | 'in_review' | 'decided'> | null;
         /**
          * Limit
          */

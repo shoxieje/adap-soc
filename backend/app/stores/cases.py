@@ -178,6 +178,22 @@ class SqlDecisionStore:
         )
         return [r.to_decision() for r in self.session.exec(stmt).all()]
 
+    def latest_for_cases(self, case_ids: list[str]) -> dict[str, Decision]:
+        """The newest decision of each case in one query; a case with none is absent."""
+        if not case_ids:
+            return {}
+        stmt = (
+            select(DecisionRow)
+            .where(col(DecisionRow.case_id).in_(case_ids))
+            .distinct(col(DecisionRow.case_id))
+            .order_by(
+                col(DecisionRow.case_id),
+                col(DecisionRow.created_at).desc(),
+                col(DecisionRow.decision_id).desc(),
+            )
+        )
+        return {r.case_id: r.to_decision() for r in self.session.exec(stmt).all()}
+
 
 class SqlInvestigationNoteStore:
     def __init__(self, session: Session) -> None:
