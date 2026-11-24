@@ -23,8 +23,8 @@ checks:
   cccd_rules:     {direction: higher_is_safer,   threshold: null}  # #3  M1, W3: rules, no score
   forgery:        {direction: higher_is_riskier, threshold: 0.2892, hard_threshold: 0.9988}  # #4 M1: FRG-1/r03, forgery-split-v2 val (APCER 5%, hard BPCER 0.1%)
   face_match:     {direction: higher_is_safer,   threshold: 0.2925, grey_zone: [0.1928, 0.2925]}  # #5 M1: FACE-1/r02, Vietnamese tuning split (D-044)
-  liveness:       {direction: higher_is_safer,   threshold: null}  # #6  M1, W3: CelebA-Spoof
-  deepfake:       {direction: higher_is_riskier, threshold: null}  # #7  M1, report-only (R2b)
+  liveness:       {direction: higher_is_safer,   threshold: 0.5}  # #6  M1: MiniFASNetV2 passive, GOLD-1/r01 CelebA-Spoof val (APCER 41%, BPCER 16%); provisional, the head-pose challenge carries it (D-051)
+  deepfake:       {direction: higher_is_riskier, threshold: 0.5}  # #7  M1, report-only (R2b): CommunityForensics, GOLD-1/r01 val (real flagged 0.13%); provisional (D-051)
   blacklist:      {direction: higher_is_riskier, threshold: null}  # #8  M2, W3: fuzzy match score
   duplicate_face: {direction: higher_is_riskier, threshold: 0.6046, grey_zone: [0.3751, 0.6046]}  # #9 M1: FACE-1/r01 + r02, the higher line of each (D-044)
   attempt_pattern: {direction: higher_is_riskier, threshold: null} # #10 M2, W3

@@ -48,7 +48,7 @@ from ekyc.timing import Timer
 MIN_FACE_SHARE = 0.8  # of the analysed frames must show a face
 MAX_CROWDED_SHARE = 0.1  # of the analysed frames may show a second face
 ID_FRAMES = 8
-SAME_PERSON = 0.3  # ArcFace cosine to the still
+SAME_PERSON = 0.1928  # ArcFace cosine to the still: #5's grey-zone floor (D-044), 1% of impostors (D-051)
 PASSIVE_QUANTILE = 0.25
 MIN_PASSIVE_FRAMES = 3
 AUDIT_FRAMES = 4
