@@ -17,6 +17,7 @@ from sqlmodel import Session, select
 from app.api.deps import ApplicantUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.jobs import defer_in_session, finish_onboarding
+from app.live_review import notify_case
 from app.models import Capture, CaptureKind, OnboardingSession, get_datetime_utc
 from app.onboarding import RETAKE, SUBMITTED
 from ekyc.agent.onboarding.messages import applicant_message
@@ -106,6 +107,7 @@ def submit(
         )
         session.add(s)
         session.flush()
+        notify_case(session, s.case_id)
         _enqueue(session, s.case_id)
         return _public(s)
 
@@ -150,6 +152,7 @@ def retake_card(
         s.submitted_at, s.updated_at = now, now
         session.add(s)
         session.flush()
+        notify_case(session, case_id)
         _enqueue(session, case_id)
         return _public(s)
 

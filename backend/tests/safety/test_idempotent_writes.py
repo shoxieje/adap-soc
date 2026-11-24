@@ -36,6 +36,10 @@ TEMPLATE_WRITES = {
     ("delete", "/users/{user_id}"),
     ("post", "/utils/test-email/"),
     ("post", "/private/users/"),  # mounted only when FASTAPI_ENV=development
+    (
+        "post",
+        "/review/live/token",
+    ),  # stateless 2-minute HMAC stream token; writes no state
 }
 
 

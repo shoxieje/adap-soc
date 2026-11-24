@@ -234,6 +234,12 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
 ### Jobs
 A background job and the database change that asks for it commit together or not at all. Routes never open `jobs_app` on a separate connection; they call `app.jobs.defer_in_session(session, task, ...)`, which defers via Procrastinate's `Task.configure(connection=...)` on the `Session`'s active `psycopg` connection inside a `SAVEPOINT`. Because the insert runs in the same Postgres transaction, the job row (and its `pg_notify` wakeup) stays invisible to workers and other connections until the request commits and disappears if it rolls back, while a `queueing_lock` collision (`AlreadyEnqueued`) rolls back only the savepoint so `once()` can still record and commit a 409 response.
 
+### Live review
+- **Read:** `GET /api/v1/review/live` (reviewer only) returns in-progress or recently updated (30 min) onboarding sessions with their step, latest outcome, and each policy check's state/score/duration (no image refs or ID numbers).
+- **Signal:** writers call `pg_notify('review_live', case_id)` inside their DB transaction so Postgres delivers the notice only on commit; one async psycopg `LISTEN` connection per API process fans it out to connected `GET /api/v1/review/live/stream` SSE queues as `event: changed` (`{"case_id"}`) with no PII, telling the page to re-read.
+- **Token:** because `EventSource` cannot send an `Authorization` header, reviewers mint a 2-minute HMAC-SHA256 token (`sub`, `scope: "review_live"`, `exp`, HKDF label `"live-stream"`) via `POST /api/v1/review/live/token` and fetch a new one on reconnect.
+- **Why not WebSockets:** the browser never sends anything back; one-way SSE gives built-in reconnect (`retry: 3000`), plain HTTP auth/proxy compatibility (`: ping` keepalives), and zero bidirectional state.
+
 ## 9. Open questions
 - [ ] D-016 deepfake eval set
 - [ ] Do applicants see SHAP / rule-trace detail, or only reviewers? (Proposal: reviewers only.)

@@ -381,6 +381,92 @@ export type HTTPValidationError = {
 };
 
 /**
+ * LiveCheck
+ */
+export type LiveCheck = {
+    /**
+     * Check
+     */
+    check: string;
+    /**
+     * State
+     */
+    state: 'waiting' | 'done';
+    /**
+     * Status
+     */
+    status?: string | null;
+    /**
+     * Score
+     */
+    score?: number | null;
+    /**
+     * Threshold
+     */
+    threshold?: number | null;
+    /**
+     * Direction
+     */
+    direction?: string | null;
+    /**
+     * Duration Ms
+     */
+    duration_ms?: number | null;
+};
+
+/**
+ * LiveSession
+ */
+export type LiveSession = {
+    /**
+     * Case Id
+     */
+    case_id: string;
+    /**
+     * Applicant
+     */
+    applicant: string;
+    /**
+     * Step
+     */
+    step: 'card_front' | 'card_back' | 'face' | 'checking' | 'done';
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Outcome
+     */
+    outcome?: string | null;
+    /**
+     * Checks
+     */
+    checks: Array<LiveCheck>;
+};
+
+/**
+ * LiveTokenPublic
+ */
+export type LiveTokenPublic = {
+    /**
+     * Token
+     */
+    token: string;
+    /**
+     * Expires In
+     */
+    expires_in: number;
+};
+
+/**
  * LivenessSessionPublic
  */
 export type LivenessSessionPublic = {
@@ -1703,6 +1789,68 @@ export type onboardingReadSessionResponses = {
 };
 
 export type onboardingReadSessionResponse = onboardingReadSessionResponses[keyof onboardingReadSessionResponses];
+
+export type reviewReadLiveReviewData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/review/live';
+};
+
+export type reviewReadLiveReviewResponses = {
+    /**
+     * Response Review-Read Live Review
+     *
+     * Successful Response
+     */
+    200: Array<LiveSession>;
+};
+
+export type reviewReadLiveReviewResponse = reviewReadLiveReviewResponses[keyof reviewReadLiveReviewResponses];
+
+export type reviewCreateLiveTokenData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/review/live/token';
+};
+
+export type reviewCreateLiveTokenResponses = {
+    /**
+     * Successful Response
+     */
+    200: LiveTokenPublic;
+};
+
+export type reviewCreateLiveTokenResponse = reviewCreateLiveTokenResponses[keyof reviewCreateLiveTokenResponses];
+
+export type reviewStreamLiveReviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Token
+         */
+        token?: string | null;
+    };
+    url: '/api/v1/review/live/stream';
+};
+
+export type reviewStreamLiveReviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type reviewStreamLiveReviewError = reviewStreamLiveReviewErrors[keyof reviewStreamLiveReviewErrors];
+
+export type reviewStreamLiveReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

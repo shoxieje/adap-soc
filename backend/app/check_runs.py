@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 from sqlmodel import Session
 
+from app.live_review import notify_case
 from app.models import CheckRun
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
@@ -110,3 +111,4 @@ class SqlCheckRunRecorder:
         if result.check == "ocr" and self.on_ocr_recorded is not None:
             self.session.flush()
             self.on_ocr_recorded(row.id)
+        notify_case(self.session, inp.subject_id)

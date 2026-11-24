@@ -26,6 +26,7 @@ from sqlmodel import Session, col, select
 from app.check_runs import SqlCheckRunRecorder
 from app.core.config import settings
 from app.face_index import SqlFaceIndex
+from app.live_review import notify_case
 from app.llm import configured_llm
 from app.models import (
     Capture,
@@ -145,6 +146,7 @@ def finish(session: Session, case_id: str) -> OnboardingSession:
         trace_id=trace_id,
     )
     session.flush()
+    notify_case(session, case_id)
     return s
 
 

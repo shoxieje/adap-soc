@@ -8,6 +8,7 @@ from app.api.routes import (
     onboarding,
     private,
     replay,
+    review_live,
     users,
     utils,
 )
@@ -22,6 +23,7 @@ api_router.include_router(images.router)
 api_router.include_router(replay.router)
 api_router.include_router(cases.router)
 api_router.include_router(onboarding.router)
+api_router.include_router(review_live.router)
 
 
 if settings.FASTAPI_ENV == "development":
