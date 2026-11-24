@@ -12,6 +12,8 @@ harness `backend/ekyc/eval/metrics.py`: false-alarm rate at fixed recall, bootst
 | `make eval-l2 SET=applicants-v0.5 RUN=c2-01` | Labelled onboarding through `ekyc.service`, writes `eval/reports/<run_id>/` | Runner built. Full C2 input and core checks pending |
 | `make final-checkpoint` | L1 + L2 + L3 + audit replay, one report | Not built |
 
+L1 #12 (AML detector vs B1, with 95% CIs): `uv run --directory backend python ../eval/l1/aml.py` (harness `ekyc.risk.aml.l1_run`; the validation part only, `--part test` is refused: the test result opens through `ekyc.registry.read_sealed`). Writes `eval/reports/<run_id>/summary.json` and `report.md` (git-ignored). The test result of row 12 is not built yet: at the final run it is written once as a `*.sealed.json` for the active `aml-1` run and opened only through `read_sealed`, which logs the read (D-038).
+
 For the strict C2 onboarding run, place the generated manifest at
 `data/generated/applicants-v0.5.json` and use a dedicated synthetic PostgreSQL database.
 The manifest has `version`, `as_of`, `seed`, and an ordered `applicants` list.

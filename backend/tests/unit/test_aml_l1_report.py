@@ -25,6 +25,7 @@ def summary(check: B1TrainCheck | None = None) -> Summary:
             "model_sha256": "b" * 64,
             "fx_sha256": "c" * 64,
             "c1_threshold": 0.5829714536666871,
+            "c1_config": "ekyc/models.yaml",
             "bootstrap": {
                 "seed": 1,
                 "resamples": 40,

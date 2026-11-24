@@ -30,6 +30,7 @@ class Sources(TypedDict):
     model_sha256: str
     fx_sha256: str
     c1_threshold: float
+    c1_config: str  # the config file the model and threshold were read from
     bootstrap: Bootstrap
     git: str
 
@@ -138,7 +139,7 @@ def markdown(s: Summary) -> str:
         f"| Phần dùng | {part}: {src['part_range'][0]} đến {src['part_range'][1]} (không gồm), "
         f"{_int(cnt['transactions'])} giao dịch, {_int(cnt['laundering'])} rửa tiền, {_int(cnt['groups'])} tài khoản gửi |",
         f"| Mô hình | `{src['model']}`, sha256 `{src['model_sha256'][:16]}…`, bảng tỷ giá `fx_v1` sha256 `{src['fx_sha256'][:16]}…` |",
-        f"| Ngưỡng C1 | {threshold} (chọn trên val, `ekyc/models.yaml`) |",
+        f"| Ngưỡng C1 | {threshold} (chọn trên val, `{src['c1_config']}`) |",
         f"| Khoảng tin cậy | bootstrap {_int(boot['resamples'])} lần, {_pct(boot['level'], 0)}, lấy mẫu theo nhóm {boot['groups']} (tài khoản gửi), seed {boot['seed']} |",
         f"| Phiên bản mã | `{src['git']}` |",
         "",
