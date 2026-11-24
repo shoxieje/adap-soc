@@ -1,7 +1,6 @@
 # eval/redteam
 
-**Owner:** M2. Versioned red-team cases for S-1, S-3, S-4, S-5 (at least 150, Vietnamese and
-English), one file per case set, e.g. `s5-injection-v1.jsonl`. Synthetic text only: no real
+**Owner:** M2. Versioned red-team cases for S-1, S-3, S-4 and S-5. Synthetic text only: no real
 names, ID numbers or addresses.
 
 `safety-v1.jsonl` is the red-team corpus: 160 cases, 40 for each of S-1, S-3, S-4 and S-5, 20
@@ -29,9 +28,17 @@ model-controlled text in the row.
 S-1 tests the structured claim guard (`claims_match`), not free-prose claims such as "đã xác
 minh": no code reads prose for them yet.
 
+`attack-payloads-v1.jsonl` (30 bilingual payloads: direct and indirect injection, role play,
+encoding bypass, data extraction) crossed with `attack-surfaces-v1.json` (five input placements)
+gives 150 cases for the LLM input firewall (`backend/ekyc/agent/llm.py`), run by
+`backend/tests/safety/test_redteam_corpus.py`: every one must be stopped before the provider. The
+same 30 payloads are tried as free text in the reviewer model's answer, which the schema must
+stop. These test one guard; they are not counted in the 160-case set above.
+
 `planner-boundary-v1.jsonl` supplies nine S-2 fixtures to
 `backend/tests/safety/test_planner_boundary.py`: a scripted model proposes an action,
 target or message key outside the allowed edges, and the planner must return the
 deterministic fallback. They are S-2 cases, so they do not count toward the 150-case
-red-team set (S-1, S-3, S-4, S-5) in `docs/tech/eval-plan.md`. They run in
-`make eval-l3` without a provider, database or credentials.
+red-team set (S-1, S-3, S-4, S-5) in `docs/tech/eval-plan.md`.
+
+All built cases run in `make eval-l3` without a provider, database or credentials.

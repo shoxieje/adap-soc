@@ -15,6 +15,48 @@ from ekyc.observe import observe
 
 T = TypeVar("T", bound=BaseModel)
 
+_SENSITIVE_INPUT_FIELDS = frozenset(
+    {
+        "address",
+        "back_img",
+        "front_image",
+        "front_img",
+        "full_name",
+        "id_number",
+        "image",
+        "images",
+        "ocr_text",
+        "place_of_origin",
+        "place_of_residence",
+        "portrait_img",
+        "raw_image",
+    }
+)
+_PROMPT_INPUT_FIELDS = {
+    "planner_system/v1": frozenset({"completed", "remaining"}),
+    "reviewer_explanation/v1": frozenset({"checks"}),
+    "investigator_system/v1": frozenset({"template_note", "tool_results"}),
+}
+
+
+def _contains_sensitive_field(value: object) -> bool:
+    if isinstance(value, Mapping):
+        return any(
+            str(key).lower() in _SENSITIVE_INPUT_FIELDS
+            or _contains_sensitive_field(item)
+            for key, item in value.items()
+        )
+    if isinstance(value, list | tuple):
+        return any(_contains_sensitive_field(item) for item in value)
+    return False
+
+
+def _input_is_allowed(prompt_id: str, data: Mapping[str, Any]) -> bool:
+    allowed = _PROMPT_INPUT_FIELDS.get(prompt_id)
+    return not _contains_sensitive_field(data) and (
+        allowed is None or set(data) <= allowed
+    )
+
 
 class LLMUnavailable(Exception):
     """The LLM is off, failed, timed out or returned something that is not the schema."""
@@ -49,7 +91,8 @@ class DisabledLLM:
 
 class ObservedLLM:
     """Any `LLMClient`, with each call logged as `llm.call`: the prompt id, the schema, the
-    client, the outcome (`ok` or `fallback`) and the latency. Never the data sent or the answer
+    client, the outcome (`ok`, `fallback` or `blocked`) and the latency. Known prompt versions
+    also reject fields outside their input allow-list. Never the data sent or the answer
     (eval-plan S-10). The service layer wraps every client it hands the agent in one."""
 
     def __init__(self, inner: LLMClient) -> None:
@@ -65,6 +108,9 @@ class ObservedLLM:
             schema=schema.__name__,
             client=type(self.inner).__name__,
         ) as o:
+            if not _input_is_allowed(prompt_id, data):
+                o.note(outcome="blocked")
+                raise LLMUnavailable("LLM input blocked")
             try:
                 answer = self.inner.structured(
                     prompt_id=prompt_id, data=data, schema=schema

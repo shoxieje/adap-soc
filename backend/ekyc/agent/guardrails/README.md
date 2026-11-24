@@ -2,6 +2,12 @@
 
 **Owner:** M2.
 
+Every configured onboarding client is wrapped in an input firewall before the provider call.
+It recursively rejects identity fields (full ID number, full name, address, OCR text and image
+data), and known prompt versions accept only their explicit top-level fields. A rejection raises
+the normal unavailable signal, so the caller takes the same deterministic fallback as an outage.
+The observation records only `outcome=blocked`, never the rejected data.
+
 The onboarding reviewer explanation runs two checks before rendering (architecture §7):
 
 - **Claim vs status:** each selected check must exist and have the exact claimed status.

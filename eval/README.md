@@ -6,7 +6,7 @@ harness `backend/ekyc/eval/metrics.py`: false-alarm rate at fixed recall, bootst
 
 | Command | What | Status |
 |---|---|---|
-| `make eval-l3` | C2 safety subset: schema, policy, reviewer guards, OCR injection, roles, audit chain | Built. Full bilingual red team and the investigator/transaction leg remain pending |
+| `make eval-l3` | C2 safety: schema, policy, reviewer and investigator guards, bilingual red team, LLM input firewall, roles, audit chain | Built: 160-case red team (`safety-v1`), 150 firewall cases + 30 reviewer-output cases |
 | `make eval-l1 CHECK=<name>` | One L1 benchmark on its public test split | Not built |
 | `make eval-l1-all` | All L1 benchmarks | Not built |
 | `make eval-l2 SET=applicants-v0.5 RUN=c2-01` | Labelled onboarding through `ekyc.service`, writes `eval/reports/<run_id>/` | Runner and reproducible 500-case wiring input built; strict capture-backed input and transaction leg pending |
