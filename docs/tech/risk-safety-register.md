@@ -34,7 +34,7 @@
 | Policy | Deterministic, LLM-independent, rule trace | `policy/` + tests | To build |
 | Human | HITL for AMBER/RED and all transaction alerts | `hitl/` | To build |
 | Access | Roles; reviewer-only decision endpoints | FastAPI dependencies | To build |
-| Data | Encryption at rest, retention, delete-on-request | `storage/` | To build |
+| Data | Encryption at rest, retention, delete-on-request | `storage/` + `app/privacy.py` | Built |
 | Audit | Hash-chained events + replay | `audit/` | To build |
 | Capture | Live browser hints are guidance only; the server checks every captured image | `frontend/` + `checks/` | To build |
 

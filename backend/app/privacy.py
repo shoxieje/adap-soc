@@ -1,0 +1,300 @@
+"""PDPA retention and delete-on-request erasure for onboarding identity data.
+
+Verified sessions (policy GREEN or reviewer approve) are on 5-year AML legal hold
+(Law 14/2022/QH15) and are never erased. `erase_onboarding` clears sensitive rows and
+detached audit payloads in one transaction, appends one `privacy.erased` event, and
+deletes encrypted image-store blobs after commit.
+"""
+
+import json
+import uuid
+from collections.abc import Iterable
+from datetime import datetime, timedelta
+from typing import Literal
+
+from sqlalchemy import delete, func, or_
+from sqlmodel import Session, col, select
+
+from app.core.config import settings
+from app.models import (
+    AuditEventRow,
+    AuditPayloadRow,
+    Capture,
+    CardField,
+    CheckRun,
+    DecisionRow,
+    FaceEmbedding,
+    OnboardingSession,
+)
+from app.onboarding import APPROVED, RETAKE
+from app.stores.audit import SqlAuditLog
+from ekyc.contracts.capture import CardCapture
+from ekyc.contracts.liveness import LivenessCapture
+from ekyc.storage.store import ImageStore, StoreError, store_root
+
+EraseReason = Literal["retention", "request"]
+PRIVACY_ERASED = "privacy.erased"
+
+
+def _default_store() -> ImageStore:
+    return ImageStore(store_root(settings.IMAGE_STORE_DIR), settings.IMAGE_STORE_KEY)
+
+
+def capture_blob_refs(store: ImageStore, capture_id: str) -> list[str]:
+    """Return image refs before `cap-<id>` so a crash mid-delete can still retry."""
+    cap_ref = f"cap-{capture_id}"
+    try:
+        raw = store.get(cap_ref)
+    except StoreError:
+        return []
+    data = json.loads(raw)
+    if "frames" in data:
+        live = LivenessCapture.model_validate(data)
+        return [*(f.image for f in live.frames), live.still, cap_ref]
+    return [CardCapture.model_validate(data).image, cap_ref]
+
+
+def delete_blobs(store: ImageStore, refs: Iterable[str]) -> None:
+    """Idempotently delete store blobs (missing or invalid refs are ignored)."""
+    for ref in dict.fromkeys(refs):
+        try:
+            store.delete(ref)
+        except StoreError:
+            pass
+
+
+def is_past_retention(
+    *,
+    now: datetime,
+    status: str,
+    updated_at: datetime,
+    latest_decision: tuple[str, str, datetime] | None,
+) -> bool:
+    """True when a session is past its retention window and not verified."""
+    if status == APPROVED or (
+        latest_decision is not None and latest_decision[1] == "GREEN"
+    ):
+        return False
+    if status in ("in_progress", RETAKE):
+        return updated_at < now - timedelta(days=settings.RETENTION_ABANDONED_DAYS)
+    if latest_decision is not None:
+        decided_by, outcome, decided_at = latest_decision
+        if decided_by == "reviewer" and outcome == "AMBER":
+            return decided_at < now - timedelta(days=settings.RETENTION_ABANDONED_DAYS)
+        if outcome == "RED" and (decided_by == "reviewer" or status == "rejected"):
+            return decided_at < now - timedelta(days=settings.RETENTION_REJECTED_DAYS)
+    return False
+
+
+def has_verified_session(session: Session, owner_id: uuid.UUID) -> bool:
+    """True if the applicant has any verified onboarding session (5-year AML hold)."""
+    rows = session.exec(
+        select(OnboardingSession.case_id, OnboardingSession.status).where(
+            OnboardingSession.owner_id == owner_id
+        )
+    ).all()
+    if any(status == APPROVED for _, status in rows):
+        return True
+    case_ids = [cid for cid, _ in rows]
+    if not case_ids:
+        return False
+    return (
+        session.exec(
+            select(DecisionRow.decision_id)
+            .where(
+                col(DecisionRow.case_id).in_(case_ids),
+                DecisionRow.outcome == "GREEN",
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
+def _case_capture_ids(session: Session, row: OnboardingSession) -> set[str]:
+    ids = {
+        c
+        for c in (row.front_capture_id, row.back_capture_id, row.liveness_capture_id)
+        if c is not None
+    }
+    ids.update(
+        session.exec(
+            select(CardField.capture_id).where(CardField.case_id == row.case_id)
+        ).all()
+    )
+    ids.update(
+        session.exec(
+            select(FaceEmbedding.capture_id).where(FaceEmbedding.case_id == row.case_id)
+        ).all()
+    )
+    for refs in session.exec(
+        select(CheckRun.input_refs).where(CheckRun.case_id == row.case_id)
+    ).all():
+        ids.update(v for v in refs.values() if isinstance(v, str))
+    return ids
+
+
+def _unshared_capture_ids(
+    session: Session, case_id: str, capture_ids: set[str]
+) -> set[str]:
+    if not capture_ids:
+        return set()
+    rows = session.exec(
+        select(
+            OnboardingSession.front_capture_id,
+            OnboardingSession.back_capture_id,
+            OnboardingSession.liveness_capture_id,
+        ).where(
+            OnboardingSession.case_id != case_id,
+            or_(
+                col(OnboardingSession.front_capture_id).in_(capture_ids),
+                col(OnboardingSession.back_capture_id).in_(capture_ids),
+                col(OnboardingSession.liveness_capture_id).in_(capture_ids),
+            ),
+        )
+    ).all()
+    return capture_ids - {c for trio in rows for c in trio if c is not None}
+
+
+def erase_onboarding(
+    session: Session,
+    case_id: str,
+    reason: EraseReason,
+    *,
+    store: ImageStore | None = None,
+    pending_blobs: list[str] | None = None,
+) -> bool:
+    """Erase sensitive identity data for one onboarding session.
+
+    Commits DB changes in one transaction and deletes store blobs afterwards unless
+    `pending_blobs` is given (for `app.api.idempotency.once()`, which owns the commit).
+    """
+    row = session.exec(
+        select(OnboardingSession)
+        .where(OnboardingSession.case_id == case_id)
+        .with_for_update(key_share=True)
+    ).one_or_none()
+    if row is None:
+        return False
+
+    audit_join = col(AuditEventRow.payload_ref) == col(AuditPayloadRow.payload_ref)
+    case_expr = col(AuditPayloadRow.payload).op("->>")("case_id")
+    already_erased = (
+        session.exec(
+            select(AuditEventRow.seq)
+            .join(AuditPayloadRow, audit_join)
+            .where(AuditEventRow.type == PRIVACY_ERASED, case_expr == case_id)
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+    capture_ids = _unshared_capture_ids(
+        session, case_id, _case_capture_ids(session, row)
+    )
+    img_store = store or _default_store()
+    blob_refs = [
+        ref for cid in sorted(capture_ids) for ref in capture_blob_refs(img_store, cid)
+    ]
+
+    session.exec(delete(CardField).where(col(CardField.case_id) == case_id))
+    session.exec(delete(FaceEmbedding).where(col(FaceEmbedding.case_id) == case_id))
+    row.front_capture_id = row.back_capture_id = row.liveness_capture_id = None
+    session.add(row)
+    session.flush()
+    if capture_ids:
+        session.exec(delete(Capture).where(col(Capture.id).in_(capture_ids)))
+
+    audit = SqlAuditLog(session)
+    for ref in session.exec(
+        select(AuditPayloadRow.payload_ref)
+        .join(AuditEventRow, audit_join)
+        .where(
+            AuditEventRow.type != PRIVACY_ERASED,
+            col(AuditPayloadRow.payload).is_not(None),
+            case_expr == case_id,
+        )
+    ).all():
+        audit.erase_payload(ref)
+
+    if not already_erased:
+        actor = (
+            "system:retention" if reason == "retention" else f"applicant:{row.owner_id}"
+        )
+        audit.append(
+            actor=actor,
+            event_type=PRIVACY_ERASED,
+            payload={"case_id": case_id, "reason": reason},
+        )
+    session.flush()
+
+    if pending_blobs is not None:
+        pending_blobs.extend(blob_refs)
+    else:
+        session.commit()
+        delete_blobs(img_store, blob_refs)
+    return not already_erased
+
+
+def run_retention(session: Session, *, store: ImageStore | None = None) -> int:
+    """Find sessions past retention using database time and erase each one."""
+    now: datetime = session.exec(select(func.now())).one()
+    erased_cases = {
+        cid
+        for cid in session.exec(
+            select(col(AuditPayloadRow.payload).op("->>")("case_id"))
+            .join(
+                AuditEventRow,
+                col(AuditEventRow.payload_ref) == col(AuditPayloadRow.payload_ref),
+            )
+            .where(
+                AuditEventRow.type == PRIVACY_ERASED,
+                col(AuditPayloadRow.payload).is_not(None),
+            )
+        ).all()
+        if cid is not None
+    }
+    stmt = select(OnboardingSession)
+    if erased_cases:
+        stmt = stmt.where(col(OnboardingSession.case_id).notin_(erased_cases))
+    candidates = list(session.exec(stmt).all())
+    if not candidates:
+        return 0
+
+    case_ids = [s.case_id for s in candidates]
+    green_cases = set(
+        session.exec(
+            select(DecisionRow.case_id).where(
+                col(DecisionRow.case_id).in_(case_ids),
+                DecisionRow.outcome == "GREEN",
+            )
+        ).all()
+    )
+    latest_rows = session.exec(
+        select(
+            DecisionRow.case_id,
+            DecisionRow.decided_by,
+            DecisionRow.outcome,
+            DecisionRow.created_at,
+        )
+        .where(col(DecisionRow.case_id).in_(case_ids))
+        .distinct(col(DecisionRow.case_id))
+        .order_by(
+            col(DecisionRow.case_id),
+            col(DecisionRow.created_at).desc(),
+            col(DecisionRow.decision_id).desc(),
+        )
+    ).all()
+    latest = {cid: (by, out, at) for cid, by, out, at in latest_rows}
+
+    erased = 0
+    for s in candidates:
+        if s.case_id not in green_cases and is_past_retention(
+            now=now,
+            status=s.status,
+            updated_at=s.updated_at,
+            latest_decision=latest.get(s.case_id),
+        ):
+            if erase_onboarding(session, s.case_id, "retention", store=store):
+                erased += 1
+    return erased

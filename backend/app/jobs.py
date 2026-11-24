@@ -14,6 +14,8 @@ Jobs that exist:
   session (`app.onboarding.finish`) and commits the outcome, then calls the reviewer explainer
   without a database transaction and stores its summary in a second short transaction. Locked
   per case, so the graph's checkpoint (thread = case id) has one writer.
+- `privacy.retention_erase(timestamp)`, queue `checks` (daily): erases identity data for
+  abandoned and rejected onboarding sessions past retention (`app.privacy.run_retention`).
 
 Run a worker with `python -m app.worker monitor` or `checks`. The api only enqueues and never
 loads a model.
@@ -28,7 +30,7 @@ from procrastinate.tasks import Task
 from procrastinate.types import JSONValue
 from sqlmodel import Session
 
-from app import onboarding
+from app import onboarding, privacy
 from app.core.config import settings
 from app.core.db import engine
 from app.replay import Replayer, advance_to, load_replayer
@@ -37,6 +39,7 @@ MONITOR = "monitor"
 CHECKS = "checks"
 ADVANCE_DAY = "replay.advance_day"
 FINISH_ONBOARDING = "onboarding.finish"
+RETENTION_ERASE = "privacy.retention_erase"
 
 
 def _conninfo() -> str:
@@ -115,3 +118,16 @@ def finish_onboarding(case_id: str) -> None:
     with Session(engine) as session:
         onboarding.save_review_explanation(session, case_id, summary)
         session.commit()
+
+
+@jobs_app.periodic(cron="0 3 * * *")
+@jobs_app.task(
+    name=RETENTION_ERASE,
+    queue=CHECKS,
+    lock=RETENTION_ERASE,
+    queueing_lock=RETENTION_ERASE,
+)
+def retention_erase(timestamp: int) -> None:
+    _ = timestamp
+    with Session(engine) as session:
+        privacy.run_retention(session)

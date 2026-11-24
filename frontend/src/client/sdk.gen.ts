@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, casesClaimData, casesClaimErrors, casesClaimResponses, casesDecideData, casesDecideErrors, casesDecideResponses, casesReadCaseData, casesReadCaseErrors, casesReadCaseImagesData, casesReadCaseImagesErrors, casesReadCaseImagesResponses, casesReadCaseResponses, casesReadQueueData, casesReadQueueErrors, casesReadQueueResponses, imagesReadImageData, imagesReadImageErrors, imagesReadImageResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, onboardingReadSessionData, onboardingReadSessionErrors, onboardingReadSessionResponses, onboardingRetakeCardData, onboardingRetakeCardErrors, onboardingRetakeCardResponses, onboardingSubmitData, onboardingSubmitErrors, onboardingSubmitResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, casesClaimData, casesClaimErrors, casesClaimResponses, casesDecideData, casesDecideErrors, casesDecideResponses, casesReadCaseData, casesReadCaseErrors, casesReadCaseImagesData, casesReadCaseImagesErrors, casesReadCaseImagesResponses, casesReadCaseResponses, casesReadQueueData, casesReadQueueErrors, casesReadQueueResponses, imagesReadImageData, imagesReadImageErrors, imagesReadImageResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, onboardingReadSessionData, onboardingReadSessionErrors, onboardingReadSessionResponses, onboardingRetakeCardData, onboardingRetakeCardErrors, onboardingRetakeCardResponses, onboardingSubmitData, onboardingSubmitErrors, onboardingSubmitResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersEraseMeData, usersEraseMeErrors, usersEraseMeResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -190,6 +190,23 @@ export class UsersService {
                 'Content-Type': 'application/json',
                 ...options.headers
             }
+        });
+    }
+    
+    /**
+     * Erase Me
+     *
+     * Erase every non-verified onboarding session of the applicant (PDPA), skipping
+     * sessions in status `submitted` while the checks worker owns them (a later request
+     * or the retention job erases them). 409 LEGAL_HOLD when the applicant has a verified
+     * session (5-year AML record).
+     */
+    public static eraseMe<ThrowOnError extends boolean = true>(options: Options<usersEraseMeData, ThrowOnError>) {
+        return (options.client ?? client).post<usersEraseMeResponses, usersEraseMeErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/users/me/erase',
+            ...options
         });
     }
     

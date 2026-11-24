@@ -361,6 +361,16 @@ export type DecisionIn = {
 };
 
 /**
+ * ErasePublic
+ */
+export type ErasePublic = {
+    /**
+     * Erased
+     */
+    erased: number;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -1001,6 +1011,39 @@ export type usersUpdatePasswordMeResponses = {
 };
 
 export type usersUpdatePasswordMeResponse = usersUpdatePasswordMeResponses[keyof usersUpdatePasswordMeResponses];
+
+export type usersEraseMeData = {
+    body?: never;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/me/erase';
+};
+
+export type usersEraseMeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type usersEraseMeError = usersEraseMeErrors[keyof usersEraseMeErrors];
+
+export type usersEraseMeResponses = {
+    /**
+     * Successful Response
+     */
+    200: ErasePublic;
+};
+
+export type usersEraseMeResponse = usersEraseMeResponses[keyof usersEraseMeResponses];
 
 export type usersRegisterUserData = {
     body: UserRegister;

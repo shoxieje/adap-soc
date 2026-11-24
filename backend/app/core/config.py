@@ -73,6 +73,11 @@ class Settings(BaseSettings):
     IMAGE_STORE_KEY: str = "changethis"
     IMAGE_STORE_DIR: str | None = None
 
+    # Identity-data retention (PDPA / Law 14/2022/QH15): days before the job erases
+    # never-submitted or rejected onboarding sessions. Verified sessions are never erased.
+    RETENTION_ABANDONED_DAYS: int = 30
+    RETENTION_REJECTED_DAYS: int = 90
+
     LLM_PROVIDER: Literal["disabled", "gemini"] = "disabled"
     LLM_MODEL: str = "gemini-3.1-flash-lite"
     GEMINI_API_KEY: SecretStr | None = None

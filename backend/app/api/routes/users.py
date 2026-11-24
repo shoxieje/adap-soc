@@ -2,18 +2,23 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlmodel import col, func, select
 
 from app import crud
 from app.api.deps import (
+    ApplicantUser,
     CurrentUser,
     SessionDep,
     get_current_active_superuser,
 )
+from app.api.idempotency import IdempotencyKey, once, request_hash
+from app.api.routes.captures import StoreDep
 from app.core.config import settings
 from app.core.security import get_password_hash, verify_password
 from app.models import (
     Message,
+    OnboardingSession,
     Role,
     UpdatePassword,
     User,
@@ -24,9 +29,15 @@ from app.models import (
     UserUpdate,
     UserUpdateMe,
 )
+from app.onboarding import SUBMITTED
+from app.privacy import delete_blobs, erase_onboarding, has_verified_session
 from app.utils import generate_new_account_email, send_email
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+class ErasePublic(BaseModel):
+    erased: int
 
 
 @router.get(
@@ -141,6 +152,56 @@ def delete_user_me(session: SessionDep, current_user: CurrentUser) -> Any:
     session.delete(current_user)
     session.commit()
     return Message(message="User deleted successfully")
+
+
+@router.post("/me/erase", response_model=ErasePublic)
+def erase_me(
+    session: SessionDep,
+    applicant: ApplicantUser,
+    store: StoreDep,
+    key: IdempotencyKey,
+) -> Any:
+    """Erase every non-verified onboarding session of the applicant (PDPA), skipping
+    sessions in status `submitted` while the checks worker owns them (a later request
+    or the retention job erases them). 409 LEGAL_HOLD when the applicant has a verified
+    session (5-year AML record)."""
+    pending_blobs: list[str] = []
+
+    def work() -> ErasePublic:
+        session.exec(
+            select(User.id)
+            .where(User.id == applicant.id)
+            .with_for_update(key_share=True)
+        )
+        if has_verified_session(session, applicant.id):
+            raise HTTPException(status_code=409, detail={"code": "LEGAL_HOLD"})
+        case_ids = list(
+            session.exec(
+                select(OnboardingSession.case_id).where(
+                    OnboardingSession.owner_id == applicant.id,
+                    OnboardingSession.status != SUBMITTED,
+                )
+            ).all()
+        )
+        erased = sum(
+            1
+            for cid in case_ids
+            if erase_onboarding(
+                session, cid, "request", store=store, pending_blobs=pending_blobs
+            )
+        )
+        return ErasePublic(erased=erased)
+
+    result = once(
+        session,
+        owner_id=applicant.id,
+        scope="users.erase",
+        key=key,
+        request=request_hash(str(applicant.id)),
+        work=work,
+    )
+    delete_blobs(store, pending_blobs)
+    return result
 
 
 @router.post("/signup", response_model=UserPublic)

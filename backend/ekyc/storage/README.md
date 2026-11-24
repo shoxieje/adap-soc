@@ -39,5 +39,7 @@ the signature is the authorization).
 
 **Contract:** nothing outside this package sees raw image bytes except the checks that need them
 and the signed staff image route.
-Never reachable from `ekyc.agent` (import boundary). Not built yet: the retention job and
-delete-on-request (PDPA); the clip itself is never stored, only its frames.
+Never reachable from `ekyc.agent` (import boundary). Retention (`app/jobs.py` daily task) and
+delete-on-request (`POST /api/v1/users/me/erase`, `app/privacy.py`) erase blobs and PII rows
+for non-verified sessions while keeping verified customers on 5-year AML legal hold; the clip
+itself is never stored, only its frames.
