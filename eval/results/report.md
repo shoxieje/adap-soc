@@ -16,7 +16,7 @@ bootstrap 95%.
 | Tầng | Đo gì | Tình trạng |
 |---|---|---|
 | L1 | Mỗi thành phần một bài đánh giá trên tập đánh giá công khai của nó | Đã có bộ đo dùng chung (tỷ lệ báo động giả tại một tỷ lệ phát hiện cố định, khoảng tin cậy bootstrap theo nhóm) và cách chia dữ liệu IBM AML theo thời gian (đã khoá). Chưa chạy bài đánh giá nào trên tập đánh giá |
-| L2 | Chạy hàng loạt 500 người đăng ký tổng hợp qua `ekyc.service`, cộng phần giao dịch | Chưa có trên `main`; công cụ chạy hàng loạt bản đầu đang chờ duyệt |
+| L2 | Chạy hàng loạt 500 người đăng ký tổng hợp qua `ekyc.service`, cộng phần giao dịch | Đã chạy 500 hồ sơ wiring ngày 24/11; audit đạt, #3/#8/#10 khớp nhãn, nhưng 7 check ảnh bị chặn do thiếu capture. Transaction leg chưa chạy; xem báo cáo riêng |
 | L3 | Kiểm tra an toàn: chặn import giữa các tầng (S-13), tính chất của bộ quy tắc (S-14), agent lập kế hoạch chỉ trả về hành động hợp lệ và không có hành động duyệt, từ chối hay khoá (S-2); bộ ≥ 150 tình huống tấn công thử ở W5 | Phần chạy nhanh đã có và đang đạt |
 
 ## Bằng chứng hiện có

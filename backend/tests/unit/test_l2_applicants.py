@@ -26,3 +26,36 @@ def test_generator_writes_500_unique_labelled_applicants(tmp_path: Path) -> None
     assert all(
         "MẪU" in row["fixture_ocr"]["full_name"] for row in dataset["applicants"]
     )
+
+
+def test_runner_writes_a_honest_markdown_report(tmp_path: Path) -> None:
+    generated = tmp_path / "generated.json"
+    root = Path(__file__).resolve().parents[3]
+    subprocess.run(
+        [sys.executable, str(root / "data/gen_applicants.py"), str(generated)],
+        check=True,
+    )
+    dataset = json.loads(generated.read_text(encoding="utf-8"))
+    dataset["version"] = "applicants-test-mini"
+    dataset["applicants"] = dataset["applicants"][:1]
+    manifest = tmp_path / "mini.json"
+    manifest.write_text(json.dumps(dataset), encoding="utf-8")
+    output = tmp_path / "report"
+
+    subprocess.run(
+        [
+            sys.executable,
+            str(root / "eval/run_batch.py"),
+            "--manifest",
+            str(manifest),
+            "--output",
+            str(output),
+            "--allow-partial",
+        ],
+        check=True,
+        cwd=root / "backend",
+    )
+    report = (output / "report.md").read_text(encoding="utf-8")
+    assert "**1 synthetic applicants**" in report
+    assert "Audit chain: verified (1 events)" in report
+    assert "not the strict final L2" in report
