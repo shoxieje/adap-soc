@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 from uuid import uuid4
 
-from pydantic_core import to_json
-
+from ekyc.agent.investigator.wording import (
+    PROMPT_ID,
+    numbers_come_from_tools,
+    reword,
+)
 from ekyc.agent.llm import DisabledLLM, LLMClient
 from ekyc.contracts.alert import Alert, AlertExplanation, InvestigationNote
 from ekyc.contracts.transaction import Transaction
+from ekyc.observe import observe
 
 if TYPE_CHECKING:
     from ekyc.contracts.finance import (
@@ -52,15 +55,6 @@ class ToolCall:
     result: object
 
 
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
-
-
-def numbers_come_from_tools(text: str, calls: Sequence[ToolCall]) -> bool:
-    """Whether every number in `text` appears in the results of `calls` (S-3), spelled the same."""
-    seen = {n for call in calls for n in _NUMBER.findall(to_json(call.result).decode())}
-    return set(_NUMBER.findall(text)) <= seen
-
-
 def investigate(
     alert: Alert,
     explanation: AlertExplanation | None,
@@ -68,9 +62,14 @@ def investigate(
     as_of: datetime,
     *,
     tools: InvestigationTools,
-    llm: LLMClient = DisabledLLM(),  # noqa: ARG001 - reserved for the rendering client
+    llm: LLMClient = DisabledLLM(),
 ) -> tuple[InvestigationNote, tuple[ToolCall, ...]]:
-    """Render a Vietnamese note and return the tool calls that supplied its evidence."""
+    """Render a Vietnamese note and return the tool calls that supplied its evidence.
+
+    The template note is the evidence. `llm` may reword it; its wording is kept only if it passes
+    the checks in `wording` (same numbers, currencies and reasons, no verdict or cause), else the
+    template stands. With `DisabledLLM` the note is the template.
+    """
     calls: list[ToolCall] = []
 
     def record[T](name: str, arguments: dict[str, object], result: T) -> T:
@@ -137,12 +136,18 @@ def investigate(
         lines.append("Không có lý do từ mô hình tại mốc xem xét.")
 
     text = "\n".join(lines)
+    version = "template-vi-v1"
+    with observe("investigator.wording") as o:
+        reworded, why = reword(llm, text, calls)
+        o.note(outcome="llm" if reworded else "fallback", reason=why)
+    if reworded:
+        text, version = reworded, PROMPT_ID
     note = InvestigationNote(
         note_id=uuid4().hex,
         alert_id=alert.alert_id,
         text=text,
         tool_call_ids=[call.id for call in calls],
-        prompt_version="template-vi-v1",
+        prompt_version=version,
         provenance_checked=numbers_come_from_tools(text, calls),
     )
     return note, tuple(calls)

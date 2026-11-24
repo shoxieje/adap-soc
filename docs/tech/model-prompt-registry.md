@@ -28,7 +28,7 @@ Store the text in `backend/ekyc/agent/prompts/<name>/vN.md`. Never edit an activ
 |---|---|---|---|---|---|
 | planner_system | v1 | LLM-1 | Choose the next `PlannerAction` | Output schema only; no outcome language | Implemented, live eval pending |
 | reviewer_explanation | v1 | LLM-1 | Select check-status lines and optional score or threshold quotes for staff | Closed schema; all non-passing checks represented; each quote must match its source field; server renders and marks AI-selected summaries | Implemented, live eval pending |
-| investigator_system | v1 | LLM-1 | Investigate an alert using read-only tools; write a note | No arithmetic: ask `finance_tools` for every figure; no lock / decide | draft |
+| investigator_system | v1 | LLM-1 | Investigate an alert using read-only tools; write a note | Reword the template note only; no arithmetic, no tools, no lock / decide. The wording is kept only if its numbers, currencies and reasons equal the template's and it has no verdict or cause word; else the template stands | Implemented (M3), live eval pending |
 
 ## LLM cost per session (fill in after the first runs)
 | Flow | Avg in tok | Avg out tok | Calls | Est. cost |

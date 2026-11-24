@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from ekyc.agent.investigator.wording import BANNED
 from ekyc.contracts.alert import (
     AlertExplanation,
     FeatureContribution,
@@ -18,7 +19,6 @@ from ekyc.risk.aml.labels import CODES, HIDDEN, LABELS
 from ekyc.risk.aml.model import MODEL_INPUTS
 from ekyc.risk.aml.reasons import UnknownFeature, reasons
 from ekyc.risk.replay.window import score_window
-from tests.unit.test_aml_labels import BANNED
 from tests.unit.test_aml_replay_window import FX, _frame, _model
 
 

@@ -7,6 +7,7 @@ names it: add its entry to `ekyc/risk/aml/labels.py`.
 import re
 from typing import get_args
 
+from ekyc.agent.investigator.wording import BANNED
 from ekyc.contracts.decision import Flag
 from ekyc.risk.aml.labels import (
     CODES,
@@ -26,31 +27,6 @@ from ekyc.risk.aml.rules import (
 )
 
 CODE = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
-# A score is not a finding: no verdict, and no cause (SHAP says how the model scored, not why)
-VERDICT_WORDS = (
-    "rửa tiền",
-    "phạm tội",
-    "tội phạm",
-    "gian lận",
-    "lừa đảo",
-    "đáng ngờ",
-    "bất hợp pháp",
-    "money laundering",
-    "laundering",
-    "fraud",
-    "criminal",
-    "guilty",
-)
-CAUSAL_WORDS = (
-    "gây ra",
-    "dẫn đến",
-    "khiến",
-    "vì vậy",
-    "do đó",
-    "bởi vì",
-    "nguyên nhân",
-)
-BANNED = VERDICT_WORDS + CAUSAL_WORDS
 
 
 def all_words() -> list[str]:

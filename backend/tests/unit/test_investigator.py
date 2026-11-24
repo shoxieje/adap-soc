@@ -14,8 +14,8 @@ from ekyc.agent.investigator import (
     InvestigationTools,
     ToolCall,
     investigate,
-    numbers_come_from_tools,
 )
+from ekyc.agent.investigator.wording import BANNED, numbers_come_from_tools
 from ekyc.contracts.alert import (
     Alert,
     AlertExplanation,
@@ -32,7 +32,6 @@ from ekyc.risk.tools.finance import (
     amount_totals,
     related_accounts,
 )
-from tests.unit.test_aml_labels import BANNED
 
 TOOLS = InvestigationTools(
     FinanceWindow, account_summary, amount_totals, related_accounts, reasons

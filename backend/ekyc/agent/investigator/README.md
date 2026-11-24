@@ -48,5 +48,15 @@ after `window_start`. Finance evidence covers `[window_start, min(window_end, as
 available once the full window has closed and the alert has opened. When the service persists the
 note, `SqlInvestigationNoteStore.add(note, run_id=...)` takes the replay run ID.
 
-The current renderer uses the fixed Vietnamese template `template-vi-v1`. The follow-up PR will
-use the `llm` argument for wording and validate number provenance against the tool results.
+The note is the fixed Vietnamese template `template-vi-v1`. With an LLM the same note can be
+reworded (`wording.py`, prompt `investigator_system/v1`): the LLM gets the template note and the
+tool results as typed data, no tool, and returns one text. The text is used only if it has the
+same numbers (sign, `%` and separators included), the same currencies as the data spells them
+("US Dollar", "Euro", or a code) with each amount next to its own currency, the same accounts,
+the same negations and the same "tăng"/"giảm" count as the template, every model reason, no
+verdict, cause, action or suspicion word (`BANNED`), and no more than 1.5 times its length;
+`note.prompt_version` is then `investigator_system/v1`. Any other case (a failed, slow, invalid
+or empty answer, or a failed check) leaves the template, `template-vi-v1`, and logs
+`investigator.wording` with `outcome=fallback` and a `reason` code. `DisabledLLM` (the default)
+gives the template, character for character. `provenance_checked` is the number check on the
+final text. The service passes the `llm` it already wraps in `ObservedLLM`.
