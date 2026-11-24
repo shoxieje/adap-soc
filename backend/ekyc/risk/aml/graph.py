@@ -75,14 +75,38 @@ def build_graph(df: pd.DataFrame, *, end: datetime, lookback_days: int) -> Graph
     return Graph([str(a) for a in uniques], out_ptr, out_idx, in_ptr, in_idx)
 
 
-def _sampled(graph: Graph, node: int, cap: int) -> Ints:
-    """`node`'s out-neighbours, at most `cap` of them: a sample drawn from `SEED` and the
-    node, so one graph always gives one sample, whatever the order of the calls."""
-    neighbours = graph.out(node)
+def _pick(neighbours: Ints, node: int, cap: int) -> Ints:
+    """At most `cap` of `node`'s `neighbours`: a sample drawn from `SEED` and the node, so
+    one graph always gives one sample, whatever the order of the calls."""
     if len(neighbours) <= cap:
         return neighbours
     rng = np.random.default_rng([SEED, node])
     return np.sort(rng.choice(neighbours, size=cap, replace=False))
+
+
+def _sampled(graph: Graph, node: int, cap: int) -> Ints:
+    """`node`'s out-neighbours, at most `cap` of them (`_pick`)."""
+    return _pick(graph.out(node), node, cap)
+
+
+def capped_csr(ptr: Ints, idx: Ints, cap: int) -> tuple[Ints, Ints]:
+    """The CSR arrays `(ptr, idx)` with each node's list cut to `cap` neighbours by `_pick`,
+    the same sample `k_hop` follows; a node within `cap` keeps its list. Only the nodes over
+    the cap are visited one by one."""
+    deg = np.diff(ptr)
+    heavy = np.flatnonzero(deg > cap)
+    if len(heavy) == 0:
+        return ptr, idx
+    kept = np.minimum(deg, cap)
+    new_ptr = np.zeros(len(ptr), dtype=np.int64)
+    np.cumsum(kept, out=new_ptr[1:])
+    new_idx = np.empty(new_ptr[-1], dtype=np.int64)
+    new_idx[np.repeat(deg <= cap, kept)] = idx[np.repeat(deg <= cap, deg)]
+    for node in heavy.tolist():
+        new_idx[new_ptr[node] : new_ptr[node + 1]] = _pick(
+            idx[ptr[node] : ptr[node + 1]], node, cap
+        )
+    return new_ptr, new_idx
 
 
 def k_hop(graph: Graph, seeds: list[int], *, k: int, cap: int) -> Ints:
