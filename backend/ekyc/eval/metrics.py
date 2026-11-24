@@ -17,7 +17,7 @@ rows as the positives. Always pass the check's `cfg.direction`: #4 forgery is
 """
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import get_args
 
@@ -168,6 +168,55 @@ def recall_at_false_alarm_rate(
     return at_threshold(y, s, threshold, direction)
 
 
+def bootstrap_rows(
+    y: npt.NDArray[np.bool_],
+    groups: npt.ArrayLike | None,
+    *,
+    seed: int,
+    resamples: int,
+) -> Iterator[npt.NDArray[np.int64]]:
+    """The row indices of each of `resamples` stratified bootstrap draws.
+
+    Rows sharing a `groups` id are drawn together (without `groups`, every row is its own
+    group). The groups that hold a positive row and the others are drawn separately, each
+    with replacement at its own size, so every draw keeps both classes. The same seed gives
+    the same rows: `bootstrap_ci` uses these draws, and so does a caller that needs several
+    numbers on one draw (paired numbers, as in the L1 #12 harness).
+    """
+    if resamples < 1:
+        raise ValueError("resamples must be at least 1")
+    if y.ndim != 1:
+        raise ValueError("y_true must be 1-d")
+    if not y.any():
+        raise ValueError("no positive rows: nothing to stratify on")
+    if groups is None:
+        group = np.arange(len(y))  # every row its own group
+    else:
+        g = np.asarray(groups)
+        if g.shape != y.shape:
+            raise ValueError("groups must be 1-d and the same length as y_true")
+        group = np.unique(g, return_inverse=True)[1]
+    size = np.bincount(group)
+    start = np.cumsum(size) - size  # where each group begins in `order`
+    order = np.argsort(group, kind="stable")
+    has_positive = np.bincount(group, weights=y) > 0
+    pos_groups, neg_groups = np.flatnonzero(has_positive), np.flatnonzero(~has_positive)
+    if len(neg_groups) == 0:
+        raise ValueError("every group holds a positive row: no legitimate-only group")
+    rng = np.random.default_rng(seed)
+    for _ in range(resamples):
+        picks = np.concatenate(
+            [
+                rng.choice(pos_groups, len(pos_groups)),
+                rng.choice(neg_groups, len(neg_groups)),
+            ]
+        )
+        n = size[picks]
+        # the rows of every picked group, in one vectorised gather
+        offset = np.repeat(start[picks] - (np.cumsum(n) - n), n)
+        yield order[np.arange(n.sum()) + offset]
+
+
 def bootstrap_ci(
     metric: Metric,
     y_true: npt.ArrayLike,
@@ -186,41 +235,19 @@ def bootstrap_ci(
     `groups` is for rows that are not independent (one laundering pattern, one account's
     transactions, one face identity): rows sharing a group id are resampled together, which
     is what keeps the interval honest. The strata are then groups that hold a positive row and
-    groups that hold none.
+    groups that hold none. The draws are `bootstrap_rows`'.
     """
     if not 0 < level < 1:
         raise ValueError("level must be in (0, 1)")
     if resamples < 1:
         raise ValueError("resamples must be at least 1")
     y, s = _arrays(y_true, score)
-    if groups is None:
-        group = np.arange(len(y))  # every row its own group
-    else:
-        g = np.asarray(groups)
-        if g.shape != y.shape:
-            raise ValueError("groups must be 1-d and the same length as y_true")
-        group = np.unique(g, return_inverse=True)[1]
-    size = np.bincount(group)
-    start = np.cumsum(size) - size  # where each group begins in `order`
-    order = np.argsort(group, kind="stable")
-    has_positive = np.bincount(group, weights=y) > 0
-    pos_groups, neg_groups = np.flatnonzero(has_positive), np.flatnonzero(~has_positive)
-    if len(neg_groups) == 0:
-        raise ValueError("every group holds a positive row: no legitimate-only group")
-    rng = np.random.default_rng(seed)
-    values = np.empty(resamples)
-    for i in range(resamples):
-        picks = np.concatenate(
-            [
-                rng.choice(pos_groups, len(pos_groups)),
-                rng.choice(neg_groups, len(neg_groups)),
-            ]
-        )
-        n = size[picks]
-        # the rows of every picked group, in one vectorised gather
-        offset = np.repeat(start[picks] - (np.cumsum(n) - n), n)
-        rows = order[np.arange(n.sum()) + offset]
-        values[i] = metric(y[rows], s[rows])
+    values = np.array(
+        [
+            metric(y[rows], s[rows])
+            for rows in bootstrap_rows(y, groups, seed=seed, resamples=resamples)
+        ]
+    )
     alpha = (1 - level) / 2
     lower, upper = np.quantile(values, [alpha, 1 - alpha])
     return ConfidenceInterval(
