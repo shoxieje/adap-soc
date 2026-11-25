@@ -10,13 +10,26 @@ import { type UserPublic, UsersService } from "@/client"
  */
 export type App = "applicant" | "staff"
 
-export const APP: App = window.location.hostname
-  .split(".")[0]
-  .startsWith("admin")
-  ? "staff"
-  : "applicant"
+/** In mock mode one origin serves both apps, so the two tabs share the mock data: the app is
+ * picked per tab (`?app=staff`, kept in sessionStorage) instead of by host. */
+export const MOCK = import.meta.env.VITE_MOCK_API === "1"
 
-export const HOME = APP === "staff" ? "/dashboard" : "/onboarding"
+function pickApp(): App {
+  if (window.location.hostname.split(".")[0].startsWith("admin")) return "staff"
+  if (!MOCK) return "applicant"
+  const asked = new URLSearchParams(window.location.search).get("app")
+  if (asked === "staff" || asked === "applicant")
+    sessionStorage.setItem("mock-app", asked)
+  return sessionStorage.getItem("mock-app") === "staff" ? "staff" : "applicant"
+}
+
+export const APP: App = pickApp()
+
+/** Where the login is kept. In mock mode each app keeps its own, so a staff tab and a customer
+ * tab side by side stay logged in as two people. */
+export const TOKEN = MOCK ? `access_token:${APP}` : "access_token"
+
+export const HOME = APP === "staff" ? "/dashboard" : "/home"
 
 /** Whether this account may use the app on this host. */
 export function belongsHere(user: UserPublic): boolean {
@@ -28,8 +41,8 @@ export function belongsHere(user: UserPublic): boolean {
 /** What a login on the wrong host is told. */
 export const WRONG_APP_MESSAGE =
   APP === "staff"
-    ? "This is not a staff account."
-    : "This is a staff account. Log in at the staff site."
+    ? "Đây không phải tài khoản nhân viên."
+    : "Đây là tài khoản nhân viên. Hãy đăng nhập ở trang dành cho nhân viên."
 
 export const isAdmin = (user: UserPublic | null | undefined) =>
   user?.role === "reviewer" && user.is_superuser === true
@@ -53,11 +66,14 @@ export function requireApp(app: App, { admin = false } = {}) {
  * token, or a role changed by an admin) is ended and sent to this app's login.
  */
 export async function requireAccount() {
-  if (localStorage.getItem("access_token") === null)
-    throw redirect({ to: "/login" })
-  const { data } = await UsersService.readUserMe()
-  if (!belongsHere(data)) {
-    localStorage.removeItem("access_token")
+  if (localStorage.getItem(TOKEN) === null) throw redirect({ to: "/login" })
+  // An expired or foreign token (say, one left from the real backend when the mock runs on
+  // the same localhost) answers 401: treat it as logged out, not as a crash.
+  const data = await UsersService.readUserMe()
+    .then((r) => r.data)
+    .catch(() => null)
+  if (!data || !belongsHere(data)) {
+    localStorage.removeItem(TOKEN)
     throw redirect({ to: "/login" })
   }
 }

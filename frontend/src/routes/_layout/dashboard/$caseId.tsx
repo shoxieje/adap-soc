@@ -1,234 +1,225 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
-import { useState } from "react"
+import { createFileRoute } from "@tanstack/react-router"
+import { toast } from "sonner"
 
-import { CasesService, type DecisionIn } from "@/client"
-import { PageHeader } from "@/components/Common/PageHeader"
-import { OutcomeBadge } from "@/components/Dashboard/badges"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { explanationView } from "@/lib/explanation"
-import { FLAG_LABEL } from "@/lib/flags"
-import { sendOnce } from "@/lib/idempotent"
-import { requireApp } from "@/lib/role"
+import { decideCase, getCase } from "@/api/ekyc"
+import type { CheckResult, ReviewAction, ReviewCase } from "@/api/types"
+import { OutcomeBadge, StatusBadge } from "@/components/Dashboard/badges"
+import {
+  DecisionForm,
+  type DecisionOption,
+  DecisionRecord,
+} from "@/components/Staff/DecisionForm"
+import {
+  CHECK_LABEL,
+  FLAG_LABEL,
+  REASON_LABEL,
+  REVIEW_ACTION,
+} from "@/components/Staff/labels"
+import { ScoreBar } from "@/components/Staff/ScoreBar"
+import { AiNote, Section } from "@/components/Staff/Section"
+import { duration, Trace, traceEnd } from "@/components/Staff/Trace"
+import { Skeleton } from "@/components/ui/skeleton"
+import { dateTime, score } from "@/lib/format"
 
 export const Route = createFileRoute("/_layout/dashboard/$caseId")({
   component: CaseView,
-  beforeLoad: requireApp("staff"),
   head: ({ params }) => ({
-    meta: [{ title: `${params.caseId} · Agentic eKYC` }],
+    meta: [{ title: `${params.caseId} · Agentic KYC/AML` }],
   }),
 })
 
+const OPTIONS: DecisionOption<ReviewAction>[] = [
+  { action: "approve", label: "Duyệt", hint: "Mở tài khoản cho khách" },
+  {
+    action: "request_documents",
+    label: "Yêu cầu thêm giấy tờ",
+    hint: "Khách chụp lại",
+    needsReason: true,
+  },
+  {
+    action: "reject",
+    label: "Từ chối",
+    hint: "Khách không mở được tài khoản",
+    destructive: true,
+  },
+]
+
 function CaseView() {
   const { caseId } = Route.useParams()
-  // Keyed by case: the reason and any failed action must not follow the reviewer to the next case.
-  return <CaseDetail key={caseId} caseId={caseId} />
-}
-
-function CaseDetail({ caseId }: { caseId: string }) {
   const queryClient = useQueryClient()
-  const [reason, setReason] = useState("")
-  const page = useQuery({
-    queryKey: ["review-case", caseId],
-    queryFn: async () =>
-      (await CasesService.readCase({ path: { case_id: caseId } })).data,
-  })
-  const refresh = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["review-case", caseId] }),
-      queryClient.invalidateQueries({ queryKey: ["review-queue"] }),
-    ])
-  }
-  const claim = useMutation({
-    mutationFn: () =>
-      sendOnce((headers) =>
-        CasesService.claim({ headers, path: { case_id: caseId } }),
-      ),
-    onSuccess: refresh,
+  const query = useQuery({
+    queryKey: ["case", caseId],
+    queryFn: () => getCase(caseId),
   })
   const decide = useMutation({
-    mutationFn: (action: DecisionIn["action"]) =>
-      sendOnce((headers) =>
-        CasesService.decide({
-          headers,
-          path: { case_id: caseId },
-          body: { action, reason_code: reason.trim() },
-        }),
-      ),
-    onSuccess: refresh,
+    mutationFn: (b: { action: ReviewAction; reason: string | null }) =>
+      decideCase(caseId, b),
+    onSuccess: (c, b) => {
+      queryClient.setQueryData(["case", caseId], c)
+      queryClient.invalidateQueries({ queryKey: ["queue"] })
+      toast.success(`Đã ghi: ${REVIEW_ACTION[b.action]}`)
+    },
   })
 
-  if (page.isPending) return <p>Loading case…</p>
-  if (page.isError)
-    return <p className="text-destructive">Case could not be loaded.</p>
-  const data = page.data
-  const latest = data.decisions[data.decisions.length - 1]
-  const evidence = explanationView(data.explanation)
-  const pending = claim.isPending || decide.isPending
+  if (query.isPending) return <Skeleton className="h-96" />
+  if (query.isError)
+    return (
+      <p className="text-sm text-muted-foreground">Không tìm thấy hồ sơ.</p>
+    )
+  const c = query.data
+  const flagged = c.results.filter((r) => r.status !== "pass")
+  const passed = c.results.filter((r) => r.status === "pass")
 
   return (
     <div className="flex flex-col gap-10">
-      <Link
-        to="/dashboard"
-        className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" /> Review queue
-      </Link>
-      <PageHeader
-        title={data.case.case_id}
-        meta={latest && <OutcomeBadge outcome={latest.outcome} />}
-        description={`${data.case.kind.replace("_", " ")} · ${data.case.status}`}
-      />
+      <Header c={c} />
 
-      {data.alert && (
-        <section className="grid gap-2 border-y py-4 text-sm sm:grid-cols-3">
-          <span>Account {data.alert.account_id}</span>
-          <span>Score {data.alert.score ?? "unavailable"}</span>
-          <span>Threshold {data.alert.threshold ?? "unavailable"}</span>
-        </section>
-      )}
+      {c.explanation && <AiNote text={c.explanation} />}
 
-      <section className="flex flex-col gap-4">
-        <h2 className="font-semibold">Evidence and explanation</h2>
-        {evidence?.kind === "summary" && (
-          <>
-            <p className="text-xs text-muted-foreground">
-              AI-written, not binding. Check it against the decision history.
-            </p>
-            <p className="whitespace-pre-wrap rounded-md bg-muted p-4 text-sm leading-relaxed">
-              {evidence.text}
-            </p>
-          </>
-        )}
-        {evidence?.kind === "transactions" && (
-          <div className="flex flex-col gap-4 text-sm">
-            <p className="text-xs text-muted-foreground">
-              Model {evidence.modelVersion}. Highest-scoring transactions first.
-            </p>
-            {evidence.items.map((tx) => (
-              <div key={tx.transaction_id} className="flex flex-col gap-1">
-                <p className="font-medium">
-                  {tx.transaction_id} · score {tx.score.toFixed(2)}
-                </p>
-                <ul className="list-disc pl-5 font-mono text-xs text-muted-foreground">
-                  {tx.contributions.map((term) => (
-                    <li key={term.feature}>
-                      {term.feature}
-                      {term.value !== null && ` = ${term.value}`} (
-                      {term.shap > 0 ? "+" : ""}
-                      {term.shap.toFixed(2)})
-                    </li>
-                  ))}
-                </ul>
+      <div className="grid grid-cols-3 gap-3">
+        {c.images.map((img) => (
+          <figure key={img.label} className="flex flex-col gap-1.5">
+            <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md bg-muted">
+              {img.src ? (
+                <img
+                  src={img.src}
+                  alt={img.label}
+                  className="size-full object-cover"
+                />
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  Chưa có ảnh
+                </span>
+              )}
+            </div>
+            <figcaption className="text-xs text-muted-foreground">
+              {img.label}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+
+      <div className="grid gap-10 xl:grid-cols-[1fr_320px]">
+        <Section title="Kiểm tra">
+          <ul className="flex flex-col divide-y border-y">
+            {flagged.map((r) => (
+              <CheckRow key={r.check} r={r} />
+            ))}
+          </ul>
+          {passed.length > 0 && (
+            <details className="group">
+              <summary className="cursor-pointer list-none text-sm text-muted-foreground hover:text-foreground">
+                {flagged.length > 0
+                  ? `${passed.length} kiểm tra khác đạt`
+                  : `Cả ${passed.length} kiểm tra đạt`}
+                <span className="ml-1 inline-block transition-transform group-open:rotate-90">
+                  ›
+                </span>
+              </summary>
+              <ul className="mt-2 flex flex-col divide-y border-y">
+                {passed.map((r) => (
+                  <CheckRow key={r.check} r={r} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </Section>
+
+        <Section title="Thông tin trên thẻ">
+          <dl className="flex flex-col divide-y border-y text-sm">
+            {c.fields.map((f) => (
+              <div key={f.key} className="flex flex-col gap-0.5 py-2">
+                <dt className="text-xs text-muted-foreground">{f.label}</dt>
+                <dd>
+                  {f.value}
+                  {f.value !== f.read && (
+                    <span className="block text-xs text-muted-foreground">
+                      Khách sửa, thẻ đọc:{" "}
+                      <span className="line-through">{f.read}</span>
+                    </span>
+                  )}
+                </dd>
               </div>
             ))}
-          </div>
-        )}
-        {evidence === null && (
-          <p className="text-sm text-muted-foreground">
-            No explanation is attached.
-          </p>
-        )}
-      </section>
+          </dl>
+        </Section>
+      </div>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="font-semibold">Decision history</h2>
-        {data.decisions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No decision recorded yet.
-          </p>
-        ) : (
-          <ol className="divide-y border-y">
-            {data.decisions.map((decision, index) => (
-              <li
-                key={`${decision.decided_by}-${index}`}
-                className="grid gap-2 py-4 text-sm"
-              >
-                <div className="flex flex-wrap items-center gap-3">
-                  <OutcomeBadge outcome={decision.outcome} />
-                  <span>{decision.decided_by}</span>
-                  {decision.action && (
-                    <span>{decision.action.replace("_", " ")}</span>
-                  )}
-                </div>
-                <p>
-                  Reason:{" "}
-                  {decision.reason_code ??
-                    (decision.flags?.map((f) => FLAG_LABEL[f]).join(", ") ||
-                      "None")}
-                </p>
-                {decision.rule_trace.length > 0 && (
-                  <ul className="list-disc pl-5 font-mono text-xs text-muted-foreground">
-                    {decision.rule_trace.map((hit, hitIndex) => (
-                      <li key={`${hit.rule}-${hitIndex}`}>
-                        {hit.rule}: {JSON.stringify(hit.inputs)} → {hit.effect}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
-
-      {data.case.status !== "decided" && (
-        <section className="flex flex-col gap-4 border-t pt-6">
-          <h2 className="font-semibold">Reviewer action</h2>
-          {data.case.status === "open" && (
-            <Button
-              className="w-fit"
-              disabled={pending}
-              onClick={() => claim.mutate()}
-            >
-              Claim case
-            </Button>
-          )}
-          <label
-            htmlFor="review-reason"
-            className="grid max-w-xl gap-2 text-sm"
-          >
-            Reason code
-            <Input
-              id="review-reason"
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder="Required, e.g. DOCUMENT_MISMATCH"
-              maxLength={64}
-            />
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              disabled={pending || !reason.trim()}
-              onClick={() => decide.mutate("approve")}
-            >
-              Approve
-            </Button>
-            <Button
-              variant="outline"
-              disabled={pending || !reason.trim()}
-              onClick={() => decide.mutate("request_documents")}
-            >
-              Request documents
-            </Button>
-            <Button
-              variant="outline"
-              className="text-destructive"
-              disabled={pending || !reason.trim()}
-              onClick={() => decide.mutate("reject")}
-            >
-              Reject
-            </Button>
-          </div>
-          {(claim.isError || decide.isError) && (
-            <p className="text-sm text-destructive">
-              The action failed. Refresh and try again.
-            </p>
-          )}
-        </section>
+      {c.trace.length > 0 && (
+        <Section title="Các bước xử lý" note={duration(traceEnd(c.trace))}>
+          <Trace spans={c.trace} />
+        </Section>
       )}
+
+      <Section title="Quyết định">
+        {c.reviewer_decision ? (
+          <DecisionRecord
+            label={REVIEW_ACTION[c.reviewer_decision.action]}
+            reason={c.reviewer_decision.reason}
+            by={c.reviewer_decision.by}
+            at={c.reviewer_decision.at}
+          />
+        ) : (
+          <DecisionForm
+            key={c.id}
+            options={OPTIONS}
+            pending={decide.isPending}
+            onSubmit={(action, reason) => decide.mutate({ action, reason })}
+          />
+        )}
+      </Section>
+    </div>
+  )
+}
+
+/** A check: its name and, when it did not pass, why; its score on the bar; its status. */
+function CheckRow({ r }: { r: CheckResult }) {
+  const reason = r.reasons.map((x) => REASON_LABEL[x]).find(Boolean)
+  return (
+    <li className="flex items-center gap-4 py-2.5">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">
+          {CHECK_LABEL[r.check] ?? r.check}
+        </span>
+        {reason && (
+          <span className="block text-xs text-muted-foreground">{reason}</span>
+        )}
+      </span>
+      <ScoreBar r={r} />
+      <span className="w-10 text-right text-sm tabular-nums">
+        {score(r.score)}
+      </span>
+      <span className="w-20">
+        <StatusBadge status={r.status} />
+      </span>
+    </li>
+  )
+}
+
+function Header({ c }: { c: ReviewCase }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {c.applicant.full_name}
+        </h1>
+        <OutcomeBadge outcome={c.decision.outcome} />
+        {c.decision.flags.map((f) => (
+          <span
+            key={f}
+            className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium"
+          >
+            {FLAG_LABEL[f]}
+          </span>
+        ))}
+      </div>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <span>{c.id}</span>
+        <span>{c.applicant.email}</span>
+        <span>CCCD {c.applicant.masked_id}</span>
+        <span>{dateTime(c.opened_at)}</span>
+      </p>
     </div>
   )
 }

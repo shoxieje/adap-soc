@@ -13,7 +13,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
         <div className="w-full max-w-sm">{children}</div>
       </main>
       <footer className="py-6 text-center text-xs text-muted-foreground">
-        Identity verification with a person in the loop.
+        Xác minh danh tính, có người duyệt khi cần.
       </footer>
     </div>
   )

@@ -90,6 +90,43 @@ export function tenengrad(gray: Float32Array, w: number, h: number): number {
   return energy / n / (variance + 1) // +1: a flat patch scores 0, not infinity
 }
 
+/**
+ * The blur effect of Crété-Roffet et al. (2007), as scikit-image's `blur_effect`: blur the patch
+ * again (an 11-px box filter along each axis) and see how much of its pixel-to-pixel variation
+ * that removes. A sharp patch loses most of it, a blurred one little. 0 = sharp, 1 = blurred.
+ * Unlike a gradient-over-variance score it does not depend on how much print the patch holds.
+ */
+export function blurEffect(gray: Float32Array, w: number, h: number): number {
+  const SIZE = 11
+  const half = Math.floor(SIZE / 2)
+  let worst = 0
+  for (const horizontal of [true, false]) {
+    const [n, m] = horizontal ? [h, w] : [w, h] // n lines of m pixels
+    const at = (line: number, k: number) =>
+      horizontal ? gray[line * w + k] : gray[k * w + line]
+    let total = 0
+    let kept = 0
+    for (let line = 0; line < n; line++) {
+      // Box filter along the line (edges clamped), then compare neighbour differences.
+      const box = new Float32Array(m)
+      for (let k = 0; k < m; k++) {
+        let sum = 0
+        for (let d = -half; d <= half; d++)
+          sum += at(line, Math.min(m - 1, Math.max(0, k + d)))
+        box[k] = sum / SIZE
+      }
+      for (let k = 1; k < m; k++) {
+        const df = Math.abs(at(line, k) - at(line, k - 1))
+        const db = Math.abs(box[k] - box[k - 1])
+        total += df
+        kept += Math.max(0, df - db)
+      }
+    }
+    if (total > 0) worst = Math.max(worst, (total - kept) / total)
+  }
+  return worst
+}
+
 /** The p-th percentile (0-1) of the values, by sorting a copy. */
 export function percentile(values: ArrayLike<number>, p: number): number {
   if (values.length === 0) return 0

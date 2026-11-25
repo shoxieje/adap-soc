@@ -303,10 +303,13 @@ export class FaceMeasurer {
     const eyes = [RIGHT_EYE, LEFT_EYE].map((ids) =>
       regionStats(rgba, FACE_PX, FACE_PX, box(lm, ids, toCanvas)),
     )
-    const sunglasses = eyes.every(
-      (eye) =>
-        eye.mean < FACE_THRESHOLDS.sunglasses * cheekLuma && eye.std < 12,
-    )
+    // Only with enough light to judge: in a dim room every eye region is dark and flat.
+    const sunglasses =
+      cheekLuma >= 70 &&
+      eyes.every(
+        (eye) =>
+          eye.mean < FACE_THRESHOLDS.sunglasses * cheekLuma && eye.std < 12,
+      )
     // Mask: the lower face's colour differs from the cheeks' (plus a still mouth, by the caller).
     const lips = box(lm, LIPS, toCanvas)
     const lower = regionStats(rgba, FACE_PX, FACE_PX, {

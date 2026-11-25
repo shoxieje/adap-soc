@@ -4,18 +4,18 @@
 import { AxiosError } from "axios"
 
 const MESSAGES: Record<string, string> = {
-  IMAGE_FORMAT: "We couldn't use that photo. Let's take it again.",
-  IMAGE_TOO_LARGE: "We couldn't use that photo. Let's take it again.",
-  IMAGE_TOO_SMALL: "The photo is too small. Move closer and try again.",
-  CLIP_TOO_LONG: "That took too long. Let's try again.",
-  CLIP_TOO_SHORT: "The recording was too short. Let's try again.",
-  CLIP_GAP: "The recording stuttered. Close other apps and try again.",
-  CLIP_FRAME_RATE: "The recording stuttered. Close other apps and try again.",
+  IMAGE_FORMAT: "Ảnh chưa dùng được. Chụp lại nhé.",
+  IMAGE_TOO_LARGE: "Ảnh chưa dùng được. Chụp lại nhé.",
+  IMAGE_TOO_SMALL: "Ảnh quá nhỏ. Đưa lại gần rồi thử lại.",
+  CLIP_TOO_LONG: "Lâu quá rồi. Thử lại nhé.",
+  CLIP_TOO_SHORT: "Video ngắn quá. Thử lại nhé.",
+  CLIP_GAP: "Video bị giật. Tắt bớt ứng dụng khác rồi thử lại.",
+  CLIP_FRAME_RATE: "Video bị giật. Tắt bớt ứng dụng khác rồi thử lại.",
   CLIP_RESOLUTION:
-    "Your camera's picture is too small. Please use another device.",
-  LIVENESS_SESSION_EXPIRED: "That took too long. Let's try again.",
-  LIVENESS_SESSION_INVALID: "Let's try that again.",
-  LIVENESS_SESSION_LIMIT: "Too many attempts. Please try again later.",
+    "Camera của máy này cho ảnh quá nhỏ. Hãy dùng thiết bị khác.",
+  LIVENESS_SESSION_EXPIRED: "Lâu quá rồi. Thử lại nhé.",
+  LIVENESS_SESSION_INVALID: "Thử lại nhé.",
+  LIVENESS_SESSION_LIMIT: "Bạn đã thử nhiều lần. Vui lòng quay lại sau.",
 }
 // Rejections a retry on the same device cannot fix: the camera's picture is too small or the
 // browser records a codec the server refuses. Retrying would only spend the day's sessions.
@@ -23,13 +23,13 @@ const DEVICE: Record<string, string> = {
   CLIP_RESOLUTION: MESSAGES.CLIP_RESOLUTION,
   IMAGE_TOO_SMALL: MESSAGES.CLIP_RESOLUTION, // the still is the camera's own frame size
   CLIP_CODEC:
-    "This browser's recording can't be used. Please try another browser.",
+    "Trình duyệt này quay video không dùng được. Hãy thử trình duyệt khác.",
 }
 export const CAMERA_TOO_SMALL = MESSAGES.CLIP_RESOLUTION
 export const CANNOT_RECORD =
-  "This browser can't record video. Please try another browser."
-const FALLBACK = "We couldn't use that. Let's try again."
-const NETWORK = "Connection problem. Check your internet and try again."
+  "Trình duyệt này không quay được video. Hãy thử trình duyệt khác."
+const FALLBACK = "Chưa dùng được. Thử lại nhé."
+const NETWORK = "Mất kết nối. Kiểm tra mạng rồi thử lại."
 
 export function rejectionCode(err: unknown): string | null {
   if (!(err instanceof AxiosError)) return null

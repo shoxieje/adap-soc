@@ -46,11 +46,28 @@ export class ClipRecorder {
     return this.recorder.mimeType
   }
 
-  /** Resolves with the time of the recorder's `start` event: t0 of the challenge. */
+  /**
+   * Resolves with the time of the recorder's `start` event: t0 of the challenge. Without the
+   * event, after 1 s: resolves if the recorder is recording (t0 = the call), rejects if not, so
+   * a browser that never fires `start` cannot leave the step waiting for ever.
+   */
   start(): Promise<number> {
-    return new Promise((resolve) => {
-      this.recorder.onstart = () => resolve(performance.now())
-      this.recorder.start() // no timeslice: one dataavailable at stop()
+    const called = performance.now()
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (this.recorder.state === "recording") resolve(called)
+        else reject(new Error("recorder did not start"))
+      }, 1000)
+      this.recorder.onstart = () => {
+        clearTimeout(timer)
+        resolve(performance.now())
+      }
+      try {
+        this.recorder.start() // no timeslice: one dataavailable at stop()
+      } catch (e) {
+        clearTimeout(timer)
+        reject(e)
+      }
     })
   }
 

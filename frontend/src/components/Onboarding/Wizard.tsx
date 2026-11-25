@@ -1,145 +1,113 @@
-import { useQuery } from "@tanstack/react-query"
-import { AxiosError } from "axios"
-import { CircleCheck, Clock } from "lucide-react"
-import { useRef, useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
+import { useEffect, useState } from "react"
 
-import { OnboardingService } from "@/client"
+import {
+  confirmFields,
+  getMyApplication,
+  rememberCapture,
+  submitApplication,
+} from "@/api/ekyc"
+import type { CardField } from "@/api/types"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { LoadingButton } from "@/components/ui/loading-button"
 import { Spinner } from "@/components/ui/spinner"
-import { type IdempotencyHeaders, retryable, sendOnce } from "@/lib/idempotent"
 import { CaptureStep } from "./CaptureStep"
+import { releaseCamera } from "./camera/useCamera"
 import { OnboardingShell, ProgressDots, STEP_NAMES } from "./OnboardingShell"
 
-type CaptureKey = "front" | "back" | "selfie"
-type Step = "consent" | CaptureKey | "processing"
+// The captures are real: each card side and the liveness clip go to /captures (D-033, D-035).
+// The application around them (fields read from the card, submit, outcome) goes through
+// api/ekyc.ts, mocked until the onboarding API (M2) lands.
 
-const ORDER: Step[] = ["consent", "front", "back", "selfie", "processing"]
+type Step = "loading" | "front" | "back" | "confirm" | "selfie" | "submitting"
+const AT: Record<Step, number> = {
+  loading: 0,
+  front: 0,
+  back: 1,
+  confirm: 2,
+  selfie: 3,
+  submitting: 3,
+}
 
 const CARD_STEPS = {
   front: {
-    title: "ID card: front",
+    title: "Mặt trước căn cước",
     instruction:
-      "Place the card on a flat, dark surface and fit it inside the frame. The photo is taken automatically.",
+      "Đặt thẻ lên mặt phẳng tối màu, vừa trong khung, rồi bấm Chụp.",
   },
   back: {
-    title: "ID card: back",
-    instruction: "Turn the card over. Keep the chip and the QR code sharp.",
+    title: "Mặt sau căn cước",
+    instruction: "Lật thẻ lại. Giữ mã QR rõ nét.",
   },
 }
 
 export function Wizard() {
-  const [step, setStep] = useState<Step>("consent")
-  const [consent, setConsent] = useState(false)
-  // Capture ids from the server sent to the onboarding API.
-  const [captures, setCaptures] = useState<Partial<Record<CaptureKey, string>>>(
-    {},
-  )
-  const [run, setRun] = useState<{ caseId: string; attempt: number }>()
-  const [submitting, setSubmitting] = useState(false)
-  const [submitError, setSubmitError] = useState<
-    null | "retryable" | "terminal"
-  >(null)
-  const submitHeaders = useRef<IdempotencyHeaders | null>(null)
-  const inFlight = useRef(false)
-
-  const current = useQuery({
-    queryKey: ["onboarding-session", run?.caseId, run?.attempt],
-    enabled: step === "processing" && !!run && !submitting && !submitError,
-    refetchOnWindowFocus: false,
-    queryFn: async ({ signal }) => {
-      if (!run) throw new Error("No onboarding session")
-      return (
-        await OnboardingService.readSession({
-          path: { case_id: run.caseId },
-          signal,
-        })
-      ).data
-    },
-    refetchInterval: ({ state }) =>
-      state.data?.status === "submitted" ? 2000 : false,
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [step, setStep] = useState<Step>("loading")
+  const app = useQuery({
+    queryKey: ["myApplication"],
+    queryFn: getMyApplication,
+    // Sent: ask again until the checks are done.
+    refetchInterval: (q) => (q.state.data?.status === "checking" ? 800 : false),
   })
 
-  const go = (offset: number) => setStep(ORDER[ORDER.indexOf(step) + offset])
+  // The camera stays open from the first card side to the face video; off when this goes.
+  useEffect(() => releaseCamera, [])
 
-  const submitCaptures = async (ids: typeof captures) => {
-    if (inFlight.current) return
-    inFlight.current = true
-    setStep("processing")
-    setSubmitError(null)
-    setSubmitting(true)
-    try {
-      const { front, back, selfie } = ids
-      if (!front || !back || !selfie) throw new Error("Missing captures")
-      const card = { card_front: front, card_back: back }
-      const response = await sendOnce((headers) => {
-        submitHeaders.current ??= headers
-        return run
-          ? OnboardingService.retakeCard({
-              headers: submitHeaders.current,
-              path: { case_id: run.caseId },
-              body: card,
-            })
-          : OnboardingService.submit({
-              headers: submitHeaders.current,
-              body: { ...card, liveness_capture: selfie },
-            })
-      })
-      submitHeaders.current = null
-      setRun((prev) => ({
-        caseId: response.data.case_id,
-        attempt: (prev?.attempt ?? 0) + 1,
-      }))
-    } catch (err) {
-      if (retryable(err)) {
-        setSubmitError("retryable")
-      } else {
-        submitHeaders.current = null
-        const detail =
-          err instanceof AxiosError
-            ? (err.response?.data as { detail?: { code?: unknown } })?.detail
-            : undefined
-        if (
-          err instanceof AxiosError &&
-          err.response?.status === 409 &&
-          detail?.code === "NOT_RETAKE"
-        ) {
-          setSubmitError(null)
-          void current.refetch()
-        } else {
-          setSubmitError("terminal")
-        }
-      }
-    } finally {
-      inFlight.current = false
-      setSubmitting(false)
+  // Where to start: an application already sent goes to the home page; otherwise the first
+  // capture still missing (a reload in the middle resumes there).
+  useEffect(() => {
+    if (step !== "loading" || !app.isSuccess) return
+    const a = app.data
+    if (a?.status === "checking") {
+      setStep("submitting")
+      return
     }
-  }
-
-  const captured = (key: CaptureKey, captureId: string) => {
-    submitHeaders.current = null
-    const next = { ...captures, [key]: captureId }
-    setCaptures(next)
-    if (key === "selfie" || (key === "back" && run)) {
-      void submitCaptures(next)
-    } else {
-      go(1)
+    if (a && a.status !== "collecting") {
+      navigate({ to: "/home", replace: true })
+      return
     }
-  }
+    if (!a?.captured.front) setStep("front")
+    else if (!a.captured.back) setStep("back")
+    else setStep("confirm")
+  }, [step, app.isSuccess, app.data, navigate])
 
-  const restart = () => {
-    submitHeaders.current = null
-    setCaptures({})
-    setConsent(false)
-    setRun(undefined)
-    setSubmitError(null)
-    setStep("consent")
-  }
+  const submit = useMutation({
+    mutationFn: submitApplication,
+    onSuccess: (a) => queryClient.setQueryData(["myApplication"], a),
+    onError: () => setStep("selfie"),
+  })
 
-  // Five steps: consent, front, back, selfie, result (processing shares the last one).
-  const at = Math.min(ORDER.indexOf(step), STEP_NAMES.length - 1)
-  const progress = <ProgressDots at={at} of={STEP_NAMES.length} />
+  // The checks are done: the home page shows the outcome.
+  const status = app.data?.status
+  useEffect(() => {
+    if (
+      step === "submitting" &&
+      status &&
+      status !== "collecting" &&
+      status !== "checking"
+    )
+      navigate({ to: "/home", replace: true })
+  }, [step, status, navigate])
+
+  // Nothing read from the card to confirm (the real API keeps OCR on the server): go on.
+  const noFields = step === "confirm" && app.isSuccess && !app.data?.fields
+  const hasSelfie = !!app.data?.captured.selfie
+  useEffect(() => {
+    if (!noFields) return
+    if (hasSelfie) {
+      setStep("submitting")
+      submit.mutate()
+    } else setStep("selfie")
+  }, [noFields, hasSelfie, submit.mutate])
+
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: ["myApplication"] })
+  const progress = <ProgressDots at={AT[step]} of={STEP_NAMES.length} />
 
   if (step === "front" || step === "back") {
     return (
@@ -149,9 +117,13 @@ export function Wizard() {
         side={step}
         {...CARD_STEPS[step]}
         progress={progress}
-        onDone={(id) => captured(step, id)}
+        onDone={async (captureId) => {
+          rememberCapture(step, captureId)
+          await refresh()
+          setStep(step === "front" ? "back" : "confirm")
+        }}
         onBack={() =>
-          step === "front" && run ? setStep("processing") : go(-1)
+          step === "back" ? setStep("front") : navigate({ to: "/home" })
         }
       />
     )
@@ -161,103 +133,123 @@ export function Wizard() {
     return (
       <CaptureStep
         kind="selfie"
-        title="Selfie"
+        title="Khuôn mặt"
         progress={progress}
-        onDone={(id) => captured("selfie", id)}
-        onBack={() => go(-1)}
+        onDone={(captureId) => {
+          rememberCapture("selfie", captureId)
+          releaseCamera()
+          setStep("submitting")
+          submit.mutate()
+        }}
+        onBack={() => setStep("confirm")}
       />
     )
   }
 
-  if (step === "consent") {
+  if (step === "confirm" && app.data?.fields) {
+    return (
+      <ConfirmFields
+        fields={app.data.fields}
+        onBack={() => setStep("back")}
+        onDone={() => {
+          if (app.data?.captured.selfie) {
+            setStep("submitting")
+            submit.mutate()
+          } else setStep("selfie")
+        }}
+      />
+    )
+  }
+
+  if (step === "submitting") {
     return (
       <OnboardingShell
-        at={at}
-        title="Verify your identity"
-        lede="You will scan both sides of your CCCD with your camera, then record a short video of your face. It takes about two minutes."
+        at={AT.submitting}
+        title="Đang kiểm tra hồ sơ"
+        lede="Thường chưa tới một phút."
       >
-        {/* PLACEHOLDER wording: the PDPA consent text is still to be written. */}
-        <p className="text-sm text-muted-foreground">
-          We use the photos and the video, including your facial biometric data,
-          only to verify your identity. A person may review your application.
-        </p>
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id="consent"
-            className="mt-0.5"
-            checked={consent}
-            onCheckedChange={(v) => setConsent(v === true)}
-          />
-          <Label htmlFor="consent" className="leading-5">
-            I agree to the processing of my personal and biometric data for
-            identity verification.
-          </Label>
-        </div>
-        <Button size="lg" disabled={!consent} onClick={() => go(1)}>
-          Start
-        </Button>
+        <Spinner className="size-8" />
       </OnboardingShell>
     )
   }
 
-  if (submitError || (!submitting && current.isError)) {
-    return (
-      <OnboardingShell at={at} title="Không thể xử lý yêu cầu lúc này.">
-        {submitError === "terminal" ? (
-          <div className="flex flex-wrap gap-2">
-            {run && (
-              <Button
-                onClick={() => {
-                  setSubmitError(null)
-                  setStep("front")
-                }}
-              >
-                Chụp lại thẻ
-              </Button>
-            )}
-            <Button variant={run ? "outline" : "default"} onClick={restart}>
-              Bắt đầu lại
-            </Button>
-          </div>
-        ) : (
-          <Button
-            disabled={submitting || current.isFetching}
-            onClick={() =>
-              submitError === "retryable"
-                ? void submitCaptures(captures)
-                : void current.refetch()
-            }
-          >
-            Thử lại
-          </Button>
-        )}
-      </OnboardingShell>
-    )
-  }
+  return (
+    <OnboardingShell at={0} title="">
+      <Spinner className="size-8 self-center" />
+    </OnboardingShell>
+  )
+}
 
-  const result = submitting ? undefined : current.data
-  const verified = result?.status === "approved"
-  const retake = result?.status === "retake"
-  const pending = !result || result.status === "submitted"
+/** Wireframe kyc-04: what was read from the card, each line editable before going on. */
+function ConfirmFields({
+  fields,
+  onBack,
+  onDone,
+}: {
+  fields: CardField[]
+  onBack: () => void
+  onDone: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [values, setValues] = useState(
+    () =>
+      Object.fromEntries(fields.map((f) => [f.key, f.value])) as Record<
+        string,
+        string
+      >,
+  )
+  const save = useMutation({
+    mutationFn: () =>
+      confirmFields(fields.map((f) => ({ key: f.key, value: values[f.key] }))),
+    onSuccess: (a) => {
+      queryClient.setQueryData(["myApplication"], a)
+      onDone()
+    },
+  })
+  const empty = fields.some((f) => !values[f.key]?.trim())
+
   return (
     <OnboardingShell
-      at={at}
-      title={result?.message ?? "Hồ sơ đang được xử lý."}
+      at={AT.confirm}
+      title="Kiểm tra thông tin"
+      lede="Đọc từ căn cước của bạn. Sửa nếu có chỗ chưa đúng."
     >
-      {pending ? (
-        <Spinner className="size-8" />
-      ) : retake ? (
-        <Button onClick={() => setStep("front")}>Chụp lại thẻ</Button>
-      ) : verified ? (
-        <CircleCheck className="size-10" strokeWidth={1.5} />
-      ) : (
-        <Clock className="size-10 text-muted-foreground" strokeWidth={1.5} />
-      )}
-      {verified && (
-        <Button variant="outline" className="self-start" onClick={restart}>
-          Bắt đầu lại
-        </Button>
-      )}
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!empty) save.mutate()
+        }}
+      >
+        {fields.map((f) => (
+          <div key={f.key} className="grid gap-1.5">
+            <Label htmlFor={`f-${f.key}`} className="text-muted-foreground">
+              {f.label}
+            </Label>
+            <Input
+              id={`f-${f.key}`}
+              value={values[f.key] ?? ""}
+              inputMode={f.key === "id_number" ? "numeric" : undefined}
+              onChange={(e) =>
+                setValues((v) => ({ ...v, [f.key]: e.target.value }))
+              }
+            />
+          </div>
+        ))}
+        <div className="mt-2 flex gap-2">
+          <Button type="button" variant="outline" onClick={onBack}>
+            Chụp lại
+          </Button>
+          <LoadingButton
+            type="submit"
+            className="flex-1"
+            disabled={empty}
+            loading={save.isPending}
+          >
+            Xác nhận
+          </LoadingButton>
+        </div>
+      </form>
     </OnboardingShell>
   )
 }

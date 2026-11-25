@@ -27,22 +27,22 @@ export type FaceHint =
 
 // Fixed templates (D-033). The preview is mirrored; directions are the applicant's own.
 export const FACE_HINT_TEXT: Record<FaceHint, string> = {
-  no_face: "We can't see your face. Look at the camera.",
-  many_faces: "Only you should be in the frame.",
-  too_dark: "Too dark. Face a light or a window.",
-  backlit: "The light is behind you. Turn to face it.",
-  side_light: "The light is from one side. Turn towards it.",
-  too_bright: "Too bright. Move out of direct light.",
-  too_far: "Move closer.",
-  too_close: "Move back a little.",
-  centre: "Centre your face in the oval.",
-  look_straight: "Look straight at the camera.",
-  head_level: "Keep your head level.",
-  remove_glasses: "Please take off your glasses.",
-  remove_mask: "Please uncover your face.",
-  open_eyes: "Keep your eyes open.",
-  neutral: "Close your mouth and relax your face.",
-  hold_still: "Hold still.",
+  no_face: "Chưa thấy khuôn mặt. Hãy nhìn vào camera.",
+  many_faces: "Chỉ một mình bạn trong khung hình.",
+  too_dark: "Tối quá. Quay mặt về phía đèn hoặc cửa sổ.",
+  backlit: "Đèn đang ở sau lưng. Quay mặt về phía đèn.",
+  side_light: "Ánh sáng lệch một bên. Quay về phía ánh sáng.",
+  too_bright: "Sáng quá. Tránh ánh sáng chiếu thẳng.",
+  too_far: "Lại gần hơn.",
+  too_close: "Lùi ra một chút.",
+  centre: "Đưa khuôn mặt vào giữa khung.",
+  look_straight: "Nhìn thẳng vào camera.",
+  head_level: "Giữ đầu thẳng.",
+  remove_glasses: "Vui lòng bỏ kính.",
+  remove_mask: "Vui lòng không che mặt.",
+  open_eyes: "Mở mắt.",
+  neutral: "Ngậm miệng, thả lỏng khuôn mặt.",
+  hold_still: "Giữ yên.",
 }
 
 export const FACE_THRESHOLDS = {
@@ -50,18 +50,26 @@ export const FACE_THRESHOLDS = {
   maxWidth: 1.0,
   maxOffset: 0.15, // face centre to oval centre, as a share of the oval size
   secondFace: 0.35, // a second face at least this share of the first's width counts
-  straightYaw: 10, // degrees
-  straightPitch: 15, // degrees from level, before a baseline exists
+  // Degrees, before a baseline exists. A webcam off to one side of the screen reads 8–12° of
+  // yaw on a person looking at the screen (Shox's clip, 2026-11-23).
+  straightYaw: 15,
+  // Before a baseline exists. A webcam sits above the screen, so a person reading the screen
+  // looks down 15–20° from it: only a head clearly tipped away fails.
+  straightPitch: 25,
   level: 10, // roll, degrees
   shadowPixel: 16,
-  darkShadows: 0.25,
-  minSpread: 40, // face p95 − p5
+  // Loosened on LFW faces dimmed to 45% (an evening room): 0.25 / 40 / 3 blocked 24% and a
+  // 1.5 px blur blocked 20% of frontal faces; the server's liveness check decides (2026-11-23).
+  darkShadows: 0.35,
+  minSpread: 30, // face p95 − p5
   highlightPixel: 250,
   brightHighlights: 0.1,
-  sideRatio: [0.6, 1.6] as [number, number],
-  backlitRatio: 2.0, // background p75 / face median
-  backlitFace: 90,
-  minSharpness: 3, // normalised Tenengrad of the eye-to-mouth box at 64 px between the eyes
+  sideRatio: [0.45, 2.2] as [number, number], // a window to one side is normal indoors
+  // Background p75 / face median, and the face median below which that matters. A bright wall
+  // behind a well-lit face reads 2.2–2.5 at a face median of 85–98 (Shox's clip): not backlit.
+  backlitRatio: 3.0,
+  backlitFace: 70,
+  minSharpness: 2.5, // normalised Tenengrad of the eye-to-mouth box at 64 px between the eyes
   blink: 0.5,
   jawOpen: 0.25,
   sunglasses: 0.45, // eye-region luma / cheek luma

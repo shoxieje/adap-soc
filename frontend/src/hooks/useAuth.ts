@@ -8,12 +8,12 @@ import {
   type UserRegister,
   UsersService,
 } from "@/client"
-import { belongsHere, WRONG_APP_MESSAGE } from "@/lib/role"
+import { belongsHere, TOKEN, WRONG_APP_MESSAGE } from "@/lib/role"
 import { handleError } from "@/utils"
 import useCustomToast from "./useCustomToast"
 
 const isLoggedIn = () => {
-  return localStorage.getItem("access_token") !== null
+  return localStorage.getItem(TOKEN) !== null
 }
 
 const useAuth = () => {
@@ -27,11 +27,28 @@ const useAuth = () => {
     enabled: isLoggedIn(),
   })
 
+  const login = async (data: AccessToken) => {
+    const response = await LoginService.loginAccessToken({
+      body: data,
+    })
+    localStorage.setItem(TOKEN, response.data.access_token)
+    // Each host is one app (D-037): an account from the other app is logged straight out.
+    const { data: user } = await UsersService.readUserMe()
+    if (!belongsHere(user)) {
+      localStorage.removeItem(TOKEN)
+      throw new Error(WRONG_APP_MESSAGE)
+    }
+  }
+
+  // Sign-up logs the applicant straight in: the next screen is the camera, not a login form.
   const signUpMutation = useMutation({
-    mutationFn: (data: UserRegister) =>
-      UsersService.registerUser({ body: data }),
+    mutationFn: async (data: UserRegister) => {
+      await UsersService.registerUser({ body: data })
+      await login({ username: data.email, password: data.password })
+    },
     onSuccess: () => {
-      navigate({ to: "/login" })
+      queryClient.invalidateQueries({ queryKey: ["currentUser"] })
+      navigate({ to: "/onboarding" })
     },
     onError: handleError.bind(showErrorToast),
     onSettled: () => {
@@ -39,28 +56,17 @@ const useAuth = () => {
     },
   })
 
-  const login = async (data: AccessToken) => {
-    const response = await LoginService.loginAccessToken({
-      body: data,
-    })
-    localStorage.setItem("access_token", response.data.access_token)
-    // Each host is one app (D-037): an account from the other app is logged straight out.
-    const { data: user } = await UsersService.readUserMe()
-    if (!belongsHere(user)) {
-      localStorage.removeItem("access_token")
-      throw new Error(WRONG_APP_MESSAGE)
-    }
-  }
-
   const loginMutation = useMutation({
     mutationFn: login,
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["currentUser"] })
       navigate({ to: "/" })
     },
   })
 
   const logout = () => {
-    localStorage.removeItem("access_token")
+    localStorage.removeItem(TOKEN)
+    queryClient.clear()
     navigate({ to: "/login" })
   }
 

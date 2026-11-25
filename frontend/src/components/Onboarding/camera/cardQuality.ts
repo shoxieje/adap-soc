@@ -9,6 +9,7 @@
 import { type Homography, homography, warp } from "./homography"
 import {
   type Blob,
+  blurEffect,
   components,
   type Exposure,
   exposure,
@@ -17,7 +18,6 @@ import {
   percentile,
   type Rect,
   sobel,
-  tenengrad,
   toGray,
   toMinChannel,
 } from "./pixels"
@@ -26,10 +26,12 @@ export const SMALL = { w: 428, h: 270 } // 5 px/mm
 export const FULL = { w: 856, h: 540 } // 10 px/mm
 const GRID = { cols: 4, rows: 3 }
 const GLARE_SCALE = 4 // glare is searched on SMALL / 4
-const GLARE_ABOVE_MEDIAN = 25
+const GLARE_ABOVE_MEDIAN = 35
 
 export interface CardQuality {
-  sharpness: number // 25th percentile of the text tiles' normalised Tenengrad at 10 px/mm
+  // 1 − the blur effect (pixels.blurEffect) of the text tiles, their median, at the camera's
+  // own resolution capped at 10 px/mm. 1 = sharp.
+  sharpness: number
   exposure: Exposure
   glare: boolean // a specular blob over a text tile
   glareBlobs: number
@@ -96,11 +98,13 @@ function glareBlobs(
       luma /= GLARE_SCALE * GLARE_SCALE
       // Saturated in every channel and clearly above the card's own level (a light card
       // is ~215: "median + 60" could never fire on it).
-      if (luma >= 245 && min >= 235 && luma >= median + GLARE_ABOVE_MEDIAN)
+      if (luma >= 250 && min >= 245 && luma >= median + GLARE_ABOVE_MEDIAN)
         mask[y * w + x] = 1
     }
   }
-  const minArea = 0.004 * w * h
+  // Stricter than a white print area on a light card: on 211 real ID photos the earlier
+  // limits (245 / 235 / +25, 0.4%) flagged 37, many of them white card ground.
+  const minArea = 0.01 * w * h
   const blobs = components(mask, w, h).filter((b) => b.area >= minArea)
   const overText = blobs.some((b) =>
     text.some((t) => {
@@ -134,8 +138,11 @@ export function measureCard(
   const exp = exposure(small)
 
   const text = textTiles(small)
-  const toFull = homography(corners(FULL.w, FULL.h), quad)
-  const scale = FULL.w / SMALL.w
+  // Sharpness is measured at the camera's own resolution, capped at 10 px/mm: upsampling a
+  // 5 px/mm card to 10 px/mm halves every gradient and made sharp webcam frames read as blurred.
+  const f = Math.min(1, pxPerMm(quad) / 10)
+  const toFull = homography(corners(FULL.w * f, FULL.h * f), quad)
+  const scale = (FULL.w / SMALL.w) * f
   const scores = text.map((t) => {
     const tw = Math.round(t.w * scale)
     const th = Math.round(t.h * scale)
@@ -147,11 +154,11 @@ export function measureCard(
       tw,
       th,
     )
-    return tenengrad(patch, tw, th)
+    return 1 - blurEffect(patch, tw, th)
   })
   const glare = glareBlobs(small, smallMin, exp.median, text)
   return {
-    sharpness: scores.length ? percentile(scores, 0.25) : 0,
+    sharpness: scores.length ? percentile(scores, 0.5) : 0,
     exposure: exp,
     glare: glare.overText,
     glareBlobs: glare.blobs.length,

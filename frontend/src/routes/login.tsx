@@ -21,15 +21,15 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
-import { APP } from "@/lib/role"
+import { APP, MOCK } from "@/lib/role"
 import { extractErrorMessage } from "@/utils"
 
 const formSchema = z.object({
-  username: z.email({ message: "Invalid email address" }),
+  username: z.email({ message: "Email chưa đúng" }),
   password: z
     .string()
-    .min(1, { message: "Password is required" })
-    .min(8, { message: "Password must be at least 8 characters" }),
+    .min(1, { message: "Nhập mật khẩu" })
+    .min(8, { message: "Mật khẩu có ít nhất 8 ký tự" }),
 }) satisfies z.ZodType<AccessToken>
 
 type FormData = z.infer<typeof formSchema>
@@ -46,7 +46,7 @@ export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
       {
-        title: "Log in · Agentic eKYC",
+        title: "Đăng nhập · Agentic KYC/AML",
       },
     ],
   }),
@@ -80,12 +80,12 @@ function Login() {
         >
           <div className="flex flex-col gap-1.5">
             <h1 className="text-2xl font-semibold tracking-tight">
-              {APP === "staff" ? "Staff log in" : "Log in"}
+              {APP === "staff" ? "Đăng nhập nhân viên" : "Đăng nhập"}
             </h1>
             <p className="text-sm text-muted-foreground">
               {APP === "staff"
-                ? "For reviewers. Accounts are created by an admin."
-                : "Use the email and password you signed up with."}
+                ? "Dành cho thẩm định viên. Tài khoản do quản trị viên tạo."
+                : "Dùng email và mật khẩu bạn đã đăng ký."}
             </p>
           </div>
 
@@ -99,7 +99,7 @@ function Login() {
                   <FormControl>
                     <Input
                       data-testid="email-input"
-                      placeholder="you@example.com"
+                      placeholder="ban@example.com"
                       type="email"
                       {...field}
                     />
@@ -115,18 +115,18 @@ function Login() {
               render={({ field }) => (
                 <FormItem>
                   <div className="flex items-center">
-                    <FormLabel>Password</FormLabel>
+                    <FormLabel>Mật khẩu</FormLabel>
                     <RouterLink
                       to="/recover-password"
                       className="ml-auto text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                     >
-                      Forgot your password?
+                      Quên mật khẩu?
                     </RouterLink>
                   </div>
                   <FormControl>
                     <PasswordInput
                       data-testid="password-input"
-                      placeholder="Password"
+                      placeholder="Mật khẩu"
                       {...field}
                     />
                   </FormControl>
@@ -136,7 +136,7 @@ function Login() {
             />
 
             <LoadingButton type="submit" loading={loginMutation.isPending}>
-              Log in
+              Đăng nhập
             </LoadingButton>
 
             {loginMutation.error && (
@@ -149,14 +149,24 @@ function Login() {
             )}
           </div>
 
+          {MOCK && (
+            <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+              Dữ liệu mẫu: đăng nhập bằng{" "}
+              <span className="tabular-nums">
+                {APP === "staff" ? "reviewer@example.com" : "khach@example.com"}
+              </span>{" "}
+              với mật khẩu bất kỳ từ 8 ký tự.
+            </p>
+          )}
+
           {APP === "applicant" && (
             <div className="text-sm text-muted-foreground">
-              No account yet?{" "}
+              Chưa có tài khoản?{" "}
               <RouterLink
                 to="/signup"
                 className="font-medium text-foreground underline underline-offset-4"
               >
-                Sign up
+                Đăng ký
               </RouterLink>
             </div>
           )}
