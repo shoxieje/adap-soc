@@ -26,7 +26,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pyarrow.parquet as pq
 from PIL import Image
 
 from ekyc.checks.person.deepfake import COMMUNITY_FORENSICS, Deepfake
@@ -59,6 +58,8 @@ def _sha(b: bytes) -> str:
 
 
 def build() -> None:
+    import pyarrow.parquet as pq
+
     if MANIFEST.exists():
         raise SystemExit(f"{MANIFEST.name} exists: a golden set is never rewritten")
     rows = []
@@ -100,6 +101,8 @@ def build() -> None:
 
 def _image(ref: str, cache: dict) -> Image.Image:
     if "#" in ref:
+        import pyarrow.parquet as pq
+
         f, i = ref.split("#")
         if f not in cache:
             cache.clear()
@@ -109,11 +112,13 @@ def _image(ref: str, cache: dict) -> Image.Image:
 
 
 def _metrics(y: np.ndarray, s: np.ndarray, direction: str, threshold: float | None) -> dict:
-    """Attacks positive. AUC by ranks; operating points from the shared harness."""
+    """Attacks positive. AUC by tie-averaged ranks; operating points from the shared harness."""
     risk = s if direction == "higher_is_riskier" else -s
     order = np.argsort(risk)
-    ranks = np.empty(len(s))
-    ranks[order] = np.arange(1, len(s) + 1)
+    sorted_risk = risk[order]
+    edges = np.flatnonzero(np.concatenate(([True], sorted_risk[1:] != sorted_risk[:-1], [True])))
+    ranks = np.empty(len(s), dtype=np.float64)
+    ranks[order] = np.repeat((edges[:-1] + edges[1:] + 1) / 2.0, np.diff(edges))
     pos = y == 1
     auc = (ranks[pos].sum() - pos.sum() * (pos.sum() + 1) / 2) / (pos.sum() * (~pos).sum())
     out = {"n": len(y), "attacks": int(pos.sum()), "bona_fide": int((~pos).sum()), "roc_auc": float(auc)}

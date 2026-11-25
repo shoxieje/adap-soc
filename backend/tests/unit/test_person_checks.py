@@ -6,9 +6,12 @@ liveness the image "shows". The models themselves are smoke-tested against publi
 images by hand (PR); their accuracy is L1's job.
 """
 
+import importlib.util
 import io
+import math
 from datetime import date
 from pathlib import Path
+from types import ModuleType
 
 import numpy as np
 import pytest
@@ -231,6 +234,25 @@ def test_head_pose_reads_turns_and_ignores_roll() -> None:
     assert head_pose(rolled).pitch == pytest.approx(0.55)
 
 
+def test_head_pose_is_always_finite_when_mouth_vertical_offset_is_zero() -> None:
+    # mouth midpoint on the same horizontal line as the eyes (mouth_r = (40, 0)): hypot is 40
+    # so the scale guard passes, but dividing by mouth_r[1] == 0 gives NaN or inf.
+    for nose_y in (50.0, 70.0):
+        face = Face(
+            box=(20, 20, 140, 120),
+            landmarks=(
+                (40.0, 50.0),
+                (80.0, 50.0),
+                (60.0, nose_y),
+                (80.0, 50.0),
+                (120.0, 50.0),
+            ),
+            score=0.9,
+        )
+        p = head_pose(face)
+        assert math.isfinite(p.yaw) and math.isfinite(p.pitch)
+
+
 def test_decode_scrfd_turns_raw_outputs_into_boxes_and_landmarks() -> None:
     n = 64
     outs: list[np.ndarray] = []
@@ -308,11 +330,14 @@ def test_challenge_reasons() -> None:
     assert challenge_reasons(asked, did, 0.9) == ["POSE_JUMP"]
 
 
-def test_max_step_is_per_100_ms_and_skips_gaps_the_capture_rejects() -> None:
+def test_max_step_is_per_100_ms_and_a_long_face_gap_is_not_scaled() -> None:
     poses = [STRAIGHT, Pose(0.6, 0.55), Pose(0.6, 0.55)]
     assert max_step(poses, [0, 100, 200]) == pytest.approx(0.6)
     assert max_step(poses, [0, 400, 500]) == pytest.approx(0.15)  # a dropped frame
-    assert max_step(poses, [0, 600, 700]) == 0.0  # longer than the capture allows
+    # no face for 600 ms: the face must come back about where it left
+    assert max_step(poses, [0, 600, 700]) == pytest.approx(0.6)
+    back = [STRAIGHT, Pose(0.05, 0.55)]
+    assert max_step(back, [0, 900]) == pytest.approx(0.05)  # lost a moment, came back
 
 
 # ---- #6 liveness
@@ -362,6 +387,33 @@ def test_a_splice_in_a_full_length_clip_is_a_pose_jump(scene: Scene) -> None:
     assert res.status == "fail" and res.reasons == ["POSE_JUMP"]
 
 
+def test_a_splice_across_blank_frames_is_caught(scene: Scene) -> None:
+    # 60 frames (6 s): turn_left -> 5 blank frames (600 ms gap) -> turn_right. Face share is
+    # 55/60 (~0.92 >= 0.8), so the clip passes MIN_FACE_SHARE, yet jumps poses across the gap.
+    segments = [
+        ("straight", 10),
+        ("turn_left", 10),
+        ("straight", 5),  # replaced with no_face below
+        ("turn_right", 10),
+        ("straight", 5),
+        ("look_up", 10),
+        ("straight", 10),
+    ]
+    poses = [turn(a) for a, n in segments for _ in range(n)]
+    asked = ["turn_left", "turn_right", "look_up"]
+    res = liveness(scene).run(
+        inp(
+            liveness_capture=clip(
+                scene, asked, asked, poses=poses, no_face=set(range(20, 25))
+            )
+        ),
+        SAFER,
+    )
+    assert res.evidence["frames_analysed"] == 60
+    assert res.evidence["face_share"] >= 0.8
+    assert res.status == "fail" and res.reasons == ["POSE_JUMP"]
+
+
 def test_another_person_mid_clip_is_caught(scene: Scene) -> None:
     res = liveness(scene).run(
         inp(liveness_capture=clip(scene, ASKED, swap_at=10)), SAFER
@@ -379,7 +431,7 @@ def test_a_face_out_of_view_is_a_fail(scene: Scene) -> None:
 
 def test_a_screen_replay_is_judged_by_the_passive_threshold(scene: Scene) -> None:
     res = liveness(scene).run(inp(liveness_capture=clip(scene, ASKED, live=0.1)), SAFER)
-    assert res.status == "fail" and res.reasons == []
+    assert res.status == "fail" and res.reasons == ["PASSIVE_SPOOF"]
     assert res.score == pytest.approx(0.1)
 
 
@@ -547,3 +599,35 @@ def test_deepfake_scores_the_median_of_the_still_and_frames(scene: Scene) -> Non
     )
     assert res.evidence["images_scored"] == 9  # the still + 8 frames
     assert res.score == pytest.approx(0.2) and res.status == "pass"
+
+
+# ---- eval/l1/person_golden
+
+
+def _load_person_golden() -> ModuleType:
+    path = Path(__file__).resolve().parents[3] / "eval" / "l1" / "person_golden.py"
+    spec = importlib.util.spec_from_file_location("person_golden", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_person_golden_auc_averages_ties_independent_of_row_order() -> None:
+    mod = _load_person_golden()
+    # Two no-face ties at 0.0 (one attack, one bona fide) plus two separated rows:
+    # pairs (pos, neg) = (0.0,0.0)=0.5, (0.0,0.8)=1, (0.2,0.0)=0, (0.2,0.8)=1 -> 2.5/4 = 0.625.
+    y = np.array([1, 0, 1, 0])
+    s = np.array([0.0, 0.0, 0.2, 0.8])
+    fwd = mod._metrics(y, s, "higher_is_safer", None)["roc_auc"]
+    rev = mod._metrics(y[::-1], s[::-1], "higher_is_safer", None)["roc_auc"]
+    assert fwd == pytest.approx(0.625)
+    assert rev == pytest.approx(0.625)
+
+    # All-tied scores must give 0.5 regardless of label order or direction.
+    zeros = np.zeros(4)
+    for direction in ("higher_is_safer", "higher_is_riskier"):
+        a = mod._metrics(np.array([1, 1, 0, 0]), zeros, direction, None)["roc_auc"]
+        b = mod._metrics(np.array([0, 0, 1, 1]), zeros, direction, None)["roc_auc"]
+        assert a == pytest.approx(0.5)
+        assert b == pytest.approx(0.5)

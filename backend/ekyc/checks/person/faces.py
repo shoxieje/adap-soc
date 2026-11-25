@@ -7,6 +7,7 @@ onnxruntime, pinned by SHA-256 (D-038); `data/download/face_models.py` fetches t
 The checks take a `FaceEngine`, so unit tests can pass a fake one and run without weights.
 """
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -60,9 +61,13 @@ def head_pose(face: Face) -> Pose:
     nose = rot @ (pts[NOSE] - eyes)
     mouth_r = rot @ (mouth - eyes)
     scale = float(np.hypot(*mouth_r))
-    if scale < 1e-6:
+    mouth_y = float(mouth_r[1])
+    if not (scale >= 1e-6 and abs(mouth_y) >= 1e-6):
         return Pose(yaw=0.0, pitch=0.0)
-    return Pose(yaw=float(nose[0] / scale), pitch=float(nose[1] / mouth_r[1]))
+    yaw, pitch = float(nose[0] / scale), float(nose[1] / mouth_y)
+    if not (math.isfinite(yaw) and math.isfinite(pitch)):
+        return Pose(yaw=0.0, pitch=0.0)
+    return Pose(yaw=yaw, pitch=pitch)
 
 
 def cosine(a: np.ndarray, b: np.ndarray) -> float:

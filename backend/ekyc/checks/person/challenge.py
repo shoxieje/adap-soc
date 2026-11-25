@@ -23,7 +23,10 @@ CENTRE = 0.5  # within this share of both bounds = straight
 MIN_HOLD = 2  # frames in a row for a label to count as performed
 # Largest pose change per 100 ms between two consecutive frames: beyond it the head would have
 # to move faster than a head can, so the clip was cut or spliced there. A gap longer than one
-# grid slot (a dropped frame) is scaled to 100 ms; the capture rejects gaps over MAX_GAP_MS.
+# grid slot (a dropped frame) is scaled to 100 ms, up to MAX_GAP_MS. Capture bounds gaps between
+# decoded frames, not between frames with a face: across a longer face-absent gap the pose is
+# compared unscaled, so the face must come back about where it left (a splice across blank
+# frames is a jump; a genuine face that was lost for a moment is not).
 MAX_STEP = 0.5
 SLOT_MS = 100
 MAX_GAP_MS = 500
@@ -85,13 +88,12 @@ def _distance(p: Pose, straight: Pose) -> float:
 
 
 def max_step(poses: list[Pose], t_ms: list[int]) -> float:
-    """The largest pose change per SLOT_MS between consecutive frames (gaps up to MAX_GAP_MS)."""
+    """The largest pose change per SLOT_MS between consecutive frames; a gap over MAX_GAP_MS
+    is not scaled down (see MAX_STEP)."""
     steps = [
         max(abs(b.yaw - a.yaw), abs(b.pitch - a.pitch))
-        * SLOT_MS
-        / max(tb - ta, SLOT_MS)
+        * (SLOT_MS / max(tb - ta, SLOT_MS) if tb - ta <= MAX_GAP_MS else 1.0)
         for a, b, ta, tb in zip(poses, poses[1:], t_ms, t_ms[1:], strict=False)
-        if tb - ta <= MAX_GAP_MS
     ]
     return max(steps, default=0.0)
 

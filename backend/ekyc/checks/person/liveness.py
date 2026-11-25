@@ -173,7 +173,13 @@ class Liveness:
             return "fail", score, reasons, evidence
         if cfg.threshold is None:
             return "error", score, ["THRESHOLD_NOT_SET"], evidence
-        return status_from_score(score, cfg), score, [], evidence
+        status = status_from_score(score, cfg)
+        return (
+            status,
+            score,
+            ["PASSIVE_SPOOF"] if status in ("fail", "hard_fail") else [],
+            evidence,
+        )
 
     def _identity(
         self,
