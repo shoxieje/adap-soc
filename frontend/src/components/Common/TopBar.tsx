@@ -15,6 +15,7 @@ type NavItem = {
     | "/transactions"
     | "/network"
     | "/log"
+    | "/model"
     | "/admin"
   label: string
 }
@@ -28,6 +29,7 @@ export function TopBar() {
           { to: "/dashboard", label: "Hàng chờ" },
           { to: "/live", label: "Trực tiếp" },
           { to: "/accounts", label: "Tài khoản" },
+          { to: "/model", label: "Mô hình" },
           // Transactions, the network and the log have no API yet: mock only.
           ...(MOCK
             ? ([

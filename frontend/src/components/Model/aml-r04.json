@@ -1,0 +1,131 @@
+{
+  "_source": "eval/results/aml-retrain-r04-2026-11-24.md (PR #75), docs/logs/experiment-log.md (AML-B1/r04, AML-1/r02, AML-1/r03, AML-1/l1-val), data/manifests/ibmaml-hismall-split-v1.json, data/manifests/fx-v1.json, docs/tech/data.md. Validation only; test labels are never read.",
+  "data": {
+    "name": "IBM AML HI-Small",
+    "rows": 5078345,
+    "laundering": 5177,
+    "accounts_approx": 515000,
+    "currencies": 15,
+    "payment_formats": 7,
+    "tail_dropped": 1108
+  },
+  "fx": {
+    "base": "USD",
+    "from": "train",
+    "cross_currency_rows_checked": 43097,
+    "sha256": "5d51d0af",
+    "rates": [
+      ["Euro", "0.8534"],
+      ["UK Pound", "0.7742"],
+      ["Yuan", "6.6976"],
+      ["Yen", "105.4"],
+      ["Rupee", "73.444"],
+      ["Bitcoin", "0.00008416"]
+    ]
+  },
+  "days": [
+    {
+      "day": "2022-09-01",
+      "rows": 1114921,
+      "laundering": 322,
+      "part": "train"
+    },
+    { "day": "2022-09-02", "rows": 754449, "laundering": 408, "part": "train" },
+    { "day": "2022-09-03", "rows": 207382, "laundering": 391, "part": "train" },
+    { "day": "2022-09-04", "rows": 207430, "laundering": 407, "part": "train" },
+    { "day": "2022-09-05", "rows": 482650, "laundering": 471, "part": "train" },
+    { "day": "2022-09-06", "rows": 482089, "laundering": 531, "part": "train" },
+    { "day": "2022-09-07", "rows": 482751, "laundering": 497, "part": "val" },
+    { "day": "2022-09-08", "rows": 482773, "laundering": 539, "part": "val" },
+    { "day": "2022-09-09", "rows": 654467, "laundering": null, "part": "test" },
+    { "day": "2022-09-10", "rows": 208325, "laundering": null, "part": "test" }
+  ],
+  "parts": {
+    "train": { "rows": 3248921, "laundering": 2530 },
+    "val": { "rows": 965524, "laundering": 1036 },
+    "test": { "rows": 862792 }
+  },
+  "window": {
+    "days": 3,
+    "per_account": 10,
+    "inputs": 71,
+    "fit_rows": 1379551,
+    "fit_laundering_share": 71.1,
+    "burst_ratio": 2,
+    "pass_through_ratio": 1.7
+  },
+  "tuning": {
+    "configs": 30,
+    "folds": [
+      {
+        "fit": ["2022-09-03", "2022-09-04"],
+        "check": "2022-09-05",
+        "rounds": 268
+      },
+      {
+        "fit": ["2022-09-03", "2022-09-04", "2022-09-05"],
+        "check": "2022-09-06",
+        "rounds": 309
+      }
+    ],
+    "fold_recall": 53.3,
+    "fold_ap": 0.499,
+    "refit_rounds": 332,
+    "best": {
+      "max_depth": 8,
+      "min_child_weight": 10,
+      "subsample": 0.8,
+      "learning_rate": 0.05
+    }
+  },
+  "models": [
+    {
+      "id": "rules",
+      "name": "Quy tắc tốc độ",
+      "recall": 22.5,
+      "far": 12.4,
+      "ap": null
+    },
+    { "id": "r02", "name": "r02", "recall": 54.2, "far": 0.1, "ap": 0.517 },
+    { "id": "r03", "name": "r03", "recall": 55.4, "far": 0.1, "ap": 0.542 },
+    {
+      "id": "r04",
+      "name": "r04",
+      "recall": 61.2,
+      "far": 0.1,
+      "ap": 0.604,
+      "recall_ci": [53.4, 68.0],
+      "ap_ci": [0.527, 0.676]
+    }
+  ],
+  "gain": {
+    "against": "Cùng mô hình, dữ liệu một ngày",
+    "base_recall": 58.2,
+    "base_ap": 0.573,
+    "recall": 3.0,
+    "recall_ci": [1.3, 4.7],
+    "ap": 0.031,
+    "ap_ci": [0.021, 0.042]
+  },
+  "findings": {
+    "payment_format": {
+      "recall_without": 52.9,
+      "drop": 8.3,
+      "drop_ci": [5.9, 10.6],
+      "ach_share": 85
+    },
+    "unpatterned": { "rows": 379, "recall": 6.1, "share_of_laundering": 37 }
+  },
+  "reasons": {
+    "codes": 20,
+    "groups": [
+      "Tốc độ",
+      "Hình thức thanh toán",
+      "Tiền tệ",
+      "Đối tác",
+      "Số giao dịch",
+      "Số tiền",
+      "Mạng lưới"
+    ]
+  }
+}

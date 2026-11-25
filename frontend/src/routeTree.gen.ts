@@ -22,6 +22,7 @@ import { Route as LayoutDashboardRouteImport } from './routes/_layout/dashboard'
 import { Route as LayoutHomeRouteImport } from './routes/_layout/home'
 import { Route as LayoutLiveRouteImport } from './routes/_layout/live'
 import { Route as LayoutLogRouteImport } from './routes/_layout/log'
+import { Route as LayoutModelRouteImport } from './routes/_layout/model'
 import { Route as LayoutNetworkRouteImport } from './routes/_layout/network'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutTransactionsRouteImport } from './routes/_layout/transactions'
@@ -93,6 +94,11 @@ const LayoutLogRoute = LayoutLogRouteImport.update({
   path: '/log',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutModelRoute = LayoutModelRouteImport.update({
+  id: '/model',
+  path: '/model',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutNetworkRoute = LayoutNetworkRouteImport.update({
   id: '/network',
   path: '/network',
@@ -138,6 +144,7 @@ export interface FileRoutesByFullPath {
   '/home': typeof LayoutHomeRoute
   '/live': typeof LayoutLiveRoute
   '/log': typeof LayoutLogRoute
+  '/model': typeof LayoutModelRoute
   '/network': typeof LayoutNetworkRoute
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
@@ -156,6 +163,7 @@ export interface FileRoutesByTo {
   '/home': typeof LayoutHomeRoute
   '/live': typeof LayoutLiveRoute
   '/log': typeof LayoutLogRoute
+  '/model': typeof LayoutModelRoute
   '/network': typeof LayoutNetworkRoute
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
@@ -178,6 +186,7 @@ export interface FileRoutesById {
   '/_layout/home': typeof LayoutHomeRoute
   '/_layout/live': typeof LayoutLiveRoute
   '/_layout/log': typeof LayoutLogRoute
+  '/_layout/model': typeof LayoutModelRoute
   '/_layout/network': typeof LayoutNetworkRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/transactions': typeof LayoutTransactionsRoute
@@ -201,6 +210,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/live'
     | '/log'
+    | '/model'
     | '/network'
     | '/settings'
     | '/transactions'
@@ -219,6 +229,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/live'
     | '/log'
+    | '/model'
     | '/network'
     | '/settings'
     | '/transactions'
@@ -240,6 +251,7 @@ export interface FileRouteTypes {
     | '/_layout/home'
     | '/_layout/live'
     | '/_layout/log'
+    | '/_layout/model'
     | '/_layout/network'
     | '/_layout/settings'
     | '/_layout/transactions'
@@ -351,6 +363,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutLogRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/model': {
+      id: '/_layout/model'
+      path: '/model'
+      fullPath: '/model'
+      preLoaderRoute: typeof LayoutModelRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/network': {
       id: '/_layout/network'
       path: '/network'
@@ -419,6 +438,7 @@ interface LayoutRouteChildren {
   LayoutHomeRoute: typeof LayoutHomeRoute
   LayoutLiveRoute: typeof LayoutLiveRoute
   LayoutLogRoute: typeof LayoutLogRoute
+  LayoutModelRoute: typeof LayoutModelRoute
   LayoutNetworkRoute: typeof LayoutNetworkRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutTransactionsRoute: typeof LayoutTransactionsRoute
@@ -432,6 +452,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutHomeRoute: LayoutHomeRoute,
   LayoutLiveRoute: LayoutLiveRoute,
   LayoutLogRoute: LayoutLogRoute,
+  LayoutModelRoute: LayoutModelRoute,
   LayoutNetworkRoute: LayoutNetworkRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutTransactionsRoute: LayoutTransactionsRoute,
