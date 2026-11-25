@@ -1,0 +1,622 @@
+"""Read-only traces and observability metrics API for staff (`ReviewerUser`)."""
+
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import func, literal_column, or_
+from sqlalchemy import select as sa_select
+from sqlmodel import col, select
+
+from app.api.deps import ReviewerUser, SessionDep
+from app.models import Trace, TraceSpan, User
+
+router = APIRouter(tags=["traces"])
+
+SortDir = Literal["asc", "desc"]
+TRACE_SORTS = frozenset({"started_at", "duration_ms", "cost_usd", "tokens"})
+USER_SORTS = frozenset({"cost_usd", "traces", "last_at"})
+
+
+class FacetCount(BaseModel):
+    value: str
+    count: int
+
+
+class TraceRow(BaseModel):
+    trace_id: str
+    name: str
+    subject_id: str | None
+    user_id: str | None
+    user_name: str | None
+    started_at: datetime
+    duration_ms: float
+    llm_ms: float
+    tool_ms: float
+    outcome: str | None
+    spans: int
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float  # priced calls only
+    unpriced: int  # LLM calls with tokens but no price: never counted as $0
+
+
+class TracePage(BaseModel):
+    items: list[TraceRow]
+    total: int
+    facets: dict[str, list[FacetCount]]
+
+
+class Span(BaseModel):
+    id: str
+    parent: str | None
+    name: str
+    kind: str
+    start_ms: float
+    dur_ms: float
+    status: str
+    model: str | None
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float | None
+    attrs: dict[str, Any]
+
+
+class TraceDetail(BaseModel):
+    trace: TraceRow
+    spans: list[Span]
+
+
+class TraceUser(BaseModel):
+    user_id: str
+    user_name: str | None
+    first_at: datetime
+    last_at: datetime
+    traces: int
+    tokens: int
+    cost_usd: float
+    unpriced: int
+
+
+class TraceUserPage(BaseModel):
+    items: list[TraceUser]
+    total: int
+
+
+class OverviewLatency(BaseModel):
+    p50_ms: float
+    p95_ms: float
+    llm_share: float
+    tool_share: float
+
+
+class OverviewDay(BaseModel):
+    day: str
+    traces: int
+    cost_usd: float
+
+
+class OverviewModel(BaseModel):
+    model: str
+    calls: int
+    tokens: int
+    cost_usd: float | None  # null: this model has no price
+
+
+class OverviewName(BaseModel):
+    name: str
+    traces: int
+    cost_usd: float
+    p95_ms: float
+
+
+class OverviewOutcome(BaseModel):
+    outcome: str
+    count: int
+
+
+class OverviewTopUser(BaseModel):
+    user_id: str
+    user_name: str | None
+    cost_usd: float
+
+
+class Overview(BaseModel):
+    traces: int
+    spans: int
+    tokens: int
+    cost_usd: float  # priced calls only
+    unpriced: int  # LLM calls with tokens but no price
+    latency: OverviewLatency
+    by_day: list[OverviewDay]
+    by_model: list[OverviewModel]
+    by_name: list[OverviewName]
+    outcomes: list[OverviewOutcome]
+    top_users: list[OverviewTopUser]
+
+
+def parse_sort(
+    sort: str | None,
+    direction: str | None,
+    *,
+    allowed: frozenset[str],
+    default: str,
+) -> tuple[str, SortDir]:
+    field = (sort or "").strip() or default
+    if field not in allowed:
+        raise ValueError(f"Unsupported sort field: {field}")
+    raw_dir = (direction or "").strip().lower() or "desc"
+    if raw_dir == "asc":
+        return field, "asc"
+    if raw_dir == "desc":
+        return field, "desc"
+    raise ValueError(f"Unsupported sort dir: {raw_dir}")
+
+
+def parse_time_bound(raw: str | None, *, upper: bool = False) -> datetime | None:
+    if raw is None or not raw.strip():
+        return None
+    text = raw.strip()
+    if len(text) == 10:
+        try:
+            d = date.fromisoformat(text)
+        except ValueError as exc:
+            raise ValueError(f"Invalid timestamp: {text}") from exc
+        if upper:
+            return datetime(d.year, d.month, d.day, 23, 59, 59, 999999, tzinfo=UTC)
+        return datetime(d.year, d.month, d.day, tzinfo=UTC)
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(f"Invalid timestamp: {text}") from exc
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+
+
+def overview_range(
+    from_raw: str | None,
+    to_raw: str | None,
+    *,
+    now: datetime | None = None,
+) -> tuple[datetime, datetime | None]:
+    start = parse_time_bound(from_raw)
+    end = parse_time_bound(to_raw, upper=True)
+    if start is None:
+        anchor = end if end is not None else (now or datetime.now(UTC))
+        start = anchor - timedelta(days=7)
+    return start, end
+
+
+def build_facets(rows: Sequence[tuple[str | None, int]]) -> list[FacetCount]:
+    clean = [(v, int(c)) for v, c in rows if v is not None]
+    clean.sort(key=lambda pair: (-pair[1], pair[0]))
+    return [FacetCount(value=v, count=c) for v, c in clean]
+
+
+def display_name(full_name: str | None, email: str | None) -> str | None:
+    return (full_name or "").strip() or email
+
+
+def latency_shares(
+    llm_ms: float, tool_ms: float, duration_ms: float
+) -> tuple[float, float]:
+    if duration_ms <= 0:
+        return 0.0, 0.0
+    return llm_ms / duration_ms, tool_ms / duration_ms
+
+
+def escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+
+
+def _round_cost(value: float | None) -> float | None:
+    return None if value is None else round(float(value), 8)
+
+
+def _sum_cost(col_expr: Any) -> Any:
+    return func.coalesce(func.sum(col_expr), 0.0)
+
+
+def _cost(value: float | None) -> float:
+    return round(float(value or 0.0), 8)
+
+
+def _to_trace_row(row: Trace, full_name: str | None, email: str | None) -> TraceRow:
+    return TraceRow(
+        trace_id=row.trace_id,
+        name=row.name,
+        subject_id=row.subject_id,
+        user_id=str(row.user_id) if row.user_id is not None else None,
+        user_name=display_name(full_name, email),
+        started_at=_utc(row.started_at),
+        duration_ms=row.duration_ms,
+        llm_ms=row.llm_ms,
+        tool_ms=row.tool_ms,
+        outcome=row.outcome,
+        spans=row.spans,
+        tokens_in=row.tokens_in,
+        tokens_out=row.tokens_out,
+        cost_usd=_cost(row.cost_usd),
+        unpriced=row.unpriced,
+    )
+
+
+def _to_span(row: TraceSpan) -> Span:
+    return Span(
+        id=row.id,
+        parent=row.parent_id,
+        name=row.name,
+        kind=row.kind,
+        start_ms=row.start_ms,
+        dur_ms=row.duration_ms,
+        status=row.status,
+        model=row.model,
+        tokens_in=row.tokens_in,
+        tokens_out=row.tokens_out,
+        cost_usd=_round_cost(row.cost_usd),
+        attrs=dict(row.attrs),
+    )
+
+
+def _order(expr: Any, direction: SortDir) -> Any:
+    return expr.asc().nulls_last() if direction == "asc" else expr.desc().nulls_last()
+
+
+@router.get("/traces", response_model=TracePage)
+def list_traces(
+    session: SessionDep,
+    _: ReviewerUser,
+    q: str | None = None,
+    name: Annotated[list[str] | None, Query()] = None,
+    outcome: Annotated[list[str] | None, Query()] = None,
+    user_id: str | None = None,
+    from_: Annotated[str | None, Query(alias="from")] = None,
+    to: str | None = None,
+    sort: str | None = None,
+    dir: str | None = "desc",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> TracePage:
+    try:
+        sort_key, sort_dir = parse_sort(
+            sort, dir, allowed=TRACE_SORTS, default="started_at"
+        )
+        start = parse_time_bound(from_)
+        end = parse_time_bound(to, upper=True)
+        uid = uuid.UUID(user_id.strip()) if user_id and user_id.strip() else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    base: list[Any] = []
+    if needle := (q or "").strip():
+        esc = escape_like(needle)
+        base.append(
+            or_(
+                col(Trace.trace_id).ilike(f"{esc}%", escape="\\"),
+                col(Trace.subject_id).ilike(f"%{esc}%", escape="\\"),
+            )
+        )
+    if uid is not None:
+        base.append(col(Trace.user_id) == uid)
+    if start is not None:
+        base.append(col(Trace.started_at) >= start)
+    if end is not None:
+        base.append(col(Trace.started_at) <= end)
+
+    names = [v for v in (name or []) if v]
+    outcomes = [v for v in (outcome or []) if v]
+    by_name = [col(Trace.name).in_(names)] if names else []
+    by_outcome = [col(Trace.outcome).in_(outcomes)] if outcomes else []
+    all_conds = [*base, *by_name, *by_outcome]
+
+    sort_exprs: dict[str, Any] = {
+        "started_at": col(Trace.started_at),
+        "duration_ms": col(Trace.duration_ms),
+        "cost_usd": col(Trace.cost_usd),
+        "tokens": col(Trace.tokens_in) + col(Trace.tokens_out),
+    }
+    rows = session.exec(
+        select(Trace, User.full_name, User.email)
+        .outerjoin(User, col(User.id) == col(Trace.user_id))
+        .where(*all_conds)
+        .order_by(
+            _order(sort_exprs[sort_key], sort_dir),
+            col(Trace.started_at).desc(),
+            col(Trace.trace_id).desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    total = session.exec(
+        select(func.count(col(Trace.trace_id))).where(*all_conds)
+    ).one()
+    name_facet = session.exec(
+        select(col(Trace.name), func.count(col(Trace.trace_id)))
+        .where(*base, *by_outcome)
+        .group_by(col(Trace.name))
+    ).all()
+    outcome_facet = session.exec(
+        select(col(Trace.outcome), func.count(col(Trace.trace_id)))
+        .where(*base, *by_name, col(Trace.outcome).is_not(None))
+        .group_by(col(Trace.outcome))
+    ).all()
+    return TracePage(
+        items=[_to_trace_row(t, fn, em) for t, fn, em in rows],
+        total=int(total),
+        facets={
+            "name": build_facets(name_facet),
+            "outcome": build_facets(outcome_facet),
+        },
+    )
+
+
+@router.get("/traces/{trace_id}", response_model=TraceDetail)
+def get_trace(trace_id: str, session: SessionDep, _: ReviewerUser) -> TraceDetail:
+    row = session.exec(
+        select(Trace, User.full_name, User.email)
+        .outerjoin(User, col(User.id) == col(Trace.user_id))
+        .where(col(Trace.trace_id) == trace_id)
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "TRACE_NOT_FOUND", "trace_id": trace_id}
+        )
+    trace, full_name, email = row
+    spans = session.exec(
+        select(TraceSpan)
+        .where(col(TraceSpan.trace_id) == trace_id)
+        .order_by(col(TraceSpan.start_ms).asc(), col(TraceSpan.id).asc())
+    ).all()
+    return TraceDetail(
+        trace=_to_trace_row(trace, full_name, email),
+        spans=[_to_span(s) for s in spans],
+    )
+
+
+@router.get("/trace-users", response_model=TraceUserPage)
+def list_trace_users(
+    session: SessionDep,
+    _: ReviewerUser,
+    q: str | None = None,
+    sort: str | None = None,
+    dir: str | None = "desc",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> TraceUserPage:
+    try:
+        sort_key, sort_dir = parse_sort(
+            sort, dir, allowed=USER_SORTS, default="cost_usd"
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    conds: list[Any] = [col(Trace.user_id).is_not(None)]
+    if needle := (q or "").strip():
+        esc = escape_like(needle)
+        conds.append(
+            or_(
+                col(User.full_name).ilike(f"%{esc}%", escape="\\"),
+                col(User.email).ilike(f"%{esc}%", escape="\\"),
+            )
+        )
+
+    traces_col = func.count(col(Trace.trace_id)).label("traces")
+    last_at_col = func.max(col(Trace.started_at)).label("last_at")
+    cost_col = _sum_cost(col(Trace.cost_usd)).label("total_cost_usd")
+    sort_exprs: dict[str, Any] = {
+        "cost_usd": cost_col,
+        "traces": traces_col,
+        "last_at": last_at_col,
+    }
+    conn = session.connection()
+    rows = conn.execute(
+        sa_select(
+            col(Trace.user_id),
+            col(User.full_name),
+            col(User.email),
+            func.min(col(Trace.started_at)),
+            last_at_col,
+            traces_col,
+            func.coalesce(func.sum(col(Trace.tokens_in) + col(Trace.tokens_out)), 0),
+            cost_col,
+            func.coalesce(func.sum(col(Trace.unpriced)), 0),
+        )
+        .join(User, col(User.id) == col(Trace.user_id))
+        .where(*conds)
+        .group_by(col(Trace.user_id), col(User.full_name), col(User.email))
+        .order_by(_order(sort_exprs[sort_key], sort_dir), col(Trace.user_id).asc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    total = session.exec(
+        select(func.count(func.distinct(col(Trace.user_id))))
+        .join(User, col(User.id) == col(Trace.user_id))
+        .where(*conds)
+    ).one()
+    return TraceUserPage(
+        items=[
+            TraceUser(
+                user_id=str(uid),
+                user_name=display_name(fn, em),
+                first_at=_utc(first_at),
+                last_at=_utc(last_at),
+                traces=int(trace_count),
+                tokens=int(tokens),
+                cost_usd=_cost(cost),
+                unpriced=int(unpriced),
+            )
+            for uid, fn, em, first_at, last_at, trace_count, tokens, cost, unpriced in rows
+        ],
+        total=int(total),
+    )
+
+
+@router.get("/metrics/overview", response_model=Overview)
+def get_overview(
+    session: SessionDep,
+    _: ReviewerUser,
+    from_: Annotated[str | None, Query(alias="from")] = None,
+    to: str | None = None,
+) -> Overview:
+    try:
+        start, end = overview_range(from_, to)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    conds: list[Any] = [col(Trace.started_at) >= start]
+    if end is not None:
+        conds.append(col(Trace.started_at) <= end)
+
+    conn = session.connection()
+    (
+        traces_n,
+        spans_n,
+        tokens_n,
+        total_cost,
+        unpriced_n,
+        p50_ms,
+        p95_ms,
+        sum_dur,
+        sum_llm,
+        sum_tool,
+    ) = conn.execute(
+        sa_select(
+            func.count(col(Trace.trace_id)),
+            func.coalesce(func.sum(col(Trace.spans)), 0),
+            func.coalesce(func.sum(col(Trace.tokens_in) + col(Trace.tokens_out)), 0),
+            _sum_cost(col(Trace.cost_usd)),
+            func.coalesce(func.sum(col(Trace.unpriced)), 0),
+            func.coalesce(
+                func.percentile_cont(0.5).within_group(col(Trace.duration_ms)), 0.0
+            ),
+            func.coalesce(
+                func.percentile_cont(0.95).within_group(col(Trace.duration_ms)), 0.0
+            ),
+            func.coalesce(func.sum(col(Trace.duration_ms)), 0.0),
+            func.coalesce(func.sum(col(Trace.llm_ms)), 0.0),
+            func.coalesce(func.sum(col(Trace.tool_ms)), 0.0),
+        ).where(*conds)
+    ).one()
+    llm_share, tool_share = latency_shares(
+        float(sum_llm), float(sum_tool), float(sum_dur)
+    )
+
+    day_expr = func.to_char(
+        func.timezone(literal_column("'UTC'"), col(Trace.started_at)),
+        literal_column("'YYYY-MM-DD'"),
+    ).label("day")
+    day_rows = conn.execute(
+        sa_select(
+            day_expr, func.count(col(Trace.trace_id)), _sum_cost(col(Trace.cost_usd))
+        )
+        .where(*conds)
+        .group_by(literal_column("day"))
+        .order_by(literal_column("day").asc())
+    ).all()
+
+    model_cost = func.sum(col(TraceSpan.cost_usd)).label("model_cost_usd")
+    model_rows = conn.execute(
+        sa_select(
+            col(TraceSpan.model),
+            func.count(col(TraceSpan.id)),
+            func.coalesce(
+                func.sum(col(TraceSpan.tokens_in) + col(TraceSpan.tokens_out)), 0
+            ),
+            model_cost,
+        )
+        .join(Trace, col(Trace.trace_id) == col(TraceSpan.trace_id))
+        .where(*conds, col(TraceSpan.model).is_not(None))
+        .group_by(col(TraceSpan.model))
+        .order_by(model_cost.desc().nulls_last(), col(TraceSpan.model).asc())
+    ).all()
+
+    name_count = func.count(col(Trace.trace_id)).label("traces")
+    name_rows = conn.execute(
+        sa_select(
+            col(Trace.name),
+            name_count,
+            _sum_cost(col(Trace.cost_usd)),
+            func.coalesce(
+                func.percentile_cont(0.95).within_group(col(Trace.duration_ms)), 0.0
+            ),
+        )
+        .where(*conds)
+        .group_by(col(Trace.name))
+        .order_by(name_count.desc(), col(Trace.name).asc())
+    ).all()
+
+    outcome_count = func.count(col(Trace.trace_id)).label("cnt")
+    outcome_rows = conn.execute(
+        sa_select(col(Trace.outcome), outcome_count)
+        .where(*conds, col(Trace.outcome).is_not(None))
+        .group_by(col(Trace.outcome))
+        .order_by(outcome_count.desc(), col(Trace.outcome).asc())
+    ).all()
+
+    user_cost = _sum_cost(col(Trace.cost_usd)).label("user_cost_usd")
+    user_rows = conn.execute(
+        sa_select(col(Trace.user_id), col(User.full_name), col(User.email), user_cost)
+        .join(User, col(User.id) == col(Trace.user_id))
+        .where(*conds, col(Trace.user_id).is_not(None))
+        .group_by(col(Trace.user_id), col(User.full_name), col(User.email))
+        .order_by(
+            user_cost.desc().nulls_last(),
+            func.count(col(Trace.trace_id)).desc(),
+            col(Trace.user_id).asc(),
+        )
+        .limit(10)
+    ).all()
+
+    return Overview(
+        traces=int(traces_n),
+        spans=int(spans_n),
+        tokens=int(tokens_n),
+        cost_usd=_cost(total_cost),
+        unpriced=int(unpriced_n),
+        latency=OverviewLatency(
+            p50_ms=float(p50_ms),
+            p95_ms=float(p95_ms),
+            llm_share=llm_share,
+            tool_share=tool_share,
+        ),
+        by_day=[
+            OverviewDay(day=str(day), traces=int(n), cost_usd=_cost(cost))
+            for day, n, cost in day_rows
+        ],
+        by_model=[
+            OverviewModel(
+                model=str(model),
+                calls=int(calls),
+                tokens=int(tokens),
+                cost_usd=_round_cost(cost),
+            )
+            for model, calls, tokens, cost in model_rows
+        ],
+        by_name=[
+            OverviewName(
+                name=str(name),
+                traces=int(n),
+                cost_usd=_cost(cost),
+                p95_ms=float(p95),
+            )
+            for name, n, cost, p95 in name_rows
+        ],
+        outcomes=[
+            OverviewOutcome(outcome=str(out), count=int(cnt))
+            for out, cnt in outcome_rows
+        ],
+        top_users=[
+            OverviewTopUser(
+                user_id=str(uid),
+                user_name=display_name(fn, em),
+                cost_usd=_cost(cost),
+            )
+            for uid, fn, em, cost in user_rows
+        ],
+    )

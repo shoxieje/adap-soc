@@ -11,6 +11,7 @@ from app.api.routes import (
     private,
     replay,
     review_live,
+    traces,
     users,
     utils,
 )
@@ -28,6 +29,7 @@ api_router.include_router(demo.router)
 api_router.include_router(onboarding.router)
 api_router.include_router(review_live.router)
 api_router.include_router(bank.router)
+api_router.include_router(traces.router)
 
 
 if settings.FASTAPI_ENV == "development":
