@@ -80,8 +80,8 @@ test("Sign up with existing email", async ({ page }) => {
 
   await fillForm(page, fullName, email, password, password)
   await page.getByRole("button", { name: "Tiếp tục" }).click()
-  // Sign-up logs the applicant in and opens the camera; log out to try the same email again.
-  await expect(page).toHaveURL(/\/onboarding$/)
+  // Sign-up logs the applicant in and opens home; log out to try the same email again.
+  await expect(page).toHaveURL(/\/home$/)
   await page.evaluate(() => localStorage.removeItem("access_token"))
 
   await page.goto("/signup")

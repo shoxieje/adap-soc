@@ -15,7 +15,7 @@ export async function signUpNewUser(
   await page.getByTestId("terms-checkbox").click()
   await page.getByRole("button", { name: "Tiếp tục" }).click()
   // Sign-up logs straight in; drop the session so the caller logs in itself.
-  await page.waitForURL("/onboarding")
+  await page.waitForURL("/home")
   await page.evaluate(() => localStorage.removeItem("access_token"))
   await page.goto("/login")
 }

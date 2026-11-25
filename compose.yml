@@ -91,9 +91,14 @@ services:
       SENTRY_DSN: ${SENTRY_DSN:-}
       # Encrypted image store (ekyc.storage); "changethis" is refused outside development
       IMAGE_STORE_KEY: ${IMAGE_STORE_KEY:-changethis}
+      # Prepared applicants the demo can pick instead of the camera (app/api/routes/demo.py);
+      # an empty folder turns the picker off
+      DEMO_SAMPLES_DIR: /app/data/demo-samples
     volumes:
       # Trained model weights (D-038), read-only; ekyc.weights finds them here by default
       - ./data/weights:/app/data/weights:ro
+      # data/build_demo_samples.py writes these; read-only
+      - ./data/generated/demo-samples:/app/data/demo-samples:ro
       # Card images, liveness frames and stills, encrypted (ekyc.storage)
       - app-image-store:/app/data/store
 

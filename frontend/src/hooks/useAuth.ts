@@ -40,7 +40,8 @@ const useAuth = () => {
     }
   }
 
-  // Sign-up logs the applicant straight in: the next screen is the camera, not a login form.
+  // Sign-up logs the applicant straight in: the next screen is home, where they start the camera
+  // or, in the demo, pick a prepared applicant.
   const signUpMutation = useMutation({
     mutationFn: async (data: UserRegister) => {
       await UsersService.registerUser({ body: data })
@@ -48,7 +49,7 @@ const useAuth = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["currentUser"] })
-      navigate({ to: "/onboarding" })
+      navigate({ to: "/home" })
     },
     onError: handleError.bind(showErrorToast),
     onSettled: () => {
