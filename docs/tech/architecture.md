@@ -240,6 +240,43 @@ A background job and the database change that asks for it commit together or not
 - **Token:** because `EventSource` cannot send an `Authorization` header, reviewers mint a 2-minute HMAC-SHA256 token (`sub`, `scope: "review_live"`, `exp`, HKDF label `"live-stream"`) via `POST /api/v1/review/live/token` and fetch a new one on reconnect.
 - **Why not WebSockets:** the browser never sends anything back; one-way SSE gives built-in reconnect (`retry: 3000`), plain HTTP auth/proxy compatibility (`: ping` keepalives), and zero bidirectional state.
 
+### System rules
+
+Ten rules every change follows. Each names where the code already does it, so you can copy it.
+A review that finds a break of one sends the PR back.
+
+1. **One database change is one transaction.** Write everything a step changes, then commit
+   once. Never commit half a step.
+2. **A job commits with the change that asks for it.** Enqueue with
+   `app.jobs.defer_in_session(session, ...)`, never on a second connection
+   (see "Jobs" above).
+3. **No network call inside a transaction that holds a lock.** An LLM call, a model on a remote
+   host or an HTTP request runs with no row lock held. Record a step's result in its own short
+   transaction, then run the next step (`CommittingCheckRunRecorder`, `app/onboarding.py`).
+4. **Every write is idempotent.** A route that changes state takes `IdempotencyKey` and runs
+   through `once()`; the browser sends it through `sendOnce()` (D-039, "Hard rules" in
+   `AGENTS.md`).
+5. **A signal goes out after commit and carries no data.** `pg_notify` inside the transaction;
+   the page reads again through the normal endpoint. A lost or doubled signal does no harm
+   (see "Live review" above).
+6. **State that follows from other fields is computed, not stored.** The live step comes from
+   the session's captures and status (`app/live_review.py` `session_step`); add a column only
+   when nothing else can tell you the value.
+7. **Know which clock you read.** Domain dates in the AML replay use the business clock
+   (`app/replay.py`); a card's date rules use the capture's day (`as_of`); tokens, retention and
+   attempt windows use wall time (UTC). Never mix two in one comparison.
+8. **A secret link is short and bound.** A token in a URL lives 60 seconds to 2 minutes, names
+   one thing and one person, and is signed with its own key derived by label
+   (`ekyc/storage/links.py`, `app/live_review.py`, `ekyc.storage._kdf.derive_key`). One master
+   key, one label per use, never the same derived key twice.
+9. **Personal data is kept only as long as it must be.** Encrypt at rest
+   (`ekyc/storage/store.py`, `fields.py`), compare ID numbers by keyed hash, log who viewed it
+   (`case.images_viewed`), erase on time or on request (`app/privacy.py`). Logs and audit
+   payloads never hold a name, an ID number or an image ref.
+10. **An error is a code the caller can act on.** `HTTPException(status, {"code": "..."})` at
+    the route. A route your role may not use is 403, a record that is not yours is 404
+    (`SESSION_NOT_FOUND`), a state that forbids the action is 409.
+
 ## 9. Open questions
 - [ ] D-016 deepfake eval set
 - [ ] Do applicants see SHAP / rule-trace detail, or only reviewers? (Proposal: reviewers only.)
