@@ -16,6 +16,7 @@ from ekyc.agent.investigator import (
     investigate,
 )
 from ekyc.agent.investigator.wording import BANNED, numbers_come_from_tools
+from ekyc.agent.llm import DisabledLLM, ObservedLLM
 from ekyc.contracts.alert import (
     Alert,
     AlertExplanation,
@@ -23,9 +24,16 @@ from ekyc.contracts.alert import (
     InvestigationNote,
     TransactionExplanation,
 )
-from ekyc.contracts.finance import FinanceWindow, RelatedAccounts
+from ekyc.contracts.finance import (
+    AccountSummary,
+    AmountTotals,
+    FinanceSource,
+    FinanceWindow,
+    RelatedAccounts,
+)
 from ekyc.contracts.transaction import Transaction
-from ekyc.risk.aml.reasons import reasons
+from ekyc.observe import SpanRecord, collecting_spans
+from ekyc.risk.aml.reasons import Reason, reasons
 from ekyc.risk.aml.rules import RULES
 from ekyc.risk.tools.finance import (
     account_summary,
@@ -279,3 +287,67 @@ def test_the_model_reasons_wait_until_the_alert_has_opened() -> None:
 def test_an_as_of_before_the_window_starts_is_refused() -> None:
     with pytest.raises(ValueError, match="before it starts"):
         run(as_of=START - timedelta(hours=1))
+
+
+def test_investigation_emits_tool_spans_in_order_under_investigator_run() -> None:
+    src = FinanceSource(account_id="bank/demo", start=START, end=END, rows=3)
+    fake_tools = InvestigationTools(
+        window=lambda *, start, end, as_of: FinanceWindow(
+            start=start, end=end, as_of=as_of
+        ),
+        account_summary=lambda _a, _r, _w: AccountSummary(
+            source=src,
+            sent=2,
+            received=1,
+            counterparties=1,
+            currencies=["USD"],
+            payment_formats=["ACH"],
+            first_at=START,
+            last_at=END,
+        ),
+        amount_totals=lambda _a, _r, _w: AmountTotals(
+            source=src, sent={}, received={}, usd_estimate=None
+        ),
+        related_accounts=lambda _a, _r, _w: RelatedAccounts(
+            source=src, relationships=[], total_paths=0, truncated=False
+        ),
+        reasons=lambda _e, *, velocity_rule_hits: [
+            Reason(
+                reason_code="HIGH_OUT_DEGREE",
+                label="test",
+                text="ok",
+                value="1",
+                direction="increase",
+                shap=0.5,
+                features=("from_out_degree",),
+                is_rule=False,
+            )
+        ],
+    )
+    records: list[SpanRecord] = []
+    with collecting_spans(records.append):
+        investigate(
+            ALERT,
+            explanation(OUT),
+            (),
+            END,
+            tools=fake_tools,
+            llm=ObservedLLM(DisabledLLM()),
+        )
+
+    root = next(r for r in records if r.parent_id is None)
+    assert root.name == "investigator.run"
+    assert root.fields["alert_id"] == ALERT.alert_id
+    children = [r for r in records if r.parent_id == root.span_id]
+    assert [(r.name, r.fields.get("tool")) for r in children] == [
+        ("tool.call", "window"),
+        ("tool.call", "account_summary"),
+        ("tool.call", "amount_totals"),
+        ("tool.call", "related_accounts"),
+        ("tool.call", "reasons"),
+        ("investigator.wording", None),
+    ]
+    assert [c.fields.get("rows") for c in children[1:5]] == [3, 3, 3, 1]
+    wording = children[-1]
+    llm_children = [r for r in records if r.parent_id == wording.span_id]
+    assert [r.name for r in llm_children] == ["llm.call"]

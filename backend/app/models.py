@@ -681,3 +681,55 @@ class BankTransaction(SQLModel, table=True):
     amount_received: Decimal = Field(sa_column=Column(Numeric(24, 6), nullable=False))
     receiving_currency: str = Field(max_length=32)
     payment_format: str = Field(max_length=32)
+
+
+# ---- Traced runs and spans (Langfuse-style local traces) ---------------------------------
+
+
+class Trace(SQLModel, table=True):
+    """One traced onboarding run or replay day, with rolled-up latency, tokens and cost."""
+
+    __tablename__ = "trace"
+
+    trace_id: str = Field(primary_key=True, max_length=32)
+    name: str = Field(max_length=64, index=True)
+    subject_id: str | None = Field(default=None, max_length=64, index=True)
+    user_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL", index=True
+    )
+    started_at: datetime = Field(
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True)
+    )
+    duration_ms: float
+    llm_ms: float = 0.0
+    tool_ms: float = 0.0
+    outcome: str | None = Field(default=None, max_length=32)
+    spans: int
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cost_usd: float = 0.0  # priced calls only; see `unpriced`
+    unpriced: int = 0  # LLM calls that spent tokens on a model with no price
+
+
+class TraceSpan(SQLModel, table=True):
+    """One nested `observe()` span inside a `Trace`."""
+
+    __tablename__ = "trace_span"
+
+    id: str = Field(primary_key=True, max_length=16)
+    trace_id: str = Field(
+        foreign_key="trace.trace_id", max_length=32, ondelete="CASCADE", index=True
+    )
+    parent_id: str | None = Field(default=None, max_length=16)
+    name: str = Field(max_length=64)
+    kind: str = Field(max_length=16)
+    start_ms: float
+    duration_ms: float
+    status: str = Field(max_length=16)
+    model: str | None = Field(default=None, max_length=64)
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cost_usd: float | None = None
+    attrs: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSONB, nullable=False)
+    )

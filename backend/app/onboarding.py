@@ -47,6 +47,7 @@ from app.models import (
 from app.onboarding_identity import SqlOnboardingIdentity
 from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore, SqlDecisionStore
+from app.traces import record_trace
 from ekyc.agent.llm import ObservedLLM
 from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
 from ekyc.agent.onboarding.explainer import explain_review
@@ -239,6 +240,9 @@ def finish(case_id: str) -> OnboardingSession:
 
     with (
         trace_scope() as trace_id,
+        record_trace(
+            "onboarding.run", subject_id=case_id, user_id=snapshot.owner_id
+        ) as trace_obs,
         configured_llm() as llm,
         Connection[dict[str, Any]].connect(
             _conninfo(), autocommit=True, prepare_threshold=0, row_factory=dict_row
@@ -263,6 +267,8 @@ def finish(case_id: str) -> OnboardingSession:
             count_attempts=count_attempts,
             checkpointer=PostgresSaver(conn, serde=onboarding_checkpoint_serializer()),
         )
+        if isinstance(result, Decision):
+            trace_obs.note(outcome=result.outcome)
 
     with _open_session() as session:
         s = session.exec(

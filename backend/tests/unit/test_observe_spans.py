@@ -1,0 +1,107 @@
+"""Span collection in ekyc.observe: nesting, status rules, and no-sink compatibility."""
+
+import json
+import logging
+from datetime import date
+
+import pytest
+
+from ekyc.agent.llm import DisabledLLM, LLMUnavailable, ObservedLLM
+from ekyc.contracts.planner import PlannerAction
+from ekyc.observe import SpanRecord, collecting_spans, observe
+from ekyc.service.onboarding import run_onboarding
+
+
+def test_nested_observe_blocks_record_parent_ids_and_one_trace_id() -> None:
+    records: list[SpanRecord] = []
+    with collecting_spans(records.append):
+        with observe("root.step", case_id="c-1") as root_obs:
+            with observe("child.one") as c1:
+                with observe("grandchild"):
+                    pass
+            with observe("child.two"):
+                pass
+
+    by_name = {r.name: r for r in records}
+    assert set(by_name) == {"root.step", "child.one", "grandchild", "child.two"}
+    assert {r.trace_id for r in records} == {root_obs.trace_id}
+    assert by_name["root.step"].parent_id is None
+    assert by_name["child.one"].parent_id == root_obs.span_id
+    assert by_name["grandchild"].parent_id == c1.span_id
+    assert by_name["child.two"].parent_id == root_obs.span_id
+    assert all(r.status == "ok" and r.duration_ms >= 0 for r in records)
+    assert by_name["root.step"].fields == {"case_id": "c-1"}
+
+
+def test_raising_and_crashed_blocks_have_error_status() -> None:
+    records: list[SpanRecord] = []
+    with collecting_spans(records.append):
+        with pytest.raises(RuntimeError):
+            with observe("boom.step"):
+                raise RuntimeError("broken")
+        with observe("caught.step") as o:
+            try:
+                raise ValueError("caught")
+            except ValueError as e:
+                o.crashed(e)
+
+    assert [r.status for r in records] == ["error", "error"]
+
+
+def test_fallback_blocked_and_non_pass_check_have_flag_status() -> None:
+    records: list[SpanRecord] = []
+    llm = ObservedLLM(DisabledLLM())
+    with collecting_spans(records.append):
+        with pytest.raises(LLMUnavailable):
+            llm.structured(
+                prompt_id="planner_system/v1",
+                data={"completed": [], "remaining": ["ocr"]},
+                schema=PlannerAction,
+            )
+        with observe("planner.step") as o:
+            o.note(outcome="blocked")
+        with observe("check.run") as o:
+            o.note(status="grey")
+        with observe("check.run") as o:
+            o.note(status="pass")
+        with observe("check.run") as o:
+            o.note(status="error")
+
+    assert [(r.name, r.status) for r in records] == [
+        ("llm.call", "flag"),
+        ("planner.step", "flag"),
+        ("check.run", "flag"),
+        ("check.run", "ok"),
+        ("check.run", "error"),  # a check that could not run
+    ]
+
+
+def test_without_sink_nothing_is_collected_and_log_line_is_unchanged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO, logger="ekyc"):
+        with observe("plain.step", count=2):
+            pass
+
+    (line,) = [json.loads(r.getMessage()) for r in caplog.records]
+    assert set(line) == {"event", "trace_id", "latency_ms", "timings_ms", "count"}
+    assert line["event"] == "plain.step" and line["count"] == 2
+
+
+def test_onboarding_run_nests_planner_steps_and_checks_under_root() -> None:
+    records: list[SpanRecord] = []
+    with collecting_spans(records.append), observe("onboarding.run", subject_id="c-9"):
+        run_onboarding("c-9", as_of=date(2026, 11, 18), card_retakes=0)
+
+    root = next(r for r in records if r.parent_id is None)
+    assert root.name == "onboarding.run"
+    top = [r for r in records if r.parent_id == root.span_id]
+    # Alternates planner.step, check.run, ..., ending with the final finish planner.step
+    assert top[0].name == "planner.step"
+    assert top[-1].name == "planner.step"
+    assert [r.name for r in top[:-1:2]] == ["planner.step"] * (len(top) // 2)
+    assert [r.name for r in top[1::2]] == ["check.run"] * (len(top) // 2)
+    planner_ids = {r.span_id for r in top if r.name == "planner.step"}
+    llm_calls = [r for r in records if r.name == "llm.call"]
+    assert len(llm_calls) == len(planner_ids)
+    assert {r.parent_id for r in llm_calls} == planner_ids

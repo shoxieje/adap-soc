@@ -26,6 +26,7 @@ from app.alert_store import SqlAlertStore, build_transaction_lookup
 from app.models import AlertRow, BusinessClock, DriftReportRow, get_datetime_utc
 from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore, SqlInvestigationNoteStore
+from app.traces import record_trace
 from ekyc.agent.investigator import InvestigationTools, investigate
 from ekyc.contracts.alert import Alert
 from ekyc.contracts.check import CheckResult
@@ -170,7 +171,10 @@ def advance_to(
             raise ReplayError(
                 f"{run_id}: the next day is {next_day(clock.last_day)}, not {day}"
             )
-        with trace_scope() as trace_id:
+        with (
+            trace_scope() as trace_id,
+            record_trace("replay.day", subject_id=day.isoformat()) as trace_obs,
+        ):
             day_df = frames(day)
             days_before = (
                 model.lookback_days - 1
@@ -202,6 +206,7 @@ def advance_to(
                 on_scored=_capture_scores if isinstance(model, AmlModel) else None,
                 history=before,
             )
+            trace_obs.note(alerts=len(opened))
             cases = SqlCaseStore(session)
             opened_at = get_datetime_utc()
             cases_opened = sum(
