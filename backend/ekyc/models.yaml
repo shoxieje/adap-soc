@@ -23,6 +23,11 @@ minifasnet:
   stage: active
   files:
     MiniFASNetV2.onnx: b32929adc2d9c34b9486f8c4c7bc97c1b69bc0ea9befefc380e4faae4e463907
+LIVE-1:
+  run: r02
+  stage: active
+  files:
+    model.onnx: 9c43c2043ff7e204d1b8f1855da342c8a8306bd0495f9c0289219b33eba64c3f
 communityforensics:
   run: vit-s-384
   stage: active

@@ -11,7 +11,7 @@ its score with `error` / THRESHOLD_NOT_SET.
 | File | What |
 |---|---|
 | `faces.py` | `FaceEngine` and `InsightFace`: SCRFD faces + five landmarks, ArcFace embedding on the aligned face, `head_pose` from the landmarks |
-| `spoof.py` | `SpoofModel` and `MiniFASNet`: p(live) on a 2.7x face crop |
+| `spoof.py` | `SpoofModel`, `Live1` (served: LIVE-1 r02, 224 px RGB) and `MiniFASNet` (the L1 baseline, 80 px BGR): p(live) on a 2.7x face crop |
 | `face_match.py` | **#5**: ArcFace cosine, card portrait vs the still. More than one face on the card photo is `error` (MULTIPLE_FACES_ON_CARD): the applicant's own face behind the card would match |
 | `liveness.py` | **#6**: reads every frame; fails on a challenge not performed, in the wrong order or with a pose jump (`challenge.py`), a face lost or a second face, or another identity than the still; otherwise the 25 % quantile of p(live) on the near-frontal frames and the still meets the threshold. Names up to 4 audit frames |
 | `challenge.py` | Pose labels relative to the applicant's own straight pose (the still), held actions, the reasons. Pure functions; the bounds are first settings, set on team recordings (D-036) |

@@ -38,6 +38,7 @@ def test_registry_loads_active_models_and_rejects_candidate(tmp_path: Path) -> N
         "FRG-1",
         "insightface",
         "minifasnet",
+        "LIVE-1",
         "communityforensics",
         "ocr-1",
     } <= set(reg)

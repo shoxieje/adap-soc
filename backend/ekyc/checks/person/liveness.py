@@ -8,7 +8,7 @@ the pose-jump test). Then:
   in order, with no jump a head cannot make.
 - **Identity continuity**: up to `ID_FRAMES` frames, the action peaks first, are the same
   person as the still (ArcFace cosine >= `SAME_PERSON`); the face stays in view and alone.
-- **Passive**: MiniFASNet's probability of a live face on the near-frontal frames and the
+- **Passive**: LIVE-1's probability of a live face on the near-frontal frames and the
   still; the score is their `PASSIVE_QUANTILE` quantile, so a replay has to look live in most
   frames, not on average.
 
@@ -38,7 +38,7 @@ from ekyc.checks.person.challenge import (
     performed_actions,
 )
 from ekyc.checks.person.faces import Face, FaceEngine, InsightFace, cosine, head_pose
-from ekyc.checks.person.spoof import MiniFASNet, SpoofModel
+from ekyc.checks.person.spoof import Live1, SpoofModel
 from ekyc.contracts.check import CheckInput, CheckResult, CheckStatus
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.storage.captures import load_liveness
@@ -74,7 +74,7 @@ class Liveness:
         store: Callable[[], ImageStore] = open_store,
     ) -> None:
         self._engine = engine or InsightFace(input_size=320)  # the face fills a selfie
-        self._spoof = spoof or MiniFASNet()
+        self._spoof = spoof or Live1()
         self._store = store
         self.model_version = f"{self._spoof.version}+{self._engine.version}"
 

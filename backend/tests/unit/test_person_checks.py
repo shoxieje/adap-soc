@@ -38,7 +38,7 @@ from ekyc.checks.person.faces import (
     similarity_transform,
 )
 from ekyc.checks.person.liveness import Liveness, pick_frames
-from ekyc.checks.person.spoof import spoof_crop
+from ekyc.checks.person.spoof import MEAN, STD, Live1, spoof_crop
 from ekyc.checks.pinned import PinnedModel
 from ekyc.contracts.capture import CardCapture
 from ekyc.contracts.check import CheckInput
@@ -284,6 +284,34 @@ def test_spoof_crop_is_2_7_times_the_box_shifted_inside_the_image() -> None:
     crop = np.asarray(spoof_crop(img, edge).convert("L"), dtype=float) / 255
     assert crop.shape == (80, 80)
     assert crop.mean() == pytest.approx(70 / 270, abs=0.03)
+
+
+def test_live1_reads_a_224_rgb_imagenet_crop_and_returns_p_live() -> None:
+    seen: list[np.ndarray] = []
+
+    class Session:
+        def get_inputs(self) -> list[object]:
+            return [type("I", (), {"name": "input"})()]
+
+        def run(self, _: object, feeds: dict[str, np.ndarray]) -> list[np.ndarray]:
+            seen.append(feeds["input"])
+            return [np.array([[0.2, 0.8]], dtype=np.float32)]  # [spoof, live]
+
+    class Pinned:
+        version = "LIVE-1/r02"
+
+        def get(self, t: Timer) -> Session:
+            return Session()
+
+    img = Image.new("RGB", (400, 400), (255, 0, 0))  # pure red
+    face = Face(box=(150, 150, 250, 250), landmarks=((0, 0),) * 5, score=1.0)
+    p = Live1(Pinned()).p_real(img, face, Timer())  # type: ignore[arg-type]
+    assert p == pytest.approx(0.8)
+    (x,) = seen
+    assert x.shape == (1, 3, 224, 224) and x.dtype == np.float32
+    # RGB order and ImageNet normalisation: red is channel 0
+    assert x[0, 0].mean() == pytest.approx((1 - MEAN[0]) / STD[0], abs=1e-4)
+    assert x[0, 2].mean() == pytest.approx((0 - MEAN[2]) / STD[2], abs=1e-4)
 
 
 def test_pick_frames_spreads_evenly_and_keeps_the_ends() -> None:
