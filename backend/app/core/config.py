@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     # data/store/ at the repo root (/app/data/store in the backend container).
     IMAGE_STORE_KEY: str = "changethis"
     IMAGE_STORE_DIR: str | None = None
+    # Demo only: a folder of prepared applicants (`data/build_demo_samples.py`). Unset, the
+    # "Dùng hồ sơ mẫu" picker does not show and the demo routes answer 404.
+    DEMO_SAMPLES_DIR: str | None = None
 
     # Identity-data retention (PDPA / Law 14/2022/QH15): days before the job erases
     # never-submitted or rejected onboarding sessions. Verified sessions are never erased.

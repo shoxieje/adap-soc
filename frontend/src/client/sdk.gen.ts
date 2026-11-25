@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, casesClaimData, casesClaimErrors, casesClaimResponses, casesDecideData, casesDecideErrors, casesDecideResponses, casesReadCaseData, casesReadCaseErrors, casesReadCaseImagesData, casesReadCaseImagesErrors, casesReadCaseImagesResponses, casesReadCaseResponses, casesReadQueueData, casesReadQueueErrors, casesReadQueueResponses, imagesReadImageData, imagesReadImageErrors, imagesReadImageResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, onboardingReadSessionData, onboardingReadSessionErrors, onboardingReadSessionResponses, onboardingRetakeCardData, onboardingRetakeCardErrors, onboardingRetakeCardResponses, onboardingSubmitData, onboardingSubmitErrors, onboardingSubmitResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, reviewCreateLiveTokenData, reviewCreateLiveTokenResponses, reviewReadLiveReviewData, reviewReadLiveReviewResponses, reviewStreamLiveReviewData, reviewStreamLiveReviewErrors, reviewStreamLiveReviewResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersEraseMeData, usersEraseMeErrors, usersEraseMeResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, casesClaimData, casesClaimErrors, casesClaimResponses, casesDecideData, casesDecideErrors, casesDecideResponses, casesReadCaseData, casesReadCaseErrors, casesReadCaseImagesData, casesReadCaseImagesErrors, casesReadCaseImagesResponses, casesReadCaseResponses, casesReadQueueData, casesReadQueueErrors, casesReadQueueResponses, demoListSamplesData, demoListSamplesResponses, demoUseSampleData, demoUseSampleErrors, demoUseSampleResponses, imagesReadImageData, imagesReadImageErrors, imagesReadImageResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, onboardingReadSessionData, onboardingReadSessionErrors, onboardingReadSessionResponses, onboardingRetakeCardData, onboardingRetakeCardErrors, onboardingRetakeCardResponses, onboardingSubmitData, onboardingSubmitErrors, onboardingSubmitResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, reviewCreateLiveTokenData, reviewCreateLiveTokenResponses, reviewReadLiveReviewData, reviewReadLiveReviewResponses, reviewStreamLiveReviewData, reviewStreamLiveReviewErrors, reviewStreamLiveReviewResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersEraseMeData, usersEraseMeErrors, usersEraseMeResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -491,6 +491,32 @@ export class CasesService {
                 'Content-Type': 'application/json',
                 ...options.headers
             }
+        });
+    }
+}
+
+export class DemoService {
+    /**
+     * List Samples
+     */
+    public static listSamples<ThrowOnError extends boolean = true>(options?: Options<demoListSamplesData, ThrowOnError>) {
+        return (options?.client ?? client).get<demoListSamplesResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/demo/samples',
+            ...options
+        });
+    }
+    
+    /**
+     * Use Sample
+     */
+    public static useSample<ThrowOnError extends boolean = true>(options: Options<demoUseSampleData, ThrowOnError>) {
+        return (options.client ?? client).post<demoUseSampleResponses, demoUseSampleErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/demo/samples/{sample_id}',
+            ...options
         });
     }
 }

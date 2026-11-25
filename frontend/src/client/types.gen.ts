@@ -791,6 +791,42 @@ export type RuleHit = {
 };
 
 /**
+ * Sample
+ */
+export type Sample = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Hint
+     */
+    hint: string;
+};
+
+/**
+ * SampleCaptures
+ */
+export type SampleCaptures = {
+    /**
+     * Card Front
+     */
+    card_front: string;
+    /**
+     * Card Back
+     */
+    card_back: string;
+    /**
+     * Liveness Capture
+     */
+    liveness_capture: string;
+};
+
+/**
  * SessionPublic
  */
 export type SessionPublic = {
@@ -1870,6 +1906,62 @@ export type casesDecideResponses = {
 };
 
 export type casesDecideResponse = casesDecideResponses[keyof casesDecideResponses];
+
+export type demoListSamplesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/demo/samples';
+};
+
+export type demoListSamplesResponses = {
+    /**
+     * Response Demo-List Samples
+     *
+     * Successful Response
+     */
+    200: Array<Sample>;
+};
+
+export type demoListSamplesResponse = demoListSamplesResponses[keyof demoListSamplesResponses];
+
+export type demoUseSampleData = {
+    body?: never;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Sample Id
+         */
+        sample_id: string;
+    };
+    query?: never;
+    url: '/api/v1/demo/samples/{sample_id}';
+};
+
+export type demoUseSampleErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type demoUseSampleError = demoUseSampleErrors[keyof demoUseSampleErrors];
+
+export type demoUseSampleResponses = {
+    /**
+     * Successful Response
+     */
+    200: SampleCaptures;
+};
+
+export type demoUseSampleResponse = demoUseSampleResponses[keyof demoUseSampleResponses];
 
 export type onboardingSubmitData = {
     body: SubmitIn;
