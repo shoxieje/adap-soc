@@ -97,6 +97,7 @@ def advance_day(run_id: str, day: str) -> None:
             run_id,
             date.fromisoformat(day),
             frames=r.frames,
+            history=r.history,
             model=r.model,
             thresholds=r.thresholds,
             fx=r.fx,

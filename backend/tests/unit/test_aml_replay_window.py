@@ -76,6 +76,14 @@ CFG = CheckThreshold(direction="higher_is_riskier", threshold=None)
 
 def _frame(days: tuple[int, ...] = (1, 2), per_day: int = 80) -> pd.DataFrame:
     """Synthetic transactions among six accounts, written out of time order."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "HI-Small_Trans.csv"
+        write_csv(path, days, per_day)
+        return load_hismall(path)
+
+
+def write_csv(path: Path, days: tuple[int, ...] = (1, 2), per_day: int = 80) -> None:
+    """`_frame`'s rows as the file the replay reads."""
     rng = np.random.default_rng(4)
     lines = [HEADER]
     for day in days:
@@ -89,10 +97,7 @@ def _frame(days: tuple[int, ...] = (1, 2), per_day: int = 80) -> pd.DataFrame:
                 f"2022/09/{day:02} {hour:02}:{minute:02},0{src},A{src},0{dst},A{dst},"
                 f"{amount},{cur},{amount},{cur},{fmt},0"
             )
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "HI-Small_Trans.csv"
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        return load_hismall(path)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def _model(root: Path, *, hot: bool = False) -> tuple[AmlModel, str]:

@@ -34,7 +34,13 @@ from ekyc.risk.aml.fx import load_fx
 from ekyc.risk.aml.model import AmlModel
 from ekyc.risk.aml.split import SOURCE
 from ekyc.risk.replay.config import C1_CONFIG, C1Config, load_c1, load_model
-from ekyc.risk.replay.prepare import CACHE_DIR, clear_cache, load_part, shift_to
+from ekyc.risk.replay.prepare import (
+    CACHE_DIR,
+    DayFrames,
+    clear_cache,
+    load_part,
+    shift_to,
+)
 from ekyc.risk.replay.store import AlertSink, InMemoryAlertStore
 from ekyc.weights import weights_dir
 
@@ -52,6 +58,7 @@ class Replay(Protocol):
         thresholds: Thresholds,
         fx: dict[str, Decimal],
         store: AlertSink,
+        history: pd.DataFrame | None = None,
     ) -> list[Alert]: ...
 
 
@@ -204,14 +211,24 @@ def main(
         err.write(f"replay_aml: {source} is not the file the split describes: {e}\n")
         return EXIT_NO_DATA
     df = loaded.df
-    if args.as_of is not None:
-        df = shift_to(df, args.as_of)  # the whole part, before --max-windows cuts it
-    if args.max_windows is not None:
-        df = _first_windows(df, args.max_windows)
-
     c1 = load_c1(args.config)
     th = thresholds(c1)
     model = load_model(c1, args.weights or weights_dir(), th.checks["aml"])
+    history = None
+    if isinstance(model, AmlModel) and model.lookback_days and args.part != "all":
+        # a multi-day model reads the days before the part's first (train for val)
+        first = df["at"].min().normalize().date()
+        history = DayFrames(
+            source, cache_dir=None if args.no_cache else args.cache_dir
+        ).history(first, model.lookback_days - 1)
+    if args.as_of is not None:
+        # the whole part, before --max-windows cuts it; the history moves with it
+        shift = pd.Timestamp(args.as_of) - df["at"].max().normalize()
+        df = shift_to(df, args.as_of)
+        if history is not None:
+            history = history.assign(at=history["at"] + shift)
+    if args.max_windows is not None:
+        df = _first_windows(df, args.max_windows)
     if isinstance(model, CheckResult):
         err.write(
             f"replay_aml: WARNING the #12 model {c1.run} is unavailable "
@@ -220,7 +237,9 @@ def main(
         )
 
     recorder = _Recorder(InMemoryAlertStore() if args.dry_run else store)
-    alerts = replay(df, model=model, thresholds=th, fx=load_fx(), store=recorder)
+    alerts = replay(
+        df, model=model, thresholds=th, fx=load_fx(), store=recorder, history=history
+    )
 
     summary: dict[str, object] = {
         "part": args.part,

@@ -1,6 +1,6 @@
 """#12 feature labels: what each model input is called and means, for the reviewer (Vietnamese).
 
-One entry per column of `model.GRAPH_MODEL_INPUTS` (`MODEL_INPUTS` and the graph features): a `reason_code` (a fixed upper-case id; the
+One entry per column any model may take (`model.KNOWN_INPUTS`: `MODEL_INPUTS`, the graph features and the multi-day account features): a `reason_code` (a fixed upper-case id; the
 columns of one family share it, e.g. both sides' number of currencies), the `group` of the code,
 a short `label`, a one-sentence `description` of what the column measures, and its `unit`.
 Plain text, written by hand: no model and no LLM makes these words.
@@ -33,7 +33,8 @@ from ekyc.risk.aml.features import (
     SIDES,
 )
 from ekyc.risk.aml.graph_features import NODE_FEATURES
-from ekyc.risk.aml.model import MODEL_INPUTS, MONEY_SUFFIX
+from ekyc.risk.aml.model import MONEY_SUFFIX, WINDOWS
+from ekyc.risk.aml.multiday import NAMES as MULTIDAY_NAMES
 from ekyc.risk.aml.rules import (
     BURST_OUT_MIN,
     PASS_THROUGH_TENTHS,
@@ -142,6 +143,81 @@ _ACCOUNT: dict[str, tuple[str, Group, str, str, Unit]] = {
         "count",
     ),
 }
+# per account over the last N days (multiday.py `NAMES`): the same five fields; `{n}` is N in
+# words, so a money label still holds no digit
+N_WORDS = {3: "ba", 5: "năm"}
+_MULTIDAY: dict[str, tuple[str, Group, str, str, Unit]] = {
+    "out_degree": (
+        "TXN_COUNT_DAYS",
+        "activity",
+        "Số giao dịch đã gửi trong {n} ngày",
+        "Số giao dịch mà {who} đã gửi đi trong {n} ngày gần nhất",
+        "count",
+    ),
+    "in_degree": (
+        "TXN_COUNT_DAYS",
+        "activity",
+        "Số giao dịch đã nhận trong {n} ngày",
+        "Số giao dịch mà {who} đã nhận trong {n} ngày gần nhất",
+        "count",
+    ),
+    "fan_out": (
+        "FAN_OUT_DAYS",
+        "counterparty",
+        "Số tài khoản đã chuyển đến trong {n} ngày",
+        "Số tài khoản khác nhau mà {who} đã chuyển tiền đến trong {n} ngày gần nhất",
+        "count",
+    ),
+    "fan_in": (
+        "FAN_IN_DAYS",
+        "counterparty",
+        "Số tài khoản đã nhận tiền từ trong {n} ngày",
+        "Số tài khoản khác nhau mà {who} đã nhận tiền từ trong {n} ngày gần nhất",
+        "count",
+    ),
+    "n_counterparties": (
+        "COUNTERPARTIES_DAYS",
+        "counterparty",
+        "Số đối tác giao dịch trong {n} ngày",
+        "Số tài khoản khác nhau mà {who} đã giao dịch cùng, gửi hoặc nhận, trong {n} ngày gần nhất",
+        "count",
+    ),
+    "active_days": (
+        "ACTIVE_DAYS",
+        "activity",
+        "Số ngày có giao dịch trong {n} ngày",
+        "Số ngày, trong {n} ngày gần nhất, mà {who} có ít nhất một giao dịch",
+        "count",
+    ),
+    "out_amount_sum_usd_equiv": (
+        "AMOUNT_SENT_DAYS",
+        "amount",
+        "Tổng số tiền đã gửi trong {n} ngày",
+        "Số tiền quy đổi (tổng số tiền đã gửi của {who} trong {n} ngày gần nhất) là một yếu tố đóng góp vào điểm; xem số tiền bằng công cụ tài chính",
+        "money",
+    ),
+    "in_amount_sum_usd_equiv": (
+        "AMOUNT_RECEIVED_DAYS",
+        "amount",
+        "Tổng số tiền đã nhận trong {n} ngày",
+        "Số tiền quy đổi (tổng số tiền đã nhận của {who} trong {n} ngày gần nhất) là một yếu tố đóng góp vào điểm; xem số tiền bằng công cụ tài chính",
+        "money",
+    ),
+    "pass_through_ratio": (
+        "PASS_THROUGH_DAYS",
+        "activity",
+        "Tỷ lệ tiền vào và tiền ra trong {n} ngày",
+        "Tỷ lệ giữa số tiền nhỏ hơn và số tiền lớn hơn trong hai số: tiền {who} đã nhận và tiền đã gửi trong {n} ngày gần nhất; gần 1 khi hai số gần bằng nhau",
+        "share",
+    ),
+    "out_burst_share": (
+        "SENT_TODAY_SHARE",
+        "activity",
+        "Phần tiền gửi trong ngày so với {n} ngày",
+        "Phần số tiền {who} gửi đi trong ngày của giao dịch, trên tổng số tiền đã gửi trong {n} ngày gần nhất",
+        "share",
+    ),
+}
 # per account and day (graph_features.py `NODE_FEATURES`): the same five fields
 _NODE: dict[str, tuple[str, Group, str, str, Unit]] = {
     "reach_in2": (
@@ -247,6 +323,18 @@ def _build() -> dict[str, FeatureLabel]:
             labels[f"{side}_{name}"] = FeatureLabel(
                 code, group, f"{label} ({who})", description.format(who=who), unit
             )
+    for n in WINDOWS:
+        for side in SIDES:
+            for name in MULTIDAY_NAMES:
+                code, group, label, description, unit = _MULTIDAY[name]
+                who = WHO[side]
+                labels[f"{side}_{name}_{n}d"] = FeatureLabel(
+                    code,
+                    group,
+                    f"{label.format(n=N_WORDS[n])} ({who})",
+                    description.format(who=who, n=N_WORDS[n]),
+                    unit,
+                )
     labels["cycle_len"] = FeatureLabel(
         "SHORT_CYCLE",
         "graph",
@@ -278,4 +366,4 @@ def _build() -> dict[str, FeatureLabel]:
 
 LABELS: dict[str, FeatureLabel] = _build()
 CODES = {lab.reason_code for lab in LABELS.values()}
-MONEY_COLUMNS = frozenset(c for c in MODEL_INPUTS if c.endswith(MONEY_SUFFIX))
+MONEY_COLUMNS = frozenset(c for c in LABELS if MONEY_SUFFIX in c)

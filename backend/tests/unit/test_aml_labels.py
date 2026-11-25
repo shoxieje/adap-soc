@@ -17,7 +17,7 @@ from ekyc.risk.aml.labels import (
     MERGED,
     MONEY_COLUMNS,
 )
-from ekyc.risk.aml.model import GRAPH_MODEL_INPUTS, MODEL_INPUTS, MONEY_SUFFIX
+from ekyc.risk.aml.model import KNOWN_INPUTS, MONEY_SUFFIX
 from ekyc.risk.aml.rules import (
     BURST_OUT_MIN,
     PASS_THROUGH_TENTHS,
@@ -37,9 +37,8 @@ def all_words() -> list[str]:
 
 
 def test_every_model_input_has_a_label_and_the_table_has_no_extra() -> None:
-    assert set(LABELS) == set(GRAPH_MODEL_INPUTS)
-    assert len(LABELS) == len(GRAPH_MODEL_INPUTS) == 51
-    assert set(MODEL_INPUTS) < set(LABELS) and len(MODEL_INPUTS) == 42
+    assert set(LABELS) == {c for names in KNOWN_INPUTS for c in names}
+    assert len(LABELS) == 51 + 2 * 20  # + the 3- and 5-day account features
 
 
 def test_reason_codes_are_fixed_upper_case_ids() -> None:
@@ -88,10 +87,10 @@ def test_an_amount_column_is_money_and_its_words_hold_no_number() -> None:
     money = {n for n, lab in LABELS.items() if lab.unit == "money"}
     assert (
         money
-        == {c for c in MODEL_INPUTS if c.endswith(MONEY_SUFFIX)}
+        == {c for names in KNOWN_INPUTS for c in names if MONEY_SUFFIX in c}
         == set(MONEY_COLUMNS)
     )
-    assert len(money) == 13
+    assert len(money) == 13 + 2 * 2 * 2  # + sent / received sums per side per window
     for name in money:
         words = LABELS[name].label + LABELS[name].description
         assert not re.search(r"\d", words), name

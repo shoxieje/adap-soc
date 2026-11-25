@@ -57,6 +57,7 @@ def test_resamples_below_one_is_refused_not_a_traceback(
 class _Model:
     model_version = "aml-1/r99"
     uses_graph = False
+    lookback_days = None  # one-day inputs: no train days are loaded as history
 
     def score(self, x: pd.DataFrame) -> np.ndarray:
         return x["fake_score"].to_numpy()
@@ -87,8 +88,16 @@ def test_the_val_run_writes_a_summary_and_a_report_from_the_pinned_model(
         reads.append(which)
         return part
 
-    def inputs(frame: pd.DataFrame, _fx: object, *, graph: bool) -> pd.DataFrame:
+    def inputs(
+        frame: pd.DataFrame,
+        _fx: object,
+        *,
+        graph: bool,
+        days: int | None,
+        history: pd.DataFrame | None,
+    ) -> pd.DataFrame:
         assert graph == _Model.uses_graph
+        assert (days, history) == (None, None)
         x = pd.DataFrame(dict.fromkeys(RULES, 0.0), index=frame.index)
         x[RULES[0]] = np.r_[np.ones(50), np.zeros(len(frame) - 50)]
         x["fake_score"] = np.r_[np.full(80, 0.9), np.full(20, 0.1), np.zeros(500)]

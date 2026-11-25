@@ -47,12 +47,39 @@ def c1_thresholds(base: Thresholds, c1: C1Config) -> Thresholds:
     return base.model_copy(update={"checks": {**base.checks, "aml": aml}})
 
 
+def history_before(
+    frame: pd.DataFrame | None, start: datetime, model: AmlModel
+) -> pd.DataFrame | None:
+    """The rows of `frame` a multi-day model reads for the window that opens at `start`: the
+    `lookback_days - 1` days before it. None for a one-day model."""
+    if frame is None or not model.lookback_days:
+        return None
+    lo = pd.Timestamp(start) - pd.Timedelta(days=model.lookback_days - 1)
+    rows = frame[(frame["at"] >= lo) & (frame["at"] < pd.Timestamp(start))]
+    return rows if len(rows) else None
+
+
 def drift_baseline(
-    train: pd.DataFrame, model: AmlModel, fx: dict[str, Decimal]
+    train: pd.DataFrame,
+    model: AmlModel,
+    fx: dict[str, Decimal],
+    *,
+    first: datetime | None = None,
 ) -> dict[str, Any]:
     """The reference the drift report compares each replayed day with: #12's inputs and
-    scores on the train days in `train`, featured one window at a time as replay does."""
-    xs = [inputs(day, fx, graph=model.uses_graph) for _, _, day in windows(train)]
+    scores on the train days in `train` from `first` on, featured one window at a time as
+    replay does (the earlier days of `train` are the history a multi-day model reads)."""
+    xs = [
+        inputs(
+            day,
+            fx,
+            graph=model.uses_graph,
+            days=model.lookback_days,
+            history=history_before(train, start, model),
+        )
+        for start, _, day in windows(train)
+        if first is None or start >= first
+    ]
     return build_bin_profile(
         np.concatenate([model.score(x) for x in xs]), pd.concat(xs, axis=0)
     )
@@ -66,9 +93,11 @@ def replay_aml_windows(
     fx: dict[str, Decimal],
     store: AlertStore,
     on_scored: Callable[[pd.DataFrame, npt.NDArray[np.float64]], None] | None = None,
+    history: pd.DataFrame | None = None,
 ) -> list[Alert]:
     """Replay `df` one calendar day at a time and open T1's alerts; return those the store
-    took (newly opened, or replacing a CHECK_ERROR alert).
+    took (newly opened, or replacing a CHECK_ERROR alert). `history` holds the days before
+    `df`'s first that a multi-day model reads; later days of `df` are read from `df` itself.
 
     `model` is the pinned #12 model, or the `error` result `load_model` gives when it is
     missing, unreadable or not the pinned file. T1 then opens a CHECK_ERROR alert (it is never
@@ -80,6 +109,7 @@ def replay_aml_windows(
         raise ValueError("`model` is an AmlModel or the error result of load_model")
     opened: list[Alert] = []
     version = model.model_version if isinstance(model, AmlModel) else "unavailable"
+    known = df if history is None else pd.concat([history, df])
     for start, end, day in windows(df):
         with observe(
             "replay.window",
@@ -96,6 +126,11 @@ def replay_aml_windows(
                 fx=fx,
                 timer=o.timer,
                 on_scored=on_scored,
+                history=(
+                    history_before(known, start, model)
+                    if isinstance(model, AmlModel)
+                    else None
+                ),
             )
             new = [a for a, e in alerts if store.open(a, e)]
             o.note(
@@ -117,6 +152,7 @@ def _window_alerts(
     fx: dict[str, Decimal],
     timer: Timer,
     on_scored: Callable[[pd.DataFrame, npt.NDArray[np.float64]], None] | None = None,
+    history: pd.DataFrame | None = None,
 ) -> list[tuple[Alert, AlertExplanation | None]]:
     """T1's alerts of one window, with their explanations; the store decides which open."""
     threshold = thresholds.checks["aml"].threshold
@@ -130,6 +166,7 @@ def _window_alerts(
                 fx,
                 is_flagged=partial(t1_flags, thresholds=thresholds),
                 on_scored=on_scored,
+                history=history,
             )
         found = [(c.account_id, c, c.explanation) for c in candidates]
     else:

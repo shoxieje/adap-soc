@@ -53,8 +53,10 @@ from ekyc.trace import trace_scope
 from ekyc.weights import weights_dir
 
 DATA_ENV = "IBM_AML_DIR"  # the folder holding HI-Small_Trans.csv, as the replay command reads it
-# the drift reference: the train days just before the first replay day, the 3-day graph
-# lookback of D-042
+# the drift reference: the last 3 train days before the first replay day (4-6 Sep). Not the
+# graph lookback (D-042 is 1 day): 3 days measured stable (PSI 0.001 on 7-8 Sep), while 6 days
+# pull in the file's unusual first days (PSI 0.15). A multi-day model's reference days get
+# their own history before them, as replayed days do.
 BASELINE_DAYS = 3
 
 
@@ -84,6 +86,8 @@ class Replayer:
     fx: dict[str, Decimal]
     model_sha256: str | None = None
     baseline: dict[str, Any] | None = None  # `drift_baseline`; None without a model
+    # the days before a day, for a multi-day model (`DayFrames.history`)
+    history: Callable[[date, int], pd.DataFrame | None] | None = None
 
 
 def load_replayer() -> Replayer:
@@ -99,9 +103,14 @@ def load_replayer() -> Replayer:
     if isinstance(model, AmlModel):
         train = load_part(source, "train", cache_dir=CACHE_DIR).df
         first = pd.Timestamp(REPLAY_DAYS[0] - timedelta(days=BASELINE_DAYS))
-        baseline = drift_baseline(train[train["at"] >= first], model, fx)
+        before = first - pd.Timedelta(days=(model.lookback_days or 1) - 1)
+        baseline = drift_baseline(
+            train[train["at"] >= before], model, fx, first=first.to_pydatetime()
+        )
+    frames = DayFrames(source)
     return Replayer(
-        frames=DayFrames(source),
+        frames=frames,
+        history=frames.history,
         model=model,
         thresholds=th,
         fx=fx,
@@ -139,6 +148,7 @@ def advance_to(
     day: date,
     *,
     frames: Callable[[date], pd.DataFrame],
+    history: Callable[[date, int], pd.DataFrame | None] | None = None,
     model: AmlModel | CheckResult,
     thresholds: Thresholds,
     fx: dict[str, Decimal],
@@ -162,6 +172,12 @@ def advance_to(
             )
         with trace_scope() as trace_id:
             day_df = frames(day)
+            days_before = (
+                model.lookback_days - 1
+                if isinstance(model, AmlModel) and model.lookback_days
+                else 0
+            )
+            before = history(day, days_before) if history and days_before else None
             txn_count = int(len(day_df))
             scored_batches: list[tuple[pd.DataFrame, npt.NDArray[np.float64]]] = []
 
@@ -184,6 +200,7 @@ def advance_to(
                     transactions_for=build_transaction_lookup(day_df),
                 ),
                 on_scored=_capture_scores if isinstance(model, AmlModel) else None,
+                history=before,
             )
             cases = SqlCaseStore(session)
             opened_at = get_datetime_utc()

@@ -19,7 +19,7 @@ import hashlib
 import os
 import zipfile
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -27,7 +27,14 @@ import numpy as np
 import pandas as pd
 
 from ekyc.risk.aml import data
-from ekyc.risk.aml.data import MANIFEST, Part, load_hismall, load_manifest, rows_in
+from ekyc.risk.aml.data import (
+    MANIFEST,
+    PARTS,
+    Part,
+    load_hismall,
+    load_manifest,
+    rows_in,
+)
 from ekyc.risk.replay.clock import day_kind
 
 LABEL = "is_laundering"
@@ -187,3 +194,29 @@ class DayFrames:
         df = self._parts[part]
         rows: pd.DataFrame = df[df["at"].dt.floor("D") == pd.Timestamp(day)]
         return rows
+
+    def history(self, day: date, days: int) -> pd.DataFrame | None:
+        """The rows of the `days` days before `day`, from whichever parts hold them (train
+        for the first replay day): what a multi-day model reads besides the day itself.
+        None when there is nothing before."""
+        lo, hi = pd.Timestamp(day - timedelta(days=days)), pd.Timestamp(day)
+        if not self.split:
+            names: list[Part | Literal["all"]] = ["all"]
+        else:
+            parts = load_manifest()["parts"]
+            names = [
+                p
+                for p in PARTS
+                if pd.Timestamp(parts[p]["start"]) < hi
+                and pd.Timestamp(parts[p]["end"]) > lo
+            ]
+        frames = []
+        for part in names:
+            if part not in self._parts:
+                self._parts[part] = load_part(
+                    self.source, part, cache_dir=self.cache_dir
+                ).df
+            df = self._parts[part]
+            frames.append(df[(df["at"] >= lo) & (df["at"] < hi)])
+        rows = pd.concat(frames) if frames else None
+        return rows if rows is not None and len(rows) else None

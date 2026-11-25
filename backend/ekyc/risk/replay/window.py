@@ -61,14 +61,22 @@ def score_window(
     *,
     is_flagged: Callable[[float], bool],
     on_scored: Callable[[pd.DataFrame, npt.NDArray[np.float64]], None] | None = None,
+    history: pd.DataFrame | None = None,
 ) -> list[AlertCandidate]:
-    """The alert candidates of one window, by sending account. `frame` holds the whole day."""
+    """The alert candidates of one window, by sending account. `frame` holds the whole day;
+    `history` the days before it that a multi-day model reads (`model.lookback_days - 1`)."""
     frame = _in_time_order(frame)
     days = frame["at"].dt.floor("D").unique()
     if len(days) != 1:
         raise ValueError(f"a window is one calendar day, the frame has {len(days)}")
     start = days[0].to_pydatetime()
-    x = inputs(frame, fx, graph=model.uses_graph)
+    x = inputs(
+        frame,
+        fx,
+        graph=model.uses_graph,
+        days=model.lookback_days,
+        history=history,
+    )
     raw_scores = model.score(x)
     if on_scored is not None:
         on_scored(x, raw_scores)

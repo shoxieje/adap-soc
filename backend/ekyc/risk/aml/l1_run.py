@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import cast
 
 import numpy as np
+import pandas as pd
 
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.io import file_sha256
@@ -128,9 +129,18 @@ def main(argv: list[str]) -> int:
     if not args.skip_train_b1:
         # first, and freed, so train and val are never held together
         train_b1 = b1_on(load_part(source, manifest, "train"), fx)
+    history = None
+    if model.lookback_days:
+        # a multi-day model reads the train days before val (labels never used)
+        train = load_part(source, manifest, "train")
+        lo = train["at"].max().normalize() - pd.Timedelta(days=model.lookback_days - 2)
+        history = train[train["at"] >= lo].drop(columns="is_laundering")
+        del train
     part = load_part(source, manifest, args.part)  # the other parts are not held
 
-    x = inputs(part, fx, graph=model.uses_graph)
+    x = inputs(
+        part, fx, graph=model.uses_graph, days=model.lookback_days, history=history
+    )
     y = part["is_laundering"].to_numpy()
     score = model.score(x)
     groups = part["from_account"].astype(str).to_numpy()

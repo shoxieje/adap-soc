@@ -29,29 +29,61 @@ from ekyc.io import file_sha256, write_once
 from ekyc.risk.aml.features import FEATURES, window_features
 from ekyc.risk.aml.fx import usd_amounts
 from ekyc.risk.aml.graph_features import GRAPH_FEATURES, graph_features
+from ekyc.risk.aml.multiday import multiday_columns, multiday_features
 from ekyc.risk.aml.rules import RULES, velocity_rules
 
 MODEL_INPUTS: tuple[str, ...] = (*FEATURES, *RULES)
 GRAPH_MODEL_INPUTS: tuple[str, ...] = (*MODEL_INPUTS, *GRAPH_FEATURES)
 MODEL_FILE = "model.json"
-MONEY_SUFFIX = "_usd_equiv"  # an amount through fx_v1: its value never leaves the model
+MONEY_SUFFIX = "_usd_equiv"  # in a column name (also before a "_3d" suffix): an amount through fx_v1, its value never leaves the model
 DIGITS = 6  # contributions are rounded to this many decimals, so the text never wobbles
 NTHREAD = 4  # fixed, so a rerun on another machine builds and scores the same trees
+WINDOWS = (3, 5)  # the multi-day windows a model may take (multiday.py)
+
+
+def input_names(*, graph: bool = False, days: int | None = None) -> tuple[str, ...]:
+    """A model's inputs, in order: `MODEL_INPUTS`, then the graph features, then the
+    `days`-day account features."""
+    return (
+        *MODEL_INPUTS,
+        *(GRAPH_FEATURES if graph else ()),
+        *(multiday_columns(days) if days else ()),
+    )
+
+
+KNOWN_INPUTS = [
+    list(input_names(graph=g, days=d)) for g in (False, True) for d in (None, *WINDOWS)
+]
 
 
 def inputs(
-    part: pd.DataFrame, fx: dict[str, Decimal], *, graph: bool = False
+    part: pd.DataFrame,
+    fx: dict[str, Decimal],
+    *,
+    graph: bool = False,
+    days: int | None = None,
+    history: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """The `MODEL_INPUTS` of each transaction of `part` (whole windows), in `part`'s order:
-    the one place the features are built, for training and for replay. With `graph`, the
-    `GRAPH_MODEL_INPUTS`: the same columns, then the graph features."""
+    """`input_names(graph=, days=)` of each transaction of `part` (whole windows), in
+    `part`'s order: the one place the features are built, for training and for replay.
+    With `days`, the account features over the last `days` days (`multiday`): `history` holds
+    the rows of the days before `part`'s first, so one replay day gets the numbers training
+    got from the whole file."""
     usd = usd_amounts(part, fx)
     frames = [window_features(part, usd), velocity_rules(part, usd)]
     if graph:
         frames.append(graph_features(part))
-    return pd.concat(frames, axis=1)[
-        list(GRAPH_MODEL_INPUTS if graph else MODEL_INPUTS)
-    ]
+    if days:
+        frames.append(
+            multiday_features(
+                part,
+                usd,
+                days=days,
+                history=history,
+                history_usd=None if history is None else usd_amounts(history, fx),
+            )
+        )
+    return pd.concat(frames, axis=1)[list(input_names(graph=graph, days=days))]
 
 
 def save(booster: xgb.Booster, run_dir: Path) -> str:
@@ -68,10 +100,8 @@ def _read(path: Path, model_version: str) -> AmlModel:
     booster = xgb.Booster()
     booster.load_model(bytearray(path.read_bytes()))
     booster.set_param("nthread", str(NTHREAD))
-    if booster.feature_names not in (list(MODEL_INPUTS), list(GRAPH_MODEL_INPUTS)):
-        raise ValueError(
-            "the model's inputs are not MODEL_INPUTS or GRAPH_MODEL_INPUTS"
-        )
+    if booster.feature_names not in KNOWN_INPUTS:
+        raise ValueError("the model's inputs are not a known `input_names` list")
     return AmlModel(booster, model_version)
 
 
@@ -96,7 +126,12 @@ class AmlModel:
 
     @property
     def uses_graph(self) -> bool:
-        return self.names == GRAPH_MODEL_INPUTS
+        return GRAPH_FEATURES[0] in self.names
+
+    @property
+    def lookback_days(self) -> int | None:
+        """The multi-day window the model was trained with, or None (one day)."""
+        return next((d for d in WINDOWS if multiday_columns(d)[0] in self.names), None)
 
     def _matrix(self, x: pd.DataFrame) -> xgb.DMatrix:
         missing = [c for c in self.names if c not in x.columns]
@@ -133,7 +168,7 @@ class AmlModel:
                 FeatureContribution(
                     feature=self.names[j],
                     value=None
-                    if self.names[j].endswith(MONEY_SUFFIX)
+                    if MONEY_SUFFIX in self.names[j]
                     else round(float(values[i, j]), DIGITS),
                     shap=round(float(shap[i, j]), DIGITS),
                 )
