@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 from pydantic import ValidationError
 
-from ekyc.agent.llm import LLMInvalidOutput, LLMUnavailable, T
+from ekyc.agent.llm import LLMInvalidOutput, LLMUnavailable, T, Usage, report_usage
 
 _PROMPTS = Path(__file__).with_name("prompts")
 _MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -56,7 +56,17 @@ class GeminiLLM:
                 follow_redirects=False,
             )
             response.raise_for_status()
-            candidate = response.json()["candidates"][0]
+            body = response.json()
+            meta = body.get("usageMetadata") or {}
+            report_usage(
+                Usage(
+                    model=self._model,
+                    input_tokens=int(meta.get("promptTokenCount", 0)),
+                    output_tokens=int(meta.get("candidatesTokenCount", 0))
+                    + int(meta.get("thoughtsTokenCount", 0)),
+                )
+            )
+            candidate = body["candidates"][0]
             if candidate["finishReason"] != "STOP":
                 raise LLMUnavailable("Gemini did not complete the response")
             answer = "".join(

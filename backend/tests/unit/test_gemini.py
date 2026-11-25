@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import date
 from typing import Any
 
@@ -6,7 +7,7 @@ import httpx
 import pytest
 
 from ekyc.agent.gemini import GeminiLLM
-from ekyc.agent.llm import LLMInvalidOutput, LLMUnavailable
+from ekyc.agent.llm import LLMInvalidOutput, LLMUnavailable, ObservedLLM
 from ekyc.agent.onboarding.planner import PLANNER_PROMPT_ID, fallback_action, plan
 from ekyc.contracts.planner import PlannerAction
 from ekyc.service.onboarding import run_onboarding
@@ -165,3 +166,60 @@ def test_a_model_id_that_could_change_the_path_is_refused(model: str) -> None:
         llm = GeminiLLM(model=model, api_key="k", http=http)
         with pytest.raises(LLMUnavailable):
             llm.structured(prompt_id=PLANNER_PROMPT_ID, data={}, schema=PlannerAction)
+
+
+def test_gemini_usage_is_logged_with_tokens_and_cost(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    answer = {"action": "run_check", "target": "ocr", "user_message_key": "k"}
+
+    def fake_gemini(request: httpx.Request) -> httpx.Response:
+        del request
+        response = _response(json.dumps(answer))
+        body = response.json()
+        body["usageMetadata"] = {
+            "promptTokenCount": 1000,
+            "candidatesTokenCount": 200,
+            "thoughtsTokenCount": 100,
+        }
+        return httpx.Response(200, json=body)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http,
+        caplog.at_level(logging.INFO, logger="ekyc"),
+    ):
+        llm = ObservedLLM(
+            GeminiLLM(model="gemini-3.1-flash-lite", api_key="test-key", http=http)
+        )
+        llm.structured(
+            prompt_id=PLANNER_PROMPT_ID,
+            data={"completed": [], "remaining": ["ocr"]},
+            schema=PlannerAction,
+        )
+    (line,) = [json.loads(r.getMessage()) for r in caplog.records]
+    assert line["gen_ai.request.model"] == "gemini-3.1-flash-lite"
+    assert line["gen_ai.usage.input_tokens"] == 1000
+    assert line["gen_ai.usage.output_tokens"] == 300  # thinking is billed as output
+    assert line["cost_usd"] == pytest.approx((1000 * 0.25 + 300 * 1.50) / 1e6)
+
+
+def test_tokens_spent_on_an_invalid_answer_are_still_counted(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def fake_gemini(request: httpx.Request) -> httpx.Response:
+        del request
+        body = _response("not JSON").json()
+        body["usageMetadata"] = {"promptTokenCount": 10, "candidatesTokenCount": 5}
+        return httpx.Response(200, json=body)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http,
+        caplog.at_level(logging.INFO, logger="ekyc"),
+    ):
+        llm = ObservedLLM(GeminiLLM(model="unpriced-model", api_key="k", http=http))
+        with pytest.raises(LLMUnavailable):
+            llm.structured(prompt_id=PLANNER_PROMPT_ID, data={}, schema=PlannerAction)
+    (line,) = [json.loads(r.getMessage()) for r in caplog.records]
+    assert line["outcome"] == "fallback"
+    assert line["gen_ai.usage.input_tokens"] == 10
+    assert line["cost_usd"] is None  # an unpriced model is unknown, never free

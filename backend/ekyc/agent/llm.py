@@ -6,11 +6,15 @@ caller handles `LLMUnavailable` by falling back to a fixed, deterministic path, 
 system runs end to end with the LLM switched off (eval-plan S-6, ablation "LLM off").
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel
 
+from ekyc.agent.prices import cost_usd
 from ekyc.observe import observe
 
 T = TypeVar("T", bound=BaseModel)
@@ -58,6 +62,37 @@ def _input_is_allowed(prompt_id: str, data: Mapping[str, Any]) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class Usage:
+    """What one provider call used, as the provider reported it. `output_tokens` counts every
+    billed output token, thinking included."""
+
+    model: str
+    input_tokens: int
+    output_tokens: int
+
+
+_usage_sink: ContextVar[list[Usage] | None] = ContextVar("llm_usage_sink", default=None)
+
+
+def report_usage(usage: Usage) -> None:
+    """Called by an adapter once the provider answered, whether or not the answer is then
+    valid: the tokens were spent either way. Outside an `ObservedLLM` call it does nothing."""
+    sink = _usage_sink.get()
+    if sink is not None:
+        sink.append(usage)
+
+
+@contextmanager
+def _collect_usage() -> Iterator[list[Usage]]:
+    sink: list[Usage] = []
+    token = _usage_sink.set(sink)
+    try:
+        yield sink
+    finally:
+        _usage_sink.reset(token)
+
+
 class LLMUnavailable(Exception):
     """The LLM is off, failed, timed out or returned something that is not the schema."""
 
@@ -91,7 +126,8 @@ class DisabledLLM:
 
 class ObservedLLM:
     """Any `LLMClient`, with each call logged as `llm.call`: the prompt id, the schema, the
-    client, the outcome (`ok`, `fallback` or `blocked`) and the latency. Known prompt versions
+    client, the outcome (`ok`, `fallback` or `blocked`) and the latency, and, when the provider
+    answered, the model, the input and output tokens and the cost in USD. Known prompt versions
     also reject fields outside their input allow-list. Never the data sent or the answer
     (eval-plan S-10). The service layer wraps every client it hands the agent in one."""
 
@@ -111,14 +147,24 @@ class ObservedLLM:
             if not _input_is_allowed(prompt_id, data):
                 o.note(outcome="blocked")
                 raise LLMUnavailable("LLM input blocked")
-            try:
-                answer = self.inner.structured(
-                    prompt_id=prompt_id, data=data, schema=schema
+            with _collect_usage() as used:
+                try:
+                    answer = self.inner.structured(
+                        prompt_id=prompt_id, data=data, schema=schema
+                    )
+                    o.note(outcome="ok")
+                except LLMUnavailable as e:  # expected: the caller falls back
+                    o.note(outcome="fallback")
+                    failed = e
+            for u in used:  # one provider call per structured call
+                o.note(
+                    **{
+                        "gen_ai.request.model": u.model,
+                        "gen_ai.usage.input_tokens": u.input_tokens,
+                        "gen_ai.usage.output_tokens": u.output_tokens,
+                        "cost_usd": cost_usd(u.model, u.input_tokens, u.output_tokens),
+                    }
                 )
-                o.note(outcome="ok")
-            except LLMUnavailable as e:  # expected: the caller falls back
-                o.note(outcome="fallback")
-                failed = e
         if failed is not None:
             raise failed
         return answer
