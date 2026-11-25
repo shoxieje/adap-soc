@@ -34,8 +34,18 @@ def make_bin_edges(
     arr = _finite_1d(baseline)
     if arr.size == 0 or bins < 2:
         return []
-    quantiles = np.linspace(0.0, 1.0, bins + 1)[1:-1]
-    edges = np.unique(np.quantile(arr, quantiles))
+    lo = float(arr.min()) + 0.0
+    if float(np.count_nonzero(arr == lo)) / arr.size >= 1.0 / bins:
+        edge0 = np.array([np.nextafter(lo, np.inf)], dtype="float64")
+        above = arr[arr > lo]
+        if above.size > 0 and bins > 2:
+            tail_q = np.linspace(0.0, 1.0, bins)[1:-1]
+            edges = np.unique(np.concatenate((edge0, np.quantile(above, tail_q))))
+        else:
+            edges = edge0
+    else:
+        quantiles = np.linspace(0.0, 1.0, bins + 1)[1:-1]
+        edges = np.unique(np.quantile(arr, quantiles))
     return [float(x) for x in edges.tolist() if np.isfinite(x)]
 
 

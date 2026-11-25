@@ -88,13 +88,19 @@ def _label(feature: str) -> FeatureLabel:
         ) from None
 
 
-def _reason(terms: list[FeatureContribution], *, hit: bool = False) -> Reason:
-    """One reason from the terms (at least one) of one `reason_code`. `hit`: the alert's
-    `velocity_rule_hits` has this rule."""
-    main = max(terms, key=lambda t: abs(t.shap))
-    label = _label(main.feature)
+ZERO_SHAP = 1e-6
+
+
+def _reason(terms: list[FeatureContribution], *, hit: bool = False) -> Reason | None:
+    """One reason from the terms (at least one) of one `reason_code`, or None if the group
+    cancels below `ZERO_SHAP`. `hit`: the alert's `velocity_rule_hits` has this rule."""
     total = sum(t.shap for t in terms)
+    if abs(total) < ZERO_SHAP:
+        return None
     direction: Direction = "increase" if total > 0 else "decrease"
+    same_sign = [t for t in terms if (t.shap > 0) == (total > 0)]
+    main = max(same_sign, key=lambda t: abs(t.shap))
+    label = _label(main.feature)
     merged = " " + MERGED.format(n=len(terms)) if len(terms) > 1 else ""
     return Reason(
         reason_code=label.reason_code,
@@ -147,8 +153,10 @@ def reasons(
     rules = []
     for rule in hits:
         terms = by_code.pop(rule, [])
-        rules.append(_reason(terms, hit=True) if terms else _rule_only(rule))
-    rest = [_reason(terms) for terms in by_code.values()]
+        active = [t for t in terms if t.value is not None and t.value >= 0.5]
+        reason = _reason(active, hit=True) if active else None
+        rules.append(reason if reason is not None else _rule_only(rule))
+    rest = [r for terms in by_code.values() if (r := _reason(terms)) is not None]
     rest.sort(key=lambda r: -abs(r.shap or 0.0))  # stable: ties keep the SHAP order
     return [*rules, *rest[:k]]
 

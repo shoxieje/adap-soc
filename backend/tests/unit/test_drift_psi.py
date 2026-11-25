@@ -80,3 +80,14 @@ def test_constant_and_empty_inputs_never_produce_nan() -> None:
     assert compute_psi([], []) == 0.0
     assert compute_psi([0.5, 0.5, 0.5], [0.5, 0.5]) == 0.0
     assert math.isfinite(compute_psi([0.5] * 20, [0.9] * 20))
+
+
+def test_zero_inflated_feature_detects_shift_and_scores_zero_when_unchanged() -> None:
+    rng = np.random.default_rng(7)
+    baseline = np.concatenate([np.zeros(950), rng.uniform(1.0, 10.0, size=50)])
+    shifted = np.concatenate([np.zeros(500), rng.uniform(1.0, 10.0, size=500)])
+    unchanged = np.concatenate([np.zeros(950), rng.uniform(1.0, 10.0, size=50)])
+
+    assert compute_psi(baseline, shifted) > PSI_FLAG_THRESHOLD
+    assert math.isclose(compute_psi(baseline, baseline), 0.0, abs_tol=1e-12)
+    assert compute_psi(baseline, unchanged) < 0.05

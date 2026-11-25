@@ -36,6 +36,7 @@ GRAPH_MODEL_INPUTS: tuple[str, ...] = (*MODEL_INPUTS, *GRAPH_FEATURES)
 MODEL_FILE = "model.json"
 MONEY_SUFFIX = "_usd_equiv"  # an amount through fx_v1: its value never leaves the model
 DIGITS = 6  # contributions are rounded to this many decimals, so the text never wobbles
+NTHREAD = 4  # fixed, so a rerun on another machine builds and scores the same trees
 
 
 def inputs(
@@ -66,6 +67,7 @@ def _read(path: Path, model_version: str) -> AmlModel:
     """The loader `pinned` hands `PinnedModel`: any failure here is MODEL_UNREADABLE."""
     booster = xgb.Booster()
     booster.load_model(bytearray(path.read_bytes()))
+    booster.set_param("nthread", str(NTHREAD))
     if booster.feature_names not in (list(MODEL_INPUTS), list(GRAPH_MODEL_INPUTS)):
         raise ValueError(
             "the model's inputs are not MODEL_INPUTS or GRAPH_MODEL_INPUTS"
@@ -101,8 +103,10 @@ class AmlModel:
         if missing:
             raise ValueError(f"missing inputs: {', '.join(missing)}")
         values = x[list(self.names)].to_numpy("float32")
-        if np.isnan(values).any():
-            raise ValueError("NaN in the inputs: a feature is never missing")
+        if not np.isfinite(values).all():
+            raise ValueError(
+                "non-finite value (NaN or inf) in the inputs: a feature is never missing or infinite"
+            )
         return xgb.DMatrix(values, feature_names=list(self.names))
 
     def score(self, x: pd.DataFrame) -> npt.NDArray[np.float64]:

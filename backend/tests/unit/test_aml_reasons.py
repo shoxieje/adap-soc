@@ -15,7 +15,7 @@ from ekyc.contracts.alert import (
     FeatureContribution,
     TransactionExplanation,
 )
-from ekyc.risk.aml.labels import CODES, HIDDEN, LABELS
+from ekyc.risk.aml.labels import CODES, EFFECT_RULE_NO_SHAP, HIDDEN, LABELS
 from ekyc.risk.aml.model import MODEL_INPUTS
 from ekyc.risk.aml.reasons import UnknownFeature, reasons
 from ekyc.risk.replay.window import score_window
@@ -177,6 +177,66 @@ def test_a_term_of_zero_is_left_out() -> None:
     out = reasons(txn(term("from_fan_out", 2.0, 0.0), term("from_fan_in", 1.0, 0.5)))
 
     assert [r.reason_code for r in out] == ["FAN_IN_COUNTERPARTIES"]
+
+
+def test_a_merged_group_whose_shap_cancels_to_zero_is_dropped() -> None:
+    out = reasons(
+        txn(
+            term("from_n_currencies", 5.0, 0.5),
+            term("to_n_currencies", 1.0, -0.5),
+            term("from_out_degree", 3.0, 0.25),
+            term("to_in_degree", 2.0, -0.25 + 5e-7),
+            term("payment_format_ach", 1.0, 1.0),
+        )
+    )
+
+    assert [r.reason_code for r in out] == ["PAYMENT_FORMAT"]
+
+
+def test_a_merged_group_picks_main_matching_the_groups_direction() -> None:
+    up = reasons(
+        txn(
+            term("from_out_degree", 10.0, -0.8),
+            term("to_in_degree", 5.0, 0.5),
+            term("from_n_txns", 20.0, 0.4),
+        )
+    )
+    assert len(up) == 1
+    assert (up[0].direction, up[0].shap) == ("increase", 0.1)
+    assert (up[0].label, up[0].value) == (LABELS["to_in_degree"].label, "5")
+    assert LABELS["to_in_degree"].description in up[0].text
+
+    down = reasons(
+        txn(
+            term("from_out_degree", 10.0, 0.8),
+            term("to_in_degree", 5.0, -0.5),
+            term("from_n_txns", 20.0, -0.4),
+        )
+    )
+    assert len(down) == 1
+    assert (down[0].direction, down[0].shap) == ("decrease", -0.1)
+    assert (down[0].label, down[0].value) == (LABELS["to_in_degree"].label, "5")
+    assert LABELS["to_in_degree"].description in down[0].text
+
+
+def test_a_rule_hit_on_another_transaction_uses_the_rule_only_reason() -> None:
+    out = reasons(
+        txn(
+            term("BURST_OUT", 0.0, -0.3),
+            term("payment_format_ach", 1.0, 2.0),
+        ),
+        velocity_rule_hits=["BURST_OUT"],
+    )
+
+    assert [r.reason_code for r in out] == ["BURST_OUT", "PAYMENT_FORMAT"]
+    rule = out[0]
+    assert (rule.is_rule, rule.value, rule.direction, rule.shap) == (
+        True,
+        "kích hoạt",
+        "increase",
+        None,
+    )
+    assert EFFECT_RULE_NO_SHAP in rule.text
 
 
 def test_a_column_with_no_label_is_an_error_not_a_gap() -> None:

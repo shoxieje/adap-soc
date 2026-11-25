@@ -129,6 +129,14 @@ def test_a_saved_model_loads_only_as_the_pinned_file_and_scores_like_the_booster
     assert scores == pytest.approx(want, rel=1e-6)
 
 
+def test_a_loaded_model_fixes_nthread_to_four(tmp_path: Path) -> None:
+    booster, *_ = _fit()
+    sha = save(booster, tmp_path / "aml-1" / "r01")
+    model = _load(tmp_path, sha)
+    config = json.loads(model.booster.save_config())
+    assert int(config["learner"]["generic_param"]["nthread"]) == 4
+
+
 def test_the_shap_terms_and_the_bias_add_up_to_the_models_margin(
     tmp_path: Path,
 ) -> None:
@@ -216,6 +224,17 @@ def test_scoring_needs_every_input_and_never_a_nan(tmp_path: Path) -> None:
         model.score(nan)
     shuffled = x_val.iloc[:3][list(reversed(MODEL_INPUTS))]
     assert model.score(shuffled) == pytest.approx(model.score(x_val.iloc[:3]))
+
+
+def test_scoring_rejects_non_finite_inputs(tmp_path: Path) -> None:
+    booster, _, x_val, _ = _fit()
+    sha = save(booster, tmp_path / "aml-1" / "r01")
+    model = _load(tmp_path, sha)
+    for bad in (np.inf, -np.inf):
+        frame = x_val.iloc[:2].copy()
+        frame.iloc[0, 3] = bad
+        with pytest.raises(ValueError, match="non-finite"):
+            model.score(frame)
 
 
 FX = {"US Dollar": Decimal("1"), "Euro": Decimal("0.8534")}

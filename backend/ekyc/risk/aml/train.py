@@ -22,7 +22,7 @@ import xgboost as xgb
 
 from ekyc.risk.aml.data import Part, load_hismall, load_manifest, rows_in
 from ekyc.risk.aml.fx import fx_sha256, load_fx
-from ekyc.risk.aml.model import MODEL_FILE, inputs, pinned, save
+from ekyc.risk.aml.model import MODEL_FILE, NTHREAD, inputs, pinned, save
 from ekyc.risk.aml.split import SOURCE
 from ekyc.timing import Timer
 from ekyc.weights import weights_dir
@@ -31,7 +31,6 @@ FloatArray = npt.NDArray[np.float64]
 MODEL_ID = "aml-1"
 FALSE_ALARM_RATE = 0.001  # the T1 operating point: validation false-alarm rate 0.1%
 SEED = 20260101
-NTHREAD = 4  # fixed, so a rerun on another machine builds the same trees
 EARLY_STOPPING_ROUNDS = 30
 PARAMS = {
     "objective": "binary:logistic",
