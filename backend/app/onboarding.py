@@ -29,6 +29,7 @@ from psycopg.rows import dict_row
 from sqlalchemy import update
 from sqlmodel import Session, col, select
 
+from app.bank import open_account
 from app.check_runs import CommittingCheckRunRecorder
 from app.core.config import settings
 from app.core.db import engine
@@ -284,6 +285,8 @@ def finish(case_id: str) -> OnboardingSession:
             decision_id = SqlDecisionStore(session).record(result, trace_id=trace_id)
             s.status = APPROVED if result.outcome == "GREEN" else IN_REVIEW
             s.retake_hint = None
+            if s.status == APPROVED:
+                open_account(session, s.owner_id)
             if s.status == IN_REVIEW:
                 SqlCaseStore(session).open_for_applicant(
                     case_id=case_id,

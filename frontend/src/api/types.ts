@@ -92,7 +92,8 @@ export interface Account {
   id: string
   number: string
   holder: string
-  balance: number // VND
+  /** VND; the mock's only: the IBM AML data has no balances. */
+  balance?: number
   status: "active" | "locked"
   opened_at: string
 }
@@ -111,7 +112,8 @@ export interface Transaction {
 
 /** A transaction as its owner sees it. */
 export interface MyTransaction extends Transaction {
-  direction: "in" | "out"
+  /** "self": the account paid itself, as IBM AML books a currency change. */
+  direction: "in" | "out" | "self"
   counterparty: string
 }
 
@@ -188,7 +190,9 @@ export interface AccountSummary {
   id: string
   number: string
   holder: string
-  balance: number
+  /** The mock's only, as on `Account`. */
+  balance?: number
+  email?: string | null
   status: "active" | "locked"
   opened_at: string
   max_score: number | null

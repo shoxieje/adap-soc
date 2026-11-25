@@ -19,9 +19,9 @@ export const vndShort = (n: number) =>
       ? `${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`
       : `${Math.round(n / 1e3)} k`
 
-/** "0123456789" → "0123 456 789" */
+/** "0123456789" → "0123 456 789"; an IBM AML id ("001/800042CB0") stays as it is. */
 export const accountNumber = (n: string) =>
-  n.replace(/(\d{4})(\d{3})(\d+)/, "$1 $2 $3")
+  n.includes("/") ? n : n.replace(/(\d{4})(\d{3})(\d+)/, "$1 $2 $3")
 
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("vi-VN", {

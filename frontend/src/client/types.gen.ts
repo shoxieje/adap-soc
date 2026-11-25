@@ -5,6 +5,79 @@ export type ClientOptions = {
 };
 
 /**
+ * AccountDetail
+ */
+export type AccountDetail = {
+    account: AccountSummary;
+    /**
+     * Transactions
+     */
+    transactions: Array<BankTransactionOut>;
+    /**
+     * Alerts
+     */
+    alerts: Array<string>;
+    /**
+     * Holders
+     */
+    holders: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * AccountSummary
+ */
+export type AccountSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Holder
+     */
+    holder: string;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Status
+     */
+    status: 'active' | 'locked';
+    /**
+     * Opened At
+     */
+    opened_at: string | null;
+    /**
+     * Max Score
+     */
+    max_score: number | null;
+    /**
+     * Open Alerts
+     */
+    open_alerts: number;
+    /**
+     * Txn Count
+     */
+    txn_count: number;
+};
+
+/**
+ * AccountsPage
+ */
+export type AccountsPage = {
+    /**
+     * Items
+     */
+    items: Array<AccountSummary>;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * AdvanceQueued
  */
 export type AdvanceQueued = {
@@ -86,6 +159,48 @@ export type Alert = {
      * Error Reasons
      */
     error_reasons?: Array<string>;
+};
+
+/**
+ * BankTransactionOut
+ */
+export type BankTransactionOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * From Account
+     */
+    from_account: string;
+    /**
+     * To Account
+     */
+    to_account: string;
+    /**
+     * Amount Paid
+     */
+    amount_paid: string;
+    /**
+     * Payment Currency
+     */
+    payment_currency: string;
+    /**
+     * Amount Received
+     */
+    amount_received: string;
+    /**
+     * Receiving Currency
+     */
+    receiving_currency: string;
+    /**
+     * Format
+     */
+    format: string;
 };
 
 /**
@@ -666,6 +781,78 @@ export type Message = {
      * Message
      */
     message: string;
+};
+
+/**
+ * MyAccount
+ */
+export type MyAccount = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Holder
+     */
+    holder: string;
+    /**
+     * Status
+     */
+    status: 'active' | 'locked';
+    /**
+     * Opened At
+     */
+    opened_at: string | null;
+};
+
+/**
+ * MyTransaction
+ */
+export type MyTransaction = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * From Account
+     */
+    from_account: string;
+    /**
+     * To Account
+     */
+    to_account: string;
+    /**
+     * Amount Paid
+     */
+    amount_paid: string;
+    /**
+     * Payment Currency
+     */
+    payment_currency: string;
+    /**
+     * Amount Received
+     */
+    amount_received: string;
+    /**
+     * Receiving Currency
+     */
+    receiving_currency: string;
+    /**
+     * Format
+     */
+    format: string;
+    /**
+     * Direction
+     */
+    direction: 'in' | 'out' | 'self';
+    /**
+     * Counterparty
+     */
+    counterparty: string;
 };
 
 /**
@@ -2125,6 +2312,122 @@ export type reviewStreamLiveReviewResponses = {
      */
     200: unknown;
 };
+
+export type bankReadMyAccountData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/account';
+};
+
+export type bankReadMyAccountResponses = {
+    /**
+     * Response Bank-Read My Account
+     *
+     * Successful Response
+     */
+    200: MyAccount | null;
+};
+
+export type bankReadMyAccountResponse = bankReadMyAccountResponses[keyof bankReadMyAccountResponses];
+
+export type bankReadMyTransactionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/transactions';
+};
+
+export type bankReadMyTransactionsResponses = {
+    /**
+     * Response Bank-Read My Transactions
+     *
+     * Successful Response
+     */
+    200: Array<MyTransaction>;
+};
+
+export type bankReadMyTransactionsResponse = bankReadMyTransactionsResponses[keyof bankReadMyTransactionsResponses];
+
+export type bankReadAccountsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         */
+        q?: string;
+        /**
+         * Status
+         */
+        status?: 'all' | 'alert' | 'locked' | 'active';
+        /**
+         * Sort
+         */
+        sort?: string;
+        /**
+         * Dir
+         */
+        dir?: 'asc' | 'desc';
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/aml/accounts';
+};
+
+export type bankReadAccountsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type bankReadAccountsError = bankReadAccountsErrors[keyof bankReadAccountsErrors];
+
+export type bankReadAccountsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AccountsPage;
+};
+
+export type bankReadAccountsResponse = bankReadAccountsResponses[keyof bankReadAccountsResponses];
+
+export type bankReadAccountData = {
+    body?: never;
+    path: {
+        /**
+         * Account Id
+         */
+        account_id: string;
+    };
+    query?: never;
+    url: '/api/v1/aml/accounts/{account_id}';
+};
+
+export type bankReadAccountErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type bankReadAccountError = bankReadAccountErrors[keyof bankReadAccountErrors];
+
+export type bankReadAccountResponses = {
+    /**
+     * Successful Response
+     */
+    200: AccountDetail;
+};
+
+export type bankReadAccountResponse = bankReadAccountResponses[keyof bankReadAccountResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

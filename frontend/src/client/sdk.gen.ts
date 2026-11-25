@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, casesClaimData, casesClaimErrors, casesClaimResponses, casesDecideData, casesDecideErrors, casesDecideResponses, casesReadCaseData, casesReadCaseErrors, casesReadCaseImagesData, casesReadCaseImagesErrors, casesReadCaseImagesResponses, casesReadCaseResponses, casesReadQueueData, casesReadQueueErrors, casesReadQueueResponses, demoListSamplesData, demoListSamplesResponses, demoUseSampleData, demoUseSampleErrors, demoUseSampleResponses, imagesReadImageData, imagesReadImageErrors, imagesReadImageResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, onboardingReadSessionData, onboardingReadSessionErrors, onboardingReadSessionResponses, onboardingRetakeCardData, onboardingRetakeCardErrors, onboardingRetakeCardResponses, onboardingSubmitData, onboardingSubmitErrors, onboardingSubmitResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, reviewCreateLiveTokenData, reviewCreateLiveTokenResponses, reviewReadLiveReviewData, reviewReadLiveReviewResponses, reviewStreamLiveReviewData, reviewStreamLiveReviewErrors, reviewStreamLiveReviewResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersEraseMeData, usersEraseMeErrors, usersEraseMeResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { bankReadAccountData, bankReadAccountErrors, bankReadAccountResponses, bankReadAccountsData, bankReadAccountsErrors, bankReadAccountsResponses, bankReadMyAccountData, bankReadMyAccountResponses, bankReadMyTransactionsData, bankReadMyTransactionsResponses, capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, casesClaimData, casesClaimErrors, casesClaimResponses, casesDecideData, casesDecideErrors, casesDecideResponses, casesReadCaseData, casesReadCaseErrors, casesReadCaseImagesData, casesReadCaseImagesErrors, casesReadCaseImagesResponses, casesReadCaseResponses, casesReadQueueData, casesReadQueueErrors, casesReadQueueResponses, demoListSamplesData, demoListSamplesResponses, demoUseSampleData, demoUseSampleErrors, demoUseSampleResponses, imagesReadImageData, imagesReadImageErrors, imagesReadImageResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, onboardingReadSessionData, onboardingReadSessionErrors, onboardingReadSessionResponses, onboardingRetakeCardData, onboardingRetakeCardErrors, onboardingRetakeCardResponses, onboardingSubmitData, onboardingSubmitErrors, onboardingSubmitResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, reviewCreateLiveTokenData, reviewCreateLiveTokenResponses, reviewReadLiveReviewData, reviewReadLiveReviewResponses, reviewStreamLiveReviewData, reviewStreamLiveReviewErrors, reviewStreamLiveReviewResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersEraseMeData, usersEraseMeErrors, usersEraseMeResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -601,6 +601,67 @@ export class ReviewService {
         return (options?.client ?? client).get<reviewStreamLiveReviewResponses, reviewStreamLiveReviewErrors, ThrowOnError>({
             responseType: 'json',
             url: '/api/v1/review/live/stream',
+            ...options
+        });
+    }
+}
+
+export class BankService {
+    /**
+     * Read My Account
+     *
+     * The caller's account, or null while they have none (not approved, or being opened).
+     */
+    public static readMyAccount<ThrowOnError extends boolean = true>(options?: Options<bankReadMyAccountData, ThrowOnError>) {
+        return (options?.client ?? client).get<bankReadMyAccountResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/me/account',
+            ...options
+        });
+    }
+    
+    /**
+     * Read My Transactions
+     *
+     * The caller's newest transactions, up to what the bank has seen; empty without an
+     * account.
+     */
+    public static readMyTransactions<ThrowOnError extends boolean = true>(options?: Options<bankReadMyTransactionsData, ThrowOnError>) {
+        return (options?.client ?? client).get<bankReadMyTransactionsResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/me/transactions',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Accounts
+     *
+     * Every account, one page at a time. `q` finds a holder, an email or an account id;
+     * sorting is by the highest alert score unless `holder` or `opened_at` is asked.
+     */
+    public static readAccounts<ThrowOnError extends boolean = true>(options?: Options<bankReadAccountsData, ThrowOnError>) {
+        return (options?.client ?? client).get<bankReadAccountsResponses, bankReadAccountsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/aml/accounts',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Account
+     *
+     * One account: its newest transactions up to what the bank has seen, its alert cases,
+     * and the holders of every account on the page.
+     */
+    public static readAccount<ThrowOnError extends boolean = true>(options: Options<bankReadAccountData, ThrowOnError>) {
+        return (options.client ?? client).get<bankReadAccountResponses, bankReadAccountErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/aml/accounts/{account_id}',
             ...options
         });
     }

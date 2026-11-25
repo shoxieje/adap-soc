@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router"
 import {
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowUpRight,
   CircleCheck,
   Clock,
@@ -26,7 +27,7 @@ import { TransferDialog } from "@/components/Home/TransferDialog"
 import { SamplePicker } from "@/components/Onboarding/SamplePicker"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { accountNumber, day, time, vnd } from "@/lib/format"
+import { accountNumber, day, money, time, vnd } from "@/lib/format"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -45,8 +46,11 @@ function Home() {
     queryKey: ["myApplication"],
     queryFn: getMyApplication,
   })
+  // A customer with an account (approved here, or a bank customer from before) sees it.
+  const account = useQuery({ queryKey: ["myAccount"], queryFn: getMyAccount })
 
-  if (app.isPending)
+  if (account.data) return <Verified />
+  if (app.isPending || account.isPending)
     return (
       <Column>
         <Skeleton className="h-40" />
@@ -205,11 +209,10 @@ function Verified() {
       {locked && (
         <div className="flex flex-col gap-3 rounded-md border border-foreground px-4 py-4">
           <p className="flex items-center gap-2 font-medium">
-            <Lock className="size-4" /> Tài khoản đang tạm khoá
+            <Lock className="size-4" /> Tài khoản tạm thời bị hạn chế
           </p>
           <p className="text-sm text-muted-foreground">
-            Chúng tôi cần kiểm tra một số giao dịch gần đây. Trong thời gian này
-            bạn chưa chuyển tiền được. Gọi cho chúng tôi để được hỗ trợ.
+            Bạn chưa chuyển tiền được. Gọi cho chúng tôi để được hỗ trợ.
           </p>
           <Contact />
         </div>
@@ -235,18 +238,22 @@ function AccountCard({ acc }: { acc: Account }) {
         </div>
         <span className="text-sm text-muted-foreground">{acc.holder}</span>
       </div>
-      <div className="flex flex-col gap-0.5">
-        <span className="text-sm text-muted-foreground">Số dư</span>
-        <span
-          className={cn(
-            "text-3xl font-semibold tabular-nums tracking-tight",
-            locked && "text-muted-foreground",
-          )}
-        >
-          {vnd(acc.balance)}
-        </span>
-      </div>
-      <TransferDialog balance={acc.balance} disabled={locked} />
+      {acc.balance !== undefined && (
+        <>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-sm text-muted-foreground">Số dư</span>
+            <span
+              className={cn(
+                "text-3xl font-semibold tabular-nums tracking-tight",
+                locked && "text-muted-foreground",
+              )}
+            >
+              {vnd(acc.balance)}
+            </span>
+          </div>
+          <TransferDialog balance={acc.balance} disabled={locked} />
+        </>
+      )}
     </section>
   )
 }
@@ -283,7 +290,9 @@ function TransactionList({ items }: { items: MyTransaction[] | undefined }) {
             {g.items.map((t) => (
               <li key={t.id} className="flex items-center gap-3 py-3">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full border">
-                  {t.direction === "in" ? (
+                  {t.direction === "self" ? (
+                    <ArrowLeftRight className="size-4" />
+                  ) : t.direction === "in" ? (
                     <ArrowDownLeft className="size-4" />
                   ) : (
                     <ArrowUpRight className="size-4" />
@@ -291,7 +300,7 @@ function TransactionList({ items }: { items: MyTransaction[] | undefined }) {
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-medium">
-                    {t.counterparty}
+                    {t.direction === "self" ? "Tự chuyển" : t.counterparty}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">
                     {time(t.at)}
@@ -301,11 +310,15 @@ function TransactionList({ items }: { items: MyTransaction[] | undefined }) {
                 <span
                   className={cn(
                     "text-sm font-medium tabular-nums",
-                    t.direction === "out" && "text-muted-foreground",
+                    t.direction !== "in" && "text-muted-foreground",
                   )}
                 >
-                  {t.direction === "in" ? "+" : "−"}
-                  {vnd(t.amount)}
+                  {t.direction === "in"
+                    ? "+"
+                    : t.direction === "out"
+                      ? "−"
+                      : ""}
+                  {money(t.amount, t.currency)}
                 </span>
               </li>
             ))}

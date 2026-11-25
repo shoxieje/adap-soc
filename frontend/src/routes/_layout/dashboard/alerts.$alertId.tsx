@@ -232,7 +232,7 @@ function Header({ a }: { a: AmlAlert }) {
         >
           {accountNumber(a.account.number)}
         </Link>
-        {MOCK && <span>Số dư {vnd(a.account.balance)}</span>}
+        {MOCK && <span>Số dư {vnd(a.account.balance ?? 0)}</span>}
         <span>{dateTime(a.opened_at)}</span>
         <span>Ngưỡng cảnh báo {a.threshold.toFixed(2)}</span>
       </p>

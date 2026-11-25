@@ -6,8 +6,11 @@
 import { AxiosError } from "axios"
 
 import {
+  type AccountSummary as ApiAccountSummary,
   type Decision as ApiDecision,
   type QueueItem as ApiQueueItem,
+  BankService,
+  type BankTransactionOut,
   type CasePage,
   CasesService,
   OnboardingService,
@@ -17,14 +20,18 @@ import { client } from "@/client/client.gen"
 import { sendOnce } from "@/lib/idempotent"
 import { TOKEN } from "@/lib/role"
 import type {
+  Account,
+  AccountSummary,
   AlertAction,
   AmlAlert,
   CardField,
   CaseImage,
   CheckResult,
   Decision,
+  Page as ListPage,
   LiveSession,
   MyApplication,
+  MyTransaction,
   Outcome,
   QueueItem,
   ReviewAction,
@@ -533,4 +540,103 @@ export async function pickSample(id: string): Promise<MyApplication> {
   )
   saveDraft({ ...data })
   return submitApplication()
+}
+
+// ------------------------------------------------------------------ the bank
+
+/** IBM AML payment formats, in the words a Vietnamese bank customer uses. */
+const FORMAT: Record<string, string> = {
+  ACH: "Chuyển khoản",
+  Wire: "Điện chuyển tiền",
+  Cheque: "Séc",
+  "Credit Card": "Thẻ tín dụng",
+  Cash: "Tiền mặt",
+  Reinvestment: "Tái đầu tư",
+  Bitcoin: "Bitcoin",
+}
+const CHANNEL: Record<string, Transaction["channel"]> = {
+  "Credit Card": "card",
+  Cash: "deposit",
+}
+
+function bankTransaction(t: BankTransactionOut): Transaction {
+  return {
+    id: t.id,
+    at: t.at,
+    from: t.from_account,
+    to: t.to_account,
+    amount: Number(t.amount_paid),
+    currency: currencyCode(t.payment_currency),
+    channel: CHANNEL[t.format] ?? "transfer",
+    note: FORMAT[t.format] ?? t.format,
+  }
+}
+
+export async function getMyAccount(): Promise<Account | null> {
+  // the generated client turns a null body into {}: no id, no account
+  const a = (await BankService.readMyAccount()).data
+  if (!a?.id) return null
+  return {
+    id: a.id,
+    number: a.id,
+    holder: a.holder,
+    status: a.status,
+    opened_at: a.opened_at ?? "",
+  }
+}
+
+export async function getMyTransactions(): Promise<MyTransaction[]> {
+  const rows = (await BankService.readMyTransactions()).data
+  return rows.map((t) => {
+    const inbound = t.direction !== "out"
+    return {
+      ...bankTransaction(t),
+      // what reached or left this account, in its own currency
+      amount: Number(inbound ? t.amount_received : t.amount_paid),
+      currency: currencyCode(
+        inbound ? t.receiving_currency : t.payment_currency,
+      ),
+      direction: t.direction,
+      counterparty: t.counterparty,
+    }
+  })
+}
+
+const summary = (a: ApiAccountSummary): AccountSummary => ({
+  id: a.id,
+  number: a.id,
+  holder: a.holder,
+  email: a.email,
+  status: a.status,
+  opened_at: a.opened_at ?? "",
+  max_score: a.max_score ?? null,
+  open_alerts: a.open_alerts,
+  txn_count: a.txn_count,
+})
+
+export async function getAccounts(query: {
+  q?: string
+  status?: "all" | "active" | "locked" | "alert"
+  sort?: string
+  dir?: "asc" | "desc"
+  offset?: number
+  limit?: number
+}): Promise<ListPage<AccountSummary>> {
+  const page = (await BankService.readAccounts({ query })).data
+  return { items: page.items.map(summary), total: page.total }
+}
+
+export async function getAccount(id: string) {
+  const d = (await BankService.readAccount({ path: { account_id: id } })).data
+  return {
+    account: summary(d.account),
+    transactions: d.transactions.map(bankTransaction),
+    alerts: d.alerts,
+    names: Object.fromEntries(
+      Object.entries(d.holders).map(([acc, holder]) => [
+        acc,
+        { holder, number: acc },
+      ]),
+    ),
+  }
 }

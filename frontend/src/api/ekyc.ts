@@ -65,11 +65,12 @@ export const pickSample = (id: string) =>
 /** The real API keeps each capture by id until the three are sent together. */
 export const rememberCapture = MOCK ? () => {} : real.rememberCapture
 
-// The bank account itself is the mock's only: the real API stops at the onboarding decision.
-export const getMyAccount = async () =>
-  MOCK ? get<Account | null>("/api/v1/me/account") : null
-export const getMyTransactions = async () =>
-  MOCK ? get<MyTransaction[]>("/api/v1/me/transactions") : []
+export const getMyAccount = () =>
+  MOCK ? get<Account | null>("/api/v1/me/account") : real.getMyAccount()
+export const getMyTransactions = () =>
+  MOCK
+    ? get<MyTransaction[]>("/api/v1/me/transactions")
+    : real.getMyTransactions()
 export const transfer = (body: { to: string; amount: number; note: string }) =>
   write<MyTransaction>("post", "/api/v1/me/transfers", body)
 export const findPayee = (number: string) =>
@@ -110,15 +111,29 @@ export interface AccountQuery {
   status?: "all" | "active" | "locked" | "alert"
   sort?: keyof AccountSummary
   dir?: "asc" | "desc"
+  offset?: number
+  limit?: number
 }
 export const getAccounts = (query: AccountQuery) =>
-  get<Page<AccountSummary>>("/api/v1/aml/accounts", query)
-export const getAccount = (id: string) =>
-  get<{
-    account: AccountSummary
-    transactions: Transaction[]
-    alerts: string[]
-  }>(`/api/v1/aml/accounts/${id}`)
+  MOCK
+    ? get<Page<AccountSummary>>("/api/v1/aml/accounts", query)
+    : real.getAccounts(query)
+/** One account; the real API also names the holder of every account on it. */
+export const getAccount = (
+  id: string,
+): Promise<{
+  account: AccountSummary
+  transactions: Transaction[]
+  alerts: string[]
+  names?: Names
+}> =>
+  MOCK
+    ? get<{
+        account: AccountSummary
+        transactions: Transaction[]
+        alerts: string[]
+      }>(`/api/v1/aml/accounts/${id}`)
+    : real.getAccount(id)
 export const unlockAccount = (id: string) =>
   write<AccountSummary>("post", `/api/v1/aml/accounts/${id}/unlock`)
 

@@ -27,10 +27,10 @@ export function TopBar() {
       : [
           { to: "/dashboard", label: "Hàng chờ" },
           { to: "/live", label: "Trực tiếp" },
-          // Accounts, transactions, the network and the log have no API yet: mock only.
+          { to: "/accounts", label: "Tài khoản" },
+          // Transactions, the network and the log have no API yet: mock only.
           ...(MOCK
             ? ([
-                { to: "/accounts", label: "Tài khoản" },
                 { to: "/transactions", label: "Giao dịch" },
                 { to: "/network", label: "Mạng lưới" },
                 { to: "/log", label: "Nhật ký" },

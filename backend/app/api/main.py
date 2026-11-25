@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.routes import (
+    bank,
     captures,
     cases,
     demo,
@@ -26,6 +27,7 @@ api_router.include_router(cases.router)
 api_router.include_router(demo.router)
 api_router.include_router(onboarding.router)
 api_router.include_router(review_live.router)
+api_router.include_router(bank.router)
 
 
 if settings.FASTAPI_ENV == "development":

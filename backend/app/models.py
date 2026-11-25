@@ -1,5 +1,6 @@
 import uuid
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
@@ -14,6 +15,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     LargeBinary,
+    Numeric,
     String,
     UniqueConstraint,
     text,
@@ -639,3 +641,43 @@ class DriftReportRow(SQLModel, table=True):
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
     )
+
+
+# ---- Bank accounts and their transactions (the demo bank) --------------------------------
+
+
+class BankAccount(SQLModel, table=True):
+    """One account of the bank: an IBM AML HI-Small account (`<bank>/<account>`, the id the
+    replay and the alerts use), held by one customer. An account with a `hold_order` is kept for
+    someone who passes onboarding live: each approval takes the lowest free one (`app.bank`)."""
+
+    __tablename__ = "bank_account"
+
+    account_id: str = Field(primary_key=True, max_length=64)
+    owner_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL", unique=True
+    )
+    hold_order: int | None = Field(default=None, unique=True)
+    opened_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+
+class BankTransaction(SQLModel, table=True):
+    """One row of `HI-Small_Trans.csv`, as the `Transaction` contract reads it: `txn_id` is
+    the row index, money is exact, the timestamp is the file's naive one. The laundering label
+    is not stored: nothing in the app may see it."""
+
+    __tablename__ = "bank_transaction"
+    __table_args__ = (
+        Index("ix_bank_transaction_from_at", "from_account", "at"),
+        Index("ix_bank_transaction_to_at", "to_account", "at"),
+    )
+
+    txn_id: int = Field(sa_column=Column(BigInteger, primary_key=True))
+    at: datetime = Field(sa_column=Column(DateTime(), nullable=False, index=True))
+    from_account: str = Field(max_length=64)
+    to_account: str = Field(max_length=64)
+    amount_paid: Decimal = Field(sa_column=Column(Numeric(24, 6), nullable=False))
+    payment_currency: str = Field(max_length=32)
+    amount_received: Decimal = Field(sa_column=Column(Numeric(24, 6), nullable=False))
+    receiving_currency: str = Field(max_length=32)
+    payment_format: str = Field(max_length=32)

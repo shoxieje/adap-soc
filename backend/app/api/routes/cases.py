@@ -22,6 +22,7 @@ from app.alert_store import MAX_ALERT_TRANSACTIONS
 from app.api.deps import ReviewerUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.api.routes.captures import StoreDep
+from app.bank import open_account_for_case
 from app.core.config import settings
 from app.models import AlertRow, CheckRun, OnboardingSession, ReviewCase, User
 from app.onboarding_identity import SqlOnboardingIdentity
@@ -511,6 +512,8 @@ def decide(
             raise _not_found(case_id) from None
         except CaseAlreadyDecidedError:
             raise _decided(case_id) from None
+        if case.kind == "onboarding" and body.action == "approve":
+            open_account_for_case(session, case_id)
         return case
 
     return once(
