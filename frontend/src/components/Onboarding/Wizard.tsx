@@ -3,6 +3,8 @@ import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 
 import {
+  chosenSample,
+  clearSample,
   confirmFields,
   getMyApplication,
   rememberCapture,
@@ -17,6 +19,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { CaptureStep } from "./CaptureStep"
 import { releaseCamera } from "./camera/useCamera"
 import { OnboardingShell, ProgressDots, STEP_NAMES } from "./OnboardingShell"
+import { SampleStep } from "./SampleStep"
 
 // The captures are real: each card side and the liveness clip go to /captures (D-033, D-035).
 // The application around them (fields read from the card, submit, outcome) goes through
@@ -48,6 +51,8 @@ export function Wizard() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [step, setStep] = useState<Step>("loading")
+  // Demo: a picked sample stands in for the camera at each capture step (SampleStep).
+  const [sample] = useState(chosenSample)
   const app = useQuery({
     queryKey: ["myApplication"],
     queryFn: getMyApplication,
@@ -109,6 +114,47 @@ export function Wizard() {
     queryClient.invalidateQueries({ queryKey: ["myApplication"] })
   const progress = <ProgressDots at={AT[step]} of={STEP_NAMES.length} />
 
+  if (sample && (step === "front" || step === "back")) {
+    return (
+      <SampleStep
+        key={step}
+        sample={sample}
+        step={step}
+        title={CARD_STEPS[step].title}
+        instruction="Ảnh mẫu thay cho camera. Bấm Chụp."
+        progress={progress}
+        onDone={async (captureId) => {
+          rememberCapture(step, captureId)
+          await refresh()
+          setStep(step === "front" ? "back" : "confirm")
+        }}
+        onBack={() => {
+          if (step === "back") return setStep("front")
+          clearSample() // leaving before the first capture: "Bắt đầu" opens the camera
+          navigate({ to: "/home" })
+        }}
+      />
+    )
+  }
+
+  if (sample && step === "selfie") {
+    return (
+      <SampleStep
+        sample={sample}
+        step="selfie"
+        title="Khuôn mặt"
+        instruction="Video mẫu thay cho camera. Bấm Quay video."
+        progress={progress}
+        onDone={(captureId) => {
+          rememberCapture("selfie", captureId)
+          setStep("submitting")
+          submit.mutate()
+        }}
+        onBack={() => setStep(app.data?.fields ? "confirm" : "back")}
+      />
+    )
+  }
+
   if (step === "front" || step === "back") {
     return (
       <CaptureStep
@@ -141,7 +187,7 @@ export function Wizard() {
           setStep("submitting")
           submit.mutate()
         }}
-        onBack={() => setStep("confirm")}
+        onBack={() => setStep(app.data?.fields ? "confirm" : "back")}
       />
     )
   }

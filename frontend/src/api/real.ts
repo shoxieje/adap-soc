@@ -13,6 +13,7 @@ import {
   type BankTransactionOut,
   type CasePage,
   CasesService,
+  DemoService,
   OnboardingService,
   ReviewService,
 } from "@/client"
@@ -398,6 +399,7 @@ const draftKey = () => {
   }
 }
 type Draft = {
+  sample?: string // demo: the prepared applicant shown in place of the camera
   card_front?: string
   card_back?: string
   liveness_capture?: string
@@ -520,7 +522,8 @@ export async function submitApplication(): Promise<MyApplication> {
           }),
         )
       ).data
-  saveDraft({ ...d, case_id: s.case_id })
+  // the sample was this application's: a later one starts with the camera
+  saveDraft({ ...d, sample: undefined, case_id: s.case_id })
   return (await getMyApplication()) as MyApplication
 }
 
@@ -529,18 +532,41 @@ export async function restartApplication(): Promise<MyApplication | null> {
   return null
 }
 
-/** A prepared applicant (demo only): the API makes its three captures from synthetic MẪU
- * images; they are then sent like the camera's. */
-export async function pickSample(id: string): Promise<MyApplication> {
-  const { data } = await sendOnce((headers) =>
-    client.instance.post<{
-      card_front: string
-      card_back: string
-      liveness_capture: string
-    }>(`/api/v1/demo/samples/${id}`, {}, { headers }),
+/** A prepared applicant (demo only): a fresh draft that the wizard walks step by step, showing
+ * the sample's images in place of the camera. Nothing is sent until a step's button. */
+export function chooseSample(id: string) {
+  saveDraft({ sample: id })
+}
+export const chosenSample = (): string | null => draft().sample ?? null
+export function clearSample() {
+  const { sample: _, ...rest } = draft()
+  saveDraft(rest)
+}
+
+/** One sample image (card side or face frame) as an object URL: the API wants the token. */
+export async function sampleImage(path: string): Promise<string> {
+  const { data } = await client.instance.get<Blob>(
+    `/api/v1/demo/samples/${path}`,
+    { responseType: "blob" },
   )
-  saveDraft({ ...data })
-  return submitApplication()
+  return URL.createObjectURL(data)
+}
+export async function sampleFrames(id: string): Promise<number> {
+  const { data } = await DemoService.readFace({ path: { sample_id: id } })
+  return data.frames
+}
+
+/** The step's capture from the sample, through the same ingest as the camera's upload. */
+export async function takeSampleStep(
+  id: string,
+  step: "front" | "back" | "selfie",
+): Promise<string> {
+  const { data } = await sendOnce((headers) =>
+    step === "selfie"
+      ? DemoService.takeFace({ headers, path: { sample_id: id } })
+      : DemoService.takeCard({ headers, path: { sample_id: id, side: step } }),
+  )
+  return data.capture_id
 }
 
 // ------------------------------------------------------------------ the bank

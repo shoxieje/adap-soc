@@ -1,25 +1,29 @@
 """Demo only: prepared applicants a presenter can pick instead of the camera.
 
-Each sample is a folder of synthetic MẪU images (`data/build_demo_samples.py`). Picking one
-makes the same three captures the wizard would upload, through the same ingest, owned by the
-applicant; the frontend then sends them with `POST /onboarding/sessions` like any other, so
-every check, the policy and the review queue run as usual. Off unless `DEMO_SAMPLES_DIR` is set.
+Each sample is a folder of synthetic MẪU images (`data/build_demo_samples.py`). The wizard walks
+its steps as usual and shows the sample's image where the camera would be (`GET .../card/{side}`,
+`GET .../face/{i}`); each step's button makes that step's capture through the same ingest the
+camera's upload uses, owned by the applicant (`POST .../card/{side}`, `POST .../face`). The
+frontend then sends the three with `POST /onboarding/sessions` like any other, so every check,
+the policy and the review queue run as usual. Off unless `DEMO_SAMPLES_DIR` is set.
 """
 
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.api.deps import ApplicantUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.api.routes.captures import StoreDep
 from app.core.config import settings
-from app.models import Capture, CaptureKind
+from app.models import Capture, CaptureKind, CapturePublic
 from ekyc.capture.card import ingest_card
 from ekyc.capture.images import check_image
 from ekyc.capture.rejection import CaptureRejected
+from ekyc.contracts.capture import CardSide
 from ekyc.contracts.liveness import LivenessCapture, LivenessFrame
 from ekyc.storage.captures import new_capture_id, save_capture
 from ekyc.storage.store import ImageStore, new_ref
@@ -35,10 +39,8 @@ class Sample(BaseModel):
     hint: str
 
 
-class SampleCaptures(BaseModel):
-    card_front: str
-    card_back: str
-    liveness_capture: str
+class SampleFace(BaseModel):
+    frames: int  # GET .../face/{i} for i in range(frames), in order
 
 
 SAMPLES = [
@@ -81,13 +83,28 @@ def _complete(folder: Path) -> bool:
         (folder / "front.jpg").is_file()
         and (folder / "back.jpg").is_file()
         and (folder / "face").is_dir()
+        and any(p.suffix.lower() == ".jpg" for p in (folder / "face").iterdir())
     )
 
 
-def _liveness(store: ImageStore, folder: Path) -> LivenessCapture:
-    paths = sorted(p for p in folder.iterdir() if p.suffix.lower() == ".jpg")
+def _folder(sample_id: str) -> Path:
+    root = _root()
+    if root is None or sample_id not in {s.id for s in SAMPLES}:
+        raise _not_found()
+    folder = root / sample_id
+    if not _complete(folder):
+        raise _not_found()
+    return folder
+
+
+def _frames(folder: Path) -> list[Path]:
+    paths = sorted(p for p in (folder / "face").iterdir() if p.suffix.lower() == ".jpg")
     if not paths:
         raise _not_found()
+    return paths
+
+
+def _liveness(store: ImageStore, paths: list[Path]) -> LivenessCapture:
     images = [check_image(p.read_bytes(), min_short_side=1) for p in paths]
     frames = []
     for i, image in enumerate(images):
@@ -111,44 +128,84 @@ def _liveness(store: ImageStore, folder: Path) -> LivenessCapture:
     return capture
 
 
-@router.post("/samples/{sample_id}", response_model=SampleCaptures)
-def use_sample(
+@router.get("/samples/{sample_id}/card/{side}", response_class=FileResponse)
+def read_card(sample_id: str, side: CardSide, _: ApplicantUser) -> Any:
+    """The sample's card side, shown where the camera would be."""
+    return FileResponse(_folder(sample_id) / f"{side}.jpg", media_type="image/jpeg")
+
+
+@router.get("/samples/{sample_id}/face", response_model=SampleFace)
+def read_face(sample_id: str, _: ApplicantUser) -> Any:
+    return SampleFace(frames=len(_frames(_folder(sample_id))))
+
+
+@router.get("/samples/{sample_id}/face/{index}", response_class=FileResponse)
+def read_face_frame(sample_id: str, index: int, _: ApplicantUser) -> Any:
+    """One frame of the sample's face video, in order."""
+    paths = _frames(_folder(sample_id))
+    if not 0 <= index < len(paths):
+        raise _not_found()
+    return FileResponse(paths[index], media_type="image/jpeg")
+
+
+@router.post("/samples/{sample_id}/card/{side}", response_model=CapturePublic)
+def take_card(
+    sample_id: str,
+    side: CardSide,
+    session: SessionDep,
+    applicant: ApplicantUser,
+    store: StoreDep,
+    key: IdempotencyKey,
+) -> Any:
+    """The card step's capture from the sample, through the camera upload's ingest."""
+    folder = _folder(sample_id)
+
+    def work() -> CapturePublic:
+        try:
+            card = ingest_card(store, (folder / f"{side}.jpg").read_bytes(), side)
+        except CaptureRejected as e:
+            raise HTTPException(status_code=422, detail={"code": e.code})
+        kind = CaptureKind.card_front if side == "front" else CaptureKind.card_back
+        session.add(Capture(id=card.capture_id, owner_id=applicant.id, kind=kind))
+        return CapturePublic(capture_id=card.capture_id, kind=kind)
+
+    return once(
+        session,
+        owner_id=applicant.id,
+        scope="demo.card",
+        key=key,
+        request=request_hash(sample_id, side),
+        work=work,
+    )
+
+
+@router.post("/samples/{sample_id}/face", response_model=CapturePublic)
+def take_face(
     sample_id: str,
     session: SessionDep,
     applicant: ApplicantUser,
     store: StoreDep,
     key: IdempotencyKey,
 ) -> Any:
-    root = _root()
-    if root is None or sample_id not in {s.id for s in SAMPLES}:
-        raise _not_found()
-    folder = root / sample_id
-    if not _complete(folder):
-        raise _not_found()
+    """The face step's capture: the sample's frames as a liveness capture."""
+    paths = _frames(_folder(sample_id))
 
-    def work() -> SampleCaptures:
+    def work() -> CapturePublic:
         try:
-            front = ingest_card(store, (folder / "front.jpg").read_bytes(), "front")
-            back = ingest_card(store, (folder / "back.jpg").read_bytes(), "back")
-            live = _liveness(store, folder / "face")
+            live = _liveness(store, paths)
         except CaptureRejected as e:
             raise HTTPException(status_code=422, detail={"code": e.code})
-        for cid, kind in (
-            (front.capture_id, CaptureKind.card_front),
-            (back.capture_id, CaptureKind.card_back),
-            (live.capture_id, CaptureKind.liveness),
-        ):
-            session.add(Capture(id=cid, owner_id=applicant.id, kind=kind))
-        return SampleCaptures(
-            card_front=front.capture_id,
-            card_back=back.capture_id,
-            liveness_capture=live.capture_id,
+        session.add(
+            Capture(
+                id=live.capture_id, owner_id=applicant.id, kind=CaptureKind.liveness
+            )
         )
+        return CapturePublic(capture_id=live.capture_id, kind=CaptureKind.liveness)
 
     return once(
         session,
         owner_id=applicant.id,
-        scope="demo.sample",
+        scope="demo.face",
         key=key,
         request=request_hash(sample_id),
         work=work,

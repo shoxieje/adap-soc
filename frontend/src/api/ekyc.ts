@@ -58,10 +58,17 @@ export interface Sample {
 }
 export const getSamples = () =>
   get<Sample[]>("/api/v1/demo/samples").catch(() => [] as Sample[])
+/** Mock mode answers a picked sample at once; the real API walks it step by step. */
 export const pickSample = (id: string) =>
-  MOCK
-    ? write<MyApplication>("post", `/api/v1/demo/samples/${id}`)
-    : real.pickSample(id)
+  write<MyApplication>("post", `/api/v1/demo/samples/${id}`)
+export const {
+  chooseSample,
+  chosenSample,
+  clearSample,
+  sampleImage,
+  sampleFrames,
+  takeSampleStep,
+} = real
 /** The real API keeps each capture by id until the three are sent together. */
 export const rememberCapture = MOCK ? () => {} : real.rememberCapture
 

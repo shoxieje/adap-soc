@@ -77,7 +77,7 @@ const QR_EVERY = 4 // samples between two QR looks (~2 per second)
 const WRONG_SIDE_MS = 1500
 const JPEG_QUALITY = 0.95
 
-interface CaptureStepProps {
+export interface CaptureStepProps {
   title: string
   progress: ReactNode
   onBack: () => void
@@ -107,20 +107,27 @@ export function CaptureStep(
       ) : (
         <SelfieCamera onDone={props.onDone} />
       )}
-      <header className="absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/70 to-transparent px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-8">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Quay lại"
-          className="text-white hover:bg-white/15 hover:text-white"
-          onClick={props.onBack}
-        >
-          <ChevronLeft className="size-6" />
-        </Button>
-        <span className="font-medium">{props.title}</span>
-        <div className="flex w-10 justify-end">{props.progress}</div>
-      </header>
+      <StepHeader {...props} />
     </div>
+  )
+}
+
+/** The bar over a full-bleed step: back, the step's name, the progress dots. */
+export function StepHeader({ title, progress, onBack }: CaptureStepProps) {
+  return (
+    <header className="absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/70 to-transparent px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-8">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Quay lại"
+        className="text-white hover:bg-white/15 hover:text-white"
+        onClick={onBack}
+      >
+        <ChevronLeft className="size-6" />
+      </Button>
+      <span className="font-medium">{title}</span>
+      <div className="flex w-10 justify-end">{progress}</div>
+    </header>
   )
 }
 
@@ -288,7 +295,7 @@ function DevLine({ text }: { text: string }) {
   )
 }
 
-function ShutterButton({
+export function ShutterButton({
   onClick,
   disabled,
 }: {

@@ -42,7 +42,7 @@ export function belongsHere(user: UserPublic): boolean {
 export const WRONG_APP_MESSAGE =
   APP === "staff"
     ? "Đây không phải tài khoản nhân viên."
-    : "Đây là tài khoản nhân viên. Hãy đăng nhập ở trang dành cho nhân viên."
+    : `Đây là tài khoản nhân viên. Đăng nhập ở ${window.location.protocol}//admin.${window.location.host}`
 
 export const isAdmin = (user: UserPublic | null | undefined) =>
   user?.role === "reviewer" && user.is_superuser === true

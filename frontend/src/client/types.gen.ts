@@ -996,21 +996,13 @@ export type Sample = {
 };
 
 /**
- * SampleCaptures
+ * SampleFace
  */
-export type SampleCaptures = {
+export type SampleFace = {
     /**
-     * Card Front
+     * Frames
      */
-    card_front: string;
-    /**
-     * Card Back
-     */
-    card_back: string;
-    /**
-     * Liveness Capture
-     */
-    liveness_capture: string;
+    frames: number;
 };
 
 /**
@@ -2112,7 +2104,111 @@ export type demoListSamplesResponses = {
 
 export type demoListSamplesResponse = demoListSamplesResponses[keyof demoListSamplesResponses];
 
-export type demoUseSampleData = {
+export type demoReadCardData = {
+    body?: never;
+    path: {
+        /**
+         * Sample Id
+         */
+        sample_id: string;
+        /**
+         * Side
+         */
+        side: 'front' | 'back';
+    };
+    query?: never;
+    url: '/api/v1/demo/samples/{sample_id}/card/{side}';
+};
+
+export type demoReadCardErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type demoReadCardError = demoReadCardErrors[keyof demoReadCardErrors];
+
+export type demoReadCardResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type demoTakeCardData = {
+    body?: never;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Sample Id
+         */
+        sample_id: string;
+        /**
+         * Side
+         */
+        side: 'front' | 'back';
+    };
+    query?: never;
+    url: '/api/v1/demo/samples/{sample_id}/card/{side}';
+};
+
+export type demoTakeCardErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type demoTakeCardError = demoTakeCardErrors[keyof demoTakeCardErrors];
+
+export type demoTakeCardResponses = {
+    /**
+     * Successful Response
+     */
+    200: CapturePublic;
+};
+
+export type demoTakeCardResponse = demoTakeCardResponses[keyof demoTakeCardResponses];
+
+export type demoReadFaceData = {
+    body?: never;
+    path: {
+        /**
+         * Sample Id
+         */
+        sample_id: string;
+    };
+    query?: never;
+    url: '/api/v1/demo/samples/{sample_id}/face';
+};
+
+export type demoReadFaceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type demoReadFaceError = demoReadFaceErrors[keyof demoReadFaceErrors];
+
+export type demoReadFaceResponses = {
+    /**
+     * Successful Response
+     */
+    200: SampleFace;
+};
+
+export type demoReadFaceResponse = demoReadFaceResponses[keyof demoReadFaceResponses];
+
+export type demoTakeFaceData = {
     body?: never;
     headers: {
         /**
@@ -2129,26 +2225,58 @@ export type demoUseSampleData = {
         sample_id: string;
     };
     query?: never;
-    url: '/api/v1/demo/samples/{sample_id}';
+    url: '/api/v1/demo/samples/{sample_id}/face';
 };
 
-export type demoUseSampleErrors = {
+export type demoTakeFaceErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type demoUseSampleError = demoUseSampleErrors[keyof demoUseSampleErrors];
+export type demoTakeFaceError = demoTakeFaceErrors[keyof demoTakeFaceErrors];
 
-export type demoUseSampleResponses = {
+export type demoTakeFaceResponses = {
     /**
      * Successful Response
      */
-    200: SampleCaptures;
+    200: CapturePublic;
 };
 
-export type demoUseSampleResponse = demoUseSampleResponses[keyof demoUseSampleResponses];
+export type demoTakeFaceResponse = demoTakeFaceResponses[keyof demoTakeFaceResponses];
+
+export type demoReadFaceFrameData = {
+    body?: never;
+    path: {
+        /**
+         * Sample Id
+         */
+        sample_id: string;
+        /**
+         * Index
+         */
+        index: number;
+    };
+    query?: never;
+    url: '/api/v1/demo/samples/{sample_id}/face/{index}';
+};
+
+export type demoReadFaceFrameErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type demoReadFaceFrameError = demoReadFaceFrameErrors[keyof demoReadFaceFrameErrors];
+
+export type demoReadFaceFrameResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type onboardingSubmitData = {
     body: SubmitIn;

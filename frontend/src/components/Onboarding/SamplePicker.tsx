@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 
-import { getSamples, pickSample } from "@/api/ekyc"
+import { chooseSample, getSamples, pickSample } from "@/api/ekyc"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { MOCK } from "@/lib/role"
 
 /**
  * Demo only: pick a prepared applicant instead of the camera. The application then runs the
@@ -20,8 +21,13 @@ export function SamplePicker() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const samples = useQuery({ queryKey: ["samples"], queryFn: getSamples })
+  // The real API walks the sample through every step (SampleStep); mock mode answers at once.
   const pick = useMutation({
-    mutationFn: pickSample,
+    mutationFn: async (id: string) => {
+      if (MOCK) return pickSample(id)
+      chooseSample(id)
+      return null
+    },
     onSuccess: (a) => {
       queryClient.setQueryData(["myApplication"], a)
       setOpen(false)
