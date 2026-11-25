@@ -22,7 +22,7 @@ import pandas as pd
 from sqlalchemy import func, update
 from sqlmodel import Session, col, select
 
-from app.alert_store import SqlAlertStore
+from app.alert_store import SqlAlertStore, build_transaction_lookup
 from app.models import AlertRow, BusinessClock, DriftReportRow, get_datetime_utc
 from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore, SqlInvestigationNoteStore
@@ -181,6 +181,7 @@ def advance_to(
                     model_version=model_version,
                     model_sha256=model_sha256,
                     trace_id=trace_id,
+                    transactions_for=build_transaction_lookup(day_df),
                 ),
                 on_scored=_capture_scores if isinstance(model, AmlModel) else None,
             )

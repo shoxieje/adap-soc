@@ -9,6 +9,8 @@ one transaction (`ekyc.service.review`).
 """
 
 import time
+import uuid
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
@@ -16,11 +18,13 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
+from app.alert_store import MAX_ALERT_TRANSACTIONS
 from app.api.deps import ReviewerUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.api.routes.captures import StoreDep
 from app.core.config import settings
-from app.models import AlertRow, OnboardingSession, ReviewCase
+from app.models import AlertRow, CheckRun, OnboardingSession, ReviewCase, User
+from app.onboarding_identity import SqlOnboardingIdentity
 from app.replay import current_run
 from app.stores.audit import SqlAuditLog
 from app.stores.cases import (
@@ -32,6 +36,8 @@ from ekyc.contracts.alert import Alert, InvestigationNote
 from ekyc.contracts.case import Case, CaseStatus
 from ekyc.contracts.decision import Decision, ReviewerAction
 from ekyc.hitl.store import CaseAlreadyDecidedError, CaseNotFoundError
+from ekyc.policy.thresholds import load_thresholds
+from ekyc.risk.aml.labels import LABELS
 from ekyc.service.review import record_reviewer_decision
 from ekyc.storage.captures import load_card, load_liveness
 from ekyc.storage.links import LINK_TTL_SECONDS, sign_image_token
@@ -41,11 +47,62 @@ router = APIRouter(prefix="/cases", tags=["cases"])
 
 Kind = Literal["onboarding", "transaction_alert"]
 
+_SUBTITLE_ONBOARDING = "Mở tài khoản"
+_SUBTITLE_ALERT = "Cảnh báo rửa tiền"
+_FIELD_LABELS: dict[str, str] = {
+    "id_number": "Số CCCD",
+    "full_name": "Họ và tên",
+    "dob": "Ngày sinh",
+    "sex": "Giới tính",
+    "place_of_origin": "Quê quán",
+    "place_of_residence": "Nơi thường trú",
+    "expiry_date": "Có giá trị đến",
+    "issue_date": "Ngày cấp",
+}
+_FIELD_ORDER = {key: idx for idx, key in enumerate(_FIELD_LABELS)}
+
 
 class QueueItem(BaseModel):
     case: Case
     alert: Alert | None  # transaction-alert cases
     decision: Decision | None  # latest policy/reviewer decision, if one exists
+    title: str
+    subtitle: str
+
+
+class CaseApplicant(BaseModel):
+    full_name: str | None
+    email: str | None
+    masked_id: str | None
+
+
+class CaseCheck(BaseModel):
+    check: str
+    status: str
+    score: float | None
+    threshold: float | None
+    grey_zone: tuple[float, float] | None
+    direction: str
+    reasons: list[str]
+
+
+class CaseField(BaseModel):
+    key: str
+    label: str
+    read: str
+    value: str
+
+
+class CaseTransaction(BaseModel):
+    id: str
+    at: datetime
+    from_account: str
+    to_account: str
+    amount_paid: str
+    currency_paid: str
+    amount_received: str
+    currency_received: str
+    format: str
 
 
 class CasePage(BaseModel):
@@ -53,6 +110,13 @@ class CasePage(BaseModel):
     alert: Alert | None
     explanation: dict[str, Any] | None  # alert TreeSHAP terms or onboarding summary
     decisions: list[Decision]  # oldest first; append-only
+    applicant: CaseApplicant | None = None
+    checks: list[CaseCheck] = Field(default_factory=list)
+    fields: list[CaseField] = Field(default_factory=list)
+    transactions: list[CaseTransaction] = Field(default_factory=list)
+    # Alert pages: the reviewer's words for each rule hit and model input named on the page
+    # (`ekyc/risk/aml/labels.py`), keyed by the code or column the alert carries.
+    labels: dict[str, str] = Field(default_factory=dict)
     notes: list[
         InvestigationNote
     ] = []  # transaction alerts: the investigator's, oldest first
@@ -83,7 +147,7 @@ def _alert_row(session: Session, row: ReviewCase) -> AlertRow | None:
         select(AlertRow).where(
             AlertRow.run_id == row.run_id, AlertRow.alert_id == row.alert_id
         )
-    ).one()
+    ).one_or_none()
 
 
 def _not_found(case_id: str) -> HTTPException:
@@ -98,6 +162,137 @@ def _decided(case_id: str) -> HTTPException:
     )
 
 
+def mask_id_number(raw: str) -> str:
+    """Mask every character but the last 3 digits with `•`; short values are masked in full."""
+    clean = "".join(raw.split())
+    if not clean:
+        return ""
+    if len(clean) <= 3:
+        return "•" * len(clean)
+    return ("•" * (len(clean) - 3)) + clean[-3:]
+
+
+def build_case_fields(
+    pairs: Mapping[str, tuple[str, str | None]],
+) -> list[CaseField]:
+    ordered = sorted(pairs, key=lambda k: (_FIELD_ORDER.get(k, len(_FIELD_ORDER)), k))
+    out: list[CaseField] = []
+    for key in ordered:
+        ocr_val, corrected_val = pairs[key]
+        effective = corrected_val if corrected_val is not None else ocr_val
+        if key == "id_number":
+            ocr_val = mask_id_number(ocr_val)
+            effective = mask_id_number(effective)
+        out.append(
+            CaseField(
+                key=key,
+                label=_FIELD_LABELS.get(key, key),
+                read=ocr_val,
+                value=effective,
+            )
+        )
+    return out
+
+
+def build_case_checks(runs: Sequence[CheckRun]) -> list[CaseCheck]:
+    th = load_thresholds()
+    order = {name: idx for idx, name in enumerate(th.required_checks)}
+    ordered = sorted(
+        runs, key=lambda r: (order.get(r.check_name, len(order)), r.check_name)
+    )
+    items: list[CaseCheck] = []
+    for r in ordered:
+        cfg = th.checks.get(r.check_name)
+        grey_zone = (
+            cfg.grey_zone
+            if cfg is not None
+            else (
+                (r.grey_lo, r.grey_hi)
+                if r.grey_lo is not None and r.grey_hi is not None
+                else None
+            )
+        )
+        items.append(
+            CaseCheck(
+                check=r.check_name,
+                status=r.status,
+                score=r.score,
+                threshold=r.threshold,
+                grey_zone=grey_zone,
+                direction=r.direction,
+                reasons=list(r.reasons),
+            )
+        )
+    return items
+
+
+def _parse_uuid(value: str | None) -> uuid.UUID | None:
+    if value is None:
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        return None
+
+
+def _applicant_names(session: Session, rows: Sequence[ReviewCase]) -> dict[str, str]:
+    uid_by_case = {
+        r.case_id: uid for r in rows if (uid := _parse_uuid(r.applicant_id)) is not None
+    }
+    if not uid_by_case:
+        return {}
+    users = session.exec(
+        select(User.id, User.full_name).where(
+            col(User.id).in_(set(uid_by_case.values()))
+        )
+    ).all()
+    by_uid = {uid: (name or "").strip() for uid, name in users}
+    return {cid: name for cid, uid in uid_by_case.items() if (name := by_uid.get(uid))}
+
+
+def _onboarding_detail(
+    session: Session, row: ReviewCase
+) -> tuple[CaseApplicant | None, list[CaseCheck], list[CaseField]]:
+    onboarding = session.get(OnboardingSession, row.case_id)
+    uid = (
+        onboarding.owner_id if onboarding is not None else _parse_uuid(row.applicant_id)
+    )
+    user = session.get(User, uid) if uid is not None else None
+    pairs = (
+        SqlOnboardingIdentity(
+            session, onboarding, key=settings.IMAGE_STORE_KEY
+        ).read_field_pairs()
+        if onboarding is not None
+        else {}
+    )
+    fields = build_case_fields(pairs)
+    masked_id: str | None = None
+    if "id_number" in pairs:
+        ocr_id, corrected_id = pairs["id_number"]
+        raw_id = corrected_id if corrected_id is not None else ocr_id
+        masked_id = mask_id_number(raw_id) or None
+    applicant = (
+        CaseApplicant(
+            full_name=user.full_name if user else None,
+            email=user.email if user else None,
+            masked_id=masked_id,
+        )
+        if user is not None or masked_id is not None
+        else None
+    )
+    runs = session.exec(
+        select(CheckRun)
+        .where(CheckRun.case_id == row.case_id)
+        .distinct(col(CheckRun.check_name))
+        .order_by(
+            col(CheckRun.check_name),
+            col(CheckRun.created_at).desc(),
+            col(CheckRun.id).desc(),
+        )
+    ).all()
+    return applicant, build_case_checks(runs), fields
+
+
 @router.get("", response_model=list[QueueItem])
 def read_queue(
     session: SessionDep,
@@ -108,7 +303,10 @@ def read_queue(
 ) -> Any:
     """`status` may repeat (`?status=open&status=in_review`); absent means every status."""
 
-    def items(pairs: list[tuple[ReviewCase, AlertRow | None]]) -> list[QueueItem]:
+    def items(
+        pairs: list[tuple[ReviewCase, AlertRow | None]],
+        names: Mapping[str, str] = {},
+    ) -> list[QueueItem]:
         latest = SqlDecisionStore(session).latest_for_cases(
             [c.case_id for c, _ in pairs]
         )
@@ -117,6 +315,14 @@ def read_queue(
                 case=c.to_case(),
                 alert=a.to_alert() if a else None,
                 decision=latest.get(c.case_id),
+                title=(
+                    names.get(c.case_id, c.case_id)
+                    if c.kind == "onboarding"
+                    else (a.account_id if a else c.case_id)
+                ),
+                subtitle=(
+                    _SUBTITLE_ONBOARDING if c.kind == "onboarding" else _SUBTITLE_ALERT
+                ),
             )
             for c, a in pairs
         ]
@@ -130,7 +336,7 @@ def read_queue(
                 limit
             )
         ).all()
-        return items([(r, None) for r in rows])
+        return items([(r, None) for r in rows], _applicant_names(session, rows))
     run = current_run(session)
     if run is None:
         return []
@@ -153,6 +359,13 @@ def read_queue(
     return items([(c, a) for c, a in pairs])
 
 
+def _alert_labels(alert: AlertRow) -> dict[str, str]:
+    codes = set(alert.velocity_rule_hits or [])
+    for item in (alert.explanation or {}).get("items", []):
+        codes.update(c["feature"] for c in item.get("contributions", []))
+    return {c: LABELS[c].label for c in sorted(codes) if c in LABELS}
+
+
 @router.get("/{case_id}", response_model=CasePage)
 def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
     row = session.get(ReviewCase, case_id)
@@ -160,13 +373,31 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
         raise _not_found(case_id)
     alert = _alert_row(session, row)
     explanation = alert.explanation if alert else None
-    if row.kind == "onboarding" and row.onboarding_summary is not None:
-        explanation = {"summary": row.onboarding_summary}
+    applicant: CaseApplicant | None = None
+    checks: list[CaseCheck] = []
+    fields: list[CaseField] = []
+    transactions: list[CaseTransaction] = []
+    labels: dict[str, str] = {}
+    if row.kind == "onboarding":
+        if row.onboarding_summary is not None:
+            explanation = {"summary": row.onboarding_summary}
+        applicant, checks, fields = _onboarding_detail(session, row)
+    elif alert is not None:
+        transactions = [
+            CaseTransaction.model_validate(t)
+            for t in alert.transactions[:MAX_ALERT_TRANSACTIONS]
+        ]
+        labels = _alert_labels(alert)
     return CasePage(
         case=row.to_case(),
         alert=alert.to_alert() if alert else None,
         explanation=explanation,
         decisions=SqlDecisionStore(session).for_case(case_id),
+        applicant=applicant,
+        checks=checks,
+        fields=fields,
+        transactions=transactions,
+        labels=labels,
         notes=SqlInvestigationNoteStore(session).for_alert(
             row.alert_id, run_id=row.run_id
         )

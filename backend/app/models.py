@@ -359,6 +359,10 @@ class AlertRow(SQLModel, table=True):
     )
     explanation_ref: str | None = Field(default=None, max_length=128)
     explanation: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
+    transactions: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
     case_id: str | None = Field(default=None, max_length=64)
     flag: str | None = Field(default=None, max_length=16)
     error_reasons: list[str] = Field(sa_column=Column(ARRAY(String), nullable=False))
@@ -376,6 +380,7 @@ class AlertRow(SQLModel, table=True):
                     "id",
                     "run_id",
                     "explanation",
+                    "transactions",
                     "created_at",
                     "model_version",
                     "model_sha256",

@@ -213,6 +213,83 @@ export type Case = {
 };
 
 /**
+ * CaseApplicant
+ */
+export type CaseApplicant = {
+    /**
+     * Full Name
+     */
+    full_name: string | null;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Masked Id
+     */
+    masked_id: string | null;
+};
+
+/**
+ * CaseCheck
+ */
+export type CaseCheck = {
+    /**
+     * Check
+     */
+    check: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Score
+     */
+    score: number | null;
+    /**
+     * Threshold
+     */
+    threshold: number | null;
+    /**
+     * Grey Zone
+     */
+    grey_zone: [
+        number,
+        number
+    ] | null;
+    /**
+     * Direction
+     */
+    direction: string;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+};
+
+/**
+ * CaseField
+ */
+export type CaseField = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Read
+     */
+    read: string;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
  * CaseImageLink
  */
 export type CaseImageLink = {
@@ -256,6 +333,71 @@ export type CasePage = {
      * Decisions
      */
     decisions: Array<Decision>;
+    applicant?: CaseApplicant | null;
+    /**
+     * Checks
+     */
+    checks?: Array<CaseCheck>;
+    /**
+     * Fields
+     */
+    fields?: Array<CaseField>;
+    /**
+     * Transactions
+     */
+    transactions?: Array<CaseTransaction>;
+    /**
+     * Labels
+     */
+    labels?: {
+        [key: string]: string;
+    };
+    /**
+     * Notes
+     */
+    notes?: Array<InvestigationNote>;
+};
+
+/**
+ * CaseTransaction
+ */
+export type CaseTransaction = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * From Account
+     */
+    from_account: string;
+    /**
+     * To Account
+     */
+    to_account: string;
+    /**
+     * Amount Paid
+     */
+    amount_paid: string;
+    /**
+     * Currency Paid
+     */
+    currency_paid: string;
+    /**
+     * Amount Received
+     */
+    amount_received: string;
+    /**
+     * Currency Received
+     */
+    currency_received: string;
+    /**
+     * Format
+     */
+    format: string;
 };
 
 /**
@@ -378,6 +520,38 @@ export type HTTPValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * InvestigationNote
+ *
+ * Written by the investigator agent. AI-written and non-binding; a reviewer decides.
+ */
+export type InvestigationNote = {
+    /**
+     * Note Id
+     */
+    note_id: string;
+    /**
+     * Alert Id
+     */
+    alert_id: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Tool Call Ids
+     */
+    tool_call_ids: Array<string>;
+    /**
+     * Prompt Version
+     */
+    prompt_version: string;
+    /**
+     * Provenance Checked
+     */
+    provenance_checked: boolean;
 };
 
 /**
@@ -537,6 +711,14 @@ export type QueueItem = {
     case: Case;
     alert: Alert | null;
     decision: Decision | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Subtitle
+     */
+    subtitle: string;
 };
 
 /**

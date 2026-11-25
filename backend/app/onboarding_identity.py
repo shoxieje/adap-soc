@@ -65,11 +65,10 @@ class SqlOnboardingIdentity:
             )
         self.session.flush()
 
-    def read_fields(self) -> dict[str, str]:
-        """Use the latest encrypted OCR field set for this case's current card front."""
+    def _latest_field_rows(self) -> list[CardField]:
         capture_id = self.current.front_capture_id
         if capture_id is None:
-            return {}
+            return []
         scope = (
             CardField.case_id == self.current.case_id,
             CardField.owner_id == self.current.owner_id,
@@ -82,10 +81,18 @@ class SqlOnboardingIdentity:
             .limit(1)
         ).first()
         if latest_run is None:
-            return {}
-        rows = self.session.exec(
-            select(CardField).where(*scope, CardField.check_run_id == latest_run)
+            return []
+        return list(
+            self.session.exec(
+                select(CardField).where(*scope, CardField.check_run_id == latest_run)
+            ).all()
         )
+
+    def read_fields(self) -> dict[str, str]:
+        """Use the latest encrypted OCR field set for this case's current card front."""
+        rows = self._latest_field_rows()
+        if not rows:
+            return {}
         cipher = FieldCipher(self.key)
         try:
             return {
@@ -97,6 +104,35 @@ class SqlOnboardingIdentity:
                 )
                 for row in rows
                 if row.field in _SCREENING_FIELDS
+            }
+        except ValueError:
+            return {}
+
+    def read_field_pairs(self) -> dict[str, tuple[str, str | None]]:
+        """Decrypt every field of the latest OCR run as `(ocr_value, corrected_value)`."""
+        rows = self._latest_field_rows()
+        if not rows:
+            return {}
+        cipher = FieldCipher(self.key)
+        try:
+            return {
+                row.field: (
+                    cipher.decrypt(
+                        row.ocr_value,
+                        check_run_id=row.check_run_id,
+                        field=row.field,
+                        column="ocr",
+                    ),
+                    cipher.decrypt(
+                        row.corrected_value,
+                        check_run_id=row.check_run_id,
+                        field=row.field,
+                        column="corrected",
+                    )
+                    if row.corrected_value is not None
+                    else None,
+                )
+                for row in rows
             }
         except ValueError:
             return {}
