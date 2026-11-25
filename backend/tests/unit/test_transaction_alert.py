@@ -68,7 +68,7 @@ def test_the_shipped_thresholds_leave_the_aml_threshold_empty_so_nothing_opens()
 
 def test_the_c1_threshold_opens_an_alert_at_or_above_it_and_never_locks() -> None:
     c1 = load_c1().threshold
-    assert c1 == 0.5829714536666871
+    assert c1 == 0.05291630327701569
     th = _thresholds(c1)
     below = math.nextafter(c1, 0.0)
     assert transaction_alert(_aml(below), th) is None

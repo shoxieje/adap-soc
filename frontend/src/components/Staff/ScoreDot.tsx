@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils"
 
-/** An AML score: red dot above the alert threshold, amber near it, the number beside. */
+/** An AML score: red dot above the alert threshold, amber near it, the number beside.
+ * The default is the served model's C1 threshold (aml-1/r04, D-052); an alert passes its own. */
 export function ScoreDot({
   score,
-  threshold = 0.583,
+  threshold = 0.0529,
 }: {
   score: number
   threshold?: number
@@ -17,7 +18,7 @@ export function ScoreDot({
   return (
     <span className="inline-flex items-center gap-1.5 text-sm tabular-nums">
       <span aria-hidden className={cn("size-2 rounded-full", dot)} />
-      {score.toFixed(2)}
+      {score.toFixed(3)}
     </span>
   )
 }

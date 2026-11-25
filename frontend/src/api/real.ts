@@ -95,6 +95,7 @@ export async function getQueue(): Promise<QueueItem[]> {
         outcome:
           q.case.kind === "onboarding" ? (q.decision?.outcome ?? null) : null,
         score: q.alert?.score ?? null,
+        threshold: q.alert?.threshold ?? null,
         opened_at: q.case.opened_at,
         status: q.case.status === "decided" ? "decided" : "open",
       }),

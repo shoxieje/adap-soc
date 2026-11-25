@@ -569,6 +569,7 @@ const routes: [string, string, Handler][] = [
             subtitle: "Mở tài khoản",
             outcome: a.decision?.outcome ?? null,
             score: null,
+            threshold: null,
             opened_at: iso(a.submitted_at ?? a.opened_at),
             status: a.status === "in_review" ? "open" : "decided",
           }
@@ -582,6 +583,7 @@ const routes: [string, string, Handler][] = [
           subtitle: "Cảnh báo rửa tiền",
           outcome: null,
           score: a.score,
+          threshold: null,
           opened_at: iso(a.opened_at),
           status: a.status,
         }

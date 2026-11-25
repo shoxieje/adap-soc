@@ -379,7 +379,7 @@ function ReplayStep() {
         ))}
       </ol>
       <p className="text-xs text-muted-foreground">
-        Phát lại hiện chạy r02 · nối cửa sổ 3 ngày cho r04: chưa xong
+        Phát lại chạy r04 · cửa sổ 3 ngày
       </p>
     </div>
   )

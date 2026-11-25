@@ -197,9 +197,9 @@ def test_the_same_window_in_another_row_order_gives_the_same_candidates(
     assert first == score_window(model, again, FX, is_flagged=lambda s: s > 0.2)
 
 
-def test_the_c1_config_pins_run_r02_by_hash() -> None:
+def test_the_c1_config_pins_the_served_run_by_hash() -> None:
     cfg = load_c1(C1_CONFIG)
-    assert cfg.run == "aml-1/r02"
+    assert cfg.run == "aml-1/r04"
     assert len(cfg.model_sha256) == 64 and int(cfg.model_sha256, 16) >= 0
     assert cfg.threshold is not None and 0 < cfg.threshold < 1
 

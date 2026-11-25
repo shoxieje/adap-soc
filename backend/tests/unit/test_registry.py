@@ -43,7 +43,7 @@ def test_registry_loads_active_models_and_rejects_candidate(tmp_path: Path) -> N
         "ocr-1",
     } <= set(reg)
     aml = active_model("aml-1")
-    assert aml.run == "r02" and aml.stage == "active"
+    assert aml.run == "r04" and aml.stage == "active"
     assert aml.c1_threshold is not None and 0 < aml.c1_threshold < 1
     assert active_model("FRG-1").version == "FRG-1/r03"
     assert active_model("ocr-1").version == "ocr-1/ppocrv3-viesvtr-v7"

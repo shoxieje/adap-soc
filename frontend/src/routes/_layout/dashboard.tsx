@@ -113,7 +113,9 @@ function QueueRow({ q }: { q: QueueItem }) {
         </span>
       </span>
       {q.kind === "kyc" && q.outcome && <OutcomeBadge outcome={q.outcome} />}
-      {q.kind === "aml" && q.score !== null && <ScoreDot score={q.score} />}
+      {q.kind === "aml" && q.score !== null && (
+        <ScoreDot score={q.score} threshold={q.threshold ?? undefined} />
+      )}
     </>
   )
   const cls =

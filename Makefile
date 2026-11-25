@@ -45,7 +45,7 @@ test-integration: ## The template's API tests against a disposable Postgres in D
 	bash scripts/test.sh
 
 test-train: ## The model-training code: types and tests (needs the `train` group: torch). Own process: torch's OpenMP aborts beside XGBoost's
-	$(UV) --group train mypy ekyc/checks/document/train.py tests/train/test_forgery_train.py
+	$(UV) --group train mypy ekyc/checks/document/train.py ekyc/checks/person/train_spoof.py tests/train/test_forgery_train.py
 	$(UV) --group train pytest tests/train -q
 
 compose-config: ## Validate the Docker Compose files (needs .env)

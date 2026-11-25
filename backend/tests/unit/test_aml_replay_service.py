@@ -26,7 +26,7 @@ from tests.unit.test_aml_replay_window import CFG, FX, _frame, _model
 
 def _c1() -> C1Config:
     cfg = load_c1(C1_CONFIG)
-    assert cfg.threshold == 0.5829714536666871
+    assert cfg.threshold == 0.05291630327701569
     return cfg
 
 

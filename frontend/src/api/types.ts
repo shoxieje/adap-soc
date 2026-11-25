@@ -126,6 +126,7 @@ export interface QueueItem {
   subtitle: string
   outcome: Outcome | null // KYC
   score: number | null // AML
+  threshold: number | null // AML: the alert's own C1 threshold
   opened_at: string
   status: "open" | "decided"
 }

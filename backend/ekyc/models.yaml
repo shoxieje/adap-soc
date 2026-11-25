@@ -2,11 +2,11 @@
 # SHA-256. Changed only by a reviewed PR. `active` = served; only the active run may read its
 # sealed test result (`ekyc.registry.read_sealed`).
 aml-1:
-  run: r02
+  run: r04
   stage: active
   files:
-    model.json: fc53aa88fe8be664325759f609528e3a9defeb164d5f79edb41835adc2a63f04
-  c1_threshold: 0.5829714536666871
+    model.json: 69eaeb75c28dc3663c8c99e4e6a381ed1a18f0d638417d7d9fc3d5c5328ee06b
+  c1_threshold: 0.05291630327701569  # FAR 0.1% on val (recall 61.2%, 1,598 flagged); D-052
 FRG-1:
   run: r03
   stage: active

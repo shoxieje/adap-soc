@@ -73,7 +73,7 @@ addopts = ["--strict-markers"]
 [tool.mypy]
 strict = true
 # The training code needs the `train` group (torch); `make test-train` type-checks it there.
-exclude = ["venv", ".venv", "alembic", "ekyc/checks/document/train\\.py", "tests/train/"]
+exclude = ["venv", ".venv", "alembic", "ekyc/checks/document/train\\.py", "ekyc/checks/person/train_spoof\\.py", "tests/train/"]
 
 [[tool.mypy.overrides]]
 module = ["onnxruntime"]  # ships no type information
@@ -81,7 +81,7 @@ ignore_missing_imports = true
 
 [tool.ty.src]
 # as mypy: the training code is checked by `make test-train`, with torch installed
-exclude = ["ekyc/checks/document/train.py", "tests/train"]
+exclude = ["ekyc/checks/document/train.py", "ekyc/checks/person/train_spoof.py", "tests/train"]
 
 [tool.ruff]
 target-version = "py314"
