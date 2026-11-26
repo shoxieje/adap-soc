@@ -140,16 +140,14 @@ function bounds(
  * Every account with an open alert and every account it traded with, as one network. Alert
  * accounts are toned by score; the accounts they paid or were paid by are small hollow dots.
  * A cluster of two or more alert accounts is shaded behind its accounts. Scroll to zoom, drag
- * to move, click an account or a shade to open its cluster.
+ * to move, click an account or a shade to open its cluster (drawn alone by `ClusterFocus`).
  */
 export function NetworkMap({
   clusters,
-  selected,
   onSelect,
 }: {
   clusters: Cluster[]
-  selected: string | null
-  onSelect: (id: string | null) => void
+  onSelect: (id: string) => void
 }) {
   const { nodes, links } = useMemo(() => layout(clusters), [clusters])
   const rank = useMemo(
@@ -166,11 +164,7 @@ export function NetworkMap({
       // Shade only the strongest multi-account clusters: those are the sections to look at
       // first; the rest read as plain network.
       clusters
-        .filter(
-          (c) =>
-            c.id === selected ||
-            (c.alerts.length > 1 && strength(c.score) >= 0.7),
-        )
+        .filter((c) => c.alerts.length > 1 && strength(c.score) >= 0.7)
         .map((c) => {
           const pts = c.nodes
             .map((x) => byKey.get(nodeKey(c.id, x.id)))
@@ -182,7 +176,7 @@ export function NetworkMap({
             hull: pts.length > 2 ? polygonHull(pts) : pts,
           }
         }),
-    [clusters, byKey, strength, selected],
+    [clusters, byKey, strength],
   )
   const fit = useMemo(() => bounds(nodes, 20), [nodes])
   const [view, setView] = useState<View>(fit)
@@ -210,17 +204,6 @@ export function NetworkMap({
     frame.current = requestAnimationFrame(step)
   }
 
-  // A chosen cluster comes to the middle, large enough to read; none chosen shows them all.
-  const members = useMemo(() => {
-    const c = clusters.find((x) => x.id === selected)
-    return c ? new Set(c.nodes.map((x) => nodeKey(c.id, x.id))) : null
-  }, [clusters, selected])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: glide on a new target only
-  useEffect(() => {
-    if (!members) return glide(fit)
-    const pts = [...members].flatMap((k) => byKey.get(k) ?? [])
-    glide(bounds(pts, 30, 220))
-  }, [selected, fit])
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
   const svg = useRef<SVGSVGElement>(null)
@@ -263,11 +246,8 @@ export function NetworkMap({
     return () => el.removeEventListener("wheel", onWheel)
   })
 
-  const dim = (id: string) => members !== null && !members.has(id)
-  // Labels only where they can be read: the chosen cluster, or the strongest when zoomed in.
-  const labelled = (n: Node) =>
-    n.alert &&
-    (members ? members.has(n.key) : unit < 0.35 && rank(n.score) > 0.5)
+  // Labels only where they can be read: the strongest accounts, once zoomed in.
+  const labelled = (n: Node) => n.alert && unit < 0.35 && rank(n.score) > 0.5
 
   return (
     <div className="relative">
@@ -306,7 +286,7 @@ export function NetworkMap({
         onPointerUp={() => {
           const d = drag.current
           drag.current = null
-          if (d && !d.moved) onSelect(d.hit)
+          if (d && !d.moved && d.hit) onSelect(d.hit)
         }}
       >
         <g>
@@ -320,37 +300,29 @@ export function NetworkMap({
                 stroke={tone(strength(c.score), 0)}
                 strokeWidth={18}
                 strokeLinejoin="round"
-                opacity={selected === c.id ? 0.16 : selected ? 0.05 : 0.14}
-                className="cursor-pointer transition-opacity duration-200"
+                opacity={0.14}
+                className="cursor-pointer"
               />
             ) : null,
           )}
         </g>
         <g>
-          {links.map((l) => {
-            const on = members?.has(l.source.key) && members.has(l.target.key)
-            return (
-              <line
-                key={`${l.source.key}|${l.target.key}`}
-                x1={l.source.x}
-                y1={l.source.y}
-                x2={l.target.x}
-                y2={l.target.y}
-                stroke={on ? "var(--foreground)" : "var(--muted-foreground)"}
-                strokeOpacity={on ? 0.6 : members ? 0.08 : 0.35}
-                strokeWidth={(on ? 1.4 : 0.7) * dot}
-              />
-            )
-          })}
+          {links.map((l) => (
+            <line
+              key={`${l.source.key}|${l.target.key}`}
+              x1={l.source.x}
+              y1={l.source.y}
+              x2={l.target.x}
+              y2={l.target.y}
+              stroke="var(--muted-foreground)"
+              strokeOpacity={0.35}
+              strokeWidth={0.7 * dot}
+            />
+          ))}
         </g>
         <g>
           {nodes.map((n) => (
-            <g
-              key={n.key}
-              data-cluster={n.cluster}
-              className="cursor-pointer transition-opacity duration-200"
-              opacity={dim(n.key) ? 0.2 : 1}
-            >
+            <g key={n.key} data-cluster={n.cluster} className="cursor-pointer">
               <title>{n.holder}</title>
               {n.alert ? (
                 <circle

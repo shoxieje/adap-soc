@@ -12,6 +12,7 @@ import {
   localSource,
   StaffTable,
 } from "@/components/Data/StaffTable"
+import { ClusterFocus } from "@/components/Staff/ClusterFocus"
 import { ALERT_OPTIONS, DecisionForm } from "@/components/Staff/DecisionForm"
 import { ALERT_ACTION } from "@/components/Staff/labels"
 import { NetworkMap, ranker, tone } from "@/components/Staff/NetworkMap"
@@ -176,14 +177,14 @@ function Network() {
             </p>
           ) : (
             <div className="overflow-hidden rounded-lg border">
-              <NetworkMap
-                clusters={all}
-                selected={selected?.id ?? null}
-                onSelect={select}
-              />
+              {selected ? (
+                <ClusterFocus key={selected.id} cluster={selected} />
+              ) : (
+                <NetworkMap clusters={all} onSelect={select} />
+              )}
             </div>
           )}
-          <Legend />
+          {selected ? <FocusLegend /> : <Legend />}
         </div>
         {selected && (
           <aside className="flex min-w-0 flex-col xl:sticky xl:top-6 xl:max-h-[calc(100svh-4rem)]">
@@ -215,6 +216,25 @@ function Network() {
         />
       )}
     </div>
+  )
+}
+
+function FocusLegend() {
+  return (
+    <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5">
+        <span className="size-2.5 rounded-full bg-outcome-red" /> Có cảnh báo
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="size-2.5 rounded-full border-2 border-foreground" />{" "}
+        Tài khoản chung
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="size-2 rounded-full border border-muted-foreground" />{" "}
+        Giao dịch cùng
+      </span>
+      <span>→ chiều tiền · nét dày = nhiều tiền</span>
+    </p>
   )
 }
 
