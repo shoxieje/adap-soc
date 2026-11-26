@@ -88,6 +88,7 @@ export const TOOL_LABEL: Record<string, string> = {
 export const SPAN_LABEL: Record<string, string> = {
   "onboarding.run": "Kiểm tra hồ sơ",
   "replay.day": "Chấm điểm một ngày giao dịch",
+  "review.explanation": "AI tóm tắt hồ sơ cho người duyệt",
   "replay.window": "Chấm điểm một ngày giao dịch",
   "planner.step": "Lập kế hoạch bước tiếp",
   "llm.call": "Gọi mô hình ngôn ngữ",
@@ -127,6 +128,7 @@ export const OUTCOME_LABEL: Record<string, string> = {
   AMBER: "Vàng",
   RED: "Đỏ",
   error: "Lỗi",
+  retake: "Chụp lại thẻ",
 }
 
 export const ATTR_LABEL: Record<string, string> = {
