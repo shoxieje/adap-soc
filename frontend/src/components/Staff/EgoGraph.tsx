@@ -1,5 +1,5 @@
 import type { Transaction } from "@/api/types"
-import { vndShort } from "@/lib/format"
+import { moneyShort } from "@/lib/format"
 
 type Names = Record<string, { holder: string; number: string }>
 
@@ -45,6 +45,7 @@ export function EgoGraph({
     n <= 1 ? cy : 30 + (i * (H - 60)) / (n - 1)
   const label = (id: string) =>
     id.startsWith("ext") ? "Ngân hàng khác" : (names[id]?.holder ?? id)
+  const currency = transactions[0]?.currency
   const width = (amount: number) => 1 + (amount / max) * 5
 
   const side = (list: [string, number][], dir: "in" | "out") =>
@@ -87,7 +88,10 @@ export function EgoGraph({
             className="fill-foreground text-[11px]"
           >
             {label(id)}
-            <tspan className="fill-muted-foreground"> {vndShort(amount)}</tspan>
+            <tspan className="fill-muted-foreground">
+              {" "}
+              {moneyShort(amount, currency)}
+            </tspan>
           </text>
         </g>
       )

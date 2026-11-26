@@ -1,0 +1,73 @@
+/// <reference types="bun" />
+import { describe, expect, test } from "bun:test"
+
+import type { Span } from "@/api/types"
+import { agentLoopSummary, traceShares } from "./Trace"
+
+const sp = (
+  id: string,
+  parent: string | null,
+  name: string,
+  kind: Span["kind"],
+  start_ms: number,
+  dur_ms: number,
+  attrs: Span["attrs"] = {},
+): Span => ({
+  id,
+  parent,
+  name,
+  kind,
+  start_ms,
+  dur_ms,
+  status: "ok",
+  attrs,
+})
+
+describe("agentLoopSummary", () => {
+  test("returns null when trace has no agent/llm/tool spans", () => {
+    const spans: Span[] = [
+      sp("s1", null, "onboarding.run", "step", 0, 500),
+      sp("s2", "s1", "check.run", "check", 10, 400, { check: "ocr" }),
+    ]
+    expect(agentLoopSummary(spans, 500)).toBeNull()
+  })
+
+  test("collapses planner.step/investigator.wording wrappers with child llm.call and computes AI share", () => {
+    const spans: Span[] = [
+      sp("r", null, "replay.day", "step", 0, 1000),
+      sp("i", "r", "investigator.run", "step", 10, 990),
+      sp("p1", "i", "planner.step", "step", 10, 200),
+      sp("l1", "p1", "llm.call", "llm", 15, 190),
+      sp("t1", "i", "tool.call", "tool", 210, 100, { tool: "window" }),
+      sp("w", "i", "investigator.wording", "step", 310, 460),
+      sp("l2", "w", "llm.call", "llm", 320, 450),
+    ]
+    const out = agentLoopSummary(spans, 1000)
+    expect(out).not.toBeNull()
+    expect(out?.steps.map((s) => s.label)).toEqual([
+      "Lập kế hoạch bước tiếp",
+      "Công cụ: khung thời gian",
+      "AI viết lại ghi chú",
+    ])
+    expect(out?.steps.map((s) => s.kind)).toEqual(["llm", "tool", "llm"])
+    expect(out?.llmCalls).toBe(2)
+    expect(out?.llmPct).toBe(64)
+  })
+
+  test("uses llm_ms override when provided by backend TraceRow", () => {
+    const spans: Span[] = [
+      sp("p1", null, "planner.step", "step", 0, 200),
+      sp("l1", "p1", "llm.call", "llm", 5, 190),
+    ]
+    const out = agentLoopSummary(spans, 1000, 500)
+    expect(out?.llmCalls).toBe(1)
+    expect(out?.llmPct).toBe(50)
+  })
+})
+
+describe("traceShares", () => {
+  test("computes AI, tool and other percentages summing to 100", () => {
+    expect(traceShares(1000, 640, 280)).toEqual({ llm: 64, tool: 28, other: 8 })
+    expect(traceShares(1000, 0, 400)).toEqual({ llm: 0, tool: 40, other: 60 })
+  })
+})

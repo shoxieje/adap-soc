@@ -10,12 +10,12 @@ import {
   type Decision as ApiDecision,
   type QueueItem as ApiQueueItem,
   BankService,
-  type BankTransactionOut,
   type CasePage,
   CasesService,
   DemoService,
   OnboardingService,
   ReviewService,
+  type StandardTransaction,
 } from "@/client"
 import { client } from "@/client/client.gen"
 import { sendOnce } from "@/lib/idempotent"
@@ -45,17 +45,6 @@ type Extra = {
   applicant?: { full_name?: string; email?: string; masked_id?: string } | null
   checks?: CheckResult[] | null
   fields?: CardField[] | null
-  transactions?:
-    | {
-        id: string
-        at: string
-        from_account: string | null
-        to_account: string | null
-        amount_paid: string
-        currency_paid?: string
-        format?: string | null
-      }[]
-    | null
 }
 type Page = CasePage &
   Extra & {
@@ -120,12 +109,23 @@ async function images(caseId: string): Promise<CaseImage[]> {
   }))
 }
 
-const decision = (d: ApiDecision | null): Decision => ({
+const traceIdOf = (decisions: ApiDecision[]) =>
+  decisions
+    .map((d) => (d as ApiDecision & { trace_id?: string | null }).trace_id)
+    .find((t): t is string => typeof t === "string" && t.length > 0) ?? null
+
+const decision = (
+  d: ApiDecision | null,
+  traceId: string | null = null,
+): Decision => ({
   outcome: d?.outcome ?? "AMBER",
   decided_by: d?.decided_by ?? "policy",
   rule_trace: (d?.rule_trace ?? []) as Decision["rule_trace"],
   flags: d?.flags ?? [],
   policy_version: d?.policy_version ?? "",
+  trace_id:
+    (d as (ApiDecision & { trace_id?: string | null }) | null)?.trace_id ??
+    traceId,
 })
 
 export async function getCase(id: string): Promise<ReviewCase> {
@@ -151,7 +151,10 @@ export async function getCase(id: string): Promise<ReviewCase> {
     images: imgs,
     fields: page.fields ?? [],
     results: page.checks ?? [],
-    decision: decision(policyDecision(page.decisions)),
+    decision: decision(
+      policyDecision(page.decisions),
+      page.trace_id ?? traceIdOf(page.decisions),
+    ),
     explanation: typeof summary === "string" ? summary : "",
     reviewer_decision:
       mine?.action != null
@@ -209,27 +212,6 @@ const ACTION_TO_ALERT: Record<ReviewAction, AlertAction> = {
   reject: "lock",
 }
 
-// The IBM AML data names currencies in words; the page shows the ISO code.
-const CURRENCY: Record<string, string> = {
-  "US Dollar": "USD",
-  Euro: "EUR",
-  Yuan: "CNY",
-  Yen: "JPY",
-  Rupee: "INR",
-  Ruble: "RUB",
-  "UK Pound": "GBP",
-  "Canadian Dollar": "CAD",
-  "Australian Dollar": "AUD",
-  "Swiss Franc": "CHF",
-  "Mexican Peso": "MXN",
-  "Brazil Real": "BRL",
-  "Saudi Riyal": "SAR",
-  Shekel: "ILS",
-  Bitcoin: "BTC",
-}
-const currencyCode = (name?: string) =>
-  name ? (CURRENCY[name] ?? name) : undefined
-
 type ShapTerm = { feature: string; shap: number }
 function shap(explanation: CasePage["explanation"]): AmlAlert["shap"] {
   const items = (explanation?.items ?? []) as { contributions?: ShapTerm[] }[]
@@ -248,16 +230,9 @@ export async function getAlert(id: string): Promise<AmlAlert> {
     .data as Page
   const a = page.alert
   const mine = reviewerDecision(page.decisions)
-  const transactions: Transaction[] = (page.transactions ?? []).map((t) => ({
-    id: t.id,
-    at: t.at,
-    from: t.from_account,
-    to: t.to_account,
-    amount: Number(t.amount_paid),
-    currency: currencyCode(t.currency_paid),
-    channel: "transfer",
-    note: t.format ?? "",
-  }))
+  const transactions: Transaction[] = (page.transactions ?? []).map(
+    bankTransaction,
+  )
   const account = a?.account_id ?? id
   return {
     id,
@@ -291,6 +266,7 @@ export async function getAlert(id: string): Promise<AmlAlert> {
     transactions,
     onward: [],
     note: page.notes?.[0]?.text ?? "",
+    trace_id: page.trace_id ?? traceIdOf(page.decisions),
     trace: [],
     status: page.case.status === "decided" ? "decided" : "open",
     decision:
@@ -547,7 +523,10 @@ export function clearSample() {
 export async function sampleImage(path: string): Promise<string> {
   const { data } = await client.instance.get<Blob>(
     `/api/v1/demo/samples/${path}`,
-    { responseType: "blob" },
+    {
+      baseURL: client.getConfig().baseURL || undefined,
+      responseType: "blob",
+    },
   )
   return URL.createObjectURL(data)
 }
@@ -586,14 +565,14 @@ const CHANNEL: Record<string, Transaction["channel"]> = {
   Cash: "deposit",
 }
 
-function bankTransaction(t: BankTransactionOut): Transaction {
+function bankTransaction(t: StandardTransaction): Transaction {
   return {
     id: t.id,
     at: t.at,
     from: t.from_account,
     to: t.to_account,
-    amount: Number(t.amount_paid),
-    currency: currencyCode(t.payment_currency),
+    amount: Number(t.amount_usd),
+    currency: "USD",
     channel: CHANNEL[t.format] ?? "transfer",
     note: FORMAT[t.format] ?? t.format,
   }
@@ -614,19 +593,11 @@ export async function getMyAccount(): Promise<Account | null> {
 
 export async function getMyTransactions(): Promise<MyTransaction[]> {
   const rows = (await BankService.readMyTransactions()).data
-  return rows.map((t) => {
-    const inbound = t.direction !== "out"
-    return {
-      ...bankTransaction(t),
-      // what reached or left this account, in its own currency
-      amount: Number(inbound ? t.amount_received : t.amount_paid),
-      currency: currencyCode(
-        inbound ? t.receiving_currency : t.payment_currency,
-      ),
-      direction: t.direction,
-      counterparty: t.counterparty,
-    }
-  })
+  return rows.map((t) => ({
+    ...bankTransaction(t),
+    direction: t.direction,
+    counterparty: t.counterparty,
+  }))
 }
 
 const summary = (a: ApiAccountSummary): AccountSummary => ({

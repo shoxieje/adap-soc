@@ -1,9 +1,11 @@
-import { ChevronRight } from "lucide-react"
+import { ArrowRight, ChevronRight } from "lucide-react"
 import { Fragment, useState } from "react"
 
-import type { Span } from "@/api/types"
+import type { LiveSpan, Span, SpanKind } from "@/api/types"
 import { cn } from "@/lib/utils"
-import { spanLabel } from "./labels"
+import { attrLabel, attrValue, spanLabel } from "./labels"
+
+type AnySpan = Span | LiveSpan
 
 /** 1840 → "1,8 s", 42 → "42 ms" */
 export const duration = (ms: number) =>
@@ -11,21 +13,198 @@ export const duration = (ms: number) =>
     ? `${Math.round(ms)} ms`
     : `${(ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s`
 
-export const traceEnd = (spans: Span[]) =>
+export const traceEnd = (spans: AnySpan[]) =>
   Math.max(0, ...spans.map((s) => s.start_ms + s.dur_ms))
 
-const BAR: Record<Span["status"], string> = {
-  ok: "bg-foreground/70",
-  flag: "bg-outcome-amber",
-  error: "bg-outcome-red",
-  running: "bg-foreground/25 animate-pulse",
+export function spanKind(s: AnySpan): SpanKind {
+  if (s.kind) return s.kind
+  if (s.name === "llm.call") return "llm"
+  if (s.name === "tool.call") return "tool"
+  if (s.name === "check.run") return "check"
+  return "step"
 }
 
-/** A step bar's name: a rule span reads as the rule it ran. */
-const name = (s: Span) =>
-  s.name === "rule" && s.attrs["quy tắc"]
-    ? String(s.attrs["quy tắc"])
-    : spanLabel(s.name)
+export function traceShares(durationMs: number, llmMs: number, toolMs: number) {
+  const total = Math.max(1, durationMs)
+  const llm = Math.min(100, Math.round((Math.max(0, llmMs) / total) * 100))
+  const tool = Math.min(
+    100 - llm,
+    Math.round((Math.max(0, toolMs) / total) * 100),
+  )
+  const other = Math.max(0, 100 - llm - tool)
+  return { llm, tool, other }
+}
+
+export function sumSpanMsByKind(spans: AnySpan[]) {
+  let llmMs = 0
+  let toolMs = 0
+  for (const s of spans) {
+    const k = spanKind(s)
+    if (k === "llm") llmMs += s.dur_ms
+    else if (k === "tool" || k === "check") toolMs += s.dur_ms
+  }
+  return { llmMs, toolMs }
+}
+
+export interface AgentLoopStep {
+  id: string
+  label: string
+  dur_ms: number
+  start_ms: number
+  kind: SpanKind
+}
+
+export interface AgentLoopData {
+  steps: AgentLoopStep[]
+  llmCalls: number
+  llmPct: number
+}
+
+const LLM_WRAPPER = new Set(["planner.step", "investigator.wording"])
+
+/**
+ * Extracts the step-by-step agent loop for traces containing LLM, planner, wording, or tool spans.
+ * Wrapper steps (`planner.step`, `investigator.wording`) that own a child `llm.call` collapse into
+ * one dark AI step box so the strip reads planner -> tool -> planner -> write.
+ */
+export function agentLoopSummary(
+  spans: AnySpan[],
+  durationMs: number,
+  llmMsOverride?: number,
+): AgentLoopData | null {
+  const hasAgent = spans.some((s) => {
+    const k = spanKind(s)
+    return (
+      k === "llm" ||
+      k === "tool" ||
+      s.name === "planner.step" ||
+      s.name === "investigator.wording"
+    )
+  })
+  if (!hasAgent) return null
+
+  const byId = new Map(spans.map((s) => [s.id, s]))
+  const llmParentIds = new Set<string>()
+  let llmCalls = 0
+  let llmSpanMs = 0
+  for (const s of spans) {
+    if (spanKind(s) === "llm") {
+      llmCalls += 1
+      llmSpanMs += s.dur_ms
+      if (s.parent) llmParentIds.add(s.parent)
+    }
+  }
+
+  const steps: AgentLoopStep[] = []
+  for (const s of spans) {
+    const k = spanKind(s)
+    const parent = s.parent ? byId.get(s.parent) : null
+    // Child llm.call inside a planner/wording wrapper is represented by its wrapper box.
+    if (k === "llm" && parent && LLM_WRAPPER.has(parent.name)) continue
+
+    if (LLM_WRAPPER.has(s.name)) {
+      steps.push({
+        id: s.id,
+        label: spanLabel(s.name, s.attrs),
+        dur_ms: s.dur_ms,
+        start_ms: s.start_ms,
+        kind: llmParentIds.has(s.id) || k === "llm" ? "llm" : "step",
+      })
+    } else if (k === "llm" || k === "tool" || k === "check") {
+      steps.push({
+        id: s.id,
+        label: spanLabel(s.name, s.attrs),
+        dur_ms: s.dur_ms,
+        start_ms: s.start_ms,
+        kind: k,
+      })
+    }
+  }
+  steps.sort((a, b) => a.start_ms - b.start_ms)
+
+  const llmMs = llmMsOverride ?? llmSpanMs
+  const total = Math.max(1, durationMs || traceEnd(spans))
+  const llmPct = Math.min(100, Math.round((llmMs / total) * 100))
+
+  return { steps, llmCalls, llmPct }
+}
+
+const STEP_BOX: Record<SpanKind, string> = {
+  llm: "border-foreground bg-foreground text-background",
+  tool: "border-border bg-secondary text-foreground",
+  check: "border-border bg-background text-foreground",
+  step: "border-border/70 bg-muted/40 text-muted-foreground",
+}
+
+export function AgentLoop({
+  spans,
+  durationMs,
+  llmMs,
+}: {
+  spans: AnySpan[]
+  durationMs: number
+  llmMs?: number
+}) {
+  const loop = agentLoopSummary(spans, durationMs, llmMs)
+  if (!loop || loop.steps.length === 0) return null
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {loop.steps.map((step, i) => (
+          <Fragment key={step.id}>
+            {i > 0 && (
+              <ArrowRight
+                aria-hidden
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
+            )}
+            <div
+              className={cn(
+                "flex shrink-0 flex-col gap-0.5 rounded-md border px-2.5 py-1.5 text-xs",
+                STEP_BOX[step.kind],
+              )}
+            >
+              <span className="max-w-44 truncate font-medium">
+                {step.label}
+              </span>
+              <span
+                className={cn(
+                  "tabular-nums text-[11px]",
+                  step.kind === "llm"
+                    ? "text-background/75"
+                    : "text-muted-foreground",
+                )}
+              >
+                {duration(step.dur_ms)}
+              </span>
+            </div>
+          </Fragment>
+        ))}
+      </div>
+      {loop.llmCalls > 0 && (
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {loop.llmCalls} lượt gọi AI chiếm {loop.llmPct}% thời gian chạy
+        </p>
+      )}
+    </div>
+  )
+}
+
+const KIND_BAR: Record<SpanKind, string> = {
+  llm: "h-2.5 bg-foreground",
+  tool: "h-2.5 bg-foreground/55",
+  check: "h-2.5 bg-foreground/30",
+  step: "h-1 bg-foreground/20",
+}
+
+function barClass(s: AnySpan, depth: number) {
+  if (s.status === "error") return "h-2.5 bg-outcome-red"
+  if (s.status === "flag") return "h-2.5 bg-outcome-amber"
+  if (s.status === "running") return "h-2.5 bg-foreground/25 animate-pulse"
+  if (depth === 0) return "h-1 bg-foreground/20"
+  return KIND_BAR[spanKind(s)]
+}
 
 /** The ticks along the time axis: about four, on a round step. */
 function ticks(total: number) {
@@ -39,21 +218,35 @@ function ticks(total: number) {
 
 /**
  * What the machine did, as a waterfall: one row per step, nested under the step that ran it,
- * each bar placed on one time axis. Click a row for its numbers.
+ * each bar placed on one time axis and coloured by span kind. Click a row for its numbers.
  */
-export function Trace({ spans }: { spans: Span[] }) {
+export function Trace({
+  spans,
+  selectedId,
+  onSelect,
+}: {
+  spans: AnySpan[]
+  selectedId?: string | null
+  onSelect?: (id: string | null) => void
+}) {
   const [closed, setClosed] = useState<Set<string>>(new Set())
-  const [open, setOpen] = useState<string | null>(null)
+  const [internalOpen, setInternalOpen] = useState<string | null>(null)
+  const controlled = selectedId !== undefined
+  const open = controlled ? selectedId : internalOpen
+  const setOpen = (id: string | null) => {
+    if (controlled) onSelect?.(id)
+    else setInternalOpen(id)
+  }
   if (spans.length === 0) return null
 
   const total = Math.max(1, ...spans.map((s) => s.start_ms + s.dur_ms))
-  const kids = new Map<string | null, Span[]>()
+  const kids = new Map<string | null, AnySpan[]>()
   for (const s of spans) {
     const list = kids.get(s.parent) ?? []
     list.push(s)
     kids.set(s.parent, list)
   }
-  const rows: { s: Span; depth: number }[] = []
+  const rows: { s: AnySpan; depth: number }[] = []
   const walk = (parent: string | null, depth: number) => {
     const list = [...(kids.get(parent) ?? [])].sort(
       (a, b) => a.start_ms - b.start_ms,
@@ -73,7 +266,7 @@ export function Trace({ spans }: { spans: Span[] }) {
     })
 
   return (
-    <div className="grid grid-cols-[minmax(0,15rem)_1fr_4rem] text-sm">
+    <div className="grid grid-cols-[minmax(0,15rem)_1fr_6.5rem] text-xs">
       <div />
       <div className="relative h-6 text-xs text-muted-foreground">
         {ticks(total).map((t) => (
@@ -91,6 +284,7 @@ export function Trace({ spans }: { spans: Span[] }) {
         const hasKids = kids.has(s.id)
         const attrs = Object.entries(s.attrs)
         const selected = open === s.id
+        const share = Math.round((s.dur_ms / total) * 100)
         return (
           <Fragment key={s.id}>
             <button
@@ -127,29 +321,39 @@ export function Trace({ spans }: { spans: Span[] }) {
                     s.status === "running" && "text-muted-foreground",
                   )}
                 >
-                  {name(s)}
+                  {spanLabel(s.name, s.attrs)}
                 </span>
               </span>
               <span className="relative h-5">
                 <span
                   className={cn(
-                    "absolute top-1/2 h-2.5 min-w-0.5 -translate-y-1/2 rounded-[2px] transition-[left,width] duration-300",
-                    BAR[s.status],
-                    depth === 0 && "h-1 bg-foreground/20",
+                    "absolute top-1/2 min-w-0.5 -translate-y-1/2 rounded-[2px] transition-[left,width] duration-300",
+                    barClass(s, depth),
                   )}
                   style={{ left: pct(s.start_ms), width: pct(s.dur_ms) }}
                 />
               </span>
-              <span className="text-right text-xs tabular-nums text-muted-foreground">
-                {s.status === "running" ? "…" : duration(s.dur_ms)}
+              <span className="flex items-baseline justify-end gap-1.5 text-xs tabular-nums text-muted-foreground">
+                {s.status === "running" ? (
+                  "…"
+                ) : (
+                  <>
+                    <span>{duration(s.dur_ms)}</span>
+                    <span className="w-8 text-right text-[11px] opacity-70">
+                      {share}%
+                    </span>
+                  </>
+                )}
               </span>
             </button>
-            {selected && attrs.length > 0 && (
+            {!controlled && selected && attrs.length > 0 && (
               <p
                 className="col-span-3 pb-2 text-xs text-muted-foreground"
                 style={{ paddingLeft: `${depth + 1.25}rem` }}
               >
-                {attrs.map(([k, v]) => `${k} ${v}`).join(" · ")}
+                {attrs
+                  .map(([k, v]) => `${attrLabel(k)} ${attrValue(k, v)}`)
+                  .join(" · ")}
               </p>
             )}
           </Fragment>

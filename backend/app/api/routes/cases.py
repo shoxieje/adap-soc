@@ -22,9 +22,23 @@ from app.alert_store import MAX_ALERT_TRANSACTIONS
 from app.api.deps import ReviewerUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.api.routes.captures import StoreDep
-from app.bank import open_account_for_case
+from app.bank import (
+    StandardTransaction,
+    open_account_for_case,
+    seen,
+    shown_alert,
+    standardize_transaction,
+)
 from app.core.config import settings
-from app.models import AlertRow, CheckRun, OnboardingSession, ReviewCase, User
+from app.models import (
+    AlertRow,
+    CheckRun,
+    DecisionRow,
+    OnboardingSession,
+    ReviewCase,
+    Trace,
+    User,
+)
 from app.onboarding_identity import SqlOnboardingIdentity
 from app.replay import current_run
 from app.stores.audit import SqlAuditLog
@@ -94,18 +108,6 @@ class CaseField(BaseModel):
     value: str
 
 
-class CaseTransaction(BaseModel):
-    id: str
-    at: datetime
-    from_account: str
-    to_account: str
-    amount_paid: str
-    currency_paid: str
-    amount_received: str
-    currency_received: str
-    format: str
-
-
 class CasePage(BaseModel):
     case: Case
     alert: Alert | None
@@ -114,13 +116,14 @@ class CasePage(BaseModel):
     applicant: CaseApplicant | None = None
     checks: list[CaseCheck] = Field(default_factory=list)
     fields: list[CaseField] = Field(default_factory=list)
-    transactions: list[CaseTransaction] = Field(default_factory=list)
+    transactions: list[StandardTransaction] = Field(default_factory=list)
     # Alert pages: the reviewer's words for each rule hit and model input named on the page
     # (`ekyc/risk/aml/labels.py`), keyed by the code or column the alert carries.
     labels: dict[str, str] = Field(default_factory=dict)
     notes: list[
         InvestigationNote
     ] = []  # transaction alerts: the investigator's, oldest first
+    trace_id: str | None = None
 
 
 class DecisionIn(BaseModel):
@@ -308,13 +311,14 @@ def read_queue(
         pairs: list[tuple[ReviewCase, AlertRow | None]],
         names: Mapping[str, str] = {},
     ) -> list[QueueItem]:
+        s = seen(session)
         latest = SqlDecisionStore(session).latest_for_cases(
             [c.case_id for c, _ in pairs]
         )
         return [
             QueueItem(
                 case=c.to_case(),
-                alert=a.to_alert() if a else None,
+                alert=shown_alert(a.to_alert(), s) if a else None,
                 decision=latest.get(c.case_id),
                 title=(
                     names.get(c.case_id, c.case_id)
@@ -367,17 +371,53 @@ def _alert_labels(alert: AlertRow) -> dict[str, str]:
     return {c: LABELS[c].label for c in sorted(codes) if c in LABELS}
 
 
+def _case_trace_id(
+    session: Session, row: ReviewCase, alert: AlertRow | None
+) -> str | None:
+    """Latest run trace for an onboarding case or AML alert, or None if unrecorded."""
+    if row.kind == "onboarding":
+        trace_id = session.exec(
+            select(Trace.trace_id)
+            .where(Trace.name == "onboarding.run", Trace.subject_id == row.case_id)
+            .order_by(col(Trace.started_at).desc(), col(Trace.trace_id).desc())
+        ).first()
+        if trace_id is not None:
+            return trace_id
+        return session.exec(
+            select(DecisionRow.trace_id)
+            .where(
+                DecisionRow.case_id == row.case_id,
+                col(DecisionRow.trace_id).is_not(None),
+            )
+            .order_by(
+                col(DecisionRow.created_at).desc(), col(DecisionRow.decision_id).desc()
+            )
+        ).first()
+    if alert is not None:
+        return session.exec(
+            select(Trace.trace_id)
+            .where(
+                Trace.name == "replay.day",
+                Trace.subject_id == alert.window_start.date().isoformat(),
+            )
+            .order_by(col(Trace.started_at).desc(), col(Trace.trace_id).desc())
+        ).first()
+    return None
+
+
 @router.get("/{case_id}", response_model=CasePage)
 def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
     row = session.get(ReviewCase, case_id)
     if row is None:
         raise _not_found(case_id)
+    s = seen(session)
     alert = _alert_row(session, row)
+    trace_id = _case_trace_id(session, row, alert)
     explanation = alert.explanation if alert else None
     applicant: CaseApplicant | None = None
     checks: list[CaseCheck] = []
     fields: list[CaseField] = []
-    transactions: list[CaseTransaction] = []
+    transactions: list[StandardTransaction] = []
     labels: dict[str, str] = {}
     if row.kind == "onboarding":
         if row.onboarding_summary is not None:
@@ -385,13 +425,22 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
         applicant, checks, fields = _onboarding_detail(session, row)
     elif alert is not None:
         transactions = [
-            CaseTransaction.model_validate(t)
+            standardize_transaction(
+                txn_id=str(t["id"]),
+                at=t["at"],
+                from_account=t["from_account"],
+                to_account=t["to_account"],
+                amount=t["amount_paid"],
+                currency=t["currency_paid"],
+                payment_format=t["format"],
+                s=s,
+            )
             for t in alert.transactions[:MAX_ALERT_TRANSACTIONS]
         ]
         labels = _alert_labels(alert)
     return CasePage(
         case=row.to_case(),
-        alert=alert.to_alert() if alert else None,
+        alert=shown_alert(alert.to_alert(), s) if alert else None,
         explanation=explanation,
         decisions=SqlDecisionStore(session).for_case(case_id),
         applicant=applicant,
@@ -404,6 +453,7 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
         )
         if row.alert_id is not None
         else [],
+        trace_id=trace_id,
     )
 
 

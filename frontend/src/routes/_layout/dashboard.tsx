@@ -35,8 +35,8 @@ function QueueLayout() {
     ).length
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[340px_1fr]">
-      <aside className="flex flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100svh-6rem)]">
+    <div className="grid gap-8 md:grid-cols-[280px_1fr] xl:grid-cols-[320px_1fr]">
+      <aside className="flex max-h-[42svh] flex-col gap-3 md:sticky md:top-6 md:max-h-[calc(100svh-4rem)]">
         <div className="flex gap-1 text-sm">
           {(
             [

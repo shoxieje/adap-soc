@@ -16,15 +16,36 @@ Three rules, each read from what is already stored, never kept as a flag of its 
 
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy import text
 from sqlmodel import Session, col, select
 
 from app.models import BankAccount, BusinessClock, OnboardingSession, get_datetime_utc
 from app.replay import current_run
+from ekyc.contracts.alert import Alert
+from ekyc.risk.aml.fx import cached_fx
+from ekyc.risk.aml.fx import to_usd as _fx_to_usd
 from ekyc.risk.replay.clock import REPLAY_DAYS
+
+
+class StandardTransaction(BaseModel):
+    """A transaction standardized for display: USD amount and business-calendar UTC time."""
+
+    id: str
+    at: datetime
+    from_account: str
+    to_account: str
+    amount_usd: Decimal
+    format: str
+
+
+def to_usd(amount: Decimal | str, currency: str) -> Decimal:
+    """Convert a stored currency amount into USD using the frozen `fx-v1` table."""
+    return _fx_to_usd(Decimal(str(amount).strip()), currency.strip(), cached_fx())
 
 
 @dataclass(frozen=True)
@@ -36,7 +57,46 @@ class Seen:
     run_id: str | None
 
     def shown(self, at: datetime) -> datetime:
-        return at + timedelta(days=self.offset_days)
+        shifted = at + timedelta(days=self.offset_days)
+        return (
+            shifted.replace(tzinfo=UTC)
+            if shifted.tzinfo is None
+            else shifted.astimezone(UTC)
+        )
+
+
+def standardize_transaction(
+    *,
+    txn_id: str,
+    at: datetime | str,
+    from_account: str,
+    to_account: str,
+    amount: Decimal | str,
+    currency: str,
+    payment_format: str,
+    s: Seen,
+) -> StandardTransaction:
+    """Convert any stored transaction row into standardized USD + business-calendar UTC."""
+    dt = datetime.fromisoformat(at) if isinstance(at, str) else at
+    return StandardTransaction(
+        id=str(txn_id),
+        at=s.shown(dt),
+        from_account=from_account,
+        to_account=to_account,
+        amount_usd=to_usd(amount, currency),
+        format=payment_format,
+    )
+
+
+def shown_alert(alert: Alert, s: Seen) -> Alert:
+    """Shift an alert's window and timestamps onto the business calendar (UTC)."""
+    return alert.model_copy(
+        update={
+            "window_start": s.shown(alert.window_start),
+            "window_end": s.shown(alert.window_end),
+            "opened_at": s.shown(alert.opened_at),
+        }
+    )
 
 
 def seen(session: Session) -> Seen:

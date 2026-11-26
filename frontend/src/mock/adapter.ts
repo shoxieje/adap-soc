@@ -17,10 +17,21 @@ import type {
   MyTransaction,
   QueueItem,
   ReviewCase,
+  TraceDetail,
+  TraceQuery,
   Transaction,
 } from "@/api/types"
 import { specimen } from "./specimen"
-import { amlTrace, spanEnd, traceAt } from "./trace"
+import {
+  buildOverview,
+  investigatorTrace,
+  queryTraces,
+  queryTraceUsers,
+  replayDayTrace,
+  spanEnd,
+  summarizeTrace,
+  traceAt,
+} from "./trace"
 import {
   appFor,
   appTrace,
@@ -57,6 +68,7 @@ type Req = {
   path: string
   params: Record<string, string>
   query: Record<string, string>
+  queryList: Record<string, string[]>
   body: unknown
   user: MockUser | null
 }
@@ -153,7 +165,10 @@ function reviewCase(s: MockState, a: MockApp): ReviewCase {
     ],
     fields: a.fields ?? [],
     results: a.results,
-    decision: a.decision as NonNullable<MockApp["decision"]>,
+    decision: {
+      ...(a.decision as NonNullable<MockApp["decision"]>),
+      trace_id: `tr-${a.id}`,
+    },
     explanation: a.explanation,
     trace: appTrace(a),
     reviewer_decision: a.reviewer,
@@ -186,7 +201,8 @@ function amlAlert(s: MockState, a: MockAlert): AmlAlert {
     transactions: s.txns.filter((x) => a.txns.includes(x.id)).map(txn),
     onward: onward(s, a).map(txn),
     note: a.note,
-    trace: amlTrace(
+    trace_id: `tr-day-${iso(a.opened_at).slice(0, 10)}`,
+    trace: investigatorTrace(
       a.id,
       a.score,
       THRESHOLD,
@@ -208,7 +224,11 @@ function liveSession(s: MockState, a: MockApp): LiveSession {
     a.status === "checking" ? Date.now() - (a.checks_from ?? 0) : Infinity
   const trace = a.decision ? traceAt(full, elapsed) : []
   const checks = CHECKS.map(({ name }) => {
-    const span = full.find((x) => x.name === `check.${name}`)
+    const span = full.find(
+      (x) =>
+        (x.name === "check.run" && x.attrs.check === name) ||
+        x.name === `check.${name}`,
+    )
     const result = a.results.find((x) => x.check === name) ?? null
     const state: LiveSession["checks"][number]["state"] =
       !a.decision || !span || span.start_ms > elapsed
@@ -263,6 +283,62 @@ async function thumbnail(blob: Blob): Promise<string | null> {
 
 const formFile = (body: unknown, name: string) =>
   body instanceof FormData ? (body.get(name) as Blob | null) : null
+
+function allTraces(s: MockState): TraceDetail[] {
+  const apps: TraceDetail[] = s.apps
+    .filter((a) => a.submitted_at !== null && a.decision !== null)
+    .map((a) => {
+      const spans = appTrace(a)
+      const u = s.users.find((x) => x.id === a.user_id)
+      return {
+        trace: {
+          trace_id: `tr-${a.id}`,
+          name: "onboarding.run",
+          subject_id: a.id,
+          user_id: a.user_id,
+          user_name: u?.full_name ?? null,
+          started_at: iso(a.submitted_at as number),
+          outcome: a.decision?.outcome ?? null,
+          ...summarizeTrace(spans),
+        },
+        spans,
+      }
+    })
+  const byDay = new Map<string, MockAlert[]>()
+  for (const a of s.alerts) {
+    const day = iso(a.opened_at).slice(0, 10)
+    const list = byDay.get(day) ?? []
+    list.push(a)
+    byDay.set(day, list)
+  }
+  const days: TraceDetail[] = [...byDay].map(([day, list]) => {
+    const ordered = [...list].sort((a, b) => a.opened_at - b.opened_at)
+    const spans = replayDayTrace(
+      day,
+      ordered.map((a) => ({
+        id: a.id,
+        score: a.score,
+        threshold: THRESHOLD,
+        rules: a.rules.map((r) => r.label),
+        txns: a.txns.length,
+      })),
+    )
+    return {
+      trace: {
+        trace_id: `tr-day-${day}`,
+        name: "replay.day",
+        subject_id: day,
+        user_id: null,
+        user_name: null,
+        started_at: iso(ordered[0].opened_at),
+        outcome: null,
+        ...summarizeTrace(spans),
+      },
+      spans,
+    }
+  })
+  return [...apps, ...days]
+}
 
 // ------------------------------------------------------------------ routes
 
@@ -705,7 +781,10 @@ const routes: [string, string, Handler][] = [
         const y = b[key] ?? -1
         return (x > y ? 1 : x < y ? -1 : 0) * dir
       })
-      return { items, total: items.length }
+      const total = items.length
+      const offset = Number(r.query.offset ?? 0)
+      const limit = Number(r.query.limit ?? 50)
+      return { items: items.slice(offset, offset + limit), total }
     },
   ],
   [
@@ -810,6 +889,59 @@ const routes: [string, string, Handler][] = [
   ],
   [
     "GET",
+    "/api/v1/traces",
+    (r) => {
+      needStaff(r)
+      return queryTraces(allTraces(world()), {
+        q: r.query.q,
+        name: r.queryList.name ?? r.queryList["name[]"],
+        outcome: r.queryList.outcome ?? r.queryList["outcome[]"],
+        user_id: r.query.user_id,
+        sort: r.query.sort as TraceQuery["sort"],
+        dir: r.query.dir as TraceQuery["dir"],
+        offset: r.query.offset ? Number(r.query.offset) : undefined,
+        limit: r.query.limit ? Number(r.query.limit) : undefined,
+      })
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/traces/:id",
+    (r) => {
+      needStaff(r)
+      return (
+        allTraces(world()).find((t) => t.trace.trace_id === r.params.id) ??
+        fail(404, "Trace not found")
+      )
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/trace-users",
+    (r) => {
+      needStaff(r)
+      return queryTraceUsers(allTraces(world()), {
+        q: r.query.q,
+        sort: r.query.sort as "cost_usd" | "traces" | "last_at" | undefined,
+        dir: r.query.dir as "asc" | "desc" | undefined,
+        offset: r.query.offset ? Number(r.query.offset) : undefined,
+        limit: r.query.limit ? Number(r.query.limit) : undefined,
+      })
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/metrics/overview",
+    (r) => {
+      needStaff(r)
+      return buildOverview(allTraces(world()), {
+        from: r.query.from,
+        to: r.query.to,
+      })
+    },
+  ],
+  [
+    "GET",
     "/api/v1/aml/model",
     () => ({
       name: "AML-1",
@@ -844,9 +976,24 @@ function currentUser(config: InternalAxiosRequestConfig) {
 export const mockAdapter: AxiosAdapter = async (config) => {
   const url = new URL(config.url ?? "", "http://mock")
   const method = (config.method ?? "get").toUpperCase()
-  const query: Record<string, string> = Object.fromEntries(url.searchParams)
-  for (const [k, v] of Object.entries(config.params ?? {}))
-    if (v !== undefined && v !== null && v !== "") query[k] = String(v)
+  const query: Record<string, string> = {}
+  const queryList: Record<string, string[]> = {}
+  for (const [k, v] of url.searchParams.entries()) {
+    if (v === "") continue
+    query[k] = v
+    const list = queryList[k] ?? []
+    list.push(v)
+    queryList[k] = list
+  }
+  for (const [k, v] of Object.entries(config.params ?? {})) {
+    if (v === undefined || v === null || v === "") continue
+    const arr = (Array.isArray(v) ? v : [v])
+      .filter((x) => x !== undefined && x !== null && x !== "")
+      .map(String)
+    if (arr.length === 0) continue
+    query[k] = arr[arr.length - 1]
+    queryList[k] = arr
+  }
   let body = config.data
   if (typeof body === "string") {
     try {
@@ -877,6 +1024,7 @@ export const mockAdapter: AxiosAdapter = async (config) => {
         path: url.pathname,
         params,
         query,
+        queryList,
         body,
         user: currentUser(config),
       })

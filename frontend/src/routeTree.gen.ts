@@ -24,8 +24,10 @@ import { Route as LayoutLiveRouteImport } from './routes/_layout/live'
 import { Route as LayoutLogRouteImport } from './routes/_layout/log'
 import { Route as LayoutModelRouteImport } from './routes/_layout/model'
 import { Route as LayoutNetworkRouteImport } from './routes/_layout/network'
+import { Route as LayoutOverviewRouteImport } from './routes/_layout/overview'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutTransactionsRouteImport } from './routes/_layout/transactions'
+import { Route as LayoutUsersRouteImport } from './routes/_layout/users'
 import { Route as LayoutDashboardIndexRouteImport } from './routes/_layout/dashboard/index'
 import { Route as LayoutDashboardCaseIdRouteImport } from './routes/_layout/dashboard/$caseId'
 import { Route as LayoutDashboardAlertsAlertIdRouteImport } from './routes/_layout/dashboard/alerts.$alertId'
@@ -104,6 +106,11 @@ const LayoutNetworkRoute = LayoutNetworkRouteImport.update({
   path: '/network',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutOverviewRoute = LayoutOverviewRouteImport.update({
+  id: '/overview',
+  path: '/overview',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -112,6 +119,11 @@ const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
 const LayoutTransactionsRoute = LayoutTransactionsRouteImport.update({
   id: '/transactions',
   path: '/transactions',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutUsersRoute = LayoutUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutDashboardIndexRoute = LayoutDashboardIndexRouteImport.update({
@@ -146,8 +158,10 @@ export interface FileRoutesByFullPath {
   '/log': typeof LayoutLogRoute
   '/model': typeof LayoutModelRoute
   '/network': typeof LayoutNetworkRoute
+  '/overview': typeof LayoutOverviewRoute
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
+  '/users': typeof LayoutUsersRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard/': typeof LayoutDashboardIndexRoute
   '/dashboard/alerts/$alertId': typeof LayoutDashboardAlertsAlertIdRoute
@@ -165,8 +179,10 @@ export interface FileRoutesByTo {
   '/log': typeof LayoutLogRoute
   '/model': typeof LayoutModelRoute
   '/network': typeof LayoutNetworkRoute
+  '/overview': typeof LayoutOverviewRoute
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
+  '/users': typeof LayoutUsersRoute
   '/': typeof LayoutIndexRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard': typeof LayoutDashboardIndexRoute
@@ -188,8 +204,10 @@ export interface FileRoutesById {
   '/_layout/log': typeof LayoutLogRoute
   '/_layout/model': typeof LayoutModelRoute
   '/_layout/network': typeof LayoutNetworkRoute
+  '/_layout/overview': typeof LayoutOverviewRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/transactions': typeof LayoutTransactionsRoute
+  '/_layout/users': typeof LayoutUsersRoute
   '/_layout/': typeof LayoutIndexRoute
   '/_layout/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/_layout/dashboard/': typeof LayoutDashboardIndexRoute
@@ -212,8 +230,10 @@ export interface FileRouteTypes {
     | '/log'
     | '/model'
     | '/network'
+    | '/overview'
     | '/settings'
     | '/transactions'
+    | '/users'
     | '/dashboard/$caseId'
     | '/dashboard/'
     | '/dashboard/alerts/$alertId'
@@ -231,8 +251,10 @@ export interface FileRouteTypes {
     | '/log'
     | '/model'
     | '/network'
+    | '/overview'
     | '/settings'
     | '/transactions'
+    | '/users'
     | '/'
     | '/dashboard/$caseId'
     | '/dashboard'
@@ -253,8 +275,10 @@ export interface FileRouteTypes {
     | '/_layout/log'
     | '/_layout/model'
     | '/_layout/network'
+    | '/_layout/overview'
     | '/_layout/settings'
     | '/_layout/transactions'
+    | '/_layout/users'
     | '/_layout/'
     | '/_layout/dashboard/$caseId'
     | '/_layout/dashboard/'
@@ -377,6 +401,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutNetworkRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/overview': {
+      id: '/_layout/overview'
+      path: '/overview'
+      fullPath: '/overview'
+      preLoaderRoute: typeof LayoutOverviewRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/settings': {
       id: '/_layout/settings'
       path: '/settings'
@@ -389,6 +420,13 @@ declare module '@tanstack/react-router' {
       path: '/transactions'
       fullPath: '/transactions'
       preLoaderRoute: typeof LayoutTransactionsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/users': {
+      id: '/_layout/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof LayoutUsersRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/dashboard/': {
@@ -440,8 +478,10 @@ interface LayoutRouteChildren {
   LayoutLogRoute: typeof LayoutLogRoute
   LayoutModelRoute: typeof LayoutModelRoute
   LayoutNetworkRoute: typeof LayoutNetworkRoute
+  LayoutOverviewRoute: typeof LayoutOverviewRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutTransactionsRoute: typeof LayoutTransactionsRoute
+  LayoutUsersRoute: typeof LayoutUsersRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
 }
 
@@ -454,8 +494,10 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutLogRoute: LayoutLogRoute,
   LayoutModelRoute: LayoutModelRoute,
   LayoutNetworkRoute: LayoutNetworkRoute,
+  LayoutOverviewRoute: LayoutOverviewRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutTransactionsRoute: LayoutTransactionsRoute,
+  LayoutUsersRoute: LayoutUsersRoute,
   LayoutIndexRoute: LayoutIndexRoute,
 }
 

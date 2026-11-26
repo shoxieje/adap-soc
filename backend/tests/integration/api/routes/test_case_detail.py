@@ -5,16 +5,19 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app import jobs
+from app.bank import to_usd
 from app.core.config import settings
 from app.models import (
+    BusinessClock,
     Capture,
     CaptureKind,
     CardField,
     CheckRun,
     OnboardingSession,
+    Trace,
 )
 from app.stores.cases import SqlCaseStore
 from ekyc.risk.replay.clock import REPLAY_DAYS
@@ -204,6 +207,27 @@ def test_onboarding_case_page_returns_applicant_latest_checks_and_decrypted_fiel
     assert resp.status_code == 200
     assert raw_id not in resp.text  # full ID number never leaves the backend
     page = resp.json()
+    assert page["trace_id"] is None
+
+    trace_id = uuid.uuid4().hex
+    db.add(
+        Trace(
+            trace_id=trace_id,
+            name="onboarding.run",
+            subject_id=case_id,
+            user_id=user.id,
+            started_at=now,
+            duration_ms=420.0,
+            spans=3,
+        )
+    )
+    db.commit()
+    assert (
+        client.get(f"{API}/{case_id}", headers=superuser_token_headers).json()[
+            "trace_id"
+        ]
+        == trace_id
+    )
 
     assert page["applicant"] == {
         "full_name": "Nguyễn Văn Mẫu",
@@ -250,10 +274,12 @@ def test_alert_case_page_lists_exact_transactions_and_forbids_applicants(
     client: TestClient,
     superuser_token_headers: dict[str, str],
     normal_user_token_headers: dict[str, str],
+    db: Session,
 ) -> None:
     h = superuser_token_headers
     _play_a_day(client, h)
     case_id = client.get(API, headers=h).json()[0]["case"]["case_id"]
+    run = db.exec(select(BusinessClock).where(BusinessClock.is_current)).one()
 
     assert (
         client.get(f"{API}/{case_id}", headers=normal_user_token_headers).status_code
@@ -264,6 +290,10 @@ def test_alert_case_page_lists_exact_transactions_and_forbids_applicants(
     assert page["applicant"] is None
     assert page["checks"] == []
     assert page["fields"] == []
+    assert isinstance(page["trace_id"], str) and len(page["trace_id"]) > 0
+    assert datetime.fromisoformat(page["alert"]["window_start"]) == (
+        datetime(2022, 9, 7, 0, 0, tzinfo=UTC) + timedelta(days=run.offset_days)
+    )
 
     day_df = jobs._replayer().frames(REPLAY_DAYS[0]).set_index("txn_id")
     expected_ids = page["alert"]["transaction_ids"][:50]
@@ -274,10 +304,13 @@ def test_alert_case_page_lists_exact_transactions_and_forbids_applicants(
         row = day_df.loc[txn["id"]]
         assert txn["from_account"] == str(row["from_account"])
         assert txn["to_account"] == str(row["to_account"])
-        assert isinstance(txn["amount_paid"], str)
-        assert isinstance(txn["amount_received"], str)
-        assert Decimal(txn["amount_paid"]) == Decimal(str(row["amount_paid"]))
-        assert Decimal(txn["amount_received"]) == Decimal(str(row["amount_received"]))
-        assert txn["currency_paid"] == str(row["payment_currency"]).strip()
-        assert txn["currency_received"] == str(row["receiving_currency"]).strip()
+        assert isinstance(txn["amount_usd"], str)
+        expected_usd = to_usd(
+            str(row["amount_paid"]), str(row["payment_currency"]).strip()
+        )
+        assert Decimal(txn["amount_usd"]) == expected_usd
+        expected_at = datetime.fromisoformat(str(row["at"])).replace(
+            tzinfo=UTC
+        ) + timedelta(days=run.offset_days)
+        assert datetime.fromisoformat(txn["at"]) == expected_at
         assert txn["format"] == str(row["payment_format"]).strip()

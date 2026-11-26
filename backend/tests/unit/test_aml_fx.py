@@ -244,3 +244,16 @@ def test_usd_equiv_of_no_rows_is_still_float() -> None:
     # an empty window (a frame cut before its first transaction) must keep the feature dtype
     out = usd_equiv(pd.Series([], dtype=str), pd.Series([], dtype=str), FX)
     assert len(out) == 0 and str(out.dtype) == "float64"
+
+
+def test_to_usd_converts_using_fx_table_and_rejects_unknown_currency() -> None:
+    from ekyc.risk.aml.fx import to_usd
+
+    table = load_fx()
+    assert to_usd(Decimal("12.345"), "US Dollar", table) == Decimal("12.35")
+    assert to_usd(Decimal("12.345"), "USD", table) == Decimal("12.35")
+    assert to_usd(Decimal("10540"), "Yen", table) == Decimal("100.00")
+    assert to_usd(Decimal("85.34"), "Euro", table) == Decimal("100.00")
+    assert to_usd(Decimal("0.008416079636"), "Bitcoin", table) == Decimal("100.00")
+    with pytest.raises(ValueError, match="not in the FX table"):
+        to_usd(Decimal("10"), "Atlantean", table)

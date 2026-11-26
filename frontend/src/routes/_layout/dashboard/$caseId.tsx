@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { toast } from "sonner"
 
-import { decideCase, getCase } from "@/api/ekyc"
+import { decideCase, getCase, getTrace } from "@/api/ekyc"
 import type { CheckResult, ReviewAction, ReviewCase } from "@/api/types"
 import { OutcomeBadge, StatusBadge } from "@/components/Dashboard/badges"
 import {
@@ -18,7 +18,7 @@ import {
 } from "@/components/Staff/labels"
 import { ScoreBar } from "@/components/Staff/ScoreBar"
 import { AiNote, Section } from "@/components/Staff/Section"
-import { duration, Trace, traceEnd } from "@/components/Staff/Trace"
+import { AgentLoop, duration, Trace, traceEnd } from "@/components/Staff/Trace"
 import { Skeleton } from "@/components/ui/skeleton"
 import { dateTime, score } from "@/lib/format"
 
@@ -51,6 +51,14 @@ function CaseView() {
   const query = useQuery({
     queryKey: ["case", caseId],
     queryFn: () => getCase(caseId),
+    staleTime: 0,
+    gcTime: 45_000,
+  })
+  const traceId = query.data?.decision.trace_id ?? null
+  const traceQuery = useQuery({
+    queryKey: ["trace", traceId],
+    queryFn: () => getTrace(traceId as string),
+    enabled: Boolean(traceId) && (query.data?.trace.length ?? 0) === 0,
   })
   const decide = useMutation({
     mutationFn: (b: { action: ReviewAction; reason: string | null }) =>
@@ -68,6 +76,8 @@ function CaseView() {
       <p className="text-sm text-muted-foreground">Không tìm thấy hồ sơ.</p>
     )
   const c = query.data
+  const spans = c.trace.length > 0 ? c.trace : (traceQuery.data?.spans ?? [])
+  const traceDuration = traceQuery.data?.trace.duration_ms ?? traceEnd(spans)
   const flagged = c.results.filter((r) => r.status !== "pass")
   const passed = c.results.filter((r) => r.status === "pass")
 
@@ -146,9 +156,14 @@ function CaseView() {
         </Section>
       </div>
 
-      {c.trace.length > 0 && (
-        <Section title="Các bước xử lý" note={duration(traceEnd(c.trace))}>
-          <Trace spans={c.trace} />
+      {spans.length > 0 && (
+        <Section title="Các bước xử lý" note={duration(traceDuration)}>
+          <AgentLoop
+            spans={spans}
+            durationMs={traceDuration}
+            llmMs={traceQuery.data?.trace.llm_ms}
+          />
+          <Trace spans={spans} />
         </Section>
       )}
 
@@ -201,7 +216,7 @@ function Header({ c }: { c: ReviewCase }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-lg font-semibold tracking-tight">
           {c.applicant.full_name}
         </h1>
         <OutcomeBadge outcome={c.decision.outcome} />
@@ -219,6 +234,15 @@ function Header({ c }: { c: ReviewCase }) {
         <span>{c.applicant.email}</span>
         <span>CCCD {c.applicant.masked_id}</span>
         <span>{dateTime(c.opened_at)}</span>
+        {c.decision.trace_id && (
+          <Link
+            to="/log"
+            search={{ trace: c.decision.trace_id }}
+            className="hover:text-foreground hover:underline"
+          >
+            Xem lượt chạy
+          </Link>
+        )}
       </p>
     </div>
   )

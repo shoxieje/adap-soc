@@ -4,7 +4,6 @@ are in `app.bank`; this module only reads.
 """
 
 from datetime import datetime
-from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -16,9 +15,11 @@ from app.api.deps import CurrentUser, ReviewerUser, SessionDep
 from app.bank import (
     ALERT_STATE_SQL,
     Seen,
+    StandardTransaction,
     alert_states,
     count_transactions,
     seen,
+    standardize_transaction,
     transactions_of,
 )
 from app.models import BankAccount, User
@@ -31,18 +32,6 @@ MY_TRANSACTIONS = 200
 ACCOUNT_TRANSACTIONS = 200
 
 
-class BankTransactionOut(BaseModel):
-    id: str
-    at: datetime  # on the business calendar
-    from_account: str
-    to_account: str
-    amount_paid: Decimal
-    payment_currency: str
-    amount_received: Decimal
-    receiving_currency: str
-    format: str
-
-
 class MyAccount(BaseModel):
     id: str
     holder: str
@@ -50,7 +39,7 @@ class MyAccount(BaseModel):
     opened_at: datetime | None
 
 
-class MyTransaction(BankTransactionOut):
+class MyTransaction(StandardTransaction):
     # "self": the account paid itself (IBM books a currency change or a reinvestment so)
     direction: Direction
     counterparty: str  # the other side's holder, or its account id; empty for "self"
@@ -74,22 +63,21 @@ class AccountsPage(BaseModel):
 
 class AccountDetail(BaseModel):
     account: AccountSummary
-    transactions: list[BankTransactionOut]
+    transactions: list[StandardTransaction]
     alerts: list[str]  # case ids, newest first
     holders: dict[str, str]  # account id -> holder, for every account on the page
 
 
-def _out(row: Any, s: Seen) -> BankTransactionOut:
-    return BankTransactionOut(
-        id=str(row.txn_id),
-        at=s.shown(row.at),
+def _out(row: Any, s: Seen, *, inbound: bool = False) -> StandardTransaction:
+    return standardize_transaction(
+        txn_id=str(row.txn_id),
+        at=row.at,
         from_account=row.from_account,
         to_account=row.to_account,
-        amount_paid=row.amount_paid,
-        payment_currency=row.payment_currency,
-        amount_received=row.amount_received,
-        receiving_currency=row.receiving_currency,
-        format=row.payment_format,
+        amount=row.amount_received if inbound else row.amount_paid,
+        currency=row.receiving_currency if inbound else row.payment_currency,
+        payment_format=row.payment_format,
+        s=s,
     )
 
 
@@ -152,7 +140,7 @@ def read_my_transactions(session: SessionDep, user: CurrentUser) -> Any:
             direction, other = "out", r.to_account
         out.append(
             MyTransaction(
-                **_out(r, s).model_dump(),
+                **_out(r, s, inbound=(direction == "in")).model_dump(),
                 direction=direction,
                 counterparty=names.get(other, other),
             )

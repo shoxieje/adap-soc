@@ -44,6 +44,7 @@ export interface Decision {
   rule_trace: RuleHit[]
   flags: Flag[]
   policy_version: string
+  trace_id?: string | null
 }
 
 /** One field read from the card (FR-4). `value` is what the applicant confirmed. */
@@ -177,6 +178,7 @@ export interface AmlAlert {
   /** What the accounts paid in the alert paid on, up to six hours after it (the second step). */
   onward: Transaction[]
   note: string // AI-written, non-binding
+  trace_id?: string | null
   trace: Span[]
   status: "open" | "decided"
   decision: {
@@ -232,20 +234,126 @@ export interface ModelInfo {
 
 // ------------------------------------------------------------------ what the machine did
 
+export type SpanStatus = "ok" | "flag" | "error"
+export type SpanKind = "llm" | "tool" | "check" | "step"
+
 /**
- * One step of a run, as an OpenTelemetry span: a name such as `check.face_match`, `policy`,
- * `agent.explainer`, `tool.read_checks` or `llm.generate`, its parent, and when it started and
- * how long it took, in ms from the start of the run. `attrs` are the span's attributes, already
- * safe to show (no prompt or image content).
+ * One step of a run, as an OpenTelemetry span: a name such as `check.run`, `planner.step`,
+ * `tool.call` or `llm.call`, its parent, and when it started and how long it took, in ms from
+ * the start of the run. `attrs` are the span's attributes, already safe to show (no prompt or
+ * image content).
  */
 export interface Span {
   id: string
   parent: string | null
   name: string
+  kind?: SpanKind
   start_ms: number
   dur_ms: number
-  status: "ok" | "flag" | "error" | "running"
+  status: SpanStatus
   attrs: Record<string, string | number>
+  /** An LLM call's model and usage; absent on every other step. */
+  model?: string | null
+  tokens_in?: number
+  tokens_out?: number
+  cost_usd?: number | null
+}
+
+/** Live page only: a span that is still in flight has status `"running"`. */
+export type LiveSpan = Omit<Span, "status"> & {
+  status: SpanStatus | "running"
+}
+
+// ------------------------------------------------------------------ traces (our own store)
+
+/** A filter's values with how many rows have each, as the API counts them. */
+export type Facets = Record<string, { value: string; count: number }[]>
+
+export interface Paged<T> {
+  items: T[]
+  total: number
+  facets?: Facets
+}
+
+/** One run the system made: an onboarding run or a day's AML replay. */
+export interface TraceRow {
+  trace_id: string
+  name: string // "onboarding.run" | "replay.day" | ...
+  subject_id: string | null // the case id or replay day ("YYYY-MM-DD"); null when none
+  user_id: string | null
+  user_name: string | null
+  started_at: string
+  duration_ms: number
+  llm_ms?: number
+  tool_ms?: number
+  outcome: string | null // "GREEN" | "AMBER" | "RED" | "error" | ...
+  spans: number
+  tokens_in: number
+  tokens_out: number
+  cost_usd: number | null // the priced calls' sum
+  /** LLM calls on a model with no price: not in cost_usd. */
+  unpriced?: number
+}
+
+export interface TraceDetail {
+  trace: TraceRow
+  spans: Span[]
+}
+
+export interface TraceQuery {
+  q?: string
+  name?: string[]
+  outcome?: string[]
+  user_id?: string
+  sort?: "started_at" | "duration_ms" | "cost_usd" | "tokens"
+  dir?: "asc" | "desc"
+  offset?: number
+  limit?: number
+}
+
+/** Per person: how many runs and what they cost. */
+export interface TraceUser {
+  user_id: string
+  user_name: string | null
+  first_at: string
+  last_at: string
+  traces: number
+  tokens: number
+  cost_usd: number | null
+  unpriced?: number
+}
+
+export interface Overview {
+  traces: number
+  spans: number
+  tokens: number
+  cost_usd: number | null
+  unpriced?: number
+  latency: {
+    p50_ms: number
+    p95_ms: number
+    llm_share: number
+    tool_share: number
+  }
+  by_day: { day: string; traces: number; cost_usd: number | null }[]
+  by_model: {
+    model: string
+    calls: number
+    tokens: number
+    cost_usd: number | null
+  }[]
+  by_name: {
+    name: string
+    traces: number
+    p95_ms: number
+    cost_usd: number | null
+  }[]
+  outcomes: { outcome: string; count: number }[]
+  top_users: {
+    user_id: string
+    user_name: string | null
+    cost_usd: number | null
+  }[]
 }
 
 /** Where someone onboarding is right now. */
@@ -273,5 +381,5 @@ export interface LiveSession {
   images: CaseImage[]
   checks: LiveCheck[]
   outcome: Outcome | null
-  trace: Span[]
+  trace: LiveSpan[]
 }

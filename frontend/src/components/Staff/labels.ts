@@ -74,28 +74,96 @@ export const REASON_LABEL: Record<string, string> = {
   FACE_ON_OTHER_ID: "Khuôn mặt đã có trong hồ sơ khác",
 }
 
-/** A span's name in the reviewer's words; `check.<name>` reads as the check. */
-export const SPAN_LABEL: Record<string, string> = {
-  onboarding: "Kiểm tra hồ sơ",
-  policy: "Ra kết quả",
-  "agent.explainer": "Trợ lý AI viết ghi chú",
-  "agent.investigator": "Trợ lý AI điều tra",
-  "tool.read_checks": "Đọc kết quả các bước",
-  "tool.transactions": "Đọc giao dịch",
-  "tool.counterparties": "Tra người nhận, người gửi",
-  "tool.graph": "Lần theo dòng tiền",
-  "note.template": "Viết ghi chú theo mẫu",
-  "llm.generate": "AI viết lại ghi chú",
-  "guard.note": "Kiểm tra số liệu trong ghi chú",
-  "aml.alert": "Cảnh báo rửa tiền",
-  features: "Tổng hợp giao dịch",
-  "model.score": "Chấm điểm rủi ro",
-  rules: "Kiểm tra quy tắc",
-  rule: "Quy tắc",
-  "alert.open": "Mở cảnh báo",
+/** Tool names emitted as `tool.call` + `attrs.tool`. */
+export const TOOL_LABEL: Record<string, string> = {
+  window: "Công cụ: khung thời gian",
+  account_summary: "Công cụ: tóm tắt tài khoản",
+  amount_totals: "Công cụ: tổng tiền",
+  related_accounts: "Công cụ: tài khoản liên quan",
+  reasons: "Công cụ: lý do",
+  read_checks: "Công cụ: đọc kết quả các bước",
 }
 
-export const spanLabel = (name: string) =>
-  name.startsWith("check.")
-    ? (CHECK_LABEL[name.slice(6)] ?? name)
-    : (SPAN_LABEL[name] ?? name)
+/** A span's name in the reviewer's words; backend event names + mock names. */
+export const SPAN_LABEL: Record<string, string> = {
+  "onboarding.run": "Kiểm tra hồ sơ",
+  "replay.day": "Chấm điểm một ngày giao dịch",
+  "replay.window": "Chấm điểm một ngày giao dịch",
+  "planner.step": "Lập kế hoạch bước tiếp",
+  "llm.call": "Gọi mô hình ngôn ngữ",
+  "investigator.run": "Trợ lý AI điều tra",
+  "investigator.wording": "AI viết lại ghi chú",
+  "review.decided": "Người duyệt quyết định",
+  "check.run": "Kiểm tra",
+  "tool.call": "Công cụ",
+  policy: "Ra kết quả",
+  "agent.explainer": "Trợ lý AI viết ghi chú",
+  "guard.note": "Kiểm tra số liệu trong ghi chú",
+  rule: "Quy tắc",
+}
+
+export const spanLabel = (
+  name: string,
+  attrs?: Record<string, string | number>,
+) => {
+  if (name === "check.run" && attrs?.check)
+    return CHECK_LABEL[String(attrs.check)] ?? String(attrs.check)
+  if (name === "tool.call" && attrs?.tool)
+    return TOOL_LABEL[String(attrs.tool)] ?? `Công cụ: ${attrs.tool}`
+  if (name === "rule" && attrs?.["quy tắc"]) return String(attrs["quy tắc"])
+  return SPAN_LABEL[name] ?? name
+}
+
+export const OUTCOME_LABEL: Record<string, string> = {
+  GREEN: "Xanh",
+  AMBER: "Vàng",
+  RED: "Đỏ",
+  error: "Lỗi",
+}
+
+export const ATTR_LABEL: Record<string, string> = {
+  check: "Kiểm tra",
+  tool: "Công cụ",
+  status: "Trạng thái",
+  outcome: "Kết quả",
+  alerts: "Số cảnh báo",
+  case_id: "Mã hồ sơ",
+  model: "Mô hình",
+  reason: "Lý do",
+  flag: "Cờ cảnh báo",
+  rules: "Quy tắc",
+  day: "Ngày",
+  card_retakes: "Số lần chụp lại",
+  window: "Khung thời gian",
+  count: "Số lượng",
+  business_date: "Ngày nghiệp vụ",
+  cases_opened: "Hồ sơ mở",
+  check_error_alerts: "Cảnh báo lỗi",
+  score: "Điểm",
+  latency_ms: "Thời gian xử lý (ms)",
+  model_version: "Phiên bản mô hình",
+  cold_start: "Khởi động nguội",
+  policy_version: "Phiên bản chính sách",
+  decided_by: "Bên quyết định",
+}
+
+const STATUS_VALUE_LABEL: Record<string, string> = {
+  pass: "Đạt",
+  grey: "Cần xem",
+  fail: "Không đạt",
+  error: "Lỗi",
+  ok: "Đạt",
+  flag: "Cảnh báo",
+}
+
+export const attrLabel = (key: string) => ATTR_LABEL[key] ?? key
+
+export const attrValue = (key: string, val: string | number): string => {
+  const s = String(val)
+  if (key === "check") return CHECK_LABEL[s] ?? s
+  if (key === "tool") return TOOL_LABEL[s] ?? s
+  if (key === "outcome") return OUTCOME_LABEL[s] ?? s
+  if (key === "status") return STATUS_VALUE_LABEL[s] ?? s
+  if (key === "flag") return FLAG_LABEL[s as Flag] ?? s
+  return s
+}

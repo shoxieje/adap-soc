@@ -1,20 +1,379 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { useQuery } from "@tanstack/react-query"
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
-
-import { getLog } from "@/api/ekyc"
-import type { LogEntry } from "@/api/types"
-import { ACTOR } from "@/components/Staff/labels"
-import { Input } from "@/components/ui/input"
-import { dateTime } from "@/lib/format"
-import { requireApp } from "@/lib/role"
+import { z } from "zod"
+import { getLog, getTrace, getTraces } from "@/api/ekyc"
+import type { LogEntry, Outcome, Span, TraceQuery, TraceRow } from "@/api/types"
+import { OutcomeBadge } from "@/components/Dashboard/badges"
+import { Chip } from "@/components/Data/Chip"
+import {
+  type Column,
+  type Facet,
+  localSource,
+  type Source,
+  StaffTable,
+} from "@/components/Data/StaffTable"
+import {
+  ACTOR,
+  attrLabel,
+  attrValue,
+  OUTCOME_LABEL,
+  spanLabel,
+} from "@/components/Staff/labels"
+import { Section } from "@/components/Staff/Section"
+import {
+  AgentLoop,
+  sumSpanMsByKind,
+  Trace,
+  traceShares,
+} from "@/components/Staff/Trace"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { cost, dateTime, ms, tokens, usd } from "@/lib/format"
+import { MOCK, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/log")({
   component: Log,
   beforeLoad: requireApp("staff"),
+  validateSearch: z.object({ trace: z.string().optional() }),
   head: () => ({ meta: [{ title: "Nhật ký · Agentic KYC/AML" }] }),
 })
+
+const isOutcome = (v: string | null): v is Outcome =>
+  v === "GREEN" || v === "AMBER" || v === "RED"
+
+function SubjectLink({
+  name,
+  subjectId,
+  outcome,
+  stop,
+}: {
+  name: string
+  subjectId: string | null
+  outcome?: string | null
+  stop?: boolean
+}) {
+  if (!subjectId) return <span className="text-muted-foreground">—</span>
+  if (name === "replay.day" || /^\d{4}-\d{2}-\d{2}$/.test(subjectId))
+    return <span className="tabular-nums">{subjectId}</span>
+  const cls = "tabular-nums hover:underline"
+  const onClick = stop
+    ? (e: React.MouseEvent) => e.stopPropagation()
+    : undefined
+  if (subjectId.startsWith("AML-"))
+    return (
+      <Link
+        to="/dashboard/alerts/$alertId"
+        params={{ alertId: subjectId }}
+        onClick={onClick}
+        className={cls}
+      >
+        {subjectId}
+      </Link>
+    )
+  if (outcome === "GREEN" || outcome === "retake")
+    return <span className="font-mono text-xs">{subjectId}</span>
+  return (
+    <Link
+      to="/dashboard/$caseId"
+      params={{ caseId: subjectId }}
+      onClick={onClick}
+      className={cls}
+    >
+      {subjectId}
+    </Link>
+  )
+}
+
+function mapFacet(
+  id: string,
+  label: string,
+  items: { value: string; count: number }[] | undefined,
+  selected: string[] | undefined,
+  labelOf: (v: string) => string,
+): Facet {
+  const map = new Map<string, number>()
+  for (const x of items ?? []) map.set(x.value, x.count)
+  for (const v of selected ?? []) if (!map.has(v)) map.set(v, 0)
+  return {
+    id,
+    label,
+    values: [...map].map(([value, count]) => ({
+      value,
+      label: labelOf(value),
+      count,
+    })),
+  }
+}
+
+const traceSource: Source<TraceRow> = async (s) => {
+  const res = await getTraces({
+    q: s.q || undefined,
+    name: s.filters.name?.length ? s.filters.name : undefined,
+    outcome: s.filters.outcome?.length ? s.filters.outcome : undefined,
+    sort: s.sort?.id as TraceQuery["sort"],
+    dir: s.sort ? (s.sort.desc ? "desc" : "asc") : undefined,
+    offset: s.page * s.size,
+    limit: s.size,
+  })
+  return {
+    rows: res.items,
+    total: res.total,
+    facets: [
+      mapFacet("name", "Tên", res.facets?.name, s.filters.name, spanLabel),
+      mapFacet(
+        "outcome",
+        "Kết quả",
+        res.facets?.outcome,
+        s.filters.outcome,
+        (v) => OUTCOME_LABEL[v] ?? v,
+      ),
+    ],
+  }
+}
+
+const TRACE_COLUMNS: Column<TraceRow>[] = [
+  {
+    id: "started_at",
+    label: "Thời gian",
+    sortable: true,
+    className: "whitespace-nowrap tabular-nums text-muted-foreground",
+    cell: (r) => dateTime(r.started_at),
+  },
+  {
+    id: "name",
+    label: "Tên",
+    cell: (r) => <span className="font-medium">{spanLabel(r.name)}</span>,
+  },
+  {
+    id: "subject_id",
+    label: "Hồ sơ",
+    cell: (r) => (
+      <SubjectLink
+        name={r.name}
+        subjectId={r.subject_id}
+        outcome={r.outcome}
+        stop
+      />
+    ),
+  },
+  {
+    id: "user_name",
+    label: "Người dùng",
+    cell: (r) => r.user_name ?? "–",
+  },
+  {
+    id: "outcome",
+    label: "Kết quả",
+    cell: (r) =>
+      isOutcome(r.outcome) ? (
+        <OutcomeBadge outcome={r.outcome} />
+      ) : (
+        <span className="text-muted-foreground">
+          {r.outcome ? (OUTCOME_LABEL[r.outcome] ?? r.outcome) : "–"}
+        </span>
+      ),
+  },
+  {
+    id: "duration_ms",
+    label: "Thời gian chạy",
+    sortable: true,
+    align: "right",
+    cell: (r) => ms(r.duration_ms),
+  },
+  {
+    id: "spans",
+    label: "Bước",
+    align: "right",
+    hidden: true,
+    cell: (r) => r.spans.toLocaleString("vi-VN"),
+  },
+  {
+    id: "tokens",
+    label: "Token",
+    sortable: true,
+    align: "right",
+    cell: (r) => tokens(r.tokens_in + r.tokens_out),
+  },
+  {
+    id: "cost_usd",
+    label: "Chi phí",
+    sortable: true,
+    align: "right",
+    cell: (r) => cost(r.cost_usd, r.unpriced),
+  },
+]
+
+function TracePanel({
+  traceId,
+  row,
+}: {
+  traceId: string
+  row: TraceRow | null
+}) {
+  const [picked, setPicked] = useState<string | null>(null)
+  const detail = useQuery({
+    queryKey: ["trace", traceId],
+    queryFn: () => getTrace(traceId),
+  })
+  const t = detail.data?.trace ?? row
+  const spans = detail.data?.spans ?? []
+  const span = spans.find((s) => s.id === picked) ?? null
+
+  if (!t) {
+    return detail.isError ? (
+      <p className="text-sm text-muted-foreground">Không tìm thấy lượt chạy.</p>
+    ) : (
+      <Skeleton className="h-48" />
+    )
+  }
+
+  const totalTokens = t.tokens_in + t.tokens_out
+  const fromSpans = sumSpanMsByKind(spans)
+  const shares = traceShares(
+    t.duration_ms,
+    t.llm_ms ?? fromSpans.llmMs,
+    t.tool_ms ?? fromSpans.toolMs,
+  )
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-2">
+        <p className="font-mono text-[11px] text-muted-foreground">
+          {t.trace_id}
+        </p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-base font-semibold">{spanLabel(t.name)}</h2>
+          {isOutcome(t.outcome) && <OutcomeBadge outcome={t.outcome} />}
+          <span className="text-xs text-muted-foreground">
+            <SubjectLink
+              name={t.name}
+              subjectId={t.subject_id}
+              outcome={t.outcome}
+            />
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <Chip>{dateTime(t.started_at)}</Chip>
+          <Chip>{ms(t.duration_ms)}</Chip>
+          <Chip>
+            {totalTokens > 0 ? `${tokens(totalTokens)} token` : "0 token"}
+          </Chip>
+          <Chip>{cost(t.cost_usd, t.unpriced)}</Chip>
+          <Chip>
+            AI {shares.llm}% · Công cụ {shares.tool}% · Khác {shares.other}%
+          </Chip>
+        </div>
+      </div>
+
+      {detail.isPending ? (
+        <Skeleton className="h-48" />
+      ) : (
+        <>
+          <AgentLoop
+            spans={spans}
+            durationMs={t.duration_ms}
+            llmMs={t.llm_ms}
+          />
+
+          <Section title="Các bước chạy" note={ms(t.duration_ms)}>
+            <Trace spans={spans} selectedId={picked} onSelect={setPicked} />
+          </Section>
+
+          <Section title="Chi tiết bước" note={`${spans.length} bước`}>
+            <div className="divide-y rounded-md border text-xs">
+              {spans.map((s) => (
+                <SpanItem
+                  key={s.id}
+                  span={s}
+                  open={span?.id === s.id}
+                  onToggle={() => setPicked(picked === s.id ? null : s.id)}
+                />
+              ))}
+            </div>
+          </Section>
+        </>
+      )}
+    </div>
+  )
+}
+
+function SpanItem({
+  span: s,
+  open,
+  onToggle,
+}: {
+  span: Span
+  open: boolean
+  onToggle: () => void
+}) {
+  const attrs = Object.entries(s.attrs)
+  const hasTokens = (s.tokens_in ?? 0) > 0 || (s.tokens_out ?? 0) > 0
+  const isLlm = s.kind === "llm" || Boolean(s.model)
+  const hasCost = isLlm || (s.cost_usd !== undefined && s.cost_usd !== null)
+  const hasUsage = Boolean(s.model) || hasTokens || hasCost
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onToggle}
+        className={cn(
+          "flex h-8 w-full items-center gap-3 px-2.5 text-left transition-colors hover:bg-muted/50",
+          open && "bg-muted",
+        )}
+      >
+        <span className="min-w-0 flex-1 truncate font-medium">
+          {spanLabel(s.name, s.attrs)}
+        </span>
+        {s.model && (
+          <span className="text-xs text-muted-foreground">{s.model}</span>
+        )}
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {ms(s.dur_ms)}
+        </span>
+      </button>
+      {open && (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t bg-muted/30 px-3 py-2 text-xs">
+          {s.model && (
+            <>
+              <dt className="text-muted-foreground">Mô hình</dt>
+              <dd className="font-mono">{s.model}</dd>
+            </>
+          )}
+          {hasTokens && (
+            <>
+              <dt className="text-muted-foreground">Token</dt>
+              <dd className="tabular-nums">
+                {(s.tokens_in ?? 0).toLocaleString("vi-VN")} vào ·{" "}
+                {(s.tokens_out ?? 0).toLocaleString("vi-VN")} ra
+              </dd>
+            </>
+          )}
+          {hasCost && (
+            <>
+              <dt className="text-muted-foreground">Chi phí</dt>
+              <dd className="tabular-nums">
+                {s.cost_usd == null ? "Chưa có giá" : usd(s.cost_usd)}
+              </dd>
+            </>
+          )}
+          {attrs.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-muted-foreground">{attrLabel(k)}</dt>
+              <dd className="tabular-nums">{attrValue(k, v)}</dd>
+            </div>
+          ))}
+          {!hasUsage && attrs.length === 0 && (
+            <dd className="col-span-2 text-muted-foreground">
+              Không có thông tin thêm
+            </dd>
+          )}
+        </dl>
+      )}
+    </div>
+  )
+}
 
 function Ref({ r }: { r: NonNullable<LogEntry["ref"]> }) {
   const cls = "tabular-nums text-xs text-muted-foreground hover:text-foreground"
@@ -41,81 +400,104 @@ function Ref({ r }: { r: NonNullable<LogEntry["ref"]> }) {
   )
 }
 
+const eventSource = localSource(() => getLog({}), {
+  text: (r) => `${r.text} ${ACTOR[r.actor]} ${r.ref?.id ?? ""}`,
+  facets: [
+    {
+      id: "actor",
+      label: "Ai làm",
+      value: (r) => r.actor,
+      labelOf: (v) => ACTOR[v as LogEntry["actor"]] ?? v,
+    },
+  ],
+  sort: {
+    at: (r) => r.at,
+  },
+})
+
+const EVENT_COLUMNS: Column<LogEntry>[] = [
+  {
+    id: "at",
+    label: "Thời gian",
+    sortable: true,
+    className: "whitespace-nowrap tabular-nums text-muted-foreground",
+    cell: (r) => dateTime(r.at),
+  },
+  {
+    id: "actor",
+    label: "Ai làm",
+    className: "whitespace-nowrap",
+    cell: (r) => (
+      <span
+        className={cn(
+          r.actor === "reviewer" ? "font-medium" : "text-muted-foreground",
+        )}
+      >
+        {ACTOR[r.actor]}
+      </span>
+    ),
+  },
+  {
+    id: "text",
+    label: "Nội dung",
+    cell: (r) => (
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span>{r.text}</span>
+        {r.ref && <Ref r={r.ref} />}
+      </span>
+    ),
+  },
+]
+
 function Log() {
-  const [actor, setActor] = useState<LogEntry["actor"] | "">("")
-  const [q, setQ] = useState("")
-  const log = useQuery({
-    queryKey: ["log", actor, q],
-    queryFn: () => getLog({ actor: actor || undefined, q: q || undefined }),
-    placeholderData: keepPreviousData,
-  })
+  const { trace } = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-2xl font-semibold tracking-tight">
-          Nhật ký
-        </h1>
-        <Input
-          placeholder="Tìm trong nhật ký"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="w-64"
-        />
-      </div>
-      <div className="flex flex-wrap gap-1 border-b pb-2 text-sm">
-        {(
-          [["", "Tất cả"], ...Object.entries(ACTOR)] as [
-            LogEntry["actor"] | "",
-            string,
-          ][]
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setActor(k)}
-            className={cn(
-              "rounded-md px-2.5 py-1",
-              actor === k
-                ? "bg-accent font-medium"
-                : "text-muted-foreground hover:text-foreground",
+    <div className="flex flex-col gap-5">
+      <h1 className="text-base font-semibold">Nhật ký</h1>
+      <Tabs defaultValue="traces" className="gap-5">
+        <TabsList
+          variant="line"
+          className="w-full justify-start rounded-none border-b p-0"
+        >
+          <TabsTrigger value="traces" className="flex-none px-3">
+            Lượt chạy
+          </TabsTrigger>
+          {MOCK && (
+            <TabsTrigger value="events" className="flex-none px-3">
+              Sự kiện
+            </TabsTrigger>
+          )}
+        </TabsList>
+
+        <TabsContent value="traces">
+          <StaffTable
+            id="traces"
+            columns={TRACE_COLUMNS}
+            source={traceSource}
+            rowId={(r) => r.trace_id}
+            initialSort={{ id: "started_at", desc: true }}
+            searchHint="Tìm theo mã hồ sơ hoặc tên người dùng"
+            openId={trace ?? null}
+            onOpenChange={(id) => navigate({ search: id ? { trace: id } : {} })}
+            detailById={(id, row) => (
+              <TracePanel key={id} traceId={id} row={row} />
             )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <ol className="flex flex-col divide-y">
-        {log.data?.map((l) => (
-          <li
-            key={l.id}
-            className="grid grid-cols-[110px_100px_1fr] items-baseline gap-3 py-2.5 text-sm"
-          >
-            <span className="tabular-nums text-xs text-muted-foreground">
-              {dateTime(l.at)}
-            </span>
-            <span
-              className={cn(
-                "text-xs",
-                l.actor === "reviewer"
-                  ? "font-medium"
-                  : "text-muted-foreground",
-              )}
-            >
-              {ACTOR[l.actor]}
-            </span>
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <span>{l.text}</span>
-              {l.ref && <Ref r={l.ref} />}
-            </span>
-          </li>
-        ))}
-        {log.data?.length === 0 && (
-          <li className="py-10 text-center text-sm text-muted-foreground">
-            Không có dòng nào.
-          </li>
-        )}
-      </ol>
+          />
+        </TabsContent>
+
+        <TabsContent value="events">
+          <StaffTable
+            id="events"
+            columns={EVENT_COLUMNS}
+            source={eventSource}
+            rowId={(r) => r.id}
+            initialSort={{ id: "at", desc: true }}
+            searchHint="Tìm trong sự kiện"
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

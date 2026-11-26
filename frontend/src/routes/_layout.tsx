@@ -1,7 +1,8 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router"
 
+import { Sidebar } from "@/components/Common/Sidebar"
 import { TopBar } from "@/components/Common/TopBar"
-import { requireAccount } from "@/lib/role"
+import { APP, requireAccount } from "@/lib/role"
 
 export const Route = createFileRoute("/_layout")({
   component: Layout,
@@ -9,6 +10,17 @@ export const Route = createFileRoute("/_layout")({
 })
 
 function Layout() {
+  if (APP === "staff") {
+    return (
+      <div className="min-h-svh pl-48">
+        <Sidebar />
+        <main className="mx-auto w-full max-w-screen-2xl px-6 py-8">
+          <Outlet />
+        </main>
+      </div>
+    )
+  }
+
   return (
     <div className="flex min-h-svh flex-col">
       <TopBar />

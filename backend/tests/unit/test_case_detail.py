@@ -161,3 +161,83 @@ def test_alert_labels_name_rules_and_shap_features_in_vietnamese() -> None:
         "PASS_THROUGH": "Chuyển tiếp",
         "from_out_degree": "Số giao dịch đã gửi (tài khoản gửi)",
     }
+
+
+def test_case_trace_id_prefers_trace_then_falls_back_to_decision_and_replay() -> None:
+    from datetime import UTC
+    from types import SimpleNamespace
+
+    from app.api.routes.cases import CasePage, _case_trace_id
+
+    assert "trace_id" in CasePage.model_fields
+
+    class FakeResult:
+        def __init__(self, value: str | None) -> None:
+            self._value = value
+
+        def first(self) -> str | None:
+            return self._value
+
+    class FakeSession:
+        def __init__(self, values: list[str | None]) -> None:
+            self._values = list(values)
+
+        def exec(self, _stmt: object) -> FakeResult:
+            return FakeResult(self._values.pop(0))
+
+    onb = SimpleNamespace(kind="onboarding", case_id="onb-1")
+    assert _case_trace_id(FakeSession(["tr-1"]), onb, None) == "tr-1"  # type: ignore[arg-type]
+    assert _case_trace_id(FakeSession([None, "tr-dec"]), onb, None) == "tr-dec"  # type: ignore[arg-type]
+    assert _case_trace_id(FakeSession([None, None]), onb, None) is None  # type: ignore[arg-type]
+
+    aml = SimpleNamespace(kind="transaction_alert", case_id="aml-1")
+    alert = SimpleNamespace(window_start=datetime(2022, 9, 7, 0, 0, tzinfo=UTC))
+    assert _case_trace_id(FakeSession(["tr-day"]), aml, alert) == "tr-day"  # type: ignore[arg-type]
+    assert _case_trace_id(FakeSession([]), aml, None) is None  # type: ignore[arg-type]
+
+
+def test_standardize_transaction_and_shown_alert_convert_to_usd_and_utc() -> None:
+    from datetime import UTC, timedelta
+
+    from app.bank import Seen, shown_alert, standardize_transaction
+    from ekyc.contracts.alert import Alert
+
+    s = Seen(
+        until=datetime(2022, 9, 8, 0, 0),
+        offset_days=1540,
+        run_id="run-1",
+    )
+    out = standardize_transaction(
+        txn_id="99",
+        at="2022-09-07T10:30:00",
+        from_account="A",
+        to_account="B",
+        amount="10540",
+        currency="Yen",
+        payment_format="Wire",
+        s=s,
+    )
+    assert out.amount_usd == Decimal("100.00")
+    assert out.at == datetime(2022, 9, 7, 10, 30, tzinfo=UTC) + timedelta(days=1540)
+    assert out.at.tzinfo == UTC
+
+    alert = Alert(
+        alert_id="a-1",
+        account_id="A",
+        window_start=datetime(2022, 9, 7, 0, 0),
+        window_end=datetime(2022, 9, 8, 0, 0),
+        score=0.9,
+        threshold=0.5,
+        transaction_ids=["1"],
+        opened_at=datetime(2022, 9, 8, 0, 0),
+    )
+    shifted = shown_alert(alert, s)
+    assert shifted.window_start == datetime(2022, 9, 7, 0, 0, tzinfo=UTC) + timedelta(
+        days=1540
+    )
+    assert shifted.window_end == datetime(2022, 9, 8, 0, 0, tzinfo=UTC) + timedelta(
+        days=1540
+    )
+    assert shifted.opened_at == datetime(2022, 9, 8, 0, 0, tzinfo=UTC) + timedelta(
+        days=1540
+    )

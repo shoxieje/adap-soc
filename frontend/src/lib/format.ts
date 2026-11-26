@@ -19,6 +19,20 @@ export const vndShort = (n: number) =>
       ? `${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`
       : `${Math.round(n / 1e3)} k`
 
+/** Compact amount for graph labels: "$18,5K" in USD, "5 tr" in VND. */
+export const moneyShort = (n: number, currency?: string) => {
+  if (currency === "USD") {
+    if (n >= 1e9)
+      return `$${(n / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}B`
+    if (n >= 1e6)
+      return `$${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}M`
+    if (n >= 1e3)
+      return `$${(n / 1e3).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}K`
+    return `$${Math.round(n).toLocaleString("vi-VN")}`
+  }
+  return vndShort(n)
+}
+
 /** "0123456789" → "0123 456 789"; an IBM AML id ("001/800042CB0") stays as it is. */
 export const accountNumber = (n: string) =>
   n.includes("/") ? n : n.replace(/(\d{4})(\d{3})(\d+)/, "$1 $2 $3")
@@ -56,3 +70,23 @@ export function ago(iso: string, now = Date.now()) {
 }
 
 export const score = (n: number | null) => (n === null ? "–" : n.toFixed(2))
+
+/** 0.0074 → "$0,0074", 12.345 → "$12,35", null → "—" */
+/** "$0,0072 · 2 lượt chưa có giá": the priced sum, and the calls no price covers. */
+export const cost = (n: number | null | undefined, unpriced?: number) =>
+  unpriced ? `${usd(n)} · ${unpriced} lượt chưa có giá` : usd(n)
+
+export const usd = (n: number | null | undefined) => {
+  if (n === null || n === undefined) return "—"
+  const d = Math.abs(n) < 1 ? 4 : 2
+  return `$${n.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d })}`
+}
+
+/** 0 → "—", 1500 → "1.500" */
+export const tokens = (n: number) => (n > 0 ? n.toLocaleString("vi-VN") : "—")
+
+/** 820 → "820 ms", 3100 → "3,1 s" */
+export const ms = (n: number) =>
+  n < 1000
+    ? `${Math.round(n)} ms`
+    : `${(n / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s`

@@ -187,7 +187,7 @@ function Network() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-2xl font-semibold tracking-tight">
+        <h1 className="mr-auto text-lg font-semibold tracking-tight">
           Mạng lưới
         </h1>
         <span className="text-sm tabular-nums text-muted-foreground">

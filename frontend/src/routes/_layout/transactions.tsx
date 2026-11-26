@@ -1,26 +1,17 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowDown, ArrowUp } from "lucide-react"
-import { useState } from "react"
 
-import { getNames, getTransactions, type TransactionQuery } from "@/api/ekyc"
+import { getNames, getTransactions } from "@/api/ekyc"
 import type { Transaction } from "@/api/types"
-import { CHANNEL } from "@/components/Staff/labels"
-import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { dateTime, vnd } from "@/lib/format"
+  type Column,
+  localSource,
+  StaffTable,
+} from "@/components/Data/StaffTable"
+import { CHANNEL } from "@/components/Staff/labels"
+import { Section } from "@/components/Staff/Section"
+import { Button } from "@/components/ui/button"
+import { dateTime, money } from "@/lib/format"
 import { requireApp } from "@/lib/role"
-import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/transactions")({
   component: Transactions,
@@ -28,222 +19,216 @@ export const Route = createFileRoute("/_layout/transactions")({
   head: () => ({ meta: [{ title: "Giao dịch · Agentic KYC/AML" }] }),
 })
 
-const PAGE = 100
-const MINIMUMS: [number, string][] = [
-  [0, "Mọi số tiền"],
-  [10_000_000, "Từ 10 triệu"],
-  [50_000_000, "Từ 50 triệu"],
-  [200_000_000, "Từ 200 triệu"],
+type TxnRow = Transaction & {
+  alert: string | null
+  from_name: string
+  to_name: string
+}
+
+const txnSource = localSource<TxnRow>(
+  async () => {
+    const [page, names] = await Promise.all([
+      getTransactions({ limit: 5000 }),
+      getNames(),
+    ])
+    const who = (id: string | null) =>
+      id ? (names[id]?.holder ?? id) : "Ngân hàng khác"
+    return page.items.map((t) => ({
+      ...t,
+      from_name: who(t.from),
+      to_name: who(t.to),
+    }))
+  },
+  {
+    text: (t) => `${t.id} ${t.from_name} ${t.to_name} ${t.note}`,
+    facets: [
+      {
+        id: "channel",
+        label: "Kênh",
+        value: (t) => t.channel,
+        labelOf: (v) => CHANNEL[v as Transaction["channel"]] ?? v,
+      },
+      {
+        id: "flagged",
+        label: "Có cảnh báo",
+        value: (t) => (t.alert ? "yes" : "no"),
+        labelOf: (v) => (v === "yes" ? "Có cảnh báo" : "Bình thường"),
+      },
+    ],
+    sort: {
+      at: (t) => t.at,
+      amount: (t) => t.amount,
+    },
+  },
+)
+
+const stop = (e: React.MouseEvent) => e.stopPropagation()
+
+const COLUMNS: Column<TxnRow>[] = [
+  {
+    id: "at",
+    label: "Thời gian",
+    sortable: true,
+    className: "whitespace-nowrap tabular-nums text-muted-foreground",
+    cell: (t) => dateTime(t.at),
+  },
+  {
+    id: "from",
+    label: "Từ",
+    cell: (t) =>
+      t.from ? (
+        <Link
+          to="/accounts"
+          search={{ open: t.from }}
+          onClick={stop}
+          className="hover:underline"
+        >
+          {t.from_name}
+        </Link>
+      ) : (
+        t.from_name
+      ),
+  },
+  {
+    id: "to",
+    label: "Đến",
+    cell: (t) =>
+      t.to ? (
+        <Link
+          to="/accounts"
+          search={{ open: t.to }}
+          onClick={stop}
+          className="hover:underline"
+        >
+          {t.to_name}
+        </Link>
+      ) : (
+        t.to_name
+      ),
+  },
+  {
+    id: "channel",
+    label: "Kênh",
+    className: "text-muted-foreground whitespace-nowrap",
+    cell: (t) => CHANNEL[t.channel],
+  },
+  {
+    id: "note",
+    label: "Nội dung",
+    className: "max-w-48 truncate text-muted-foreground",
+    cell: (t) => t.note || "—",
+  },
+  {
+    id: "amount",
+    label: "Số tiền",
+    sortable: true,
+    align: "right",
+    cell: (t) => money(t.amount, t.currency),
+  },
+  {
+    id: "alert",
+    label: "Cảnh báo",
+    cell: (t) =>
+      t.alert ? (
+        <Link
+          to="/dashboard/alerts/$alertId"
+          params={{ alertId: t.alert }}
+          onClick={stop}
+          className="inline-flex items-center gap-1.5 tabular-nums text-xs hover:underline"
+        >
+          <span className="size-2 rounded-full bg-outcome-red" />
+          {t.alert}
+        </Link>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  },
 ]
 
-function Transactions() {
-  const [q, setQ] = useState("")
-  const [flagged, setFlagged] = useState(false)
-  const [channel, setChannel] = useState<Transaction["channel"] | "">("")
-  const [min, setMin] = useState(0)
-  const [sort, setSort] = useState<"at" | "amount">("at")
-  const [dir, setDir] = useState<"asc" | "desc">("desc")
-  const [limit, setLimit] = useState(PAGE)
-  const query: TransactionQuery = {
-    q,
-    flagged: flagged || undefined,
-    channel,
-    min: min || undefined,
-    sort,
-    dir,
-    limit,
-  }
-  const list = useQuery({
-    queryKey: ["transactions", query],
-    queryFn: () => getTransactions(query),
-    placeholderData: keepPreviousData,
-  })
-  const names = useQuery({ queryKey: ["names"], queryFn: getNames })
-  const who = (id: string | null) =>
-    id ? (names.data?.[id]?.holder ?? id) : "Ngân hàng khác"
-
-  const sortBy = (k: "at" | "amount") => {
-    if (sort === k) setDir(dir === "asc" ? "desc" : "asc")
-    else {
-      setSort(k)
-      setDir("desc")
-    }
-  }
-  const arrow = (k: "at" | "amount") =>
-    sort === k ? (
-      dir === "asc" ? (
-        <ArrowUp className="size-3" />
-      ) : (
-        <ArrowDown className="size-3" />
-      )
-    ) : null
-  const chip = (active: boolean) =>
-    cn(
-      "rounded-md px-2.5 py-1",
-      active
-        ? "bg-accent font-medium"
-        : "text-muted-foreground hover:text-foreground",
-    )
-
+function TransactionPanel({ txn }: { txn: TxnRow }) {
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-2xl font-semibold tracking-tight">
-          Giao dịch
-        </h1>
-        <Input
-          placeholder="Tên, nội dung hoặc mã"
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value)
-            setLimit(PAGE)
-          }}
-          className="w-64"
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b pb-2 text-sm">
-        <div className="flex flex-wrap gap-1">
-          <button
-            type="button"
-            className={chip(channel === "")}
-            onClick={() => setChannel("")}
-          >
-            Mọi kênh
-          </button>
-          {(Object.keys(CHANNEL) as Transaction["channel"][]).map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={chip(channel === c)}
-              onClick={() => setChannel(c)}
-            >
-              {CHANNEL[c]}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {MINIMUMS.map(([v, label]) => (
-            <button
-              key={v}
-              type="button"
-              className={chip(min === v)}
-              onClick={() => setMin(v)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="flagged"
-            checked={flagged}
-            onCheckedChange={(v) => setFlagged(v === true)}
-          />
-          <Label htmlFor="flagged" className="font-normal">
-            Chỉ giao dịch trong cảnh báo
-          </Label>
-        </div>
-        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-          {list.data
-            ? `${list.data.total.toLocaleString("vi-VN")} giao dịch`
-            : ""}
-        </span>
+      <div className="flex flex-col gap-1">
+        <h2 className="text-xl font-semibold tracking-tight tabular-nums">
+          {money(txn.amount, txn.currency)}
+        </h2>
+        <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <span className="tabular-nums">{txn.id}</span>
+          <span>{dateTime(txn.at)}</span>
+          <span>{CHANNEL[txn.channel]}</span>
+        </p>
       </div>
 
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead>
-              <button
-                type="button"
-                onClick={() => sortBy("at")}
-                className="inline-flex items-center gap-1 hover:text-foreground"
+      <Section title="Chi tiết giao dịch">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 border-y py-3 text-sm">
+          <dt className="text-muted-foreground">Từ</dt>
+          <dd>
+            {txn.from ? (
+              <Link
+                to="/accounts"
+                search={{ open: txn.from }}
+                className="font-medium hover:underline"
               >
-                Thời gian {arrow("at")}
-              </button>
-            </TableHead>
-            <TableHead>Từ</TableHead>
-            <TableHead>Đến</TableHead>
-            <TableHead>Kênh</TableHead>
-            <TableHead>Nội dung</TableHead>
-            <TableHead className="text-right">
-              <button
-                type="button"
-                onClick={() => sortBy("amount")}
-                className="inline-flex items-center gap-1 hover:text-foreground"
+                {txn.from_name}
+              </Link>
+            ) : (
+              txn.from_name
+            )}
+          </dd>
+          <dt className="text-muted-foreground">Đến</dt>
+          <dd>
+            {txn.to ? (
+              <Link
+                to="/accounts"
+                search={{ open: txn.to }}
+                className="font-medium hover:underline"
               >
-                Số tiền {arrow("amount")}
-              </button>
-            </TableHead>
-            <TableHead>Cảnh báo</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {list.data?.items.map((t) => (
-            <TableRow key={t.id} className="hover:bg-transparent">
-              <TableCell className="tabular-nums text-muted-foreground">
-                {dateTime(t.at)}
-              </TableCell>
-              <TableCell>
-                {t.from ? (
-                  <Link
-                    to="/accounts"
-                    search={{ open: t.from }}
-                    className="hover:underline"
-                  >
-                    {who(t.from)}
-                  </Link>
-                ) : (
-                  who(null)
-                )}
-              </TableCell>
-              <TableCell>
-                {t.to ? (
-                  <Link
-                    to="/accounts"
-                    search={{ open: t.to }}
-                    className="hover:underline"
-                  >
-                    {who(t.to)}
-                  </Link>
-                ) : (
-                  who(null)
-                )}
-              </TableCell>
-              <TableCell className="text-muted-foreground">
-                {CHANNEL[t.channel]}
-              </TableCell>
-              <TableCell className="max-w-48 truncate text-muted-foreground">
-                {t.note}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {vnd(t.amount)}
-              </TableCell>
-              <TableCell>
-                {t.alert && (
-                  <Link
-                    to="/dashboard/alerts/$alertId"
-                    params={{ alertId: t.alert }}
-                    className="inline-flex items-center gap-1.5 tabular-nums text-xs hover:underline"
-                  >
-                    <span className="size-2 rounded-full bg-outcome-red" />
-                    {t.alert}
-                  </Link>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {list.data && list.data.total > list.data.items.length && (
-        <Button
-          variant="outline"
-          className="self-center"
-          onClick={() => setLimit(limit + PAGE)}
-        >
-          Xem thêm
-        </Button>
+                {txn.to_name}
+              </Link>
+            ) : (
+              txn.to_name
+            )}
+          </dd>
+          <dt className="text-muted-foreground">Kênh</dt>
+          <dd>{CHANNEL[txn.channel]}</dd>
+          <dt className="text-muted-foreground">Nội dung</dt>
+          <dd>{txn.note || "—"}</dd>
+        </dl>
+      </Section>
+
+      {txn.alert && (
+        <Section title="Cảnh báo liên quan">
+          <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5 text-sm">
+            <span className="inline-flex items-center gap-2 font-medium tabular-nums">
+              <span className="size-2 rounded-full bg-outcome-red" />
+              {txn.alert}
+            </span>
+            <Button size="sm" variant="outline" asChild>
+              <Link
+                to="/dashboard/alerts/$alertId"
+                params={{ alertId: txn.alert }}
+              >
+                Mở cảnh báo
+              </Link>
+            </Button>
+          </div>
+        </Section>
       )}
     </div>
+  )
+}
+
+function Transactions() {
+  return (
+    <StaffTable
+      id="transactions"
+      title="Giao dịch"
+      columns={COLUMNS}
+      source={txnSource}
+      rowId={(t) => t.id}
+      initialSort={{ id: "at", desc: true }}
+      searchHint="Tìm theo tên, nội dung hoặc mã giao dịch"
+      detail={(row) => <TransactionPanel key={row.id} txn={row} />}
+    />
   )
 }

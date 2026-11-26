@@ -54,14 +54,14 @@ function Live() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-baseline gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Trực tiếp</h1>
+        <h1 className="text-lg font-semibold tracking-tight">Trực tiếp</h1>
         <span className="text-sm text-muted-foreground tabular-nums">
           {active > 0
             ? `${active} người đang mở tài khoản`
             : "Không ai đang làm"}
         </span>
       </div>
-      <div className="grid gap-10 xl:grid-cols-[minmax(0,26rem)_1fr]">
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,22rem)_1fr] xl:grid-cols-[minmax(0,26rem)_1fr]">
         <ul className="-mx-2 flex flex-col">
           {sessions.map((s) => (
             <li key={s.id}>
@@ -81,8 +81,11 @@ function Live() {
 
 function Empty() {
   return (
-    <div className="flex flex-col items-center gap-4 py-24">
+    <div className="flex flex-col items-center gap-3 py-24 text-center">
       <h1 className="text-lg font-medium">Chưa có ai đang mở tài khoản</h1>
+      <p className="text-sm text-muted-foreground">
+        Mở trang khách hàng ở thẻ khác để theo dõi từng bước kiểm tra trực tiếp.
+      </p>
       {MOCK && (
         <Button variant="outline" asChild>
           <a href="/signup?app=applicant" target="_blank" rel="noreferrer">
@@ -195,12 +198,18 @@ function Detail({ s }: { s: LiveSession }) {
         <h2 className="text-xl font-semibold tracking-tight">{s.name}</h2>
         <StepWord s={s} />
         <span className="text-sm text-muted-foreground">{s.id}</span>
-        {s.status === "in_review" && (
+        {s.status === "in_review" ? (
           <Button size="sm" variant="outline" className="ml-auto" asChild>
             <Link to="/dashboard/$caseId" params={{ caseId: s.id }}>
               Mở hồ sơ
             </Link>
           </Button>
+        ) : (
+          s.step === "done" && (
+            <Button size="sm" variant="outline" className="ml-auto" asChild>
+              <Link to="/log">Xem nhật ký</Link>
+            </Button>
+          )
         )}
       </div>
 

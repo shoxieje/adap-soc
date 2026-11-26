@@ -82,6 +82,7 @@ const AddUser = () => {
     onError: handleError.bind(showErrorToast),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["users"] })
+      queryClient.invalidateQueries({ queryKey: ["view", "admin-users"] })
     },
   })
 
@@ -92,9 +93,9 @@ const AddUser = () => {
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button className="my-4">
-          <Plus className="mr-2" />
-          Add user
+        <Button size="sm">
+          <Plus className="size-4" />
+          Thêm nhân viên
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">

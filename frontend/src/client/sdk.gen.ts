@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { bankReadAccountData, bankReadAccountErrors, bankReadAccountResponses, bankReadAccountsData, bankReadAccountsErrors, bankReadAccountsResponses, bankReadMyAccountData, bankReadMyAccountResponses, bankReadMyTransactionsData, bankReadMyTransactionsResponses, capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, casesClaimData, casesClaimErrors, casesClaimResponses, casesDecideData, casesDecideErrors, casesDecideResponses, casesReadCaseData, casesReadCaseErrors, casesReadCaseImagesData, casesReadCaseImagesErrors, casesReadCaseImagesResponses, casesReadCaseResponses, casesReadQueueData, casesReadQueueErrors, casesReadQueueResponses, demoListSamplesData, demoListSamplesResponses, demoReadCardData, demoReadCardErrors, demoReadCardResponses, demoReadFaceData, demoReadFaceErrors, demoReadFaceFrameData, demoReadFaceFrameErrors, demoReadFaceFrameResponses, demoReadFaceResponses, demoTakeCardData, demoTakeCardErrors, demoTakeCardResponses, demoTakeFaceData, demoTakeFaceErrors, demoTakeFaceResponses, imagesReadImageData, imagesReadImageErrors, imagesReadImageResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, onboardingReadSessionData, onboardingReadSessionErrors, onboardingReadSessionResponses, onboardingRetakeCardData, onboardingRetakeCardErrors, onboardingRetakeCardResponses, onboardingSubmitData, onboardingSubmitErrors, onboardingSubmitResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, reviewCreateLiveTokenData, reviewCreateLiveTokenResponses, reviewReadLiveReviewData, reviewReadLiveReviewResponses, reviewStreamLiveReviewData, reviewStreamLiveReviewErrors, reviewStreamLiveReviewResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersEraseMeData, usersEraseMeErrors, usersEraseMeResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { bankReadAccountData, bankReadAccountErrors, bankReadAccountResponses, bankReadAccountsData, bankReadAccountsErrors, bankReadAccountsResponses, bankReadMyAccountData, bankReadMyAccountResponses, bankReadMyTransactionsData, bankReadMyTransactionsResponses, capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, casesClaimData, casesClaimErrors, casesClaimResponses, casesDecideData, casesDecideErrors, casesDecideResponses, casesReadCaseData, casesReadCaseErrors, casesReadCaseImagesData, casesReadCaseImagesErrors, casesReadCaseImagesResponses, casesReadCaseResponses, casesReadQueueData, casesReadQueueErrors, casesReadQueueResponses, demoListSamplesData, demoListSamplesResponses, demoReadCardData, demoReadCardErrors, demoReadCardResponses, demoReadFaceData, demoReadFaceErrors, demoReadFaceFrameData, demoReadFaceFrameErrors, demoReadFaceFrameResponses, demoReadFaceResponses, demoTakeCardData, demoTakeCardErrors, demoTakeCardResponses, demoTakeFaceData, demoTakeFaceErrors, demoTakeFaceResponses, imagesReadImageData, imagesReadImageErrors, imagesReadImageResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, onboardingReadSessionData, onboardingReadSessionErrors, onboardingReadSessionResponses, onboardingRetakeCardData, onboardingRetakeCardErrors, onboardingRetakeCardResponses, onboardingSubmitData, onboardingSubmitErrors, onboardingSubmitResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, reviewCreateLiveTokenData, reviewCreateLiveTokenResponses, reviewReadLiveReviewData, reviewReadLiveReviewResponses, reviewStreamLiveReviewData, reviewStreamLiveReviewErrors, reviewStreamLiveReviewResponses, tracesGetOverviewData, tracesGetOverviewErrors, tracesGetOverviewResponses, tracesGetTraceData, tracesGetTraceErrors, tracesGetTraceResponses, tracesListTracesData, tracesListTracesErrors, tracesListTracesResponses, tracesListTraceUsersData, tracesListTraceUsersErrors, tracesListTraceUsersResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersEraseMeData, usersEraseMeErrors, usersEraseMeResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -716,6 +716,56 @@ export class BankService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/aml/accounts/{account_id}',
+            ...options
+        });
+    }
+}
+
+export class TracesService {
+    /**
+     * List Traces
+     */
+    public static listTraces<ThrowOnError extends boolean = true>(options?: Options<tracesListTracesData, ThrowOnError>) {
+        return (options?.client ?? client).get<tracesListTracesResponses, tracesListTracesErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/traces',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Trace
+     */
+    public static getTrace<ThrowOnError extends boolean = true>(options: Options<tracesGetTraceData, ThrowOnError>) {
+        return (options.client ?? client).get<tracesGetTraceResponses, tracesGetTraceErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/traces/{trace_id}',
+            ...options
+        });
+    }
+    
+    /**
+     * List Trace Users
+     */
+    public static listTraceUsers<ThrowOnError extends boolean = true>(options?: Options<tracesListTraceUsersData, ThrowOnError>) {
+        return (options?.client ?? client).get<tracesListTraceUsersResponses, tracesListTraceUsersErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/trace-users',
+            ...options
+        });
+    }
+    
+    /**
+     * Get Overview
+     */
+    public static getOverview<ThrowOnError extends boolean = true>(options?: Options<tracesGetOverviewData, ThrowOnError>) {
+        return (options?.client ?? client).get<tracesGetOverviewResponses, tracesGetOverviewErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/metrics/overview',
             ...options
         });
     }

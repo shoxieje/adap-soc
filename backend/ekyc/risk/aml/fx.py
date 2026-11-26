@@ -16,7 +16,9 @@ import argparse
 import json
 import sys
 from collections import defaultdict
-from decimal import Decimal, localcontext
+from collections.abc import Mapping
+from decimal import ROUND_HALF_UP, Decimal, localcontext
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -173,6 +175,21 @@ def load_fx(path: Path = FX) -> dict[str, Decimal]:
     """Units per US Dollar, exactly as written."""
     table = json.loads(path.read_text(encoding="utf-8"))
     return {c: Decimal(r) for c, r in table["units_per_usd"].items()}
+
+
+@lru_cache(maxsize=1)
+def cached_fx() -> dict[str, Decimal]:
+    """Process-cached `fx-v1.json` rates (units per US Dollar)."""
+    return load_fx()
+
+
+def to_usd(amount: Decimal, currency: str, fx: Mapping[str, Decimal]) -> Decimal:
+    """Convert one display amount to US Dollars (2 decimal places) via `fx`."""
+    key = BASE if currency == "USD" else currency
+    rate = fx.get(key)
+    if rate is None:
+        raise ValueError(f"not in the FX table: {currency}")
+    return (amount / rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def fx_sha256(path: Path = FX) -> str:

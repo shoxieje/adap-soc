@@ -1,5 +1,5 @@
 import type { Transaction } from "@/api/types"
-import { vndShort } from "@/lib/format"
+import { moneyShort } from "@/lib/format"
 
 type Names = Record<string, { holder: string; number: string }>
 
@@ -47,6 +47,7 @@ export function MoneyTrail({
     ...hop1.map((x) => x[1]),
     ...tree.flatMap((n) => n.next.map((x) => x[1])),
   )
+  const currency = transactions[0]?.currency
   const width = (a: number) => 1 + (a / max) * 5
   const label = (id: string) =>
     id === "ext" ? "Ngân hàng khác" : (names[id]?.holder ?? id)
@@ -109,7 +110,7 @@ export function MoneyTrail({
             {label(n.id)}
             <tspan className="fill-muted-foreground">
               {" "}
-              {vndShort(n.amount)}
+              {moneyShort(n.amount, currency)}
             </tspan>
           </text>
           {n.next.map(([to, amount], j) => {
@@ -138,7 +139,7 @@ export function MoneyTrail({
                   dy="0.35em"
                   className="fill-muted-foreground text-[11px]"
                 >
-                  {label(to)} {vndShort(amount)}
+                  {label(to)} {moneyShort(amount, currency)}
                 </text>
               </g>
             )

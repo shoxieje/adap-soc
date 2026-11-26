@@ -17,20 +17,41 @@ import type {
   ModelInfo,
   MyApplication,
   MyTransaction,
+  Overview,
   Page,
+  Paged,
   QueueItem,
   ReviewAction,
   ReviewCase,
+  TraceDetail,
+  TraceQuery,
+  TraceRow,
+  TraceUser,
   Transaction,
 } from "./types"
 
 const http = () => client.instance
+// The API's address: the generated client keeps it in its own config, not on the axios
+// instance, so a hand-written call names it (empty in mock mode and behind one origin).
+const baseURL = () => client.getConfig().baseURL || undefined
+// Lists go as repeated keys (`name=a&name=b`), as FastAPI reads them.
 const get = async <T>(url: string, params?: object) =>
-  (await http().get<T>(url, { params })).data
+  (
+    await http().get<T>(url, {
+      baseURL: baseURL(),
+      params,
+      paramsSerializer: { indexes: null },
+    })
+  ).data
 const write = <T>(method: "post" | "patch", url: string, body?: unknown) =>
   sendOnce(
     async (headers: IdempotencyHeaders) =>
-      (await http()[method]<T>(url, body ?? {}, { headers })).data,
+      (
+        await http()[method]<T>(url, body ?? {}, {
+          baseURL: baseURL(),
+          headers,
+        })
+      ).data,
   )
 
 // ------------------------------------------------------------------ applicant
@@ -164,8 +185,25 @@ type Names = Record<string, { holder: string; number: string }>
 export const getNames = async (): Promise<Names> =>
   MOCK ? get<Names>("/api/v1/aml/accounts/names") : {}
 
-export const getLog = (query: { actor?: string; q?: string }) =>
-  get<LogEntry[]>("/api/v1/audit/log", query)
+// The event log is the mock's only: the real API keeps its audit chain unread for now.
+export const getLog = async (query: { actor?: string; q?: string }) =>
+  MOCK ? get<LogEntry[]>("/api/v1/audit/log", query) : ([] as LogEntry[])
+
+// Traces: our own store of every run's steps, time, tokens and cost. The mock and the API
+// answer the same paths and shapes.
+export const getTraces = (query: TraceQuery) =>
+  get<Paged<TraceRow>>("/api/v1/traces", query)
+export const getTrace = (id: string) =>
+  get<TraceDetail>(`/api/v1/traces/${encodeURIComponent(id)}`)
+export const getTraceUsers = (query: {
+  q?: string
+  sort?: "cost_usd" | "traces" | "last_at"
+  dir?: "asc" | "desc"
+  offset?: number
+  limit?: number
+}) => get<Paged<TraceUser>>("/api/v1/trace-users", query)
+export const getOverview = (range: { from?: string; to?: string }) =>
+  get<Overview>("/api/v1/metrics/overview", range)
 // The model card line is mock only until the API serves models.yaml.
 export const getModel = async () =>
   MOCK ? get<ModelInfo>("/api/v1/aml/model") : null

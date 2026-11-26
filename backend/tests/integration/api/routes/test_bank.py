@@ -37,16 +37,26 @@ def _empty_bank(db: Session) -> None:
     db.commit()
 
 
-def _txn(txn_id: int, at: datetime, frm: str, to: str) -> BankTransaction:
+def _txn(
+    txn_id: int,
+    at: datetime,
+    frm: str,
+    to: str,
+    *,
+    amount_paid: Decimal = Decimal("12.50"),
+    payment_currency: str = "US Dollar",
+    amount_received: Decimal = Decimal("12.50"),
+    receiving_currency: str = "US Dollar",
+) -> BankTransaction:
     return BankTransaction(
         txn_id=txn_id,
         at=at,
         from_account=frm,
         to_account=to,
-        amount_paid=Decimal("12.50"),
-        payment_currency="US Dollar",
-        amount_received=Decimal("12.50"),
-        receiving_currency="US Dollar",
+        amount_paid=amount_paid,
+        payment_currency=payment_currency,
+        amount_received=amount_received,
+        receiving_currency=receiving_currency,
         payment_format="ACH",
     )
 
@@ -141,7 +151,18 @@ def test_a_customer_sees_only_what_has_happened_on_the_business_calendar(
     db.add(BankAccount(account_id=mine, owner_id=user.id))
     db.add(BankAccount(account_id=theirs, owner_id=other_user.id))
     base = 9_000_000
-    db.add(_txn(base + 1, datetime(2022, 9, 6, 10, 0), theirs, mine))  # before
+    db.add(
+        _txn(
+            base + 1,
+            datetime(2022, 9, 6, 10, 0),
+            theirs,
+            mine,
+            amount_paid=Decimal("85.34"),
+            payment_currency="Euro",
+            amount_received=Decimal("10540"),
+            receiving_currency="Yen",
+        )
+    )  # before
     db.add(_txn(base + 2, datetime(2022, 9, 7, 23, 59), mine, theirs))  # played day
     db.add(_txn(base + 3, datetime(2022, 9, 7, 8, 0), mine, mine))  # to itself
     db.add(_txn(base + 4, datetime(2022, 9, 8, 0, 0), mine, theirs))  # not yet
@@ -150,7 +171,11 @@ def test_a_customer_sees_only_what_has_happened_on_the_business_calendar(
     rows = client.get(f"{API}/me/transactions", headers=me).json()
     assert [r["id"] for r in rows] == [str(base + 2), str(base + 3), str(base + 1)]
     shown = datetime.fromisoformat(rows[0]["at"])
-    assert shown == datetime(2022, 9, 7, 23, 59) + timedelta(days=run.offset_days)
+    assert shown == datetime(2022, 9, 7, 23, 59, tzinfo=UTC) + timedelta(
+        days=run.offset_days
+    )
+    assert Decimal(rows[0]["amount_usd"]) == Decimal("12.50")
+    assert Decimal(rows[2]["amount_usd"]) == Decimal("100.00")
     assert [r["direction"] for r in rows] == ["out", "self", "in"]
     assert rows[0]["counterparty"] == "Lê Thị Đối Tác"
     assert rows[1]["counterparty"] == ""

@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { Lock } from "lucide-react"
 import { toast } from "sonner"
 
-import { decideAlert, getAlert, getNames } from "@/api/ekyc"
+import { decideAlert, getAlert, getNames, getTrace } from "@/api/ekyc"
 import type { AlertAction, AmlAlert } from "@/api/types"
 import {
   DecisionForm,
@@ -15,7 +15,7 @@ import { ALERT_ACTION, CHANNEL } from "@/components/Staff/labels"
 import { MoneyTrail } from "@/components/Staff/MoneyTrail"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
 import { AiNote, Section } from "@/components/Staff/Section"
-import { duration, Trace, traceEnd } from "@/components/Staff/Trace"
+import { AgentLoop, duration, Trace, traceEnd } from "@/components/Staff/Trace"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -59,6 +59,12 @@ function AlertView() {
     queryKey: ["alert", alertId],
     queryFn: () => getAlert(alertId),
   })
+  const traceId = query.data?.trace_id ?? null
+  const traceQuery = useQuery({
+    queryKey: ["trace", traceId],
+    queryFn: () => getTrace(traceId as string),
+    enabled: Boolean(traceId) && (query.data?.trace.length ?? 0) === 0,
+  })
   const names = useQuery({ queryKey: ["names"], queryFn: getNames })
   const decide = useMutation({
     mutationFn: (b: { action: AlertAction; note: string | null }) =>
@@ -76,6 +82,8 @@ function AlertView() {
       <p className="text-sm text-muted-foreground">Không tìm thấy cảnh báo.</p>
     )
   const a = query.data
+  const spans = a.trace.length > 0 ? a.trace : (traceQuery.data?.spans ?? [])
+  const traceDuration = traceQuery.data?.trace.duration_ms ?? traceEnd(spans)
   const who = (id: string | null) =>
     id ? (names.data?.[id]?.holder ?? id) : "Ngân hàng khác"
 
@@ -182,9 +190,14 @@ function AlertView() {
         </div>
       </div>
 
-      {a.trace.length > 0 && (
-        <Section title="Các bước xử lý" note={duration(traceEnd(a.trace))}>
-          <Trace spans={a.trace} />
+      {spans.length > 0 && (
+        <Section title="Các bước xử lý" note={duration(traceDuration)}>
+          <AgentLoop
+            spans={spans}
+            durationMs={traceDuration}
+            llmMs={traceQuery.data?.trace.llm_ms}
+          />
+          <Trace spans={spans} />
         </Section>
       )}
 
@@ -213,7 +226,7 @@ function Header({ a }: { a: AmlAlert }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-lg font-semibold tracking-tight">
           {a.account.holder}
         </h1>
         <ScoreDot score={a.score} threshold={a.threshold} />
@@ -235,6 +248,15 @@ function Header({ a }: { a: AmlAlert }) {
         {MOCK && <span>Số dư {vnd(a.account.balance ?? 0)}</span>}
         <span>{dateTime(a.opened_at)}</span>
         <span>Ngưỡng cảnh báo {a.threshold.toFixed(2)}</span>
+        {a.trace_id && (
+          <Link
+            to="/log"
+            search={{ trace: a.trace_id }}
+            className="hover:text-foreground hover:underline"
+          >
+            Xem lượt chạy
+          </Link>
+        )}
       </p>
     </div>
   )

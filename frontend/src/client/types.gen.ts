@@ -12,7 +12,7 @@ export type AccountDetail = {
     /**
      * Transactions
      */
-    transactions: Array<BankTransactionOut>;
+    transactions: Array<StandardTransaction>;
     /**
      * Alerts
      */
@@ -159,48 +159,6 @@ export type Alert = {
      * Error Reasons
      */
     error_reasons?: Array<string>;
-};
-
-/**
- * BankTransactionOut
- */
-export type BankTransactionOut = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * At
-     */
-    at: string;
-    /**
-     * From Account
-     */
-    from_account: string;
-    /**
-     * To Account
-     */
-    to_account: string;
-    /**
-     * Amount Paid
-     */
-    amount_paid: string;
-    /**
-     * Payment Currency
-     */
-    payment_currency: string;
-    /**
-     * Amount Received
-     */
-    amount_received: string;
-    /**
-     * Receiving Currency
-     */
-    receiving_currency: string;
-    /**
-     * Format
-     */
-    format: string;
 };
 
 /**
@@ -460,7 +418,7 @@ export type CasePage = {
     /**
      * Transactions
      */
-    transactions?: Array<CaseTransaction>;
+    transactions?: Array<StandardTransaction>;
     /**
      * Labels
      */
@@ -471,48 +429,10 @@ export type CasePage = {
      * Notes
      */
     notes?: Array<InvestigationNote>;
-};
-
-/**
- * CaseTransaction
- */
-export type CaseTransaction = {
     /**
-     * Id
+     * Trace Id
      */
-    id: string;
-    /**
-     * At
-     */
-    at: string;
-    /**
-     * From Account
-     */
-    from_account: string;
-    /**
-     * To Account
-     */
-    to_account: string;
-    /**
-     * Amount Paid
-     */
-    amount_paid: string;
-    /**
-     * Currency Paid
-     */
-    currency_paid: string;
-    /**
-     * Amount Received
-     */
-    amount_received: string;
-    /**
-     * Currency Received
-     */
-    currency_received: string;
-    /**
-     * Format
-     */
-    format: string;
+    trace_id?: string | null;
 };
 
 /**
@@ -625,6 +545,20 @@ export type ErasePublic = {
      * Erased
      */
     erased: number;
+};
+
+/**
+ * FacetCount
+ */
+export type FacetCount = {
+    /**
+     * Value
+     */
+    value: string;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -826,21 +760,9 @@ export type MyTransaction = {
      */
     to_account: string;
     /**
-     * Amount Paid
+     * Amount Usd
      */
-    amount_paid: string;
-    /**
-     * Payment Currency
-     */
-    payment_currency: string;
-    /**
-     * Amount Received
-     */
-    amount_received: string;
-    /**
-     * Receiving Currency
-     */
-    receiving_currency: string;
+    amount_usd: string;
     /**
      * Format
      */
@@ -867,6 +789,169 @@ export type NewPassword = {
      * New Password
      */
     new_password: string;
+};
+
+/**
+ * Overview
+ */
+export type Overview = {
+    /**
+     * Traces
+     */
+    traces: number;
+    /**
+     * Spans
+     */
+    spans: number;
+    /**
+     * Tokens
+     */
+    tokens: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number;
+    /**
+     * Unpriced
+     */
+    unpriced: number;
+    latency: OverviewLatency;
+    /**
+     * By Day
+     */
+    by_day: Array<OverviewDay>;
+    /**
+     * By Model
+     */
+    by_model: Array<OverviewModel>;
+    /**
+     * By Name
+     */
+    by_name: Array<OverviewName>;
+    /**
+     * Outcomes
+     */
+    outcomes: Array<OverviewOutcome>;
+    /**
+     * Top Users
+     */
+    top_users: Array<OverviewTopUser>;
+};
+
+/**
+ * OverviewDay
+ */
+export type OverviewDay = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Traces
+     */
+    traces: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number;
+};
+
+/**
+ * OverviewLatency
+ */
+export type OverviewLatency = {
+    /**
+     * P50 Ms
+     */
+    p50_ms: number;
+    /**
+     * P95 Ms
+     */
+    p95_ms: number;
+    /**
+     * Llm Share
+     */
+    llm_share: number;
+    /**
+     * Tool Share
+     */
+    tool_share: number;
+};
+
+/**
+ * OverviewModel
+ */
+export type OverviewModel = {
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Calls
+     */
+    calls: number;
+    /**
+     * Tokens
+     */
+    tokens: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number | null;
+};
+
+/**
+ * OverviewName
+ */
+export type OverviewName = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Traces
+     */
+    traces: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number;
+    /**
+     * P95 Ms
+     */
+    p95_ms: number;
+};
+
+/**
+ * OverviewOutcome
+ */
+export type OverviewOutcome = {
+    /**
+     * Outcome
+     */
+    outcome: string;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * OverviewTopUser
+ */
+export type OverviewTopUser = {
+    /**
+     * User Id
+     */
+    user_id: string;
+    /**
+     * User Name
+     */
+    user_name: string | null;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number;
 };
 
 /**
@@ -1024,6 +1109,94 @@ export type SessionPublic = {
 };
 
 /**
+ * Span
+ */
+export type Span = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Parent
+     */
+    parent: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Start Ms
+     */
+    start_ms: number;
+    /**
+     * Dur Ms
+     */
+    dur_ms: number;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Model
+     */
+    model: string | null;
+    /**
+     * Tokens In
+     */
+    tokens_in: number;
+    /**
+     * Tokens Out
+     */
+    tokens_out: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number | null;
+    /**
+     * Attrs
+     */
+    attrs: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * StandardTransaction
+ *
+ * A transaction standardized for display: USD amount and business-calendar UTC time.
+ */
+export type StandardTransaction = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * From Account
+     */
+    from_account: string;
+    /**
+     * To Account
+     */
+    to_account: string;
+    /**
+     * Amount Usd
+     */
+    amount_usd: string;
+    /**
+     * Format
+     */
+    format: string;
+};
+
+/**
  * SubmitIn
  */
 export type SubmitIn = {
@@ -1053,6 +1226,155 @@ export type Token = {
      * Token Type
      */
     token_type?: string;
+};
+
+/**
+ * TraceDetail
+ */
+export type TraceDetail = {
+    trace: TraceRow;
+    /**
+     * Spans
+     */
+    spans: Array<Span>;
+};
+
+/**
+ * TracePage
+ */
+export type TracePage = {
+    /**
+     * Items
+     */
+    items: Array<TraceRow>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Facets
+     */
+    facets: {
+        [key: string]: Array<FacetCount>;
+    };
+};
+
+/**
+ * TraceRow
+ */
+export type TraceRow = {
+    /**
+     * Trace Id
+     */
+    trace_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Subject Id
+     */
+    subject_id: string | null;
+    /**
+     * User Id
+     */
+    user_id: string | null;
+    /**
+     * User Name
+     */
+    user_name: string | null;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number;
+    /**
+     * Llm Ms
+     */
+    llm_ms: number;
+    /**
+     * Tool Ms
+     */
+    tool_ms: number;
+    /**
+     * Outcome
+     */
+    outcome: string | null;
+    /**
+     * Spans
+     */
+    spans: number;
+    /**
+     * Tokens In
+     */
+    tokens_in: number;
+    /**
+     * Tokens Out
+     */
+    tokens_out: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number;
+    /**
+     * Unpriced
+     */
+    unpriced: number;
+};
+
+/**
+ * TraceUser
+ */
+export type TraceUser = {
+    /**
+     * User Id
+     */
+    user_id: string;
+    /**
+     * User Name
+     */
+    user_name: string | null;
+    /**
+     * First At
+     */
+    first_at: string;
+    /**
+     * Last At
+     */
+    last_at: string;
+    /**
+     * Traces
+     */
+    traces: number;
+    /**
+     * Tokens
+     */
+    tokens: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number;
+    /**
+     * Unpriced
+     */
+    unpriced: number;
+};
+
+/**
+ * TraceUserPage
+ */
+export type TraceUserPage = {
+    /**
+     * Items
+     */
+    items: Array<TraceUser>;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -2556,6 +2878,182 @@ export type bankReadAccountResponses = {
 };
 
 export type bankReadAccountResponse = bankReadAccountResponses[keyof bankReadAccountResponses];
+
+export type tracesListTracesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         */
+        q?: string | null;
+        /**
+         * Name
+         */
+        name?: Array<string> | null;
+        /**
+         * Outcome
+         */
+        outcome?: Array<string> | null;
+        /**
+         * User Id
+         */
+        user_id?: string | null;
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+        /**
+         * Sort
+         */
+        sort?: string | null;
+        /**
+         * Dir
+         */
+        dir?: string | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/traces';
+};
+
+export type tracesListTracesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type tracesListTracesError = tracesListTracesErrors[keyof tracesListTracesErrors];
+
+export type tracesListTracesResponses = {
+    /**
+     * Successful Response
+     */
+    200: TracePage;
+};
+
+export type tracesListTracesResponse = tracesListTracesResponses[keyof tracesListTracesResponses];
+
+export type tracesGetTraceData = {
+    body?: never;
+    path: {
+        /**
+         * Trace Id
+         */
+        trace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/traces/{trace_id}';
+};
+
+export type tracesGetTraceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type tracesGetTraceError = tracesGetTraceErrors[keyof tracesGetTraceErrors];
+
+export type tracesGetTraceResponses = {
+    /**
+     * Successful Response
+     */
+    200: TraceDetail;
+};
+
+export type tracesGetTraceResponse = tracesGetTraceResponses[keyof tracesGetTraceResponses];
+
+export type tracesListTraceUsersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         */
+        q?: string | null;
+        /**
+         * Sort
+         */
+        sort?: string | null;
+        /**
+         * Dir
+         */
+        dir?: string | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/trace-users';
+};
+
+export type tracesListTraceUsersErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type tracesListTraceUsersError = tracesListTraceUsersErrors[keyof tracesListTraceUsersErrors];
+
+export type tracesListTraceUsersResponses = {
+    /**
+     * Successful Response
+     */
+    200: TraceUserPage;
+};
+
+export type tracesListTraceUsersResponse = tracesListTraceUsersResponses[keyof tracesListTraceUsersResponses];
+
+export type tracesGetOverviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+    };
+    url: '/api/v1/metrics/overview';
+};
+
+export type tracesGetOverviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type tracesGetOverviewError = tracesGetOverviewErrors[keyof tracesGetOverviewErrors];
+
+export type tracesGetOverviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: Overview;
+};
+
+export type tracesGetOverviewResponse = tracesGetOverviewResponses[keyof tracesGetOverviewResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;
