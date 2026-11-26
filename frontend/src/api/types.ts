@@ -388,5 +388,8 @@ export interface Cluster {
 }
 export interface AmlNetwork {
   alerts: number
+  /** The week of payments drawn (shown dates); `until` is exclusive. Null with no replay. */
+  since: string | null
+  until: string | null
   clusters: Cluster[]
 }

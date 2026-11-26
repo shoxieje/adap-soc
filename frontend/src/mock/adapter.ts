@@ -310,7 +310,7 @@ function network(s: MockState): AmlNetwork {
     (a, b) =>
       (b.score ?? 0) - (a.score ?? 0) || b.alerts.length - a.alerts.length,
   )
-  return { alerts: open.length, clusters }
+  return { alerts: open.length, since: null, until: null, clusters }
 }
 
 /** A photo from the camera, shrunk so the reviewer's tab (another tab, same storage) can show it. */

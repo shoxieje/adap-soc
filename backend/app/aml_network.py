@@ -1,5 +1,6 @@
-"""The open AML alerts as a network: accounts are nodes, the money in each alert's window is
-the edges, and alerts whose accounts trade together form one cluster for one decision.
+"""The open AML alerts as a network: accounts are nodes, every payment of an alert account in
+the last `WINDOW` of the bank's days is an edge, and alerts whose accounts trade together form
+one cluster for one decision.
 
 A cluster is a connected component of alert accounts, joined when one alert account paid
 another or when both paid (or were paid by) the same counterparty: the shared-entity
@@ -12,17 +13,25 @@ Pure: the route reads the rows and the holders, this module only arranges them.
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel
 
-from app.bank import to_usd
 from ekyc.risk.aml.labels import LABELS
 
 HUB = 10
 TOP_FEATURES = 3
+WINDOW = timedelta(days=7)  # a week of money, not just the alert's own day
+
+
+@dataclass(frozen=True)
+class Payment:
+    txn_id: str
+    from_account: str
+    to_account: str
+    amount_usd: Decimal
 
 
 @dataclass(frozen=True)
@@ -37,7 +46,6 @@ class NetworkAlert:
         str, float
     ]  # feature -> summed SHAP over the alert's explained transactions
     trace_id: str | None
-    transactions: list[dict[str, Any]]  # `AlertRow.transactions`
 
 
 class NetworkNode(BaseModel):
@@ -81,11 +89,9 @@ class Cluster(BaseModel):
 
 class AmlNetwork(BaseModel):
     alerts: int
+    since: datetime | None  # the payments drawn, shown dates
+    until: datetime | None
     clusters: list[Cluster]  # strongest first, then largest
-
-
-def _amount(t: dict[str, Any]) -> Decimal:
-    return to_usd(t.get("amount_paid", "0"), t.get("currency_paid", "US Dollar"))
 
 
 def _reasons(alerts: list[NetworkAlert]) -> list[ClusterReason]:
@@ -107,25 +113,26 @@ def _reasons(alerts: list[NetworkAlert]) -> list[ClusterReason]:
 
 
 def build_network(
-    alerts: list[NetworkAlert], holders: dict[str, str], hub: int = HUB
+    alerts: list[NetworkAlert],
+    payments: list[Payment],
+    holders: dict[str, str],
+    hub: int = HUB,
+    since: datetime | None = None,
+    until: datetime | None = None,
 ) -> AmlNetwork:
     accounts = {a.account_id for a in alerts}
     edges: dict[tuple[str, str], list[Decimal]] = defaultdict(list)
     touches: dict[str, set[str]] = defaultdict(set)  # counterparty -> alert accounts
-    counted: set[str] = set()  # two alerts of one account can list the same transaction
-    for a in alerts:
-        for t in a.transactions:
-            src, dst = t.get("from_account"), t.get("to_account")
-            if not src or not dst or src == dst:
-                continue
-            if (tid := t.get("id")) is not None:
-                if tid in counted:
-                    continue
-                counted.add(tid)
-            edges[(src, dst)].append(_amount(t))
-            for x, y in ((src, dst), (dst, src)):
-                if x in accounts and y not in accounts:
-                    touches[y].add(x)
+    counted: set[str] = set()  # a payment between two alert accounts arrives twice
+    for p in payments:
+        src, dst = p.from_account, p.to_account
+        if src == dst or p.txn_id in counted:
+            continue
+        counted.add(p.txn_id)
+        edges[(src, dst)].append(p.amount_usd)
+        for x, y in ((src, dst), (dst, src)):
+            if x in accounts and y not in accounts:
+                touches[y].add(x)
 
     parent = {acc: acc for acc in accounts}
 
@@ -205,4 +212,4 @@ def build_network(
             )
         )
     clusters.sort(key=lambda c: (-(c.score or 0), -len(c.alerts), c.id))
-    return AmlNetwork(alerts=len(alerts), clusters=clusters)
+    return AmlNetwork(alerts=len(alerts), since=since, until=until, clusters=clusters)

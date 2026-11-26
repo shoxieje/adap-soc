@@ -170,6 +170,14 @@ export type AmlNetwork = {
      */
     alerts: number;
     /**
+     * Since
+     */
+    since: string | null;
+    /**
+     * Until
+     */
+    until: string | null;
+    /**
      * Clusters
      */
     clusters: Array<Cluster>;

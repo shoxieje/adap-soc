@@ -29,6 +29,11 @@ export const Route = createFileRoute("/_layout/network")({
 })
 
 const n = (x: number) => x.toLocaleString("vi-VN")
+const dm = (d: Date) =>
+  d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })
+/** "17/11 – 23/11": the payments drawn; `until` is the day after the last one. */
+const span = (since: string, until: string) =>
+  `${dm(new Date(since))} – ${dm(new Date(new Date(until).getTime() - 86_400_000))}`
 
 /** The holder of the cluster's strongest account. */
 function lead(c: Cluster) {
@@ -149,6 +154,9 @@ function Network() {
         {net.data && (
           <span className="text-sm tabular-nums text-muted-foreground">
             {n(net.data.alerts)} cảnh báo · {n(all.length)} nhóm
+            {net.data.since && net.data.until && (
+              <> · tiền {span(net.data.since, net.data.until)}</>
+            )}
           </span>
         )}
       </div>
