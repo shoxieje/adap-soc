@@ -30,7 +30,7 @@ import { Route as LayoutTransactionsRouteImport } from './routes/_layout/transac
 import { Route as LayoutUsersRouteImport } from './routes/_layout/users'
 import { Route as LayoutDashboardIndexRouteImport } from './routes/_layout/dashboard/index'
 import { Route as LayoutDashboardCaseIdRouteImport } from './routes/_layout/dashboard/$caseId'
-import { Route as LayoutDashboardAlertsAlertIdRouteImport } from './routes/_layout/dashboard/alerts.$alertId'
+import { Route as LayoutNetworkAlertsAlertIdRouteImport } from './routes/_layout/network_.alerts.$alertId'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -136,11 +136,11 @@ const LayoutDashboardCaseIdRoute = LayoutDashboardCaseIdRouteImport.update({
   path: '/$caseId',
   getParentRoute: () => LayoutDashboardRoute,
 } as any)
-const LayoutDashboardAlertsAlertIdRoute =
-  LayoutDashboardAlertsAlertIdRouteImport.update({
-    id: '/alerts/$alertId',
-    path: '/alerts/$alertId',
-    getParentRoute: () => LayoutDashboardRoute,
+const LayoutNetworkAlertsAlertIdRoute =
+  LayoutNetworkAlertsAlertIdRouteImport.update({
+    id: '/network_/alerts/$alertId',
+    path: '/network/alerts/$alertId',
+    getParentRoute: () => LayoutRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -164,7 +164,7 @@ export interface FileRoutesByFullPath {
   '/users': typeof LayoutUsersRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard/': typeof LayoutDashboardIndexRoute
-  '/dashboard/alerts/$alertId': typeof LayoutDashboardAlertsAlertIdRoute
+  '/network/alerts/$alertId': typeof LayoutNetworkAlertsAlertIdRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -186,7 +186,7 @@ export interface FileRoutesByTo {
   '/': typeof LayoutIndexRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard': typeof LayoutDashboardIndexRoute
-  '/dashboard/alerts/$alertId': typeof LayoutDashboardAlertsAlertIdRoute
+  '/network/alerts/$alertId': typeof LayoutNetworkAlertsAlertIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -211,7 +211,7 @@ export interface FileRoutesById {
   '/_layout/': typeof LayoutIndexRoute
   '/_layout/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/_layout/dashboard/': typeof LayoutDashboardIndexRoute
-  '/_layout/dashboard/alerts/$alertId': typeof LayoutDashboardAlertsAlertIdRoute
+  '/_layout/network_/alerts/$alertId': typeof LayoutNetworkAlertsAlertIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -236,7 +236,7 @@ export interface FileRouteTypes {
     | '/users'
     | '/dashboard/$caseId'
     | '/dashboard/'
-    | '/dashboard/alerts/$alertId'
+    | '/network/alerts/$alertId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -258,7 +258,7 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard/$caseId'
     | '/dashboard'
-    | '/dashboard/alerts/$alertId'
+    | '/network/alerts/$alertId'
   id:
     | '__root__'
     | '/_layout'
@@ -282,7 +282,7 @@ export interface FileRouteTypes {
     | '/_layout/'
     | '/_layout/dashboard/$caseId'
     | '/_layout/dashboard/'
-    | '/_layout/dashboard/alerts/$alertId'
+    | '/_layout/network_/alerts/$alertId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -443,12 +443,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutDashboardCaseIdRouteImport
       parentRoute: typeof LayoutDashboardRoute
     }
-    '/_layout/dashboard/alerts/$alertId': {
-      id: '/_layout/dashboard/alerts/$alertId'
-      path: '/alerts/$alertId'
-      fullPath: '/dashboard/alerts/$alertId'
-      preLoaderRoute: typeof LayoutDashboardAlertsAlertIdRouteImport
-      parentRoute: typeof LayoutDashboardRoute
+    '/_layout/network_/alerts/$alertId': {
+      id: '/_layout/network_/alerts/$alertId'
+      path: '/network/alerts/$alertId'
+      fullPath: '/network/alerts/$alertId'
+      preLoaderRoute: typeof LayoutNetworkAlertsAlertIdRouteImport
+      parentRoute: typeof LayoutRoute
     }
   }
 }
@@ -456,13 +456,11 @@ declare module '@tanstack/react-router' {
 interface LayoutDashboardRouteChildren {
   LayoutDashboardCaseIdRoute: typeof LayoutDashboardCaseIdRoute
   LayoutDashboardIndexRoute: typeof LayoutDashboardIndexRoute
-  LayoutDashboardAlertsAlertIdRoute: typeof LayoutDashboardAlertsAlertIdRoute
 }
 
 const LayoutDashboardRouteChildren: LayoutDashboardRouteChildren = {
   LayoutDashboardCaseIdRoute: LayoutDashboardCaseIdRoute,
   LayoutDashboardIndexRoute: LayoutDashboardIndexRoute,
-  LayoutDashboardAlertsAlertIdRoute: LayoutDashboardAlertsAlertIdRoute,
 }
 
 const LayoutDashboardRouteWithChildren = LayoutDashboardRoute._addFileChildren(
@@ -483,6 +481,7 @@ interface LayoutRouteChildren {
   LayoutTransactionsRoute: typeof LayoutTransactionsRoute
   LayoutUsersRoute: typeof LayoutUsersRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
+  LayoutNetworkAlertsAlertIdRoute: typeof LayoutNetworkAlertsAlertIdRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
@@ -499,6 +498,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutTransactionsRoute: LayoutTransactionsRoute,
   LayoutUsersRoute: LayoutUsersRoute,
   LayoutIndexRoute: LayoutIndexRoute,
+  LayoutNetworkAlertsAlertIdRoute: LayoutNetworkAlertsAlertIdRoute,
 }
 
 const LayoutRouteWithChildren =

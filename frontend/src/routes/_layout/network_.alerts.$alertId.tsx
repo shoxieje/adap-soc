@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { Lock, Sparkles } from "lucide-react"
+import { ArrowLeft, Lock, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -33,11 +33,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { accountNumber, dateTime, money, time, vnd } from "@/lib/format"
-import { MOCK } from "@/lib/role"
+import { MOCK, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
-export const Route = createFileRoute("/_layout/dashboard/alerts/$alertId")({
+export const Route = createFileRoute("/_layout/network_/alerts/$alertId")({
   component: AlertView,
+  beforeLoad: requireApp("staff"),
   head: ({ params }) => ({
     meta: [{ title: `${params.alertId} · Agentic KYC/AML` }],
   }),
@@ -92,6 +93,12 @@ function AlertView() {
 
   return (
     <div className="flex flex-col gap-8">
+      <Link
+        to="/network"
+        className="-mb-4 inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="size-4" /> Rửa tiền
+      </Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <Header a={a} />
         <LoadingButton

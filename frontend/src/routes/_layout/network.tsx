@@ -327,7 +327,7 @@ function ClusterPanel({
           {c.alerts.map((a) => (
             <li key={a.case_id}>
               <Link
-                to="/dashboard/alerts/$alertId"
+                to="/network/alerts/$alertId"
                 params={{ alertId: a.case_id }}
                 className="flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/60"
               >

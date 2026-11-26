@@ -143,7 +143,7 @@ function UserPanel({ user }: { user: TraceUser }) {
                         r.subject_id
                       ) : r.subject_id.startsWith("AML-") ? (
                         <Link
-                          to="/dashboard/alerts/$alertId"
+                          to="/network/alerts/$alertId"
                           params={{ alertId: r.subject_id }}
                           onClick={(e) => e.stopPropagation()}
                           className="hover:underline"

@@ -453,7 +453,7 @@ test("staff: bank populate, replay, alerts, overview", async () => {
       return
     }
     await top.click()
-    const alertLink = staff.locator('a[href*="/dashboard/alerts/"]').first()
+    const alertLink = staff.locator('a[href*="/network/alerts/"]').first()
     await expect(alertLink).toBeVisible({ timeout: 10_000 })
     await alertLink.click()
     await staff.waitForURL(/\/dashboard\/alerts\//)

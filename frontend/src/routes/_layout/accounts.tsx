@@ -212,7 +212,7 @@ function AccountPanel({ id }: { id: string }) {
             {detail.data.alerts.map((alertId, i) => (
               <Link
                 key={alertId}
-                to="/dashboard/alerts/$alertId"
+                to="/network/alerts/$alertId"
                 params={{ alertId }}
                 className="rounded-md border px-2 py-1 tabular-nums text-xs hover:bg-accent"
               >

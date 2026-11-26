@@ -131,7 +131,7 @@ const COLUMNS: Column<TxnRow>[] = [
     cell: (t) =>
       t.alert ? (
         <Link
-          to="/dashboard/alerts/$alertId"
+          to="/network/alerts/$alertId"
           params={{ alertId: t.alert }}
           onClick={stop}
           className="inline-flex items-center gap-1.5 tabular-nums text-xs hover:underline"
@@ -205,7 +205,7 @@ function TransactionPanel({ txn }: { txn: TxnRow }) {
             </span>
             <Button size="sm" variant="outline" asChild>
               <Link
-                to="/dashboard/alerts/$alertId"
+                to="/network/alerts/$alertId"
                 params={{ alertId: txn.alert }}
               >
                 Mở cảnh báo

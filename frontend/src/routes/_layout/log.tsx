@@ -64,7 +64,7 @@ function SubjectLink({
   if (subjectId.startsWith("AML-"))
     return (
       <Link
-        to="/dashboard/alerts/$alertId"
+        to="/network/alerts/$alertId"
         params={{ alertId: subjectId }}
         onClick={onClick}
         className={cls}
@@ -386,7 +386,7 @@ function Ref({ r }: { r: NonNullable<LogEntry["ref"]> }) {
   if (r.kind === "aml")
     return (
       <Link
-        to="/dashboard/alerts/$alertId"
+        to="/network/alerts/$alertId"
         params={{ alertId: r.id }}
         className={cls}
       >

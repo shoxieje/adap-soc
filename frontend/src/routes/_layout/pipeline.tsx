@@ -915,7 +915,7 @@ function PipelinePage() {
                         {acc.case_ids[0] && (
                           <Button size="sm" variant="outline" asChild>
                             <Link
-                              to="/dashboard/alerts/$alertId"
+                              to="/network/alerts/$alertId"
                               params={{ alertId: acc.case_ids[0] }}
                             >
                               Mở cảnh báo

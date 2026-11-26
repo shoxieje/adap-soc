@@ -704,7 +704,7 @@ test("bank, 4 replay days, alert → investigator → reviewer", async () => {
       )
     facts.alertCaseId = caseId
     expect(caseId).toBeTruthy()
-    await staff.goto(`/dashboard/alerts/${caseId}`)
+    await staff.goto(`/network/alerts/${caseId}`)
     await staff.waitForTimeout(2000)
     await shot(staff, "31-alert-before")
     const notesBefore = Number(
