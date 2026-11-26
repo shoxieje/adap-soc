@@ -51,9 +51,8 @@ describe("moneyShort", () => {
 })
 
 describe("amlScore", () => {
-  test("rounds down, so a model score never reads as a certain 1.000", () => {
-    expect(amlScore(0.999582827091217)).toBe("0.999")
-    expect(amlScore(0.0529)).toBe("0.052")
-    expect(amlScore(1)).toBe("1.000")
+  test("shows the model's score exactly, never rounded", () => {
+    expect(amlScore(0.999582827091217)).toBe("0.999582827091217")
+    expect(amlScore(0.05297313630580902)).toBe("0.05297313630580902")
   })
 })

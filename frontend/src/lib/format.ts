@@ -69,8 +69,8 @@ export function ago(iso: string, now = Date.now()) {
   return d === 1 ? "hôm qua" : `${d} ngày trước`
 }
 
-/** An AML score to 3 decimals, rounded down: 0.9996 shows as 0.999, never as a certain 1.000. */
-export const amlScore = (n: number) => (Math.floor(n * 1000) / 1000).toFixed(3)
+/** An AML score exactly as the model returned it: never rounded, so 0.99958 never reads as 1. */
+export const amlScore = (n: number) => String(n)
 
 export const score = (n: number | null) => (n === null ? "–" : n.toFixed(2))
 

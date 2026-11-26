@@ -320,8 +320,8 @@ function ClusterPanel({
         </h2>
       </div>
 
-      <dl className="grid grid-cols-3 gap-3 border-y py-3">
-        <Figure label="Điểm cao nhất">
+      <dl className="grid grid-cols-2 gap-3 border-y py-3">
+        <Figure label="Điểm cao nhất" className="col-span-2">
           <span className="inline-flex items-center gap-1.5">
             <span
               aria-hidden
@@ -457,13 +457,15 @@ function ClusterPanel({
 
 function Figure({
   label,
+  className,
   children,
 }: {
   label: string
+  className?: string
   children: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className={cn("flex flex-col gap-0.5", className)}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-sm font-medium tabular-nums">{children}</dd>
     </div>

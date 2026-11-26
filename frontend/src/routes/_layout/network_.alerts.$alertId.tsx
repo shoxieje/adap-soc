@@ -32,7 +32,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { accountNumber, dateTime, money, time, vnd } from "@/lib/format"
+import {
+  accountNumber,
+  amlScore,
+  dateTime,
+  money,
+  time,
+  vnd,
+} from "@/lib/format"
 import { MOCK, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -266,7 +273,7 @@ function Header({ a }: { a: AmlAlert }) {
         </Link>
         {MOCK && <span>Số dư {vnd(a.account.balance ?? 0)}</span>}
         <span>{dateTime(a.opened_at)}</span>
-        <span>Ngưỡng cảnh báo {a.threshold.toFixed(2)}</span>
+        <span>Ngưỡng cảnh báo {amlScore(a.threshold)}</span>
         {a.trace_id && (
           <Link
             to="/log"
