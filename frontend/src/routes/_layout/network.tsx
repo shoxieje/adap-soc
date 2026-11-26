@@ -1,11 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowLeft, ChevronRight } from "lucide-react"
+import { ArrowLeft, ChevronRight, Sparkles } from "lucide-react"
 import { useMemo } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
-import { decideAlert, getNetwork } from "@/api/ekyc"
+import { decideAlert, getAlert, getNetwork, investigateAlert } from "@/api/ekyc"
 import type { AlertAction, Cluster } from "@/api/types"
 import {
   type Column,
@@ -13,11 +18,12 @@ import {
   StaffTable,
 } from "@/components/Data/StaffTable"
 import { ALERT_OPTIONS, DecisionForm } from "@/components/Staff/DecisionForm"
-import { ALERT_ACTION } from "@/components/Staff/labels"
+import { AI_LABEL, ALERT_ACTION } from "@/components/Staff/labels"
 import { NetworkMap, ranker, tone } from "@/components/Staff/NetworkMap"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
+import { LoadingButton } from "@/components/ui/loading-button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ago, day, moneyShort } from "@/lib/format"
+import { ago, amlScore, day, moneyShort } from "@/lib/format"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -29,6 +35,8 @@ export const Route = createFileRoute("/_layout/network")({
 })
 
 const n = (x: number) => x.toLocaleString("vi-VN")
+/** How many of a cluster's alerts the investigator reads, strongest first. */
+const NOTES = 5
 
 /** The holder of the cluster's strongest account. */
 function lead(c: Cluster) {
@@ -102,7 +110,7 @@ function Network() {
             className="size-2 rounded-full"
             style={{ background: tone(rank(c.score)) }}
           />
-          {c.score?.toFixed(3) ?? "–"}
+          {c.score === null ? "–" : amlScore(c.score)}
         </span>
       ),
     },
@@ -249,6 +257,34 @@ function ClusterPanel({
         .map((a) => [a.trace_id as string, a.opened_at]),
     ),
   ]
+  // The investigator writes one note per alert; the panel shows the strongest few.
+  const asked = c.alerts.slice(0, NOTES)
+  const alerts = useQueries({
+    queries: asked.map((a) => ({
+      queryKey: ["alert", a.case_id],
+      queryFn: () => getAlert(a.case_id),
+    })),
+  })
+  const notes = asked.flatMap((a, i) => {
+    const note = alerts[i]?.data?.note
+    return note ? [{ id: a.case_id, account: a.account_id, note }] : []
+  })
+  const investigate = useMutation({
+    mutationFn: async () => {
+      for (const a of asked) await investigateAlert(a.case_id)
+    },
+    onSuccess: () => {
+      toast.success(
+        `Đã gửi ${n(asked.length)} cảnh báo cho Trợ lý AI điều tra.`,
+      )
+      // The jobs run in the worker: read the notes again as they come in.
+      for (const delay of [2000, 5000, 10000, 20000])
+        setTimeout(() => {
+          for (const a of asked)
+            queryClient.invalidateQueries({ queryKey: ["alert", a.case_id] })
+        }, delay)
+    },
+  })
   const decide = useMutation({
     mutationFn: async (b: { action: AlertAction; note: string | null }) => {
       for (const a of c.alerts) await decideAlert(a.case_id, b)
@@ -292,12 +328,41 @@ function ClusterPanel({
               className="size-2 rounded-full"
               style={{ background: tone(strength) }}
             />
-            {c.score?.toFixed(3) ?? "–"}
+            {c.score === null ? "–" : amlScore(c.score)}
           </span>
         </Figure>
         <Figure label="Cảnh báo">{n(c.alerts.length)}</Figure>
         <Figure label="Tiền qua lại">{moneyShort(c.amount_usd, "USD")}</Figure>
       </dl>
+
+      <LoadingButton
+        size="sm"
+        variant="outline"
+        className="w-fit"
+        loading={investigate.isPending}
+        onClick={() => investigate.mutate()}
+      >
+        <Sparkles className="size-3.5" />
+        Chạy Trợ lý AI điều tra
+      </LoadingButton>
+
+      {notes.length > 0 && (
+        <section className="flex flex-col gap-2 border-l-2 border-foreground pl-3">
+          <h3 className="text-xs text-muted-foreground">{AI_LABEL}</h3>
+          {notes.map((x) => (
+            <p
+              key={x.id}
+              className="line-clamp-3 text-sm leading-relaxed whitespace-pre-line"
+              title={x.note}
+            >
+              {c.alerts.length > 1 && (
+                <span className="font-medium">{holder(x.account)}: </span>
+              )}
+              {x.note}
+            </p>
+          ))}
+        </section>
+      )}
 
       {c.reasons.length > 0 && (
         <section className="flex flex-col gap-2">

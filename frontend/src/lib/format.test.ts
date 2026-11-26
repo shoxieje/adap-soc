@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test"
 
-import { moneyShort, ms, tokens, usd } from "./format"
+import { amlScore, moneyShort, ms, tokens, usd } from "./format"
 
 describe("usd", () => {
   test("returns em-dash for null or undefined cost", () => {
@@ -47,5 +47,13 @@ describe("moneyShort", () => {
     expect(moneyShort(18500, "USD")).toBe("$18,5K")
     expect(moneyShort(1_500_000, "USD")).toBe("$1,5M")
     expect(moneyShort(5_000_000, "VND")).toBe("5 tr")
+  })
+})
+
+describe("amlScore", () => {
+  test("rounds down, so a model score never reads as a certain 1.000", () => {
+    expect(amlScore(0.999582827091217)).toBe("0.999")
+    expect(amlScore(0.0529)).toBe("0.052")
+    expect(amlScore(1)).toBe("1.000")
   })
 })

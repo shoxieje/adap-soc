@@ -69,6 +69,9 @@ export function ago(iso: string, now = Date.now()) {
   return d === 1 ? "hôm qua" : `${d} ngày trước`
 }
 
+/** An AML score to 3 decimals, rounded down: 0.9996 shows as 0.999, never as a certain 1.000. */
+export const amlScore = (n: number) => (Math.floor(n * 1000) / 1000).toFixed(3)
+
 export const score = (n: number | null) => (n === null ? "–" : n.toFixed(2))
 
 /** "$0,000902 · 2 lượt chưa có giá": the priced sum, and the calls no price covers. */
