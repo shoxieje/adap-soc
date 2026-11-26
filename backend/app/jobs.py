@@ -39,6 +39,8 @@ from app import onboarding, privacy
 from app.core.config import settings
 from app.core.db import engine
 from app.replay import Replayer, advance_to, load_replayer
+from app.traces import record_trace
+from ekyc.trace import trace_scope
 
 MONITOR = "monitor"
 CHECKS = "checks"
@@ -118,7 +120,9 @@ def finish_onboarding(case_id: str) -> None:
         explanation = onboarding.pending_review_explanation(session, case_id)
     if explanation is None:
         return
-    summary = onboarding.render_review_explanation(explanation)
+    # its own trace: the run's trace closed with `finish`, and this LLM call is billed too
+    with trace_scope(), record_trace("review.explanation", subject_id=case_id):
+        summary = onboarding.render_review_explanation(explanation)
     with Session(engine) as session:
         onboarding.save_review_explanation(session, case_id, summary)
         session.commit()

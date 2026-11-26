@@ -240,6 +240,15 @@ def test_traces_list_filters_sorts_and_facets(
         {"value": "AMBER", "count": 1},
         {"value": "GREEN", "count": 1},
     ]
+    # Filtering by one name still lists every name, with the other filters applied.
+    one_name = client.get(
+        f"{API}/traces", headers=h, params={**base, "name": ["replay.day"]}
+    ).json()
+    assert [r["trace_id"] for r in one_name["items"]] == [seeded["t3"]]
+    assert one_name["facets"]["name"] == [
+        {"value": "onboarding.run", "count": 2},
+        {"value": "replay.day", "count": 1},
+    ]
 
     # q matches trace_id prefix or subject_id substring.
     by_prefix = client.get(

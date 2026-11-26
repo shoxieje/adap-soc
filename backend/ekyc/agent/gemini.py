@@ -58,14 +58,15 @@ class GeminiLLM:
             response.raise_for_status()
             body = response.json()
             meta = body.get("usageMetadata") or {}
-            report_usage(
-                Usage(
-                    model=self._model,
-                    input_tokens=int(meta.get("promptTokenCount", 0)),
-                    output_tokens=int(meta.get("candidatesTokenCount", 0))
-                    + int(meta.get("thoughtsTokenCount", 0)),
+            if meta:  # no usage reported: nothing to count, rather than a fake zero
+                report_usage(
+                    Usage(
+                        model=self._model,
+                        input_tokens=int(meta.get("promptTokenCount") or 0),
+                        output_tokens=int(meta.get("candidatesTokenCount") or 0)
+                        + int(meta.get("thoughtsTokenCount") or 0),
+                    )
                 )
-            )
             candidate = body["candidates"][0]
             if candidate["finishReason"] != "STOP":
                 raise LLMUnavailable("Gemini did not complete the response")
