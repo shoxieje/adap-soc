@@ -1,17 +1,21 @@
 """Reason flags: why a case is AMBER or RED, set by policy from the check that fired the rule."""
 
+from typing import get_args
+
 import pytest
 from pydantic import ValidationError
 
 from ekyc.contracts.check import CheckResult, CheckStatus
-from ekyc.contracts.decision import Decision
+from ekyc.contracts.decision import _FLAG_LABELS, Decision, Flag
 from ekyc.policy.engine import evaluate
 from ekyc.policy.thresholds import load_thresholds
 
 THRESHOLDS = load_thresholds()
 
 
-def result(check: str, status: CheckStatus) -> CheckResult:
+def result(
+    check: str, status: CheckStatus, *, reasons: list[str] | None = None
+) -> CheckResult:
     cfg = THRESHOLDS.checks[check]
     return CheckResult(
         check=check,
@@ -20,7 +24,7 @@ def result(check: str, status: CheckStatus) -> CheckResult:
         threshold=cfg.threshold,
         grey_zone=cfg.grey_zone,
         status=status,
-        reasons=[],
+        reasons=list(reasons or []),
         evidence={},
         model_version="test",
         latency_ms=0,
@@ -39,6 +43,54 @@ def decide(**statuses: CheckStatus) -> Decision:
 def test_all_pass_is_green_with_no_flags() -> None:
     d = decide()
     assert (d.outcome, d.flags) == ("GREEN", [])
+    assert d.label == "Tất cả kiểm tra đều đạt"
+
+
+def test_amber_label_says_the_document_image_is_blurred() -> None:
+    results = {c: result(c, "pass") for c in THRESHOLDS.required_checks}
+    results["quality_gate"] = result("quality_gate", "fail", reasons=["CARD_BLURRED"])
+
+    d = evaluate("case", list(results.values()), THRESHOLDS, card_retakes=0)
+
+    assert isinstance(d, Decision)
+    assert (d.outcome, d.label) == ("AMBER", "Ảnh giấy tờ bị mờ")
+    assert d.model_dump(mode="json")["label"] == "Ảnh giấy tờ bị mờ"
+
+
+def test_the_first_final_colour_hit_names_the_label_not_a_later_blur() -> None:
+    results = {c: result(c, "pass") for c in THRESHOLDS.required_checks}
+    results["face_match"] = result("face_match", "grey")
+    results["quality_gate"] = result("quality_gate", "fail", reasons=["CARD_BLURRED"])
+
+    d = evaluate("case", list(results.values()), THRESHOLDS, card_retakes=0)
+
+    assert isinstance(d, Decision)
+    assert d.flags[0] == "FACE_MISMATCH"
+    assert d.label == "Khuôn mặt không khớp hoặc chưa đủ tin cậy"
+
+
+def test_a_decision_reads_back_from_its_own_json() -> None:
+    d = decide(forgery="hard_fail")
+    assert Decision.model_validate(d.model_dump(mode="json")) == d
+    assert Decision.model_validate_json(d.model_dump_json()) == d
+
+
+def test_every_flag_has_a_label() -> None:
+    assert set(_FLAG_LABELS) == set(get_args(Flag))
+
+
+def test_a_reviewer_decision_is_labelled_by_its_reason_code() -> None:
+    d = Decision(
+        case_id="case",
+        outcome="GREEN",
+        decided_by="reviewer",
+        rule_trace=[],
+        policy_version="v",
+        reviewer_id="reviewer-1",
+        reason_code="documents_verified",
+        action="approve",
+    )
+    assert d.label == "Documents verified"
 
 
 def test_blacklist_hit_is_red_and_flagged_blacklisted() -> None:
@@ -64,6 +116,7 @@ def test_grey_face_match_is_amber_and_flagged_face_mismatch() -> None:
 def test_red_flags_come_before_amber_flags() -> None:
     d = decide(attempt_pattern="fail", forgery="hard_fail")
     assert (d.outcome, d.flags) == ("RED", ["FORGED_DOCUMENT", "SUSPICIOUS_ATTEMPTS"])
+    assert d.label == "Nghi ngờ giấy tờ giả hoặc chụp lại"
 
 
 def test_a_check_error_is_flagged_check_error() -> None:

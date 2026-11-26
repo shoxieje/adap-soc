@@ -202,6 +202,11 @@ def execute(
             "attack_type": row.attack_type,
             "expected": row.expected,
             "actual": actual,
+            "label": (
+                result.label
+                if isinstance(result, Decision)
+                else "Yêu cầu chụp lại giấy tờ"
+            ),
             "targeted_ok": case_misses == 0,
             "policy_version": result.policy_version,
             "rule_trace": json.dumps(rule_trace),

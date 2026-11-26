@@ -8,7 +8,9 @@ architecture §6 as a pure function (no I/O, no clock, no LLM). `transaction_ale
 `ekyc/contracts/thresholds.py`).
 
 **Contract:** the only automatic writer of `Decision` (`decided_by="policy"`). Every decision
-carries a rule trace. `policy_version` = code version + fingerprint of the thresholds.
+carries a rule trace. Its serialized `label` is a short deterministic Vietnamese reason derived
+from the final-colour rule hit (a specific check reason such as blur first, then its reason flag).
+`policy_version` = code version + fingerprint of the thresholds.
 Properties checked in `backend/tests/safety/test_policy_properties.py` (S-14): any `hard_fail`
 is never GREEN, any non-`pass` never activates, the outcome is a pure function of the inputs.
 

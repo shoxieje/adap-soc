@@ -642,7 +642,7 @@ const routes: [string, string, Handler][] = [
             kind: "kyc",
             id: a.id,
             title: u?.full_name ?? a.id,
-            subtitle: "Mở tài khoản",
+            subtitle: a.decision?.label ?? "Mở tài khoản",
             outcome: a.decision?.outcome ?? null,
             score: null,
             threshold: null,

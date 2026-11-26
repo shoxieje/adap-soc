@@ -521,6 +521,12 @@ export type Decision = {
      * Action
      */
     action?: 'approve' | 'reject' | 'request_documents' | null;
+    /**
+     * Label
+     *
+     * Short deterministic reason for the outcome, for reviewer lists and reports.
+     */
+    readonly label: string;
 };
 
 /**
@@ -1548,6 +1554,112 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * CasePage
+ */
+export type CasePageWritable = {
+    case: Case;
+    alert: Alert | null;
+    /**
+     * Explanation
+     */
+    explanation: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Decisions
+     */
+    decisions: Array<DecisionWritable>;
+    applicant?: CaseApplicant | null;
+    /**
+     * Checks
+     */
+    checks?: Array<CaseCheck>;
+    /**
+     * Fields
+     */
+    fields?: Array<CaseField>;
+    /**
+     * Transactions
+     */
+    transactions?: Array<StandardTransaction>;
+    /**
+     * Labels
+     */
+    labels?: {
+        [key: string]: string;
+    };
+    /**
+     * Notes
+     */
+    notes?: Array<InvestigationNote>;
+    /**
+     * Trace Id
+     */
+    trace_id?: string | null;
+};
+
+/**
+ * Decision
+ *
+ * Produced ONLY by policy/ or a reviewer.
+ */
+export type DecisionWritable = {
+    /**
+     * Case Id
+     */
+    case_id: string;
+    /**
+     * Outcome
+     */
+    outcome: 'GREEN' | 'AMBER' | 'RED';
+    /**
+     * Decided By
+     */
+    decided_by: 'policy' | 'reviewer';
+    /**
+     * Rule Trace
+     */
+    rule_trace: Array<RuleHit>;
+    /**
+     * Flags
+     */
+    flags?: Array<'BLACKLISTED' | 'DUPLICATE_IDENTITY' | 'FORGED_DOCUMENT' | 'ID_RULE_VIOLATION' | 'FACE_MISMATCH' | 'SPOOF_SUSPECTED' | 'DEEPFAKE_SUSPECTED' | 'SUSPICIOUS_ATTEMPTS' | 'RETRY_EXHAUSTED' | 'OCR_UNCERTAIN' | 'CHECK_ERROR' | 'CHECK_MISSING'>;
+    /**
+     * Policy Version
+     */
+    policy_version: string;
+    /**
+     * Reviewer Id
+     */
+    reviewer_id?: string | null;
+    /**
+     * Reason Code
+     */
+    reason_code?: string | null;
+    /**
+     * Action
+     */
+    action?: 'approve' | 'reject' | 'request_documents' | null;
+};
+
+/**
+ * QueueItem
+ */
+export type QueueItemWritable = {
+    case: Case;
+    alert: Alert | null;
+    decision: DecisionWritable | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Subtitle
+     */
+    subtitle: string;
 };
 
 export type loginLoginAccessTokenData = {

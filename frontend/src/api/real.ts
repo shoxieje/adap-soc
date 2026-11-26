@@ -79,8 +79,10 @@ export async function getQueue(): Promise<QueueItem[]> {
         kind: q.case.kind === "onboarding" ? "kyc" : "aml",
         id: q.case.case_id,
         title: q.title ?? q.case.case_id,
+        // A KYC row reads its decision's reason ("Ảnh giấy tờ bị mờ"), not the kind.
         subtitle:
-          q.subtitle ??
+          q.decision?.label ||
+          q.subtitle ||
           (q.case.kind === "onboarding" ? "Mở tài khoản" : "Cảnh báo rửa tiền"),
         outcome:
           q.case.kind === "onboarding" ? (q.decision?.outcome ?? null) : null,
@@ -119,6 +121,7 @@ const decision = (
   traceId: string | null = null,
 ): Decision => ({
   outcome: d?.outcome ?? "AMBER",
+  label: d?.label ?? "",
   decided_by: d?.decided_by ?? "policy",
   rule_trace: (d?.rule_trace ?? []) as Decision["rule_trace"],
   flags: d?.flags ?? [],

@@ -40,6 +40,7 @@ export interface RuleHit {
 
 export interface Decision {
   outcome: Outcome
+  label: string // short deterministic reason for the colour, from the policy
   decided_by: "policy" | "reviewer"
   rule_trace: RuleHit[]
   flags: Flag[]

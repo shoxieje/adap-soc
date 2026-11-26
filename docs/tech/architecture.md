@@ -87,6 +87,7 @@ class CheckResult(BaseModel):
 class Decision(BaseModel):     # produced ONLY by policy/ or a reviewer
     case_id: str
     outcome: Literal["GREEN", "AMBER", "RED"]
+    label: str                 # computed from rule_trace, never passed in or stored: short reason for the colour, reviewer-only
     decided_by: Literal["policy", "reviewer"]
     rule_trace: list[RuleHit]   # e.g. RuleHit(rule="R3", inputs={"face_match": 0.41}, effect="AMBER", flag="FACE_MISMATCH")
     flags: list[Flag]           # why AMBER / RED (§6.1), RED reasons first; empty exactly when GREEN

@@ -16,6 +16,7 @@ import type {
   ShapItem,
   Transaction,
 } from "@/api/types"
+import { FLAG_LABEL } from "@/components/Staff/labels"
 import { kycTrace, traceEnd } from "./trace"
 
 // ------------------------------------------------------------------ state
@@ -532,6 +533,7 @@ function runPolicy(
     results,
     decision: {
       outcome,
+      label: sc ? FLAG_LABEL[sc.flag] : "Tất cả kiểm tra đều đạt",
       decided_by: "policy",
       rule_trace: trace,
       flags: sc ? [sc.flag] : [],
