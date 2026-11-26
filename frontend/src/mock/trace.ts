@@ -288,25 +288,8 @@ export function replayDayTrace(
   return spans
 }
 
-/** The trace as it stood `elapsed` ms into the run: later spans left out, open ones running. */
-export function traceAt(spans: Span[], elapsed: number): LiveSpan[] {
-  return spans
-    .filter((s) => s.start_ms <= elapsed)
-    .map((s) =>
-      end(s) <= elapsed
-        ? s
-        : {
-            ...s,
-            dur_ms: Math.max(0, elapsed - s.start_ms),
-            status: "running",
-            attrs: {},
-          },
-    )
-}
-
 export const traceEnd = (spans: (Span | LiveSpan)[]) =>
   Math.max(0, ...spans.map(end))
-export const spanEnd = end
 
 /** Union length of [start, end] intervals so overlapping parallel spans never exceed trace time. */
 function unionMs(spans: Span[]): number {

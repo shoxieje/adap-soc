@@ -1,7 +1,10 @@
-import { Check, Lock } from "lucide-react"
+import { Link } from "@tanstack/react-router"
+import { ArrowRight, Check, Lock } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import useAuth from "@/hooks/useAuth"
+import { isAdmin } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
 import aml from "./aml-r04.json"
@@ -19,9 +22,7 @@ export const pct = (n: number) => `${dec(n)}%`
 function Figure({ value, label }: { value: string; label: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-2xl font-semibold tabular-nums tracking-tight">
-        {value}
-      </span>
+      <span className="text-2xl font-semibold tabular-nums">{value}</span>
       <span className="text-xs text-muted-foreground">{label}</span>
     </div>
   )
@@ -305,6 +306,7 @@ const STAGES = [
 ]
 
 function ReplayStep() {
+  const { user } = useAuth()
   const [i, setI] = useState(0)
   const [stage, setStage] = useState(STAGES.length - 1)
   const [playing, setPlaying] = useState(false)
@@ -378,9 +380,19 @@ function ReplayStep() {
           </li>
         ))}
       </ol>
-      <p className="text-xs text-muted-foreground">
-        Phát lại chạy r04 · cửa sổ 3 ngày
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          Phát lại chạy r04 · cửa sổ 3 ngày
+        </p>
+        {isAdmin(user) && (
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/pipeline">
+              Mở bảng vận hành trực tiếp
+              <ArrowRight className="size-3.5" />
+            </Link>
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

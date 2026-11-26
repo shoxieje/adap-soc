@@ -27,6 +27,8 @@ if TYPE_CHECKING:
     )
     from ekyc.risk.aml.reasons import Reason
 
+TEMPLATE_NOTE_VERSION = "template-vi-v1"  # the fixed template, without LLM wording
+
 
 class ReasonsTool(Protocol):
     def __call__(
@@ -153,7 +155,7 @@ def investigate(
             lines.append("Không có lý do từ mô hình tại mốc xem xét.")
 
         text = "\n".join(lines)
-        version = "template-vi-v1"
+        version = TEMPLATE_NOTE_VERSION
         with observe("investigator.wording") as o:
             reworded, why = reword(llm, text, calls)
             o.note(outcome="llm" if reworded else "fallback", reason=why)

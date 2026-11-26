@@ -7,7 +7,9 @@ from app.api.routes import (
     demo,
     images,
     login,
+    network,
     onboarding,
+    pipeline,
     private,
     replay,
     review_live,
@@ -24,11 +26,13 @@ api_router.include_router(utils.router)
 api_router.include_router(captures.router)
 api_router.include_router(images.router)
 api_router.include_router(replay.router)
+api_router.include_router(pipeline.router)
 api_router.include_router(cases.router)
 api_router.include_router(demo.router)
 api_router.include_router(onboarding.router)
 api_router.include_router(review_live.router)
 api_router.include_router(bank.router)
+api_router.include_router(network.router)
 api_router.include_router(traces.router)
 
 

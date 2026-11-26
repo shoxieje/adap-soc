@@ -73,7 +73,7 @@ function SubjectLink({
       </Link>
     )
   if (outcome === "GREEN" || outcome === "retake")
-    return <span className="font-mono text-xs">{subjectId}</span>
+    return <span className="text-xs tabular-nums">{subjectId}</span>
   return (
     <Link
       to="/dashboard/$caseId"
@@ -240,7 +240,7 @@ function TracePanel({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
-        <p className="font-mono text-[11px] text-muted-foreground">
+        <p className="text-[11px] text-muted-foreground tabular-nums">
           {t.trace_id}
         </p>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -338,7 +338,7 @@ function SpanItem({
           {s.model && (
             <>
               <dt className="text-muted-foreground">Mô hình</dt>
-              <dd className="font-mono">{s.model}</dd>
+              <dd className="tabular-nums">{s.model}</dd>
             </>
           )}
           {hasTokens && (

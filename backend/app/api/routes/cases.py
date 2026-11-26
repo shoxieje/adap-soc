@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
+from procrastinate.exceptions import AlreadyEnqueued
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
@@ -30,6 +31,7 @@ from app.bank import (
     standardize_transaction,
 )
 from app.core.config import settings
+from app.jobs import defer_in_session, investigate_alert_job
 from app.models import (
     AlertRow,
     CheckRun,
@@ -394,14 +396,15 @@ def _case_trace_id(
             )
         ).first()
     if alert is not None:
-        return session.exec(
+        inv_trace = session.exec(
             select(Trace.trace_id)
             .where(
-                Trace.name == "replay.day",
-                Trace.subject_id == alert.window_start.date().isoformat(),
+                Trace.name == "investigator.run",
+                Trace.subject_id == row.case_id,
             )
             .order_by(col(Trace.started_at).desc(), col(Trace.trace_id).desc())
         ).first()
+        return inv_trace if inv_trace is not None else alert.trace_id
     return None
 
 
@@ -572,5 +575,50 @@ def decide(
         scope="cases.decision",
         key=key,
         request=request_hash(case_id, body.action, body.reason_code),
+        work=work,
+    )
+
+
+class InvestigateQueued(BaseModel):
+    case_id: str
+    job_id: int
+    status: str
+
+
+@router.post("/{case_id}/investigate", response_model=InvestigateQueued)
+def investigate_case(
+    case_id: str, session: SessionDep, reviewer: ReviewerUser, key: IdempotencyKey
+) -> Any:
+    """Run or re-run the AI investigator agent on an AML alert case."""
+
+    def work() -> InvestigateQueued:
+        row = session.get(ReviewCase, case_id)
+        if row is None:
+            raise _not_found(case_id)
+        if row.kind != "transaction_alert":
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "NOT_AN_ALERT_CASE", "case_id": case_id},
+            )
+        try:
+            job_id = defer_in_session(
+                session,
+                investigate_alert_job,
+                lock=f"inv:{case_id}",
+                queueing_lock=f"inv:{case_id}",
+                case_id=case_id,
+            )
+        except AlreadyEnqueued:
+            raise HTTPException(
+                status_code=409, detail={"code": "INVESTIGATE_IN_PROGRESS"}
+            ) from None
+        return InvestigateQueued(case_id=case_id, job_id=job_id, status="queued")
+
+    return once(
+        session,
+        owner_id=reviewer.id,
+        scope="cases.investigate",
+        key=key,
+        request=request_hash(case_id),
         work=work,
     )

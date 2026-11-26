@@ -24,6 +24,15 @@ export function spanKind(s: AnySpan): SpanKind {
   return "step"
 }
 
+/** An LLM call the model answered (`outcome: ok`), or one still running. A call that fell back
+ * to the deterministic path or was blocked before sending is a step, not an AI call. */
+export function isAiCall(s: AnySpan): boolean {
+  return (
+    spanKind(s) === "llm" &&
+    (s.attrs.outcome === "ok" || s.status === "running")
+  )
+}
+
 export function traceShares(durationMs: number, llmMs: number, toolMs: number) {
   const total = Math.max(1, durationMs)
   const llm = Math.min(100, Math.round((Math.max(0, llmMs) / total) * 100))
@@ -40,7 +49,7 @@ export function sumSpanMsByKind(spans: AnySpan[]) {
   let toolMs = 0
   for (const s of spans) {
     const k = spanKind(s)
-    if (k === "llm") llmMs += s.dur_ms
+    if (isAiCall(s)) llmMs += s.dur_ms
     else if (k === "tool" || k === "check") toolMs += s.dur_ms
   }
   return { llmMs, toolMs }
@@ -88,7 +97,7 @@ export function agentLoopSummary(
   let llmCalls = 0
   let llmSpanMs = 0
   for (const s of spans) {
-    if (spanKind(s) === "llm") {
+    if (isAiCall(s)) {
       llmCalls += 1
       llmSpanMs += s.dur_ms
       if (s.parent) llmParentIds.add(s.parent)
@@ -108,7 +117,7 @@ export function agentLoopSummary(
         label: spanLabel(s.name, s.attrs),
         dur_ms: s.dur_ms,
         start_ms: s.start_ms,
-        kind: llmParentIds.has(s.id) || k === "llm" ? "llm" : "step",
+        kind: llmParentIds.has(s.id) || isAiCall(s) ? "llm" : "step",
       })
     } else if (k === "llm" || k === "tool" || k === "check") {
       steps.push({
@@ -116,7 +125,7 @@ export function agentLoopSummary(
         label: spanLabel(s.name, s.attrs),
         dur_ms: s.dur_ms,
         start_ms: s.start_ms,
-        kind: k,
+        kind: k === "llm" && !isAiCall(s) ? "step" : k,
       })
     }
   }
@@ -130,10 +139,11 @@ export function agentLoopSummary(
 }
 
 const STEP_BOX: Record<SpanKind, string> = {
-  llm: "border-foreground bg-foreground text-background",
-  tool: "border-border bg-secondary text-foreground",
-  check: "border-border bg-background text-foreground",
-  step: "border-border/70 bg-muted/40 text-muted-foreground",
+  llm: "border-blue-600 bg-blue-600 text-white dark:border-blue-500 dark:bg-blue-500",
+  tool: "border-sky-300 bg-sky-50 text-sky-950 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-100",
+  check:
+    "border-blue-200 bg-blue-50/50 text-foreground dark:border-blue-900 dark:bg-blue-950/30",
+  step: "border-blue-100 bg-blue-50/30 text-muted-foreground dark:border-blue-950 dark:bg-blue-950/20",
 }
 
 export function AgentLoop({
@@ -172,7 +182,7 @@ export function AgentLoop({
                 className={cn(
                   "tabular-nums text-[11px]",
                   step.kind === "llm"
-                    ? "text-background/75"
+                    ? "text-white/80"
                     : "text-muted-foreground",
                 )}
               >
@@ -192,18 +202,19 @@ export function AgentLoop({
 }
 
 const KIND_BAR: Record<SpanKind, string> = {
-  llm: "h-2.5 bg-foreground",
-  tool: "h-2.5 bg-foreground/55",
-  check: "h-2.5 bg-foreground/30",
-  step: "h-1 bg-foreground/20",
+  llm: "h-2.5 bg-blue-600 dark:bg-blue-500",
+  tool: "h-2.5 bg-sky-400",
+  check: "h-2.5 bg-blue-300 dark:bg-blue-400/70",
+  step: "h-1 bg-blue-200 dark:bg-blue-900",
 }
 
 function barClass(s: AnySpan, depth: number) {
   if (s.status === "error") return "h-2.5 bg-outcome-red"
   if (s.status === "flag") return "h-2.5 bg-outcome-amber"
-  if (s.status === "running") return "h-2.5 bg-foreground/25 animate-pulse"
-  if (depth === 0) return "h-1 bg-foreground/20"
-  return KIND_BAR[spanKind(s)]
+  if (s.status === "running") return "h-2.5 bg-blue-400/50 animate-pulse"
+  if (depth === 0) return "h-1 bg-blue-200 dark:bg-blue-900"
+  const k = spanKind(s)
+  return KIND_BAR[k === "llm" && !isAiCall(s) ? "step" : k]
 }
 
 /** The ticks along the time axis: about four, on a round step. */

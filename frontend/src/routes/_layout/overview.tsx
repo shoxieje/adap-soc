@@ -274,9 +274,9 @@ function LatencyShareBar({ latency }: { latency: OverviewData["latency"] }) {
   const tool = Math.min(100 - llm, Math.round(latency.tool_share * 100))
   const other = Math.max(0, 100 - llm - tool)
   const parts = [
-    { label: "AI", pct: llm, cls: "bg-foreground" },
-    { label: "Công cụ", pct: tool, cls: "bg-foreground/45" },
-    { label: "Khác", pct: other, cls: "bg-foreground/15" },
+    { label: "AI", pct: llm, cls: "bg-blue-600 dark:bg-blue-500" },
+    { label: "Công cụ", pct: tool, cls: "bg-sky-400 dark:bg-sky-400" },
+    { label: "Khác", pct: other, cls: "bg-blue-200 dark:bg-blue-950" },
   ]
   return (
     <div className="flex flex-col gap-4">
@@ -494,7 +494,7 @@ function Overview() {
                 className="flex flex-col gap-1 rounded-lg border bg-card p-5"
               >
                 <span className="text-xs text-muted-foreground">{label}</span>
-                <span className="text-3xl font-semibold tabular-nums tracking-tight">
+                <span className="text-3xl font-semibold tabular-nums">
                   {value}
                 </span>
                 {sub && (

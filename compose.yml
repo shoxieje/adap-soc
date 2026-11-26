@@ -94,6 +94,9 @@ services:
       # Prepared applicants the demo can pick instead of the camera (app/api/routes/demo.py);
       # an empty folder turns the picker off
       DEMO_SAMPLES_DIR: /app/data/demo-samples
+      LLM_PROVIDER: ${LLM_PROVIDER:-disabled}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes:
       # Trained model weights (D-038), read-only; ekyc.weights finds them here by default
       - ./data/weights:/app/data/weights:ro
@@ -140,6 +143,9 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/ekyc
       SENTRY_DSN: ${SENTRY_DSN:-}
       IMAGE_STORE_KEY: ${IMAGE_STORE_KEY:-changethis}
+      LLM_PROVIDER: ${LLM_PROVIDER:-disabled}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes:
       - ./data/weights:/app/data/weights:ro
       # IBM AML HI-Small (data/download/ibm_aml.py), read-only; never in the image

@@ -104,7 +104,7 @@ def _frames(folder: Path) -> list[Path]:
     return paths
 
 
-def _liveness(store: ImageStore, paths: list[Path]) -> LivenessCapture:
+def ingest_liveness_frames(store: ImageStore, paths: list[Path]) -> LivenessCapture:
     images = [check_image(p.read_bytes(), min_short_side=1) for p in paths]
     frames = []
     for i, image in enumerate(images):
@@ -192,7 +192,7 @@ def take_face(
 
     def work() -> CapturePublic:
         try:
-            live = _liveness(store, paths)
+            live = ingest_liveness_frames(store, paths)
         except CaptureRejected as e:
             raise HTTPException(status_code=422, detail={"code": e.code})
         session.add(

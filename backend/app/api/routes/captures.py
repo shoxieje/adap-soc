@@ -17,6 +17,7 @@ from sqlmodel import col, func, select, update
 from app.api.deps import ApplicantUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.core.config import settings
+from app.live_review import notify_case
 from app.models import (
     Capture,
     CaptureKind,
@@ -67,6 +68,8 @@ def upload_card(
             raise _rejected(e.code)
         kind = CaptureKind.card_front if side == "front" else CaptureKind.card_back
         session.add(Capture(id=card.capture_id, owner_id=applicant.id, kind=kind))
+        session.flush()
+        notify_case(session, f"draft-{applicant.id}")
         return CapturePublic(capture_id=card.capture_id, kind=kind)
 
     return once(
@@ -209,4 +212,6 @@ def _ingest_liveness(
     session.add(
         Capture(id=capture.capture_id, owner_id=owner_id, kind=CaptureKind.liveness)
     )
+    session.flush()
+    notify_case(session, f"draft-{owner_id}")
     return CapturePublic(capture_id=capture.capture_id, kind=CaptureKind.liveness)

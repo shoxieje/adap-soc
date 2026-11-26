@@ -37,10 +37,10 @@ describe("agentLoopSummary", () => {
       sp("r", null, "replay.day", "step", 0, 1000),
       sp("i", "r", "investigator.run", "step", 10, 990),
       sp("p1", "i", "planner.step", "step", 10, 200),
-      sp("l1", "p1", "llm.call", "llm", 15, 190),
+      sp("l1", "p1", "llm.call", "llm", 15, 190, { outcome: "ok" }),
       sp("t1", "i", "tool.call", "tool", 210, 100, { tool: "window" }),
       sp("w", "i", "investigator.wording", "step", 310, 460),
-      sp("l2", "w", "llm.call", "llm", 320, 450),
+      sp("l2", "w", "llm.call", "llm", 320, 450, { outcome: "ok" }),
     ]
     const out = agentLoopSummary(spans, 1000)
     expect(out).not.toBeNull()
@@ -57,11 +57,26 @@ describe("agentLoopSummary", () => {
   test("uses llm_ms override when provided by backend TraceRow", () => {
     const spans: Span[] = [
       sp("p1", null, "planner.step", "step", 0, 200),
-      sp("l1", "p1", "llm.call", "llm", 5, 190),
+      sp("l1", "p1", "llm.call", "llm", 5, 190, { outcome: "ok" }),
     ]
     const out = agentLoopSummary(spans, 1000, 500)
     expect(out?.llmCalls).toBe(1)
     expect(out?.llmPct).toBe(50)
+  })
+
+  test("an LLM call that fell back or was blocked is not an AI call", () => {
+    const spans: Span[] = [
+      sp("r", null, "onboarding.run", "step", 0, 1000),
+      sp("p1", "r", "planner.step", "step", 10, 5),
+      sp("l1", "p1", "llm.call", "llm", 11, 1, { outcome: "fallback" }),
+      sp("p2", "r", "planner.step", "step", 20, 5),
+      sp("l2", "p2", "llm.call", "llm", 21, 1, { outcome: "blocked" }),
+      sp("t1", "r", "tool.call", "tool", 30, 100, { tool: "window" }),
+    ]
+    const out = agentLoopSummary(spans, 1000)
+    expect(out?.steps.map((s) => s.kind)).toEqual(["step", "step", "tool"])
+    expect(out?.llmCalls).toBe(0)
+    expect(out?.llmPct).toBe(0)
   })
 })
 

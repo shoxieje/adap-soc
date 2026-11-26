@@ -13,8 +13,8 @@ const ErrorComponent = ({ error }: { error?: unknown }) => (
       <Wordmark />
     </header>
     <main className="flex flex-1 flex-col justify-center gap-4 py-12 sm:mx-auto sm:w-full sm:max-w-sm">
-      <p className="font-mono text-sm text-muted-foreground">Lỗi</p>
-      <h1 className="text-2xl font-semibold tracking-tight">Đã có lỗi</h1>
+      <p className="text-sm text-muted-foreground tabular-nums">Lỗi</p>
+      <h1 className="text-2xl font-semibold">Đã có lỗi</h1>
       <p className="text-sm text-muted-foreground">
         Tải lại trang. Nếu vẫn lỗi, quay về trang chủ.
       </p>

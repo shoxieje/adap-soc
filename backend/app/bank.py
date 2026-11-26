@@ -211,15 +211,20 @@ def count_transactions(
 
 
 def open_account_for_case(session: Session, case_id: str) -> BankAccount | None:
-    """An onboarding approved (by policy or by a reviewer): its applicant gets the next
-    account kept for onboarding. In the caller's transaction; a second call changes nothing."""
+    """An onboarding approved (by policy or by a reviewer): its applicant gets an account
+    (`open_account`). In the caller's transaction; a second call changes nothing."""
     onboarding = session.get(OnboardingSession, case_id)
     if onboarding is None:
         return None
     return open_account(session, onboarding.owner_id)
 
 
-def open_account(session: Session, owner_id: uuid.UUID) -> BankAccount | None:
+PROVISIONAL_PREFIX = "ONB/"
+
+
+def open_account(session: Session, owner_id: uuid.UUID) -> BankAccount:
+    """The owner's account: the one they hold, else the lowest free spare, else a new
+    provisional `ONB/...` account. Flushed in the caller's transaction."""
     mine = session.exec(
         select(BankAccount).where(BankAccount.owner_id == owner_id)
     ).first()
@@ -233,9 +238,18 @@ def open_account(session: Session, owner_id: uuid.UUID) -> BankAccount | None:
         .limit(1)
         .with_for_update(skip_locked=True)
     ).first()
-    if free is None:
-        return None  # every kept account is taken: the customer sees "being opened"
-    free.owner_id, free.opened_at = owner_id, get_datetime_utc()
-    session.add(free)
+    if free is not None:
+        free.owner_id, free.opened_at = owner_id, get_datetime_utc()
+        free.hold_order = None
+        session.add(free)
+        session.flush()
+        return free
+    acc = BankAccount(
+        account_id=f"{PROVISIONAL_PREFIX}{uuid.uuid4().hex[:10].upper()}",
+        owner_id=owner_id,
+        hold_order=None,
+        opened_at=get_datetime_utc(),
+    )
+    session.add(acc)
     session.flush()
-    return free
+    return acc

@@ -357,30 +357,36 @@ export interface Overview {
   }[]
 }
 
-/** Where someone onboarding is right now. */
-export type LiveStep = "card_front" | "card_back" | "face" | "checking" | "done"
-
-export interface LiveCheck {
-  check: string
-  state: "waiting" | "running" | "done"
-  result: CheckResult | null
-}
-
-/**
- * One onboarding in progress or just finished, for the live page. The real API will push these
- * as Server-Sent Events from `GET /api/v1/review/live` (one `session` event per change); until
- * then the page asks for the list every half second.
- */
-export interface LiveSession {
+/** GET /aml/network: the open alerts as clusters of accounts that trade together. */
+export interface NetworkNode {
   id: string
-  name: string
-  step: LiveStep
-  status: ApplicationStatus
-  started_at: string
-  updated_at: string
-  /** The three captures, each null until it is taken. */
-  images: CaseImage[]
-  checks: LiveCheck[]
-  outcome: Outcome | null
-  trace: LiveSpan[]
+  holder: string
+  role: "alert" | "counterparty"
+  score: number | null
+}
+export interface NetworkEdge {
+  source: string
+  target: string
+  amount_usd: number
+  count: number
+}
+export interface Cluster {
+  id: string
+  score: number | null
+  amount_usd: number
+  alerts: {
+    case_id: string
+    account_id: string
+    score: number | null
+    threshold: number | null
+    opened_at: string
+    trace_id: string | null
+  }[]
+  nodes: NetworkNode[]
+  edges: NetworkEdge[]
+  reasons: { code: string; label: string; count: number }[]
+}
+export interface AmlNetwork {
+  alerts: number
+  clusters: Cluster[]
 }

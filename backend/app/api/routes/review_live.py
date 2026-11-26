@@ -25,7 +25,17 @@ from app.live_review import (
     session_step,
     verify_live_token,
 )
-from app.models import CheckRun, OnboardingSession, Role, User, get_datetime_utc
+from app.models import (
+    Capture,
+    CaptureKind,
+    CheckRun,
+    OnboardingSession,
+    Role,
+    Trace,
+    User,
+    get_datetime_utc,
+)
+from app.onboarding import RETAKE
 from app.stores.cases import SqlDecisionStore
 from ekyc.policy.thresholds import load_thresholds
 
@@ -52,6 +62,7 @@ class LiveSession(BaseModel):
     started_at: datetime
     updated_at: datetime
     outcome: str | None = None
+    trace_id: str | None = None
     checks: list[LiveCheck]
 
 
@@ -73,6 +84,39 @@ def _check_stream_user(sub: str) -> None:
         raise HTTPException(status_code=403, detail="Reviewers only")
 
 
+def _draft_step(kinds: set[CaptureKind]) -> LiveStep:
+    if CaptureKind.liveness in kinds:
+        return "checking"
+    if CaptureKind.card_back in kinds:
+        return "face"
+    if CaptureKind.card_front in kinds:
+        return "card_back"
+    return "card_front"
+
+
+def draft_captures(
+    captures: list[Capture],
+    *,
+    attached: set[str],
+    latest_session: dict[uuid.UUID, OnboardingSession],
+) -> dict[uuid.UUID, list[Capture]]:
+    """Captures of an onboarding not yet submitted, by owner. A capture no session holds is a
+    draft only if it is newer than the owner's latest session: an older one was replaced (a
+    retake, a second upload before submit). While that session asks for a retake, its own row
+    shows the applicant's progress, so it has no draft."""
+    out: dict[uuid.UUID, list[Capture]] = {}
+    for cap in captures:
+        if cap.id in attached:
+            continue
+        last = latest_session.get(cap.owner_id)
+        if last is not None and (
+            last.status == RETAKE or cap.created_at <= last.updated_at
+        ):
+            continue
+        out.setdefault(cap.owner_id, []).append(cap)
+    return out
+
+
 @router.get("", response_model=list[LiveSession])
 def read_live_review(session: SessionDep, _: ReviewerUser) -> Any:
     cutoff = get_datetime_utc() - RECENT_WINDOW
@@ -88,9 +132,69 @@ def read_live_review(session: SessionDep, _: ReviewerUser) -> Any:
             col(OnboardingSession.case_id).desc(),
         )
     ).all()
+    attached_captures: set[str] = set()
+    for s, _name in rows:
+        for cid in (s.front_capture_id, s.back_capture_id, s.liveness_capture_id):
+            if cid is not None:
+                attached_captures.add(cid)
+
+    recent_captures = session.exec(
+        select(Capture, User.full_name)
+        .join(User, col(User.id) == col(Capture.owner_id))
+        .where(col(Capture.created_at) >= cutoff)
+        .order_by(col(Capture.created_at).desc())
+    ).all()
+    names = {cap.owner_id: full_name or "" for cap, full_name in recent_captures}
+    latest_session = {
+        s.owner_id: s
+        for s in session.exec(
+            select(OnboardingSession)
+            .where(col(OnboardingSession.owner_id).in_(names))
+            .distinct(col(OnboardingSession.owner_id))
+            .order_by(
+                col(OnboardingSession.owner_id),
+                col(OnboardingSession.updated_at).desc(),
+            )
+        ).all()
+    }
+    drafts_by_owner = {
+        owner_id: (names[owner_id], caps)
+        for owner_id, caps in draft_captures(
+            [cap for cap, _name in recent_captures],
+            attached=attached_captures,
+            latest_session=latest_session,
+        ).items()
+    }
+
+    th = load_thresholds()
+    waiting_checks = [
+        LiveCheck(
+            check=name,
+            state="waiting",
+            threshold=th.checks[name].threshold,
+            direction=th.checks[name].direction,
+        )
+        for name in th.required_checks
+    ]
+    draft_sessions = [
+        LiveSession(
+            case_id=f"draft-{owner_id}",
+            applicant=full_name,
+            step=_draft_step({c.kind for c in caps}),
+            status="in_progress",
+            started_at=min(c.created_at for c in caps),
+            updated_at=max(c.created_at for c in caps),
+            outcome=None,
+            trace_id=None,
+            checks=list(waiting_checks),
+        )
+        for owner_id, (full_name, caps) in drafts_by_owner.items()
+    ]
+
     if not rows:
-        return []
-    case_ids = [s.case_id for s, _ in rows]
+        return sorted(draft_sessions, key=lambda item: item.updated_at, reverse=True)
+
+    case_ids = [s.case_id for s, _name in rows]
     runs = session.exec(
         select(CheckRun)
         .where(col(CheckRun.case_id).in_(case_ids))
@@ -103,9 +207,20 @@ def read_live_review(session: SessionDep, _: ReviewerUser) -> Any:
         )
     ).all()
     latest = {(r.case_id, r.check_name): r for r in runs}
+    trace_rows = session.exec(
+        select(Trace.subject_id, Trace.trace_id)
+        .where(
+            Trace.name == "onboarding.run",
+            col(Trace.subject_id).in_(case_ids),
+        )
+        .order_by(col(Trace.started_at).desc(), col(Trace.trace_id).desc())
+    ).all()
+    traces_by_case: dict[str, str] = {}
+    for subj, tid in trace_rows:
+        if subj is not None and subj not in traces_by_case:
+            traces_by_case[subj] = tid
     decisions = SqlDecisionStore(session).latest_for_cases(case_ids)
-    th = load_thresholds()
-    return [
+    submitted_sessions = [
         LiveSession(
             case_id=s.case_id,
             applicant=full_name or "",
@@ -114,6 +229,7 @@ def read_live_review(session: SessionDep, _: ReviewerUser) -> Any:
             started_at=s.created_at,
             updated_at=s.updated_at,
             outcome=decisions[s.case_id].outcome if s.case_id in decisions else None,
+            trace_id=traces_by_case.get(s.case_id),
             checks=[
                 LiveCheck(
                     check=name,
@@ -136,6 +252,11 @@ def read_live_review(session: SessionDep, _: ReviewerUser) -> Any:
         )
         for s, full_name in rows
     ]
+    return sorted(
+        draft_sessions + submitted_sessions,
+        key=lambda item: (item.updated_at, item.case_id),
+        reverse=True,
+    )
 
 
 @router.post("/token", response_model=LiveTokenPublic)

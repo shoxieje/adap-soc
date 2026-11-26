@@ -67,6 +67,16 @@ def get_current_reviewer(current_user: CurrentUser) -> User:
 ReviewerUser = Annotated[User, Depends(get_current_reviewer)]
 
 
+def get_current_admin(reviewer: ReviewerUser) -> User:
+    """Admin endpoints (user admin, pipeline orchestration) take `AdminUser`."""
+    if not reviewer.is_superuser:
+        raise HTTPException(status_code=403, detail="Admins only")
+    return reviewer
+
+
+AdminUser = Annotated[User, Depends(get_current_admin)]
+
+
 def get_current_applicant(current_user: CurrentUser) -> User:
     """Onboarding endpoints (captures) take `ApplicantUser`."""
     if current_user.role is not Role.applicant:

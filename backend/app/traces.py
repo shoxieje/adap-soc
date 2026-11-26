@@ -29,6 +29,11 @@ _EXTRACTED_FIELDS = frozenset(
 )
 
 
+# A follow-up of a case's `onboarding.run` (the reviewer summary), not a run of its own: it
+# carries no outcome, and the overview's run counts leave it out.
+EXPLAINER_TRACE = "agent.explainer"
+
+
 def _int_field(value: object) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 

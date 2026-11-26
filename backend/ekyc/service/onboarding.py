@@ -173,11 +173,15 @@ def run_onboarding(
             config=config,
         )
     version = f"{POLICY_CODE_VERSION}+{thresholds_fingerprint(th)[:12]}"
-    result = evaluate(
-        case_id,
-        final["results"],
-        th,
-        card_retakes=card_retakes,
-        policy_version=version,
-    )
+    with observe("policy", policy_version=version) as policy_obs:
+        result = evaluate(
+            case_id,
+            final["results"],
+            th,
+            card_retakes=card_retakes,
+            policy_version=version,
+        )
+        policy_obs.note(
+            outcome=result.outcome if isinstance(result, Decision) else "retake"
+        )
     return result

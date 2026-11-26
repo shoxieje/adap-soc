@@ -203,7 +203,7 @@ export function StaffTable<T>({
       <div className="flex items-center gap-2">
         {title && <h1 className="text-base font-semibold">{title}</h1>}
         {title && (
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          <span className="text-xs tabular-nums text-muted-foreground">
             {total.toLocaleString("vi-VN")}
           </span>
         )}
@@ -215,7 +215,7 @@ export function StaffTable<T>({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={searchHint}
-            className="h-8 pl-8 font-mono text-xs shadow-none"
+            className="h-8 pl-8 text-xs shadow-none tabular-nums"
           />
         </div>
         {toolbar}
@@ -421,7 +421,7 @@ function Filters({
                 />
                 <span className="min-w-0 flex-1 truncate">{v.label}</span>
                 {v.count !== null && (
-                  <span className="font-mono tabular-nums text-muted-foreground">
+                  <span className="tabular-nums text-muted-foreground">
                     {v.count.toLocaleString("vi-VN")}
                   </span>
                 )}
@@ -449,7 +449,7 @@ function ColumnChooser<T>({
         <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
           <Columns3 className="size-3.5" />
           Cột{" "}
-          <span className="font-mono text-muted-foreground">
+          <span className="text-muted-foreground tabular-nums">
             {shown.size}/{columns.length}
           </span>
         </Button>

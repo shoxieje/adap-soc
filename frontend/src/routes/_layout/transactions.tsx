@@ -149,7 +149,7 @@ function TransactionPanel({ txn }: { txn: TxnRow }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h2 className="text-xl font-semibold tracking-tight tabular-nums">
+        <h2 className="text-xl font-semibold tabular-nums">
           {money(txn.amount, txn.currency)}
         </h2>
         <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">

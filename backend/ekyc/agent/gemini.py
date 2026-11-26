@@ -52,7 +52,7 @@ class GeminiLLM:
                         "responseJsonSchema": schema.model_json_schema(),
                     },
                 },
-                timeout=5.0,
+                timeout=20.0,
                 follow_redirects=False,
             )
             response.raise_for_status()

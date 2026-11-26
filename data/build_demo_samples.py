@@ -11,12 +11,22 @@ Run from data/:  uv run python build_demo_samples.py --out generated/demo-sample
 """
 
 import argparse
+import dataclasses
 import io
+import json
 import random
 from datetime import date
 from pathlib import Path
 
-from gen_cccd import SIZE, WATERMARK, _font, generate_fields, render
+from gen_cccd import (
+    PROVINCE_CODES,
+    SIZE,
+    WATERMARK,
+    CardFields,
+    _font,
+    generate_fields,
+    render,
+)
 from gen_forgeries import field_edit
 from PIL import Image, ImageDraw
 
@@ -113,6 +123,113 @@ def build(out: Path, lfw: Path) -> None:
         _back(seed).save(d / "back.jpg", quality=92)
         _face_frames(face, d / "face")
         print(d)  # noqa: T201
+    build_cohort(out / "cohort", lfw)
+
+
+def _card_from_fields(fields: CardFields, portrait: Path) -> Image.Image:
+    buf = io.BytesIO()
+    render(fields, portrait, None).save(buf, "JPEG", quality=95)
+    return Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
+
+
+def _single_face(photos: list[Path]) -> list[Path]:
+    """The photos where the face detector #5 uses finds exactly one face: an LFW photo often
+    shows someone else beside the person, and a card with two faces is MULTIPLE_FACES_ON_CARD
+    (`error`, a reviewer) instead of the outcome the dossier is meant to show."""
+    from ekyc.checks.person.faces import InsightFace
+    from ekyc.timing import Timer
+
+    engine, t = InsightFace(input_size=640), Timer()
+    return [
+        p for p in photos if len(engine.detect(Image.open(p).convert("RGB"), t)) == 1
+    ]
+
+
+def build_cohort(out: Path, lfw: Path) -> None:
+    """Build a diverse 24-dossier cohort for live admin onboarding runs (no expected labels).
+    Each person is someone with two or more single-face photos (`_single_face`)."""
+    people = [
+        sorted(d.glob("*.jpg"))
+        for d in sorted(lfw.iterdir())
+        if d.is_dir() and d.name not in {PERSON, OTHER}
+    ]
+    candidates = [imgs for imgs in people if len(imgs) >= 2]
+    rng = random.Random("cohort-v1")
+    chosen: list[list[Path]] = []
+    for imgs in rng.sample(
+        candidates, len(candidates)
+    ):  # detect only until 24 are found
+        one = _single_face(imgs)
+        if len(one) >= 2:
+            chosen.append(one)
+        if len(chosen) == 24:
+            break
+    if len(chosen) < 24:
+        return
+    specs: list[tuple[str, str, int, int]] = [
+        *[("clean", f"cohort-{i:02d}", i - 1, i - 1) for i in range(1, 11)],
+        *[("forged", f"cohort-{i:02d}", i - 1, i - 1) for i in range(11, 14)],
+        ("mismatch", "cohort-14", 13, 14),
+        ("mismatch", "cohort-15", 14, 15),
+        ("mismatch", "cohort-16", 15, 13),
+        ("duplicate", "cohort-17", 16, 16),
+        ("duplicate", "cohort-18", 16, 16),
+        ("blacklist", "cohort-19", 17, 17),
+        ("blacklist", "cohort-20", 18, 18),
+        ("id_rule", "cohort-21", 19, 19),
+        ("id_rule", "cohort-22", 20, 20),
+        ("expired", "cohort-23", 21, 21),
+        ("expired", "cohort-24", 22, 22),
+    ]
+    provinces = sorted(PROVINCE_CODES)
+    for idx, (kind, sid, card_person_idx, face_person_idx) in enumerate(specs):
+        seed = f"cohort-seed-{sid}"
+        fields = generate_fields(random.Random(seed), AS_OF)
+        if kind == "blacklist":
+            fields = dataclasses.replace(
+                fields,
+                full_name="MẪU THỬ NGHIỆM",
+                dob="01/01/2000",
+                sex="Nam",
+                place_of_origin="Mã tỉnh 001",
+                expiry_date="01/01/2040",
+                id_number=f"001200{100000 + idx:06d}",
+            )
+        elif kind == "id_rule":
+            fields = dataclasses.replace(
+                fields,
+                id_number="000" + fields.id_number[3:],
+            )
+        elif kind == "expired":
+            prov = provinces[idx % len(provinces)]
+            fields = dataclasses.replace(
+                fields,
+                dob="15/05/1990",
+                sex="Nam",
+                place_of_origin=f"Mã tỉnh {prov}",
+                expiry_date="01/01/2020",
+                id_number=f"{prov}090{200000 + idx:06d}",
+            )
+
+        portrait = chosen[card_person_idx][0]
+        face = chosen[face_person_idx][1 if card_person_idx == face_person_idx else 0]
+        card = _card_from_fields(fields, portrait)
+        if kind == "forged":
+            card = field_edit(card, fields.__dict__, random.Random(f"forge-{sid}"))
+
+        d = out / sid
+        d.mkdir(parents=True, exist_ok=True)
+        card.save(d / "front.jpg", quality=92)
+        _back(seed).save(d / "back.jpg", quality=92)
+        _face_frames(face, d / "face")
+        (d / "meta.json").write_text(
+            json.dumps(
+                {"full_name": fields.full_name, "email_slug": sid},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+    print(f"{out} ({len(specs)} cohort dossiers)")  # noqa: T201
 
 
 if __name__ == "__main__":

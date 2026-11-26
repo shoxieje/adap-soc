@@ -1,5 +1,5 @@
-// The staff and applicant calls against the real API (`/api/v1/cases`, `/onboarding/sessions`,
-// `/review/live`), turned into the shapes the pages use (api/types.ts). Mock mode never comes
+// The staff and applicant calls against the real API (`/api/v1/cases`, `/onboarding/sessions`),
+// turned into the shapes the pages use (api/types.ts). Mock mode never comes
 // here: the mock adapter answers the shapes directly. A field the API does not send yet stays
 // empty, and the page leaves that part out.
 
@@ -14,7 +14,9 @@ import {
   CasesService,
   DemoService,
   OnboardingService,
-  ReviewService,
+  PipelineService,
+  type PipelineStatus,
+  ReplayService,
   type StandardTransaction,
 } from "@/client"
 import { client } from "@/client/client.gen"
@@ -30,10 +32,8 @@ import type {
   CheckResult,
   Decision,
   Page as ListPage,
-  LiveSession,
   MyApplication,
   MyTransaction,
-  Outcome,
   QueueItem,
   ReviewAction,
   ReviewCase,
@@ -268,7 +268,7 @@ export async function getAlert(id: string): Promise<AmlAlert> {
     })),
     transactions,
     onward: [],
-    note: page.notes?.[0]?.text ?? "",
+    note: page.notes?.length ? page.notes[page.notes.length - 1].text : "",
     trace_id: page.trace_id ?? traceIdOf(page.decisions),
     trace: [],
     status: page.case.status === "decided" ? "decided" : "open",
@@ -292,73 +292,12 @@ export async function decideAlert(
   return getAlert(id)
 }
 
-export async function getLive(): Promise<LiveSession[]> {
-  const r = await ReviewService.readLiveReview()
-  return r.data.map((s) => ({
-    id: s.case_id,
-    name: s.applicant || s.case_id,
-    step: s.step,
-    status:
-      STATUS[s.status] ?? (s.step === "checking" ? "checking" : "collecting"),
-    started_at: s.started_at,
-    updated_at: s.updated_at,
-    images: [],
-    checks: s.checks.map((c) => ({
-      check: c.check,
-      state: c.state,
-      result:
-        c.state === "done"
-          ? {
-              check: c.check,
-              score: c.score ?? null,
-              direction:
-                c.direction === "higher_is_riskier"
-                  ? "higher_is_riskier"
-                  : "higher_is_safer",
-              threshold: c.threshold ?? null,
-              grey_zone: null,
-              status: (c.status ?? "pass") as CheckResult["status"],
-              reasons: [],
-            }
-          : null,
-    })),
-    outcome: (s.outcome as Outcome | null) ?? null,
-    trace: [],
-  }))
-}
-
-/**
- * Call `onChange` whenever the server says a live case changed (Server-Sent Events). The
- * stream's login is a two-minute token, fetched again on every reconnect.
- */
-export function watchLive(onChange: () => void): () => void {
-  let source: EventSource | null = null
-  let stopped = false
-  let retry: ReturnType<typeof setTimeout> | undefined
-  const base = client.getConfig().baseURL ?? ""
-  const open = async () => {
-    try {
-      const { data } = await ReviewService.createLiveToken()
-      if (stopped) return
-      source = new EventSource(
-        `${base}/api/v1/review/live/stream?token=${encodeURIComponent(data.token)}`,
-      )
-      source.addEventListener("changed", onChange)
-      source.onopen = onChange // read once on every (re)connect
-      source.onerror = () => {
-        source?.close()
-        if (!stopped) retry = setTimeout(open, 3000)
-      }
-    } catch {
-      if (!stopped) retry = setTimeout(open, 5000)
-    }
-  }
-  void open()
-  return () => {
-    stopped = true
-    clearTimeout(retry)
-    source?.close()
-  }
+export async function investigateAlert(caseId: string) {
+  return (
+    await sendOnce((headers) =>
+      CasesService.investigateCase({ headers, path: { case_id: caseId } }),
+    )
+  ).data
 }
 
 // ------------------------------------------------------------------ applicant
@@ -640,4 +579,54 @@ export async function getAccount(id: string) {
       ]),
     ),
   }
+}
+
+// ------------------------------------------------------------------ admin pipeline & replay
+
+export async function getPipelineStatus(): Promise<PipelineStatus> {
+  return (await PipelineService.readPipeline()).data
+}
+
+export async function resetPipeline(): Promise<PipelineStatus> {
+  return (
+    await sendOnce((headers) => PipelineService.resetPipeline({ headers }))
+  ).data
+}
+
+export async function seedOnboarding(count?: number) {
+  return (
+    await sendOnce((headers) =>
+      PipelineService.seedOnboarding({
+        headers,
+        body: { count: count ?? null },
+      }),
+    )
+  ).data
+}
+
+export async function populateBank(replace = false) {
+  return (
+    await sendOnce((headers) =>
+      PipelineService.populateBank({ headers, body: { replace } }),
+    )
+  ).data
+}
+
+export async function getReplayClock() {
+  return (await ReplayService.readClock()).data
+}
+
+export async function resetReplayClock(businessStart: string) {
+  return (
+    await sendOnce((headers) =>
+      ReplayService.reset({
+        headers,
+        body: { business_start: businessStart },
+      }),
+    )
+  ).data
+}
+
+export async function advanceReplayClock() {
+  return (await sendOnce((headers) => ReplayService.advance({ headers }))).data
 }

@@ -1,13 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { Lock } from "lucide-react"
+import { Lock, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 
-import { decideAlert, getAlert, getNames, getTrace } from "@/api/ekyc"
+import {
+  decideAlert,
+  getAlert,
+  getNames,
+  getTrace,
+  investigateAlert,
+} from "@/api/ekyc"
 import type { AlertAction, AmlAlert } from "@/api/types"
 import {
+  ALERT_OPTIONS,
   DecisionForm,
-  type DecisionOption,
   DecisionRecord,
 } from "@/components/Staff/DecisionForm"
 import { EgoGraph } from "@/components/Staff/EgoGraph"
@@ -16,6 +22,7 @@ import { MoneyTrail } from "@/components/Staff/MoneyTrail"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
 import { AiNote, Section } from "@/components/Staff/Section"
 import { AgentLoop, duration, Trace, traceEnd } from "@/components/Staff/Trace"
+import { LoadingButton } from "@/components/ui/loading-button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -35,22 +42,6 @@ export const Route = createFileRoute("/_layout/dashboard/alerts/$alertId")({
     meta: [{ title: `${params.alertId} · Agentic KYC/AML` }],
   }),
 })
-
-const OPTIONS: DecisionOption<AlertAction>[] = [
-  { action: "dismiss", label: "Bỏ qua", hint: "Giao dịch bình thường" },
-  {
-    action: "watch",
-    label: "Theo dõi",
-    hint: "Chưa chắc, xem tiếp",
-    needsReason: true,
-  },
-  {
-    action: "lock",
-    label: "Khoá tài khoản",
-    hint: "Khách không giao dịch được",
-    destructive: true,
-  },
-]
 
 function AlertView() {
   const { alertId } = Route.useParams()
@@ -75,6 +66,18 @@ function AlertView() {
       toast.success(`Đã ghi: ${ALERT_ACTION[b.action]}`)
     },
   })
+  const runAgent = useMutation({
+    mutationFn: () => investigateAlert(alertId),
+    onSuccess: () => {
+      toast.success("Đã gửi cảnh báo cho Trợ lý AI điều tra.")
+      for (const delay of [1500, 3500, 6500]) {
+        setTimeout(() => {
+          queryClient.invalidateQueries({ queryKey: ["alert", alertId] })
+          queryClient.invalidateQueries({ queryKey: ["trace"] })
+        }, delay)
+      }
+    },
+  })
 
   if (query.isPending) return <Skeleton className="h-96" />
   if (query.isError)
@@ -89,7 +92,18 @@ function AlertView() {
 
   return (
     <div className="flex flex-col gap-8">
-      <Header a={a} />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <Header a={a} />
+        <LoadingButton
+          size="sm"
+          variant="outline"
+          loading={runAgent.isPending}
+          onClick={() => runAgent.mutate()}
+        >
+          <Sparkles className="size-3.5" />
+          Chạy Trợ lý AI điều tra
+        </LoadingButton>
+      </div>
 
       {a.note && <AiNote text={a.note} />}
 
@@ -212,7 +226,7 @@ function AlertView() {
         ) : (
           <DecisionForm
             key={a.id}
-            options={OPTIONS}
+            options={ALERT_OPTIONS}
             pending={decide.isPending}
             onSubmit={(action, note) => decide.mutate({ action, note })}
           />
@@ -226,9 +240,7 @@ function Header({ a }: { a: AmlAlert }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold tracking-tight">
-          {a.account.holder}
-        </h1>
+        <h1 className="text-lg font-semibold">{a.account.holder}</h1>
         <ScoreDot score={a.score} threshold={a.threshold} />
         {a.account.status === "locked" && (
           <span className="inline-flex items-center gap-1 rounded-md border border-foreground px-1.5 py-0.5 text-xs font-medium">

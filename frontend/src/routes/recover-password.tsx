@@ -85,9 +85,7 @@ function RecoverPassword() {
           className="flex flex-col gap-6"
         >
           <div className="flex flex-col gap-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Recover your password
-            </h1>
+            <h1 className="text-2xl font-semibold">Recover your password</h1>
             <p className="text-sm text-muted-foreground">
               We will email you a link to set a new one.
             </p>

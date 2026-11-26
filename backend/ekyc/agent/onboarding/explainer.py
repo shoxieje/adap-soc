@@ -10,6 +10,7 @@ from ekyc.agent.guardrails.claims import claims_match
 from ekyc.agent.guardrails.numbers import number_matches
 from ekyc.agent.llm import LLMClient, LLMInvalidOutput, LLMUnavailable
 from ekyc.contracts.check import CheckResult, CheckStatus
+from ekyc.observe import observe
 
 _PROMPT_ID = "reviewer_explanation/v1"
 _LABELS = {
@@ -86,41 +87,46 @@ def explain_review(
         ]
     }
     if by_check:
-        for _ in range(2):
-            try:
-                answer = llm.structured(
-                    prompt_id=_PROMPT_ID, data=data, schema=_Explanation
+        with observe("agent.explainer", outcome_input=outcome) as o:
+            for _ in range(2):
+                try:
+                    answer = llm.structured(
+                        prompt_id=_PROMPT_ID, data=data, schema=_Explanation
+                    )
+                except LLMInvalidOutput, ValidationError:
+                    continue
+                except LLMUnavailable:
+                    break
+                if not claims_match(
+                    [(r.check, r.status) for r in answer.lines], statuses
+                ):
+                    continue
+                if not all(
+                    n.field in metrics[r.check]
+                    and number_matches(
+                        n.quote,
+                        metrics[r.check][n.field],
+                        ratio=r.check != "attempt_pattern",
+                    )
+                    for r in answer.lines
+                    for n in r.numbers
+                ):
+                    continue
+                o.note(outcome="llm")
+                return "\n".join(
+                    [
+                        f"{header} Do AI viết, không có giá trị quyết định.",
+                        *(
+                            _line(
+                                r.check,
+                                statuses[r.check],
+                                {n.field: metrics[r.check][n.field] for n in r.numbers},
+                            )
+                            for r in answer.lines
+                        ),
+                    ]
                 )
-            except LLMInvalidOutput, ValidationError:
-                continue
-            except LLMUnavailable:
-                break
-            if not claims_match([(r.check, r.status) for r in answer.lines], statuses):
-                continue
-            if not all(
-                n.field in metrics[r.check]
-                and number_matches(
-                    n.quote,
-                    metrics[r.check][n.field],
-                    ratio=r.check != "attempt_pattern",
-                )
-                for r in answer.lines
-                for n in r.numbers
-            ):
-                continue
-            return "\n".join(
-                [
-                    f"{header} Do AI viết, không có giá trị quyết định.",
-                    *(
-                        _line(
-                            r.check,
-                            statuses[r.check],
-                            {n.field: metrics[r.check][n.field] for n in r.numbers},
-                        )
-                        for r in answer.lines
-                    ),
-                ]
-            )
+            o.note(outcome="fallback")
     return "\n".join(
         [
             header,

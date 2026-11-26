@@ -2,6 +2,7 @@
 // yet. They go through the same axios instance, so the base URL, the token and, in mock mode,
 // the mock adapter apply to them exactly as to the generated services.
 
+import type { PipelineStatus } from "@/client"
 import { client } from "@/client/client.gen"
 import { type IdempotencyHeaders, sendOnce } from "@/lib/idempotent"
 import { MOCK } from "@/lib/role"
@@ -11,8 +12,8 @@ import type {
   AccountSummary,
   AlertAction,
   AmlAlert,
+  AmlNetwork,
   CardField,
-  LiveSession,
   LogEntry,
   ModelInfo,
   MyApplication,
@@ -110,10 +111,6 @@ export const findPayee = (number: string) =>
 
 export const getQueue = () =>
   MOCK ? get<QueueItem[]>("/api/v1/review/queue") : real.getQueue()
-export const getLive = () =>
-  MOCK ? get<LiveSession[]>("/api/v1/review/live") : real.getLive()
-/** Real API only: a callback per "a live case changed" (SSE); the mock polls instead. */
-export const watchLive = MOCK ? null : real.watchLive
 export const getCase = (id: string) =>
   MOCK ? get<ReviewCase>(`/api/v1/review/cases/${id}`) : real.getCase(id)
 export const decideCase = (
@@ -133,6 +130,13 @@ export const decideAlert = (
   MOCK
     ? write<AmlAlert>("post", `/api/v1/aml/alerts/${id}/decision`, body)
     : real.decideAlert(id, body)
+export const investigateAlert = (caseId: string) =>
+  MOCK
+    ? Promise.resolve({ case_id: caseId, job_id: 0, status: "done" })
+    : real.investigateAlert(caseId)
+
+/** The open alerts as clusters of accounts; the mock and the API answer the same shape. */
+export const getNetwork = () => get<AmlNetwork>("/api/v1/aml/network")
 
 export interface AccountQuery {
   q?: string
@@ -207,3 +211,75 @@ export const getOverview = (range: { from?: string; to?: string }) =>
 // The model card line is mock only until the API serves models.yaml.
 export const getModel = async () =>
   MOCK ? get<ModelInfo>("/api/v1/aml/model") : null
+
+// ------------------------------------------------------------------ admin pipeline & replay
+
+const EMPTY_PIPELINE: PipelineStatus = {
+  onboarding: {
+    total: 0,
+    submitted: 0,
+    approved: 0,
+    in_review: 0,
+    retake: 0,
+    open_cases: 0,
+    decided_cases: 0,
+    cohort_available: 0,
+    checks_jobs_active: 0,
+  },
+  bank: {
+    total_accounts: 0,
+    onboarded_accounts: 0,
+    background_accounts: 0,
+    spare_slots: 0,
+    transactions_count: 0,
+    ingest_job: null,
+    latest_ingest: null,
+  },
+  replay: {
+    run_id: null,
+    business_date: null,
+    next_business_date: null,
+    next_kind: null,
+    job: null,
+    days: [],
+  },
+  flagged_onboarded: [],
+  fx: {
+    version: "fx_v1",
+    base: "USD",
+    currency_count: 0,
+    rates: [],
+  },
+}
+
+export const getPipelineStatus = async (): Promise<PipelineStatus> =>
+  MOCK ? EMPTY_PIPELINE : real.getPipelineStatus()
+
+export const resetPipeline = async (): Promise<PipelineStatus> =>
+  MOCK ? EMPTY_PIPELINE : real.resetPipeline()
+
+export const seedOnboarding = async (count?: number) =>
+  MOCK
+    ? { enqueued: 0, case_ids: [], rejected: [] }
+    : real.seedOnboarding(count)
+
+export const populateBank = async (replace = false) =>
+  MOCK
+    ? { run_id: "mock", job_id: 0, status: "done" }
+    : real.populateBank(replace)
+
+export const getReplayClock = async () =>
+  MOCK ? EMPTY_PIPELINE.replay : real.getReplayClock()
+
+export const resetReplayClock = async (businessStart: string) =>
+  MOCK ? EMPTY_PIPELINE.replay : real.resetReplayClock(businessStart)
+
+export const advanceReplayClock = async () =>
+  MOCK
+    ? {
+        run_id: "mock",
+        business_date: "",
+        kind: "validation" as const,
+        job_id: 0,
+      }
+    : real.advanceReplayClock()

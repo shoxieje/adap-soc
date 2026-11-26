@@ -286,7 +286,7 @@ function Instruction({
 function DevLine({ text }: { text: string }) {
   if (!import.meta.env.DEV || MOCK) return null
   return (
-    <div className="flex items-center gap-3 font-mono text-[10px] text-white/60">
+    <div className="flex items-center gap-3 text-[10px] text-white/60 tabular-nums">
       <span>{text}</span>
       <button type="button" className="underline" onClick={saveDevLog}>
         save log

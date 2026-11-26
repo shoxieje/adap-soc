@@ -47,7 +47,7 @@ from app.models import (
 from app.onboarding_identity import SqlOnboardingIdentity
 from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore, SqlDecisionStore
-from app.traces import record_trace
+from app.traces import EXPLAINER_TRACE, record_trace
 from ekyc.agent.llm import ObservedLLM
 from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
 from ekyc.agent.onboarding.explainer import explain_review
@@ -354,8 +354,14 @@ def pending_review_explanation(
 
 
 def render_review_explanation(request: ReviewExplanationInput) -> str:
-    """Call the explainer with no database transaction or lock open."""
-    with configured_llm() as llm:
+    """Call the explainer with no database transaction or lock open. Its trace is a follow-up
+    of the case's `onboarding.run`: it carries no outcome, and the overview does not count it
+    as a run."""
+    with (
+        trace_scope(),
+        record_trace(EXPLAINER_TRACE, subject_id=request.case_id),
+        configured_llm() as llm,
+    ):
         return explain_review(request.results, request.outcome, ObservedLLM(llm))
 
 

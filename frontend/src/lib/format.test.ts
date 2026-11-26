@@ -10,9 +10,9 @@ describe("usd", () => {
   })
 
   test("uses four decimals under $1", () => {
-    expect(usd(0.0074)).toBe("$0,0074")
-    expect(usd(0)).toBe("$0,0000")
-    expect(usd(0.9999)).toBe("$0,9999")
+    expect(usd(0.000236)).toBe("$0,000236")
+    expect(usd(0)).toBe("$0,000000")
+    expect(usd(0.999999)).toBe("$0,999999")
   })
 
   test("uses two decimals at or above $1", () => {

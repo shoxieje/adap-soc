@@ -151,7 +151,7 @@ function UserPanel({ user }: { user: TraceUser }) {
                           {r.subject_id}
                         </Link>
                       ) : r.outcome === "GREEN" || r.outcome === "retake" ? (
-                        <span className="font-mono text-xs">
+                        <span className="text-xs tabular-nums">
                           {r.subject_id}
                         </span>
                       ) : (

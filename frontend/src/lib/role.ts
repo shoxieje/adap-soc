@@ -38,11 +38,20 @@ export function belongsHere(user: UserPublic): boolean {
     : (user.role ?? "applicant") === "applicant"
 }
 
+/** The staff app's host for this applicant host: `admin.localhost` in dev, `admin-<name>.<domain>`
+ * when deployed (one level deep, so the domain's certificate covers it). */
+function staffHost(): string {
+  const [first, ...rest] = window.location.host.split(".")
+  return rest.length === 0
+    ? `admin.${first}`
+    : [`admin-${first}`, ...rest].join(".")
+}
+
 /** What a login on the wrong host is told. */
 export const WRONG_APP_MESSAGE =
   APP === "staff"
     ? "Đây không phải tài khoản nhân viên."
-    : `Đây là tài khoản nhân viên. Đăng nhập ở ${window.location.protocol}//admin.${window.location.host}`
+    : `Đây là tài khoản nhân viên. Đăng nhập ở ${window.location.protocol}//${staffHost()}`
 
 export const isAdmin = (user: UserPublic | null | undefined) =>
   user?.role === "reviewer" && user.is_superuser === true

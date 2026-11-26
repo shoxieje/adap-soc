@@ -50,7 +50,7 @@ test-train: ## The model-training code: types and tests (needs the `train` group
 
 compose-config: ## Validate the Docker Compose files (needs .env)
 	docker compose config --quiet
-	DOMAIN=$${DOMAIN:-ekyc.example.invalid} docker compose -f compose.yml -f compose.deploy.yml config --quiet
+	DOMAIN=$${DOMAIN:-ekyc.example.invalid} CLOUDFLARED_CREDENTIALS=$${CLOUDFLARED_CREDENTIALS:-/dev/null} docker compose -f compose.yml -f compose.deploy.yml config --quiet
 
 # ---- Final checkpoint (docs/tech/eval-plan.md §6) -------------------------------------------
 

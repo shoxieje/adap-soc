@@ -13,6 +13,7 @@ from sqlmodel import col, select
 
 from app.api.deps import ReviewerUser, SessionDep
 from app.models import Trace, TraceSpan, User
+from app.traces import EXPLAINER_TRACE
 
 router = APIRouter(tags=["traces"])
 
@@ -473,6 +474,8 @@ def get_overview(
     if end is not None:
         conds.append(col(Trace.started_at) <= end)
 
+    # runs: every trace but the explainer's follow-up (its cost and spans still count)
+    runs = func.count(col(Trace.trace_id)).filter(col(Trace.name) != EXPLAINER_TRACE)
     conn = session.connection()
     (
         traces_n,
@@ -487,7 +490,7 @@ def get_overview(
         sum_tool,
     ) = conn.execute(
         sa_select(
-            func.count(col(Trace.trace_id)),
+            runs,
             func.coalesce(func.sum(col(Trace.spans)), 0),
             func.coalesce(func.sum(col(Trace.tokens_in) + col(Trace.tokens_out)), 0),
             _sum_cost(col(Trace.cost_usd)),
@@ -512,9 +515,7 @@ def get_overview(
         literal_column("'YYYY-MM-DD'"),
     ).label("day")
     day_rows = conn.execute(
-        sa_select(
-            day_expr, func.count(col(Trace.trace_id)), _sum_cost(col(Trace.cost_usd))
-        )
+        sa_select(day_expr, runs, _sum_cost(col(Trace.cost_usd)))
         .where(*conds)
         .group_by(literal_column("day"))
         .order_by(literal_column("day").asc())

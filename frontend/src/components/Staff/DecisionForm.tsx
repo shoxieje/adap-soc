@@ -1,5 +1,5 @@
 import { useState } from "react"
-
+import type { AlertAction } from "@/api/types"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Textarea } from "@/components/ui/textarea"
@@ -14,6 +14,23 @@ export interface DecisionOption<A extends string> {
   destructive?: boolean
   needsReason?: boolean
 }
+
+/** An alert's three answers, for one alert or a whole cluster. */
+export const ALERT_OPTIONS: DecisionOption<AlertAction>[] = [
+  { action: "dismiss", label: "Bỏ qua", hint: "Giao dịch bình thường" },
+  {
+    action: "watch",
+    label: "Theo dõi",
+    hint: "Chưa chắc, xem tiếp",
+    needsReason: true,
+  },
+  {
+    action: "lock",
+    label: "Khoá tài khoản",
+    hint: "Khách không giao dịch được",
+    destructive: true,
+  },
+]
 
 /** Wireframes rev-01 / rev-02: pick one, say why, record it. A person decides, always. */
 export function DecisionForm<A extends string>({

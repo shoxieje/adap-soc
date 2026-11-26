@@ -97,7 +97,7 @@ def _holders(session: Session, account_ids: set[str]) -> dict[str, str]:
 
 @router.get("/me/account", response_model=MyAccount | None)
 def read_my_account(session: SessionDep, user: CurrentUser) -> Any:
-    """The caller's account, or null while they have none (not approved, or being opened)."""
+    """The caller's account, or null while they have none (not approved yet)."""
     acc = session.exec(
         select(BankAccount).where(BankAccount.owner_id == user.id)
     ).first()
@@ -192,7 +192,7 @@ def read_accounts(
         FROM bank_account b
         LEFT JOIN "user" u ON u.id = b.owner_id
         LEFT JOIN s ON s.account_id = b.account_id
-        WHERE true {where}"""
+        WHERE b.owner_id IS NOT NULL {where}"""
     conn = session.connection()
     total = conn.execute(text(f"{cte} SELECT count(*) {joins}"), params).scalar_one()
     rows = list(

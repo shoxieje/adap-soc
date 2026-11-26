@@ -35,8 +35,6 @@ export interface MockApp {
   user_id: string
   status: "collecting" | "checking" | "in_review" | "verified" | "rejected"
   opened_at: number
-  /** Wall-clock ms of the last capture or step, for the live page (the mock clock runs ahead). */
-  live_at?: number
   /** Wall-clock ms the checks started; the run plays out over its trace from here. */
   checks_from?: number
   submitted_at: number | null
@@ -641,7 +639,6 @@ export function submit(
   app.submitted_at = tick(s)
   app.status = "checking"
   app.checks_from = Date.now()
-  app.live_at = app.checks_from
 }
 
 /** Every run whose trace has ended gets its outcome: an account, or a case for a reviewer. */
@@ -661,7 +658,6 @@ export const settleDue = (s: MockState) =>
   )
 
 function finish(s: MockState, app: MockApp) {
-  app.live_at = Date.now()
   const user = s.users.find((u) => u.id === app.user_id)
   const outcome = app.decision?.outcome
   log(

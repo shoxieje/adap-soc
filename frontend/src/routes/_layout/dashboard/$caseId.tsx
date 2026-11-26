@@ -216,9 +216,7 @@ function Header({ c }: { c: ReviewCase }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold tracking-tight">
-          {c.applicant.full_name}
-        </h1>
+        <h1 className="text-lg font-semibold">{c.applicant.full_name}</h1>
         <OutcomeBadge outcome={c.decision.outcome} />
         {c.decision.flags.map((f) => (
           <span

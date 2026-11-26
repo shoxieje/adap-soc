@@ -91,9 +91,7 @@ function SignUp() {
           className="flex flex-col gap-6"
         >
           <div className="flex flex-col gap-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Mở tài khoản
-            </h1>
+            <h1 className="text-2xl font-semibold">Mở tài khoản</h1>
             <p className="text-sm text-muted-foreground">
               Sau đó bạn chụp căn cước và quay khuôn mặt, khoảng hai phút.
             </p>

@@ -163,7 +163,7 @@ def test_alert_labels_name_rules_and_shap_features_in_vietnamese() -> None:
     }
 
 
-def test_case_trace_id_prefers_trace_then_falls_back_to_decision_and_replay() -> None:
+def test_case_trace_id_prefers_run_trace_then_decision_or_alert_trace() -> None:
     from datetime import UTC
     from types import SimpleNamespace
 
@@ -191,8 +191,12 @@ def test_case_trace_id_prefers_trace_then_falls_back_to_decision_and_replay() ->
     assert _case_trace_id(FakeSession([None, None]), onb, None) is None  # type: ignore[arg-type]
 
     aml = SimpleNamespace(kind="transaction_alert", case_id="aml-1")
-    alert = SimpleNamespace(window_start=datetime(2022, 9, 7, 0, 0, tzinfo=UTC))
-    assert _case_trace_id(FakeSession(["tr-day"]), aml, alert) == "tr-day"  # type: ignore[arg-type]
+    # the alert's own replay-day trace, not a day trace looked up by date across runs
+    alert = SimpleNamespace(
+        window_start=datetime(2022, 9, 7, 0, 0, tzinfo=UTC), trace_id="tr-day"
+    )
+    assert _case_trace_id(FakeSession(["tr-inv"]), aml, alert) == "tr-inv"  # type: ignore[arg-type]
+    assert _case_trace_id(FakeSession([None]), aml, alert) == "tr-day"  # type: ignore[arg-type]
     assert _case_trace_id(FakeSession([]), aml, None) is None  # type: ignore[arg-type]
 
 

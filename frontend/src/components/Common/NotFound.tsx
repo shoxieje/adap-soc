@@ -9,10 +9,8 @@ const NotFound = () => (
       <Wordmark />
     </header>
     <main className="flex flex-1 flex-col justify-center gap-4 py-12 sm:mx-auto sm:w-full sm:max-w-sm">
-      <p className="font-mono text-sm text-muted-foreground">404</p>
-      <h1 className="text-2xl font-semibold tracking-tight">
-        This page does not exist
-      </h1>
+      <p className="text-sm text-muted-foreground tabular-nums">404</p>
+      <h1 className="text-2xl font-semibold">This page does not exist</h1>
       <p className="text-sm text-muted-foreground">
         The link may be old, or the address mistyped.
       </p>

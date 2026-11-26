@@ -84,3 +84,44 @@ def test_notify_case_swallows_errors_and_hub_fans_out() -> None:
         assert hub.subscriber_count == 0
 
     asyncio.run(run())
+
+
+def test_drafts_are_only_captures_newer_than_the_owners_latest_session() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.api.routes.review_live import draft_captures
+    from app.models import Capture, CaptureKind
+
+    t0 = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
+    fresh, done, retaking = uuid.UUID(int=1), uuid.UUID(int=2), uuid.UUID(int=3)
+
+    def cap(cid: str, owner: uuid.UUID, minutes: int) -> Capture:
+        return Capture(
+            id=cid,
+            owner_id=owner,
+            kind=CaptureKind.card_front,
+            created_at=t0 + timedelta(minutes=minutes),
+        )
+
+    caps = [
+        cap("new-applicant", fresh, 1),  # no session yet: a draft
+        cap("replaced-card", done, 0),  # superseded before the session's update
+        cap("attached", done, 0),
+        cap("after-approval", done, 9),  # a new attempt after the last session
+        cap("retake-upload", retaking, 5),  # the retake session row already shows it
+    ]
+    latest = {
+        done: OnboardingSession(
+            case_id="c-done", owner_id=done, status="approved", updated_at=t0
+        ),
+        retaking: OnboardingSession(
+            case_id="c-retake", owner_id=retaking, status="retake", updated_at=t0
+        ),
+    }
+
+    got = draft_captures(caps, attached={"attached"}, latest_session=latest)
+
+    assert {o: [c.id for c in cs] for o, cs in got.items()} == {
+        fresh: ["new-applicant"],
+        done: ["after-approval"],
+    }

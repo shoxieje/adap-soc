@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 30
     env:
       DOMAIN: ${{ vars.DOMAIN }}
+      CLOUDFLARED_CREDENTIALS: ${{ vars.CLOUDFLARED_CREDENTIALS }}
       PROJECT_NAME: ${{ vars.PROJECT_NAME }}
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
       FIRST_SUPERUSER: ${{ vars.FIRST_SUPERUSER }}

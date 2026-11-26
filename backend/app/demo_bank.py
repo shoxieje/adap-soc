@@ -3,31 +3,31 @@ and the file's transactions up to the last replay day become its history.
 
     uv run python -m app.demo_bank --csv ../data/raw/ibm-aml/HI-Small_Trans.csv
 
-- **Accounts.** All 515,088 accounts of the file (`<bank>/<account>`, the id the replay and
-  the alerts use). A few are kept for people who pass onboarding live (`hold_order`); every
-  other one gets a customer who can log in: `demo000001@example.com` onwards, in account-id
-  order, password `pass12345`, a made-up Vietnamese name. The hash is made once and shared:
-  hashing half a million times would take hours.
+- **Dynamic N - K binding.** Any non-demo customer who already passed onboarding in Stage 1
+  (holding a provisional `ONB/...` account) is dynamically bound to a real dataset account
+  (alternating Day-1 laundering senders and clean accounts, with short readable histories).
+  A small spare buffer (`SPARE`) is kept for post-populate onboardings; the remaining `N - K`
+  dataset accounts become background customers (`demo000001@example.com` onwards, password
+  `pass12345`, `created_at` set to 2022-09-01 so Stage 1 / live users stay at the top).
 - **Transactions.** Every row up to the last replay day (10 Sep), `txn_id` = the row index as
-  the replay counts it. The laundering label is read only to choose the kept accounts and is
-  never stored.
-- **Kept accounts.** Half sent laundering money on the first replay day, half never touch a
-  laundering row, alternating, so the first live approvals meet both. Each has a short
-  history a screen can show whole.
+  the replay counts it. The laundering label is read only to choose the demo-bound accounts and
+  is never stored.
 
 Bulk loads go through COPY with the indexes dropped and built again after. `--replace`
-empties the bank first (its tables and the demo customers); without it, a loaded bank is left
-as it is.
+empties the background bank first while preserving Stage 1 / live onboarded accounts.
 """
 
 import argparse
 import io
+import json
 import logging
 import random
 import time
 import uuid
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import psycopg
@@ -35,15 +35,17 @@ from psycopg import sql
 
 from app.core.config import settings
 from app.core.security import get_password_hash
+from ekyc.risk.aml.data import load_manifest
 from ekyc.risk.replay.clock import REPLAY_DAYS
 
 log = logging.getLogger("demo_bank")
 
 PASSWORD = "pass12345"
 EMAIL = "demo{:06d}@example.com"
-KEPT = 20
+SPARE = 20
 KEPT_MAX_TXNS = 40
 SEED = 163
+BACKGROUND_CREATED_AT = "2022-09-01T00:00:00+00:00"
 
 COLUMNS = [
     "at",
@@ -122,9 +124,14 @@ def read(csv: Path) -> pd.DataFrame:
     return df
 
 
-def kept_accounts(df: pd.DataFrame, k: int = KEPT) -> list[str]:
-    """`k` accounts, alternating: one that sent laundering money on the first replay day,
-    one that never touches a laundering row; each with a short history."""
+def pick_demo_accounts(
+    df: pd.DataFrame, count: int, *, exclude: set[str] | None = None
+) -> list[str]:
+    """Pick `count` distinct dataset accounts not in `exclude`, alternating Day-1 laundering
+    senders and clean accounts (prioritising short histories <= `KEPT_MAX_TXNS`)."""
+    if count <= 0:
+        return []
+    excluded = exclude or set()
     sides = pd.concat(
         [
             df[["from_account", "is_laundering"]].set_axis(["acc", "l"], axis=1),
@@ -132,19 +139,61 @@ def kept_accounts(df: pd.DataFrame, k: int = KEPT) -> list[str]:
         ]
     )
     per = sides.groupby("acc")["l"].agg(["size", "sum"])
-    short = per[per["size"] <= KEPT_MAX_TXNS]
-    first = df[(df["at"].dt.date == REPLAY_DAYS[0]) & (df["is_laundering"] == 1)][
-        "from_account"
-    ].unique()
-    dirty = sorted(set(first) & set(short.index))
-    clean = sorted(short[(short["sum"] == 0) & (short["size"] >= 10)].index)
+    if excluded:
+        per = per[~per.index.isin(excluded)]
+    first = (
+        set(
+            df[(df["at"].dt.date == REPLAY_DAYS[0]) & (df["is_laundering"] == 1)][
+                "from_account"
+            ].unique()
+        )
+        - excluded
+    )
+
     rng = random.Random(SEED)
-    dirty = rng.sample(dirty, min(k // 2, len(dirty)))
-    clean = rng.sample(clean, k - len(dirty))
-    out = []
-    for i in range(k):
-        pick = dirty if i % 2 == 0 and dirty else clean
-        out.append(pick.pop(0))
+
+    def _shuffled(items: Iterable[str]) -> list[str]:
+        pool = sorted(items)
+        rng.shuffle(pool)
+        return pool
+
+    dirty_short = _shuffled(first & set(per[per["size"] <= KEPT_MAX_TXNS].index))
+    dirty_day1_rest = _shuffled(first - set(dirty_short))
+    dirty_other = _shuffled(set(per[per["sum"] > 0].index) - first)
+    dirty_pool = dirty_short + dirty_day1_rest + dirty_other
+
+    clean_idx = per[per["sum"] == 0]
+    clean_short = _shuffled(
+        clean_idx[
+            (clean_idx["size"] >= 10) & (clean_idx["size"] <= KEPT_MAX_TXNS)
+        ].index
+    )
+    clean_rest = _shuffled(set(clean_idx.index) - set(clean_short))
+    clean_pool = clean_short + clean_rest
+
+    used_in_tiers = set(dirty_pool) | set(clean_pool)
+    fallback_pool = _shuffled(set(per.index) - used_in_tiers)
+
+    out: list[str] = []
+    seen: set[str] = set()
+    i = 0
+    while len(out) < count:
+        primary = dirty_pool if i % 2 == 0 else clean_pool
+        secondary = clean_pool if i % 2 == 0 else dirty_pool
+        pick = None
+        for pool in (primary, secondary, fallback_pool):
+            while pool:
+                cand = pool.pop(0)
+                if cand not in seen:
+                    pick = cand
+                    break
+            if pick is not None:
+                break
+        if pick is None:
+            break
+        seen.add(pick)
+        out.append(pick)
+        i += 1
     return out
 
 
@@ -168,103 +217,291 @@ def _exec(cur: psycopg.Cursor, statements: Iterable[str]) -> None:
         cur.execute(s.encode())
 
 
-def load(csv: Path, *, replace: bool) -> None:
-    started = time.monotonic()
-    conninfo = str(settings.DATABASE_URL).replace(
-        "postgresql+psycopg://", "postgresql://"
+def _conninfo() -> str:
+    return str(settings.DATABASE_URL).replace("postgresql+psycopg://", "postgresql://")
+
+
+def _update_ingest(conninfo: str, run_id: str | None, **fields: Any) -> None:
+    if run_id is None or not fields:
+        return
+    cols = list(fields.keys())
+    params: list[Any] = [
+        json.dumps(fields[c]) if c == "day_stats" else fields[c] for c in cols
+    ]
+    params.append(run_id)
+    assignments = sql.SQL(", ").join(
+        sql.SQL("{} = %s").format(sql.Identifier(c)) for c in cols
     )
-    with psycopg.connect(conninfo) as conn, conn.cursor() as cur:
-        cur.execute("SELECT count(*) FROM bank_account")
-        row = cur.fetchone()
-        loaded = row[0] if row else 0
-        if loaded and not replace:
-            log.info(
-                "bank already loaded (%s accounts); --replace to load again", loaded
-            )
-            return
+    query = sql.SQL("UPDATE bank_ingest_run SET {} WHERE run_id = %s").format(
+        assignments
+    )
+    with psycopg.connect(conninfo, autocommit=True) as conn, conn.cursor() as cur:
+        cur.execute(query, params)
+
+
+def _day_stats(txns: pd.DataFrame) -> list[dict[str, Any]]:
+    manifest = load_manifest()
+    parts = manifest["parts"]
+    counts = txns["at"].dt.floor("D").value_counts().sort_index()
+    out: list[dict[str, Any]] = []
+    for day_ts, cnt in counts.items():
+        day_iso = pd.Timestamp(day_ts).date().isoformat()
+        part = "unknown"
+        for name in ("train", "val", "test"):
+            p = parts[name]
+            if pd.Timestamp(p["start"]) <= day_ts < pd.Timestamp(p["end"]):
+                part = name
+                break
+        out.append({"day": day_iso, "rows": int(cnt), "part": part})
+    return out
+
+
+def populate_bank(
+    csv: Path, *, replace: bool = False, run_id: str | None = None
+) -> dict[str, Any]:
+    """Ingest `HI-Small_Trans.csv`, bind all existing non-demo onboarded accounts dynamically,
+    fill remaining N - K accounts as background users, and load transactions."""
+    started = time.monotonic()
+    conninfo = _conninfo()
+    try:
+        _update_ingest(conninfo, run_id, status="running", stage="reading_csv")
+        with psycopg.connect(conninfo) as conn, conn.cursor() as cur:
+            cur.execute("SELECT count(*) FROM bank_transaction")
+            row = cur.fetchone()
+            loaded_txns = row[0] if row else 0
+            if loaded_txns and not replace:
+                cur.execute("SELECT count(*) FROM bank_account")
+                acc_count = (cur.fetchone() or (0,))[0]
+                cur.execute(
+                    'SELECT count(*) FROM bank_account b JOIN "user" u ON u.id = b.owner_id '
+                    "WHERE u.email NOT LIKE 'demo______@example.com'"
+                )
+                onboarded = (cur.fetchone() or (0,))[0]
+                cur.execute(
+                    "SELECT count(*) FROM bank_account WHERE owner_id IS NULL AND hold_order IS NOT NULL"
+                )
+                spare_count = (cur.fetchone() or (0,))[0]
+                bg_count = max(0, int(acc_count) - int(onboarded) - int(spare_count))
+                log.info(
+                    "bank already populated (%s txns); pass --replace to reload",
+                    loaded_txns,
+                )
+                duration_ms = round((time.monotonic() - started) * 1000)
+                _update_ingest(
+                    conninfo,
+                    run_id,
+                    status="done",
+                    stage="done",
+                    ingested_rows=int(loaded_txns),
+                    total_accounts=int(acc_count),
+                    onboarded_bound=int(onboarded),
+                    background_accounts=bg_count,
+                    spare_slots=int(spare_count),
+                    duration_ms=duration_ms,
+                    finished_at=datetime.now(UTC),
+                )
+                return {
+                    "ingested_rows": int(loaded_txns),
+                    "total_accounts": int(acc_count),
+                    "onboarded_bound": int(onboarded),
+                    "background_accounts": bg_count,
+                    "spare_slots": int(spare_count),
+                }
 
         df = read(csv)
-        log.info("read %s rows in %.0f s", len(df), time.monotonic() - started)
+        raw_rows = len(df)
+        log.info("read %s rows in %.0f s", raw_rows, time.monotonic() - started)
         accounts = sorted(set(df["from_account"]) | set(df["to_account"]))
-        kept = kept_accounts(df)
-        kept_set = set(kept)
-        customers = [a for a in accounts if a not in kept_set]
+        accounts_set = set(accounts)
         last = pd.Timestamp(REPLAY_DAYS[-1]) + pd.Timedelta(days=1)
         txns = df[df["at"] < last].drop(columns=["is_laundering"])
-        log.info(
-            "%s accounts (%s kept for onboarding), %s transactions",
-            len(accounts),
-            len(kept),
-            len(txns),
+        ingested_rows = len(txns)
+        tail_dropped = raw_rows - ingested_rows
+        currencies = int(
+            len(
+                set(txns["payment_currency"].astype(str))
+                | set(txns["receiving_currency"].astype(str))
+            )
+        )
+        days_summary = _day_stats(txns)
+
+        _update_ingest(
+            conninfo,
+            run_id,
+            stage="binding_accounts",
+            raw_rows=raw_rows,
+            ingested_rows=ingested_rows,
+            tail_dropped=tail_dropped,
+            total_accounts=len(accounts),
+            currencies=currencies,
+            day_stats=days_summary,
         )
 
-        if replace:
+        with psycopg.connect(conninfo) as conn, conn.cursor() as cur:
+            if replace:
+                _exec(
+                    cur,
+                    [
+                        "TRUNCATE bank_transaction",
+                        (
+                            "DELETE FROM bank_account WHERE owner_id IS NULL OR owner_id IN "
+                            "(SELECT id FROM \"user\" WHERE email LIKE 'demo______@example.com')"
+                        ),
+                        "DELETE FROM \"user\" WHERE email LIKE 'demo______@example.com'",
+                    ],
+                )
+            else:
+                _exec(cur, ["DELETE FROM bank_account WHERE owner_id IS NULL"])
+            # Spares are numbered from 1 again below; an opened account holds no number.
             _exec(
                 cur,
                 [
-                    "TRUNCATE bank_transaction",
-                    "DELETE FROM bank_account",
-                    "DELETE FROM \"user\" WHERE email LIKE 'demo______@example.com'",
+                    "UPDATE bank_account SET hold_order = NULL WHERE owner_id IS NOT NULL"
                 ],
             )
 
-        hashed = get_password_hash(PASSWORD)
-        users = pd.DataFrame(
-            {
-                "id": [str(uuid.uuid4()) for _ in customers],
-                "email": [EMAIL.format(i + 1) for i in range(len(customers))],
-                "full_name": names(len(customers)),
-            }
-        )
-        users["hashed_password"] = hashed
-        users["is_active"] = True
-        users["role"] = "applicant"
-        users["is_superuser"] = False
-        users["created_at"] = pd.Timestamp.now(tz="UTC").isoformat()
-        _copy(
-            cur,
-            "user",
-            list(users.columns),
-            users,
-        )
-        log.info("%s customers", len(users))
-
-        bank = pd.DataFrame(
-            {
-                "account_id": customers + kept,
-                "owner_id": list(users["id"]) + [None] * len(kept),
-                "hold_order": [None] * len(customers) + list(range(1, len(kept) + 1)),
-            }
-        )
-        bank["hold_order"] = bank["hold_order"].astype("Int64")
-        _copy(cur, "bank_account", ["account_id", "owner_id", "hold_order"], bank)
-        log.info("%s accounts", len(bank))
-
-        _exec(cur, [f"DROP INDEX IF EXISTS {name}" for name in TXN_INDEXES])
-        txns = txns.assign(
-            txn_id=txns.index, at=txns["at"].dt.strftime("%Y-%m-%d %H:%M")
-        )
-        cols = ["txn_id", "at", "from_account", "to_account", "amount_paid",
-                "payment_currency", "amount_received", "receiving_currency",
-                "payment_format"]  # fmt: skip
-        for start in range(0, len(txns), 1_000_000):
-            _copy(
-                cur,
-                "bank_transaction",
-                cols,
-                txns[cols].iloc[start : start + 1_000_000],
+            cur.execute(
+                "SELECT b.account_id FROM bank_account b "
+                'JOIN "user" u ON u.id = b.owner_id '
+                "WHERE u.email NOT LIKE 'demo______@example.com' "
+                "ORDER BY b.opened_at ASC NULLS LAST, b.account_id ASC"
             )
-            log.info("transactions: %s", min(start + 1_000_000, len(txns)))
-        _exec(
-            cur,
-            [
-                f"CREATE INDEX {name} ON bank_transaction {on}"
-                for name, on in TXN_INDEXES.items()
+            owned_ids = [r[0] for r in cur.fetchall()]
+            already_ibm = {acc for acc in owned_ids if acc in accounts_set}
+            provisional = [acc for acc in owned_ids if acc not in accounts_set]
+            k_new = len(provisional)
+
+            picked = pick_demo_accounts(df, k_new + SPARE, exclude=already_ibm)
+            bound_new = picked[:k_new]
+            spare = picked[k_new:]
+            for old_id, new_id in zip(provisional, bound_new, strict=True):
+                cur.execute(
+                    "UPDATE bank_account SET account_id = %s, hold_order = NULL WHERE account_id = %s",
+                    (new_id, old_id),
+                )
+
+            used_set = already_ibm | set(picked)
+            background = [a for a in accounts if a not in used_set]
+            onboarded_bound = len(already_ibm) + len(bound_new)
+            log.info(
+                "%s accounts (%s onboarded bound, %s background, %s spare), %s transactions",
+                len(accounts),
+                onboarded_bound,
+                len(background),
+                len(spare),
+                ingested_rows,
+            )
+
+            _update_ingest(
+                conninfo,
+                run_id,
+                stage="normalizing",
+                onboarded_bound=onboarded_bound,
+                background_accounts=len(background),
+                spare_slots=len(spare),
+            )
+
+            if background:
+                hashed = get_password_hash(PASSWORD)
+                users = pd.DataFrame(
+                    {
+                        "id": [str(uuid.uuid4()) for _ in background],
+                        "email": [EMAIL.format(i + 1) for i in range(len(background))],
+                        "full_name": names(len(background)),
+                    }
+                )
+                users["hashed_password"] = hashed
+                users["is_active"] = True
+                users["role"] = "applicant"
+                users["is_superuser"] = False
+                users["created_at"] = BACKGROUND_CREATED_AT
+                _copy(cur, "user", list(users.columns), users)
+                bg_owner_ids: list[str | None] = list(users["id"])
+            else:
+                bg_owner_ids = []
+
+            bank = pd.DataFrame(
+                {
+                    "account_id": background + spare,
+                    "owner_id": bg_owner_ids + [None] * len(spare),
+                    "hold_order": [None] * len(background)
+                    + list(range(1, len(spare) + 1)),
+                }
+            )
+            bank["hold_order"] = bank["hold_order"].astype("Int64")
+            _copy(cur, "bank_account", ["account_id", "owner_id", "hold_order"], bank)
+
+            _update_ingest(conninfo, run_id, stage="loading_transactions")
+            _exec(cur, [f"DROP INDEX IF EXISTS {name}" for name in TXN_INDEXES])
+            txns = txns.assign(
+                txn_id=txns.index, at=txns["at"].dt.strftime("%Y-%m-%d %H:%M")
+            )
+            cols = [
+                "txn_id",
+                "at",
+                "from_account",
+                "to_account",
+                "amount_paid",
+                "payment_currency",
+                "amount_received",
+                "receiving_currency",
+                "payment_format",
             ]
-            + ["ANALYZE bank_transaction", "ANALYZE bank_account", 'ANALYZE "user"'],
+            for start in range(0, len(txns), 1_000_000):
+                _copy(
+                    cur,
+                    "bank_transaction",
+                    cols,
+                    txns[cols].iloc[start : start + 1_000_000],
+                )
+                log.info("transactions: %s", min(start + 1_000_000, len(txns)))
+
+            _update_ingest(conninfo, run_id, stage="indexing")
+            _exec(
+                cur,
+                [
+                    f"CREATE INDEX {name} ON bank_transaction {on}"
+                    for name, on in TXN_INDEXES.items()
+                ]
+                + [
+                    "ANALYZE bank_transaction",
+                    "ANALYZE bank_account",
+                    'ANALYZE "user"',
+                ],
+            )
+            conn.commit()
+
+        duration_ms = round((time.monotonic() - started) * 1000)
+        _update_ingest(
+            conninfo,
+            run_id,
+            status="done",
+            stage="done",
+            duration_ms=duration_ms,
+            finished_at=datetime.now(UTC),
         )
-        conn.commit()
-    log.info("done in %.0f s", time.monotonic() - started)
+        log.info("done in %.0f s", time.monotonic() - started)
+        return {
+            "raw_rows": raw_rows,
+            "ingested_rows": ingested_rows,
+            "tail_dropped": tail_dropped,
+            "total_accounts": len(accounts),
+            "onboarded_bound": onboarded_bound,
+            "background_accounts": len(background),
+            "spare_slots": len(spare),
+            "currencies": currencies,
+            "duration_ms": duration_ms,
+        }
+    except Exception as exc:
+        _update_ingest(
+            conninfo,
+            run_id,
+            status="failed",
+            stage="failed",
+            error=str(exc)[:1000],
+            finished_at=datetime.now(UTC),
+        )
+        raise
 
 
 def main() -> None:
@@ -273,7 +510,7 @@ def main() -> None:
     parser.add_argument("--csv", type=Path, required=True, help="HI-Small_Trans.csv")
     parser.add_argument("--replace", action="store_true", help="empty the bank first")
     args = parser.parse_args()
-    load(args.csv, replace=args.replace)
+    populate_bank(args.csv, replace=args.replace)
 
 
 if __name__ == "__main__":

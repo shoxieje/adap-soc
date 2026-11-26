@@ -23,12 +23,30 @@ from sqlalchemy import func, update
 from sqlmodel import Session, col, select
 
 from app.alert_store import SqlAlertStore, build_transaction_lookup
-from app.models import AlertRow, BusinessClock, DriftReportRow, get_datetime_utc
+from app.core.config import settings
+from app.core.db import engine
+from app.llm import configured_llm
+from app.models import (
+    AlertRow,
+    BankAccount,
+    BankTransaction,
+    BusinessClock,
+    DriftReportRow,
+    InvestigationNoteRow,
+    ReviewCase,
+    User,
+    get_datetime_utc,
+)
 from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore, SqlInvestigationNoteStore
 from app.traces import record_trace
-from ekyc.agent.investigator import InvestigationTools, investigate
-from ekyc.contracts.alert import Alert
+from ekyc.agent.investigator import (
+    TEMPLATE_NOTE_VERSION,
+    InvestigationTools,
+    investigate,
+)
+from ekyc.agent.llm import ObservedLLM
+from ekyc.contracts.alert import Alert, InvestigationNote
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.finance import FinanceWindow
 from ekyc.contracts.thresholds import Thresholds
@@ -340,6 +358,164 @@ def _investigate(
             tools=INVESTIGATION_TOOLS,
         )
         notes.add(note, run_id=run_id)
+
+
+def _alert_context_transactions(
+    session: Session, alert_row: AlertRow
+) -> list[Transaction]:
+    day_start = alert_row.window_start
+    day_end = alert_row.window_end
+    own_rows = session.exec(
+        select(BankTransaction).where(
+            BankTransaction.at >= day_start,
+            BankTransaction.at < day_end,
+            (BankTransaction.from_account == alert_row.account_id)
+            | (BankTransaction.to_account == alert_row.account_id),
+        )
+    ).all()
+    if own_rows:
+        peers = {
+            r.to_account if r.from_account == alert_row.account_id else r.from_account
+            for r in own_rows
+        }
+        accounts = peers | {alert_row.account_id}
+        ctx_rows = session.exec(
+            select(BankTransaction).where(
+                BankTransaction.at >= day_start,
+                BankTransaction.at < day_end,
+                col(BankTransaction.from_account).in_(accounts)
+                | col(BankTransaction.to_account).in_(accounts),
+            )
+        ).all()
+        return [
+            Transaction(
+                txn_id=str(r.txn_id),
+                at=r.at,
+                from_account=r.from_account,
+                to_account=r.to_account,
+                amount_paid=r.amount_paid,
+                payment_currency=r.payment_currency,
+                amount_received=r.amount_received,
+                receiving_currency=r.receiving_currency,
+                payment_format=r.payment_format,
+            )
+            for r in ctx_rows
+        ]
+    return [
+        Transaction(
+            txn_id=str(t["id"]),
+            at=datetime.fromisoformat(t["at"]) if isinstance(t["at"], str) else t["at"],
+            from_account=str(t["from_account"]),
+            to_account=str(t["to_account"]),
+            amount_paid=Decimal(str(t["amount_paid"])),
+            payment_currency=str(t["currency_paid"]),
+            amount_received=Decimal(str(t["amount_received"])),
+            receiving_currency=str(t["currency_received"]),
+            payment_format=str(t["format"]),
+        )
+        for t in alert_row.transactions
+    ]
+
+
+def investigate_alert_with_llm(
+    session: Session, case_id: str
+) -> InvestigationNote | None:
+    """Run the investigator agent with the configured LLM for one alert case and persist the note + trace."""
+    row = session.get(ReviewCase, case_id)
+    if (
+        row is None
+        or row.kind != "transaction_alert"
+        or row.run_id is None
+        or row.alert_id is None
+    ):
+        return None
+    alert_row = session.exec(
+        select(AlertRow).where(
+            AlertRow.run_id == row.run_id, AlertRow.alert_id == row.alert_id
+        )
+    ).one_or_none()
+    if alert_row is None:
+        return None
+
+    run_id = row.run_id
+    alert = alert_row.to_alert()
+    explanation = alert_row.to_explanation()
+    txns = _alert_context_transactions(session, alert_row)
+    as_of = max(alert.window_end, alert.opened_at)
+
+    with (
+        trace_scope(),
+        record_trace("investigator.run", subject_id=case_id) as trace_obs,
+        configured_llm() as llm,
+    ):
+        note, _ = investigate(
+            alert,
+            explanation,
+            txns,
+            as_of,
+            tools=INVESTIGATION_TOOLS,
+            llm=ObservedLLM(llm),
+        )
+        trace_obs.note(
+            outcome="llm"
+            if note.prompt_version != TEMPLATE_NOTE_VERSION
+            else "fallback"
+        )
+    SqlInvestigationNoteStore(session).add(note, run_id=run_id)
+    session.commit()
+    return note
+
+
+def enrich_day_alerts_with_llm(run_id: str, day: date, *, max_alerts: int = 8) -> int:
+    """Run the LLM investigator on a replayed day's alerts: onboarded customers' first, then
+    by score, up to `max_alerts`. An alert that already has an LLM note is skipped, so running
+    the day again adds nothing."""
+    if settings.LLM_PROVIDER == "disabled" or settings.GEMINI_API_KEY is None:
+        return 0
+    day_start = pd.Timestamp(day).to_pydatetime()
+    with Session(engine) as session:
+        onboarded_accounts = set(
+            session.exec(
+                select(BankAccount.account_id)
+                .join(User, col(User.id) == col(BankAccount.owner_id))
+                .where(col(User.email).not_like("demo______@example.com"))
+            ).all()
+        )
+        rows = session.exec(
+            select(ReviewCase.case_id, AlertRow.alert_id, AlertRow.account_id)
+            .join(
+                AlertRow,
+                (col(AlertRow.run_id) == col(ReviewCase.run_id))
+                & (col(AlertRow.alert_id) == col(ReviewCase.alert_id)),
+            )
+            .where(
+                AlertRow.run_id == run_id,
+                AlertRow.window_start == day_start,
+            )
+            .order_by(col(AlertRow.score).desc().nulls_last(), col(ReviewCase.case_id))
+        ).all()
+        llm_noted = set(
+            session.exec(
+                select(InvestigationNoteRow.alert_id).where(
+                    InvestigationNoteRow.run_id == run_id,
+                    InvestigationNoteRow.prompt_version != TEMPLATE_NOTE_VERSION,
+                )
+            ).all()
+        )
+    todo = [(cid, acc) for cid, alert_id, acc in rows if alert_id not in llm_noted]
+    prioritized = [cid for cid, acc in todo if acc in onboarded_accounts]
+    for cid, acc in todo:
+        if len(prioritized) >= max_alerts:
+            break
+        if acc not in onboarded_accounts:
+            prioritized.append(cid)
+
+    done = 0
+    for cid in prioritized:
+        with Session(engine) as session:
+            if investigate_alert_with_llm(session, cid) is not None:
+                done += 1
+    return done
 
 
 def _record_drift(

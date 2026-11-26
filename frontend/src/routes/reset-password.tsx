@@ -104,9 +104,7 @@ function ResetPassword() {
           className="flex flex-col gap-6"
         >
           <div className="flex flex-col gap-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Set a new password
-            </h1>
+            <h1 className="text-2xl font-semibold">Set a new password</h1>
             <p className="text-sm text-muted-foreground">
               At least 8 characters.
             </p>

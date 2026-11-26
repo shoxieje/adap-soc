@@ -17,7 +17,7 @@ from sqlmodel import Session, col, select
 from app.api.deps import ReviewerUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.jobs import advance_day, defer_in_session
-from app.models import AlertRow, BusinessClock
+from app.models import AlertRow, BusinessClock, DriftReportRow
 from app.replay import current_run, start_run
 from ekyc.risk.replay.clock import DayKind, day_kind, next_day
 
@@ -37,6 +37,9 @@ class ReplayDay(BaseModel):
     kind: DayKind
     alerts: int
     check_error_alerts: int
+    txn_count: int = 0
+    score_psi: float | None = None
+    drift_flagged: bool = False
 
 
 class ClockPublic(BaseModel):
@@ -99,6 +102,18 @@ def _clock(session: Session, run: BusinessClock | None) -> ClockPublic:
         .group_by(col(AlertRow.window_start))
     ).all()
     found = {start.date(): (n, errors) for start, n, errors in counts}
+    drift_rows = session.exec(
+        select(
+            DriftReportRow.window_start,
+            DriftReportRow.txn_count,
+            DriftReportRow.score_psi,
+            DriftReportRow.flagged,
+        ).where(DriftReportRow.run_id == run.run_id)
+    ).all()
+    drift_by_day = {
+        start.date(): (int(txns), psi, bool(flagged))
+        for start, txns, psi, flagged in drift_rows
+    }
     played = [] if run.last_day is None else _played_days(run.last_day)
     nxt = next_day(run.last_day)
     return ClockPublic(
@@ -114,10 +129,17 @@ def _clock(session: Session, run: BusinessClock | None) -> ClockPublic:
                 kind=day_kind(d),
                 alerts=found.get(d, (0, 0))[0],
                 check_error_alerts=found.get(d, (0, 0))[1],
+                txn_count=drift_by_day.get(d, (0, None, False))[0],
+                score_psi=drift_by_day.get(d, (0, None, False))[1],
+                drift_flagged=drift_by_day.get(d, (0, None, False))[2],
             )
             for d in played
         ],
     )
+
+
+def read_clock_state(session: Session) -> ClockPublic:
+    return _clock(session, current_run(session))
 
 
 def _played_days(last: date) -> list[date]:

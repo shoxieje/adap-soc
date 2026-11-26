@@ -98,7 +98,7 @@ function State({
   return (
     <div className="flex flex-col gap-4">
       {icon}
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="text-2xl font-semibold">{title}</h1>
       <p className="text-pretty text-muted-foreground">{lede}</p>
     </div>
   )
@@ -244,7 +244,7 @@ function AccountCard({ acc }: { acc: Account }) {
             <span className="text-sm text-muted-foreground">Số dư</span>
             <span
               className={cn(
-                "text-3xl font-semibold tabular-nums tracking-tight",
+                "text-3xl font-semibold tabular-nums",
                 locked && "text-muted-foreground",
               )}
             >

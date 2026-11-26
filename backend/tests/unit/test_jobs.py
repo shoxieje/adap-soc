@@ -13,7 +13,7 @@ import psycopg.types.json
 import pytest
 from procrastinate.exceptions import AlreadyEnqueued
 
-from app import jobs
+from app import jobs, replay
 
 QUEUEING_LOCK_INDEX = "procrastinate_jobs_queueing_lock_idx_v1"
 APP_API_DIR = Path(__file__).resolve().parents[2] / "app" / "api"
@@ -181,3 +181,94 @@ def test_api_routes_never_open_jobs_app_or_call_defer_directly() -> None:
                 ):
                     offenders.append(f"{path.name}:{node.lineno}: jobs_app.open()")
     assert offenders == []
+
+
+class _FakeJobSession:
+    def __init__(self, _engine: Any) -> None:
+        self.committed = False
+
+    def __enter__(self) -> _FakeJobSession:
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        return None
+
+    def commit(self) -> None:
+        self.committed = True
+
+
+@pytest.mark.parametrize("already", [False, True])
+def test_advance_day_queues_the_days_investigation_in_its_own_transaction(
+    monkeypatch: pytest.MonkeyPatch, already: bool
+) -> None:
+    deferred: list[dict[str, Any]] = []
+    sessions: list[_FakeJobSession] = []
+
+    def fake_session(engine: Any) -> _FakeJobSession:
+        s = _FakeJobSession(engine)
+        sessions.append(s)
+        return s
+
+    def fake_defer(session: Any, task: Any, **kw: Any) -> int:
+        assert not session.committed  # inside the replay transaction
+        deferred.append({"task": task, **kw})
+        return 1
+
+    def no_inline_llm(*_: Any, **__: Any) -> None:
+        raise AssertionError("advance_day must not run the investigator itself")
+
+    r = SimpleNamespace(
+        frames=None,
+        history=None,
+        model=None,
+        thresholds=None,
+        fx=None,
+        model_sha256="x",
+        baseline=None,
+    )
+    monkeypatch.setattr(jobs, "_replayer", lambda: r)
+    monkeypatch.setattr(jobs, "Session", fake_session)
+    monkeypatch.setattr(
+        jobs, "advance_to", lambda *_a, **_k: SimpleNamespace(already=already)
+    )
+    monkeypatch.setattr(jobs, "defer_in_session", fake_defer)
+    monkeypatch.setattr(replay, "enrich_day_alerts_with_llm", no_inline_llm)
+
+    jobs.advance_day("replay-1", "2022-09-07")
+
+    assert sessions[0].committed
+    if already:
+        assert deferred == []
+    else:
+        assert deferred == [
+            {
+                "task": jobs.investigate_day,
+                "lock": "inv-day:replay-1:2022-09-07",
+                "queueing_lock": "inv-day:replay-1:2022-09-07",
+                "run_id": "replay-1",
+                "day": "2022-09-07",
+            }
+        ]
+
+
+def test_stalled_jobs_of_a_dead_worker_are_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    stalled = [SimpleNamespace(id=7), SimpleNamespace(id=9)]
+    retried: list[int] = []
+
+    class FakeManager:
+        async def get_stalled_jobs(self, **kw: Any) -> list[Any]:
+            assert kw == {"seconds_since_heartbeat": jobs.STALLED_AFTER_S}
+            return stalled
+
+        async def retry_job(self, job: Any) -> None:
+            retried.append(job.id)
+
+    monkeypatch.setattr(jobs.jobs_app, "job_manager", FakeManager())
+
+    asyncio.run(jobs.retry_stalled_jobs.func(0))
+
+    assert retried == [7, 9]

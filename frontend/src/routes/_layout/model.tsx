@@ -53,9 +53,7 @@ function Stat({
 }) {
   return (
     <div className="flex flex-col gap-1 rounded-lg border p-5">
-      <span className="text-4xl font-semibold tabular-nums tracking-tight">
-        {value}
-      </span>
+      <span className="text-4xl font-semibold tabular-nums">{value}</span>
       <span className="text-sm">{label}</span>
       <span className="text-xs text-muted-foreground">{sub}</span>
     </div>

@@ -12,7 +12,8 @@ import {
 import type {
   AccountSummary,
   AmlAlert,
-  LiveSession,
+  AmlNetwork,
+  Cluster,
   MyApplication,
   MyTransaction,
   QueueItem,
@@ -28,14 +29,11 @@ import {
   queryTraces,
   queryTraceUsers,
   replayDayTrace,
-  spanEnd,
   summarizeTrace,
-  traceAt,
 } from "./trace"
 import {
   appFor,
   appTrace,
-  CHECKS,
   captured,
   decideAlert,
   decideApp,
@@ -214,56 +212,105 @@ function amlAlert(s: MockState, a: MockAlert): AmlAlert {
   }
 }
 
-/** How far back the live page looks: someone who stopped half way drops off after this. */
-const LIVE_WINDOW = 30 * 60_000
+/** The open alerts as clusters, grouped as `app/aml_network.py` groups them. */
+const HUB = 10
 
-function liveSession(s: MockState, a: MockApp): LiveSession {
-  const u = s.users.find((x) => x.id === a.user_id)
-  const full = appTrace(a)
-  const elapsed =
-    a.status === "checking" ? Date.now() - (a.checks_from ?? 0) : Infinity
-  const trace = a.decision ? traceAt(full, elapsed) : []
-  const checks = CHECKS.map(({ name }) => {
-    const span = full.find(
-      (x) =>
-        (x.name === "check.run" && x.attrs.check === name) ||
-        x.name === `check.${name}`,
-    )
-    const result = a.results.find((x) => x.check === name) ?? null
-    const state: LiveSession["checks"][number]["state"] =
-      !a.decision || !span || span.start_ms > elapsed
-        ? "waiting"
-        : spanEnd(span) > elapsed
-          ? "running"
-          : "done"
-    return { check: name, state, result: state === "done" ? result : null }
-  })
-  const step: LiveSession["step"] =
-    a.status === "collecting"
-      ? !a.images.front
-        ? "card_front"
-        : !a.images.back
-          ? "card_back"
-          : "face"
-      : a.status === "checking"
-        ? "checking"
-        : "done"
-  return {
-    id: a.id,
-    name: u?.full_name ?? a.id,
-    step,
-    status: a.status,
-    started_at: iso(a.opened_at),
-    updated_at: iso(a.live_at ?? a.opened_at),
-    images: [
-      { label: "Mặt trước", src: getImage(a.images.front) },
-      { label: "Mặt sau", src: getImage(a.images.back) },
-      { label: "Khuôn mặt", src: getImage(a.images.selfie) },
-    ],
-    checks,
-    outcome: a.status === "checking" || !a.decision ? null : a.decision.outcome,
-    trace,
+function network(s: MockState): AmlNetwork {
+  const open = s.alerts.filter((a) => a.status === "open")
+  const mine = new Set(open.map((a) => a.account))
+  const parent = new Map([...mine].map((id) => [id, id]))
+  const find = (id: string): string => {
+    let x = id
+    while (parent.get(x) !== x) x = parent.get(x) as string
+    return x
   }
+  const union = (x: string, y: string) => {
+    const [a, b] = [find(x), find(y)].sort()
+    parent.set(b, a)
+  }
+  const txnsOf = (a: MockAlert) => s.txns.filter((t) => a.txns.includes(t.id))
+  const touches = new Map<string, Set<string>>()
+  for (const a of open)
+    for (const t of txnsOf(a))
+      for (const other of [t.from, t.to]) {
+        if (!other || other === a.account) continue
+        if (mine.has(other)) union(a.account, other)
+        else
+          touches.set(other, (touches.get(other) ?? new Set()).add(a.account))
+      }
+  // A counterparty more than HUB alert accounts touch joins nobody (see the Python).
+  for (const members of touches.values())
+    if (members.size <= HUB) {
+      const [first, ...rest] = members
+      for (const other of rest) union(first, other)
+    }
+  const groups = new Map<string, MockAlert[]>()
+  for (const a of open)
+    groups.set(find(a.account), [...(groups.get(find(a.account)) ?? []), a])
+  const holder = (id: string) =>
+    s.accounts.find((x) => x.id === id)?.holder ?? id
+  const clusters: Cluster[] = [...groups].map(([root, members]) => {
+    members.sort((a, b) => b.score - a.score)
+    const accounts = new Set(members.map((a) => a.account))
+    const edges = new Map<string, Cluster["edges"][number]>()
+    for (const t of new Set(members.flatMap(txnsOf))) {
+      if (!t.from || !t.to) continue
+      const k = `${t.from}|${t.to}`
+      const e = edges.get(k) ?? {
+        source: t.from,
+        target: t.to,
+        amount_usd: 0,
+        count: 0,
+      }
+      e.amount_usd += t.amount
+      e.count += 1
+      edges.set(k, e)
+    }
+    const ids = new Set([
+      ...accounts,
+      ...[...edges.values()].flatMap((e) => [e.source, e.target]),
+    ])
+    const reasons = new Map<
+      string,
+      { code: string; label: string; count: number }
+    >()
+    for (const a of members)
+      for (const r of a.rules) {
+        const x = reasons.get(r.code) ?? {
+          code: r.code,
+          label: r.label,
+          count: 0,
+        }
+        x.count += 1
+        reasons.set(r.code, x)
+      }
+    return {
+      id: root,
+      score: members[0].score,
+      amount_usd: [...edges.values()].reduce((n, e) => n + e.amount_usd, 0),
+      alerts: members.map((a) => ({
+        case_id: a.id,
+        account_id: a.account,
+        score: a.score,
+        threshold: THRESHOLD,
+        opened_at: iso(a.opened_at),
+        trace_id: `tr-day-${iso(a.opened_at).slice(0, 10)}`,
+      })),
+      nodes: [...ids].sort().map((id) => ({
+        id,
+        holder: holder(id),
+        role: accounts.has(id) ? ("alert" as const) : ("counterparty" as const),
+        score: members.find((a) => a.account === id)?.score ?? null,
+      })),
+      edges: [...edges.values()],
+      reasons: [...reasons.values()].sort((a, b) => b.count - a.count),
+    }
+  })
+  clusters.sort(
+    (a, b) =>
+      (b.score ?? 0) - (a.score ?? 0) || b.alerts.length - a.alerts.length,
+  )
+  return { alerts: open.length, clusters }
 }
 
 /** A photo from the camera, shrunk so the reviewer's tab (another tab, same storage) can show it. */
@@ -426,7 +473,6 @@ const routes: [string, string, Handler][] = [
         const key = `${a.id}-${r.params.side}`
         if (thumb) putImage(key, thumb)
         a.images[r.params.side as "front" | "back"] = key
-        a.live_at = Date.now()
         captured(s, a)
         return { capture_id: `cap-${key}`, kind: `card_${r.params.side}` }
       })
@@ -462,7 +508,6 @@ const routes: [string, string, Handler][] = [
         const key = `${a.id}-selfie`
         if (thumb) putImage(key, thumb)
         a.images.selfie = key
-        a.live_at = Date.now()
         return { capture_id: `cap-${key}`, kind: "liveness" }
       })
     },
@@ -486,7 +531,6 @@ const routes: [string, string, Handler][] = [
           const f = a.fields?.find((x) => x.key === e.key)
           if (f) f.value = e.value.trim()
         }
-        a.live_at = Date.now()
         return myApplication(a)
       }),
   ],
@@ -531,7 +575,6 @@ const routes: [string, string, Handler][] = [
           const url = specimen(`${a.id}-${kind}`, kind, a.fields ?? [])
           if (url) putImage(`${a.id}-${kind}`, url)
         }
-        a.live_at = Date.now()
         submit(s, a, sample)
         return myApplication(a)
       }),
@@ -542,7 +585,6 @@ const routes: [string, string, Handler][] = [
     (r) =>
       mutate((s) => {
         const a = startApp(s, needUser(r))
-        a.live_at = Date.now()
         return myApplication(a)
       }),
   ],
@@ -671,19 +713,6 @@ const routes: [string, string, Handler][] = [
   ],
   [
     "GET",
-    "/api/v1/review/live",
-    (r) => {
-      needStaff(r)
-      const s = world()
-      const since = Date.now() - LIVE_WINDOW
-      return s.apps
-        .filter((a) => (a.live_at ?? 0) >= since)
-        .sort((a, b) => (b.live_at ?? 0) - (a.live_at ?? 0))
-        .map((a) => liveSession(s, a))
-    },
-  ],
-  [
-    "GET",
     "/api/v1/review/cases/:id",
     (r) => {
       needStaff(r)
@@ -742,6 +771,14 @@ const routes: [string, string, Handler][] = [
         decideAlert(s, a, b.action, b.note, u.full_name)
         return amlAlert(s, a)
       }),
+  ],
+  [
+    "GET",
+    "/api/v1/aml/network",
+    (r) => {
+      needStaff(r)
+      return network(world())
+    },
   ],
   [
     "GET",

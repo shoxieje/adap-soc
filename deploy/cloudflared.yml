@@ -1,0 +1,13 @@
+# The named Cloudflare Tunnel `ekyc-demo` (D-013): both public hosts go to the backend, which
+# serves the built frontend; the frontend picks the staff app from the `admin` host (D-037).
+# No secrets here: the credentials JSON stays outside git and is mounted read-only
+# (compose.deploy.yml, CLOUDFLARED_CREDENTIALS in .env).
+tunnel: ekyc-demo
+credentials-file: /etc/cloudflared/credentials.json
+
+ingress:
+  - hostname: ekyc-test.adap.vn
+    service: http://backend:8000
+  - hostname: admin-ekyc-test.adap.vn
+    service: http://backend:8000
+  - service: http_status:404

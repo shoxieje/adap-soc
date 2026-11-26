@@ -14,25 +14,25 @@ function pct(n: number, digits = 1) {
 function Overview() {
   const queue = useQuery({ queryKey: ["queue"], queryFn: getQueue })
   const model = useQuery({ queryKey: ["model"], queryFn: getModel })
-  const open = (queue.data ?? []).filter((q) => q.status === "open")
+  const all = (queue.data ?? []).filter((q) => q.kind === "kyc")
+  const open = all.filter((q) => q.status === "open")
 
   // Open the first waiting case at once, as a mail client opens the top message.
   const first = open[0]
   if (first)
-    return first.kind === "kyc" ? (
+    return (
       <Navigate to="/dashboard/$caseId" params={{ caseId: first.id }} replace />
-    ) : (
-      <Navigate
-        to="/dashboard/alerts/$alertId"
-        params={{ alertId: first.id }}
-        replace
-      />
     )
   if (queue.isPending) return null
 
   return (
     <div className="flex min-h-[60svh] flex-col justify-between gap-10">
-      <p className="text-lg font-medium">Không còn hồ sơ nào chờ</p>
+      <div className="flex flex-col gap-1">
+        <p className="text-lg font-medium">Đã xử lý hết</p>
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {all.length.toLocaleString("vi-VN")} hồ sơ đã có quyết định
+        </p>
+      </div>
       {model.data && (
         <p className="border-t pt-4 text-xs text-muted-foreground">
           Mô hình {model.data.name} {model.data.version} · ngưỡng cảnh báo{" "}

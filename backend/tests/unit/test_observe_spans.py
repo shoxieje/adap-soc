@@ -96,11 +96,17 @@ def test_onboarding_run_nests_planner_steps_and_checks_under_root() -> None:
     root = next(r for r in records if r.parent_id is None)
     assert root.name == "onboarding.run"
     top = [r for r in records if r.parent_id == root.span_id]
-    # Alternates planner.step, check.run, ..., ending with the final finish planner.step
+    # Alternates planner.step, check.run, ..., ending with finish planner.step then policy
     assert top[0].name == "planner.step"
-    assert top[-1].name == "planner.step"
-    assert [r.name for r in top[:-1:2]] == ["planner.step"] * (len(top) // 2)
-    assert [r.name for r in top[1::2]] == ["check.run"] * (len(top) // 2)
+    assert top[-2].name == "planner.step"
+    assert top[-1].name == "policy"
+    graph_steps = top[:-1]
+    assert [r.name for r in graph_steps[:-1:2]] == ["planner.step"] * (
+        len(graph_steps) // 2
+    )
+    assert [r.name for r in graph_steps[1::2]] == ["check.run"] * (
+        len(graph_steps) // 2
+    )
     planner_ids = {r.span_id for r in top if r.name == "planner.step"}
     llm_calls = [r for r in records if r.name == "llm.call"]
     assert len(llm_calls) == len(planner_ids)

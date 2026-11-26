@@ -20,11 +20,11 @@ import { Route as LayoutAccountsRouteImport } from './routes/_layout/accounts'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutDashboardRouteImport } from './routes/_layout/dashboard'
 import { Route as LayoutHomeRouteImport } from './routes/_layout/home'
-import { Route as LayoutLiveRouteImport } from './routes/_layout/live'
 import { Route as LayoutLogRouteImport } from './routes/_layout/log'
 import { Route as LayoutModelRouteImport } from './routes/_layout/model'
 import { Route as LayoutNetworkRouteImport } from './routes/_layout/network'
 import { Route as LayoutOverviewRouteImport } from './routes/_layout/overview'
+import { Route as LayoutPipelineRouteImport } from './routes/_layout/pipeline'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutTransactionsRouteImport } from './routes/_layout/transactions'
 import { Route as LayoutUsersRouteImport } from './routes/_layout/users'
@@ -86,11 +86,6 @@ const LayoutHomeRoute = LayoutHomeRouteImport.update({
   path: '/home',
   getParentRoute: () => LayoutRoute,
 } as any)
-const LayoutLiveRoute = LayoutLiveRouteImport.update({
-  id: '/live',
-  path: '/live',
-  getParentRoute: () => LayoutRoute,
-} as any)
 const LayoutLogRoute = LayoutLogRouteImport.update({
   id: '/log',
   path: '/log',
@@ -109,6 +104,11 @@ const LayoutNetworkRoute = LayoutNetworkRouteImport.update({
 const LayoutOverviewRoute = LayoutOverviewRouteImport.update({
   id: '/overview',
   path: '/overview',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutPipelineRoute = LayoutPipelineRouteImport.update({
+  id: '/pipeline',
+  path: '/pipeline',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
@@ -154,11 +154,11 @@ export interface FileRoutesByFullPath {
   '/admin': typeof LayoutAdminRoute
   '/dashboard': typeof LayoutDashboardRouteWithChildren
   '/home': typeof LayoutHomeRoute
-  '/live': typeof LayoutLiveRoute
   '/log': typeof LayoutLogRoute
   '/model': typeof LayoutModelRoute
   '/network': typeof LayoutNetworkRoute
   '/overview': typeof LayoutOverviewRoute
+  '/pipeline': typeof LayoutPipelineRoute
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
@@ -175,11 +175,11 @@ export interface FileRoutesByTo {
   '/accounts': typeof LayoutAccountsRoute
   '/admin': typeof LayoutAdminRoute
   '/home': typeof LayoutHomeRoute
-  '/live': typeof LayoutLiveRoute
   '/log': typeof LayoutLogRoute
   '/model': typeof LayoutModelRoute
   '/network': typeof LayoutNetworkRoute
   '/overview': typeof LayoutOverviewRoute
+  '/pipeline': typeof LayoutPipelineRoute
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
@@ -200,11 +200,11 @@ export interface FileRoutesById {
   '/_layout/admin': typeof LayoutAdminRoute
   '/_layout/dashboard': typeof LayoutDashboardRouteWithChildren
   '/_layout/home': typeof LayoutHomeRoute
-  '/_layout/live': typeof LayoutLiveRoute
   '/_layout/log': typeof LayoutLogRoute
   '/_layout/model': typeof LayoutModelRoute
   '/_layout/network': typeof LayoutNetworkRoute
   '/_layout/overview': typeof LayoutOverviewRoute
+  '/_layout/pipeline': typeof LayoutPipelineRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/transactions': typeof LayoutTransactionsRoute
   '/_layout/users': typeof LayoutUsersRoute
@@ -226,11 +226,11 @@ export interface FileRouteTypes {
     | '/admin'
     | '/dashboard'
     | '/home'
-    | '/live'
     | '/log'
     | '/model'
     | '/network'
     | '/overview'
+    | '/pipeline'
     | '/settings'
     | '/transactions'
     | '/users'
@@ -247,11 +247,11 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/admin'
     | '/home'
-    | '/live'
     | '/log'
     | '/model'
     | '/network'
     | '/overview'
+    | '/pipeline'
     | '/settings'
     | '/transactions'
     | '/users'
@@ -271,11 +271,11 @@ export interface FileRouteTypes {
     | '/_layout/admin'
     | '/_layout/dashboard'
     | '/_layout/home'
-    | '/_layout/live'
     | '/_layout/log'
     | '/_layout/model'
     | '/_layout/network'
     | '/_layout/overview'
+    | '/_layout/pipeline'
     | '/_layout/settings'
     | '/_layout/transactions'
     | '/_layout/users'
@@ -373,13 +373,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutHomeRouteImport
       parentRoute: typeof LayoutRoute
     }
-    '/_layout/live': {
-      id: '/_layout/live'
-      path: '/live'
-      fullPath: '/live'
-      preLoaderRoute: typeof LayoutLiveRouteImport
-      parentRoute: typeof LayoutRoute
-    }
     '/_layout/log': {
       id: '/_layout/log'
       path: '/log'
@@ -406,6 +399,13 @@ declare module '@tanstack/react-router' {
       path: '/overview'
       fullPath: '/overview'
       preLoaderRoute: typeof LayoutOverviewRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/pipeline': {
+      id: '/_layout/pipeline'
+      path: '/pipeline'
+      fullPath: '/pipeline'
+      preLoaderRoute: typeof LayoutPipelineRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/settings': {
@@ -474,11 +474,11 @@ interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
   LayoutDashboardRoute: typeof LayoutDashboardRouteWithChildren
   LayoutHomeRoute: typeof LayoutHomeRoute
-  LayoutLiveRoute: typeof LayoutLiveRoute
   LayoutLogRoute: typeof LayoutLogRoute
   LayoutModelRoute: typeof LayoutModelRoute
   LayoutNetworkRoute: typeof LayoutNetworkRoute
   LayoutOverviewRoute: typeof LayoutOverviewRoute
+  LayoutPipelineRoute: typeof LayoutPipelineRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutTransactionsRoute: typeof LayoutTransactionsRoute
   LayoutUsersRoute: typeof LayoutUsersRoute
@@ -490,11 +490,11 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
   LayoutDashboardRoute: LayoutDashboardRouteWithChildren,
   LayoutHomeRoute: LayoutHomeRoute,
-  LayoutLiveRoute: LayoutLiveRoute,
   LayoutLogRoute: LayoutLogRoute,
   LayoutModelRoute: LayoutModelRoute,
   LayoutNetworkRoute: LayoutNetworkRoute,
   LayoutOverviewRoute: LayoutOverviewRoute,
+  LayoutPipelineRoute: LayoutPipelineRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutTransactionsRoute: LayoutTransactionsRoute,
   LayoutUsersRoute: LayoutUsersRoute,

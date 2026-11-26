@@ -162,6 +162,151 @@ export type Alert = {
 };
 
 /**
+ * AmlNetwork
+ */
+export type AmlNetwork = {
+    /**
+     * Alerts
+     */
+    alerts: number;
+    /**
+     * Clusters
+     */
+    clusters: Array<Cluster>;
+};
+
+/**
+ * BankIngestDayStat
+ */
+export type BankIngestDayStat = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Rows
+     */
+    rows: number;
+    /**
+     * Part
+     */
+    part: string;
+};
+
+/**
+ * BankIngestPublic
+ */
+export type BankIngestPublic = {
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Stage
+     */
+    stage: string;
+    /**
+     * Source Name
+     */
+    source_name: string;
+    /**
+     * Raw Rows
+     */
+    raw_rows: number;
+    /**
+     * Ingested Rows
+     */
+    ingested_rows: number;
+    /**
+     * Tail Dropped
+     */
+    tail_dropped: number;
+    /**
+     * Total Accounts
+     */
+    total_accounts: number;
+    /**
+     * Onboarded Bound
+     */
+    onboarded_bound: number;
+    /**
+     * Background Accounts
+     */
+    background_accounts: number;
+    /**
+     * Spare Slots
+     */
+    spare_slots: number;
+    /**
+     * Currencies
+     */
+    currencies: number;
+    /**
+     * Fx Version
+     */
+    fx_version: string;
+    /**
+     * Fx Base
+     */
+    fx_base: string;
+    /**
+     * Day Stats
+     */
+    day_stats: Array<BankIngestDayStat>;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number | null;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+};
+
+/**
+ * BankPipelineStats
+ */
+export type BankPipelineStats = {
+    /**
+     * Total Accounts
+     */
+    total_accounts: number;
+    /**
+     * Onboarded Accounts
+     */
+    onboarded_accounts: number;
+    /**
+     * Background Accounts
+     */
+    background_accounts: number;
+    /**
+     * Spare Slots
+     */
+    spare_slots: number;
+    /**
+     * Transactions Count
+     */
+    transactions_count: number;
+    /**
+     * Ingest Job
+     */
+    ingest_job: 'queued' | 'running' | 'failed' | null;
+    latest_ingest: BankIngestPublic | null;
+};
+
+/**
  * Body_captures-upload_card
  */
 export type Body_captures_upload_card = {
@@ -480,6 +625,88 @@ export type ClockPublic = {
 };
 
 /**
+ * Cluster
+ */
+export type Cluster = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Score
+     */
+    score: number | null;
+    /**
+     * Amount Usd
+     */
+    amount_usd: number;
+    /**
+     * Alerts
+     */
+    alerts: Array<ClusterAlert>;
+    /**
+     * Nodes
+     */
+    nodes: Array<NetworkNode>;
+    /**
+     * Edges
+     */
+    edges: Array<NetworkEdge>;
+    /**
+     * Reasons
+     */
+    reasons: Array<ClusterReason>;
+};
+
+/**
+ * ClusterAlert
+ */
+export type ClusterAlert = {
+    /**
+     * Case Id
+     */
+    case_id: string;
+    /**
+     * Account Id
+     */
+    account_id: string;
+    /**
+     * Score
+     */
+    score: number | null;
+    /**
+     * Threshold
+     */
+    threshold: number | null;
+    /**
+     * Opened At
+     */
+    opened_at: string;
+    /**
+     * Trace Id
+     */
+    trace_id: string | null;
+};
+
+/**
+ * ClusterReason
+ */
+export type ClusterReason = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * Decision
  *
  * Produced ONLY by policy/ or a reviewer.
@@ -568,6 +795,76 @@ export type FacetCount = {
 };
 
 /**
+ * FlaggedOnboardedAccount
+ */
+export type FlaggedOnboardedAccount = {
+    /**
+     * Account Id
+     */
+    account_id: string;
+    /**
+     * Holder
+     */
+    holder: string;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Status
+     */
+    status: 'active' | 'locked';
+    /**
+     * Max Score
+     */
+    max_score: number | null;
+    /**
+     * Open Alerts
+     */
+    open_alerts: number;
+    /**
+     * Case Ids
+     */
+    case_ids: Array<string>;
+};
+
+/**
+ * FxRate
+ */
+export type FxRate = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Units Per Usd
+     */
+    units_per_usd: string;
+};
+
+/**
+ * FxSummary
+ */
+export type FxSummary = {
+    /**
+     * Version
+     */
+    version: string;
+    /**
+     * Base
+     */
+    base: string;
+    /**
+     * Currency Count
+     */
+    currency_count: number;
+    /**
+     * Rates
+     */
+    rates: Array<FxRate>;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -575,6 +872,24 @@ export type HTTPValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * InvestigateQueued
+ */
+export type InvestigateQueued = {
+    /**
+     * Case Id
+     */
+    case_id: string;
+    /**
+     * Job Id
+     */
+    job_id: number;
+    /**
+     * Status
+     */
+    status: string;
 };
 
 /**
@@ -675,6 +990,10 @@ export type LiveSession = {
      * Outcome
      */
     outcome?: string | null;
+    /**
+     * Trace Id
+     */
+    trace_id?: string | null;
     /**
      * Checks
      */
@@ -784,6 +1103,50 @@ export type MyTransaction = {
 };
 
 /**
+ * NetworkEdge
+ */
+export type NetworkEdge = {
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Amount Usd
+     */
+    amount_usd: number;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * NetworkNode
+ */
+export type NetworkNode = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Holder
+     */
+    holder: string;
+    /**
+     * Role
+     */
+    role: 'alert' | 'counterparty';
+    /**
+     * Score
+     */
+    score: number | null;
+};
+
+/**
  * NewPassword
  */
 export type NewPassword = {
@@ -795,6 +1158,48 @@ export type NewPassword = {
      * New Password
      */
     new_password: string;
+};
+
+/**
+ * OnboardingPipelineStats
+ */
+export type OnboardingPipelineStats = {
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Submitted
+     */
+    submitted: number;
+    /**
+     * Approved
+     */
+    approved: number;
+    /**
+     * In Review
+     */
+    in_review: number;
+    /**
+     * Retake
+     */
+    retake: number;
+    /**
+     * Open Cases
+     */
+    open_cases: number;
+    /**
+     * Decided Cases
+     */
+    decided_cases: number;
+    /**
+     * Cohort Available
+     */
+    cohort_available: number;
+    /**
+     * Checks Jobs Active
+     */
+    checks_jobs_active: number;
 };
 
 /**
@@ -961,6 +1366,48 @@ export type OverviewTopUser = {
 };
 
 /**
+ * PipelineStatus
+ */
+export type PipelineStatus = {
+    onboarding: OnboardingPipelineStats;
+    bank: BankPipelineStats;
+    replay: ClockPublic;
+    /**
+     * Flagged Onboarded
+     */
+    flagged_onboarded: Array<FlaggedOnboardedAccount>;
+    fx: FxSummary;
+};
+
+/**
+ * PopulateBankIn
+ */
+export type PopulateBankIn = {
+    /**
+     * Replace
+     */
+    replace?: boolean;
+};
+
+/**
+ * PopulateBankOut
+ */
+export type PopulateBankOut = {
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Job Id
+     */
+    job_id: number;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
  * PrivateUserCreate
  */
 export type PrivateUserCreate = {
@@ -1023,6 +1470,18 @@ export type ReplayDay = {
      * Check Error Alerts
      */
     check_error_alerts: number;
+    /**
+     * Txn Count
+     */
+    txn_count?: number;
+    /**
+     * Score Psi
+     */
+    score_psi?: number | null;
+    /**
+     * Drift Flagged
+     */
+    drift_flagged?: boolean;
 };
 
 /**
@@ -1094,6 +1553,34 @@ export type SampleFace = {
      * Frames
      */
     frames: number;
+};
+
+/**
+ * SeedOnboardingIn
+ */
+export type SeedOnboardingIn = {
+    /**
+     * Count
+     */
+    count?: number | null;
+};
+
+/**
+ * SeedOnboardingOut
+ */
+export type SeedOnboardingOut = {
+    /**
+     * Enqueued
+     */
+    enqueued: number;
+    /**
+     * Case Ids
+     */
+    case_ids: Array<string>;
+    /**
+     * Rejected
+     */
+    rejected: Array<string>;
 };
 
 /**
@@ -2344,6 +2831,121 @@ export type replayResetResponses = {
 
 export type replayResetResponse = replayResetResponses[keyof replayResetResponses];
 
+export type pipelineReadPipelineData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/pipeline';
+};
+
+export type pipelineReadPipelineResponses = {
+    /**
+     * Successful Response
+     */
+    200: PipelineStatus;
+};
+
+export type pipelineReadPipelineResponse = pipelineReadPipelineResponses[keyof pipelineReadPipelineResponses];
+
+export type pipelineResetPipelineData = {
+    body?: never;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/pipeline/reset';
+};
+
+export type pipelineResetPipelineErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelineResetPipelineError = pipelineResetPipelineErrors[keyof pipelineResetPipelineErrors];
+
+export type pipelineResetPipelineResponses = {
+    /**
+     * Successful Response
+     */
+    200: PipelineStatus;
+};
+
+export type pipelineResetPipelineResponse = pipelineResetPipelineResponses[keyof pipelineResetPipelineResponses];
+
+export type pipelineSeedOnboardingData = {
+    body: SeedOnboardingIn;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/pipeline/seed-onboarding';
+};
+
+export type pipelineSeedOnboardingErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelineSeedOnboardingError = pipelineSeedOnboardingErrors[keyof pipelineSeedOnboardingErrors];
+
+export type pipelineSeedOnboardingResponses = {
+    /**
+     * Successful Response
+     */
+    200: SeedOnboardingOut;
+};
+
+export type pipelineSeedOnboardingResponse = pipelineSeedOnboardingResponses[keyof pipelineSeedOnboardingResponses];
+
+export type pipelinePopulateBankData = {
+    body: PopulateBankIn;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/pipeline/populate-bank';
+};
+
+export type pipelinePopulateBankErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type pipelinePopulateBankError = pipelinePopulateBankErrors[keyof pipelinePopulateBankErrors];
+
+export type pipelinePopulateBankResponses = {
+    /**
+     * Successful Response
+     */
+    200: PopulateBankOut;
+};
+
+export type pipelinePopulateBankResponse = pipelinePopulateBankResponses[keyof pipelinePopulateBankResponses];
+
 export type casesReadQueueData = {
     body?: never;
     path?: never;
@@ -2519,6 +3121,44 @@ export type casesDecideResponses = {
 };
 
 export type casesDecideResponse = casesDecideResponses[keyof casesDecideResponses];
+
+export type casesInvestigateCaseData = {
+    body?: never;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/v1/cases/{case_id}/investigate';
+};
+
+export type casesInvestigateCaseErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type casesInvestigateCaseError = casesInvestigateCaseErrors[keyof casesInvestigateCaseErrors];
+
+export type casesInvestigateCaseResponses = {
+    /**
+     * Successful Response
+     */
+    200: InvestigateQueued;
+};
+
+export type casesInvestigateCaseResponse = casesInvestigateCaseResponses[keyof casesInvestigateCaseResponses];
 
 export type demoListSamplesData = {
     body?: never;
@@ -2990,6 +3630,22 @@ export type bankReadAccountResponses = {
 };
 
 export type bankReadAccountResponse = bankReadAccountResponses[keyof bankReadAccountResponses];
+
+export type bankReadNetworkData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/aml/network';
+};
+
+export type bankReadNetworkResponses = {
+    /**
+     * Successful Response
+     */
+    200: AmlNetwork;
+};
+
+export type bankReadNetworkResponse = bankReadNetworkResponses[keyof bankReadNetworkResponses];
 
 export type tracesListTracesData = {
     body?: never;

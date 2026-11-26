@@ -71,14 +71,14 @@ export function ago(iso: string, now = Date.now()) {
 
 export const score = (n: number | null) => (n === null ? "–" : n.toFixed(2))
 
-/** 0.0074 → "$0,0074", 12.345 → "$12,35", null → "—" */
-/** "$0,0072 · 2 lượt chưa có giá": the priced sum, and the calls no price covers. */
+/** "$0,000902 · 2 lượt chưa có giá": the priced sum, and the calls no price covers. */
 export const cost = (n: number | null | undefined, unpriced?: number) =>
   unpriced ? `${usd(n)} · ${unpriced} lượt chưa có giá` : usd(n)
 
+/** LLM cost: 0.000236 → "$0,000236", 12.345 → "$12,35", null → "—" */
 export const usd = (n: number | null | undefined) => {
   if (n === null || n === undefined) return "—"
-  const d = Math.abs(n) < 1 ? 4 : 2
+  const d = Math.abs(n) < 1 ? 6 : 2
   return `$${n.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d })}`
 }
 

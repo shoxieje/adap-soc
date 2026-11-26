@@ -171,9 +171,7 @@ function AccountPanel({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h2 className="text-xl font-semibold tracking-tight">
-          {detail.data.account.holder}
-        </h2>
+        <h2 className="text-xl font-semibold">{detail.data.account.holder}</h2>
         <p className="tabular-nums text-sm text-muted-foreground">
           {accountNumber(detail.data.account.number)}
         </p>

@@ -11,11 +11,11 @@ type StaffRoute =
   | "/log"
   | "/users"
   | "/dashboard"
-  | "/live"
   | "/accounts"
   | "/transactions"
   | "/network"
   | "/model"
+  | "/pipeline"
   | "/admin"
 
 interface NavGroup {
@@ -37,21 +37,16 @@ export function Sidebar() {
     {
       label: "Xử lý",
       items: [
-        { to: "/dashboard", label: "Hàng chờ" },
-        { to: "/live", label: "Trực tiếp" },
+        { to: "/dashboard", label: "Mở tài khoản" },
+        { to: "/network", label: "Rửa tiền" },
       ],
     },
     {
       label: "Dữ liệu",
       items: [
         { to: "/accounts", label: "Tài khoản" },
-        // Transactions and the network have no API yet: mock only.
-        ...(MOCK
-          ? ([
-              { to: "/transactions", label: "Giao dịch" },
-              { to: "/network", label: "Mạng lưới" },
-            ] as const)
-          : []),
+        // Transactions have no API yet: mock only.
+        ...(MOCK ? [{ to: "/transactions", label: "Giao dịch" } as const] : []),
       ],
     },
     {
@@ -59,7 +54,10 @@ export function Sidebar() {
       items: [
         { to: "/model", label: "Mô hình" },
         ...(isAdmin(user)
-          ? [{ to: "/admin", label: "Nhân viên" } as const]
+          ? ([
+              { to: "/pipeline", label: "Vận hành" },
+              { to: "/admin", label: "Nhân viên" },
+            ] as const)
           : []),
       ],
     },

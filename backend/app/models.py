@@ -648,8 +648,11 @@ class DriftReportRow(SQLModel, table=True):
 
 class BankAccount(SQLModel, table=True):
     """One account of the bank: an IBM AML HI-Small account (`<bank>/<account>`, the id the
-    replay and the alerts use), held by one customer. An account with a `hold_order` is kept for
-    someone who passes onboarding live: each approval takes the lowest free one (`app.bank`)."""
+    replay and the alerts use), held by one customer. A spare account (no owner, a
+    `hold_order`) waits for someone who passes onboarding live: each approval takes the lowest
+    free one and clears its `hold_order`. With no spare left, the approval opens a provisional
+    `ONB/...` account, which the next bank load binds to a dataset account (`app.bank`,
+    `app.demo_bank`)."""
 
     __tablename__ = "bank_account"
 
@@ -681,6 +684,39 @@ class BankTransaction(SQLModel, table=True):
     amount_received: Decimal = Field(sa_column=Column(Numeric(24, 6), nullable=False))
     receiving_currency: str = Field(max_length=32)
     payment_format: str = Field(max_length=32)
+
+
+class BankIngestRun(SQLModel, table=True):
+    """Progress and normalization summary for one `demo_bank` ingest job."""
+
+    __tablename__ = "bank_ingest_run"
+
+    run_id: str = Field(primary_key=True, max_length=64)
+    status: str = Field(max_length=16)  # queued | running | done | failed
+    stage: str = Field(
+        max_length=32
+    )  # queued | reading_csv | binding_accounts | normalizing | loading_transactions | indexing | done | failed
+    source_name: str = Field(max_length=128)
+    raw_rows: int = 0
+    ingested_rows: int = 0
+    tail_dropped: int = 0
+    total_accounts: int = 0
+    onboarded_bound: int = 0
+    background_accounts: int = 0
+    spare_slots: int = 0
+    currencies: int = 0
+    fx_version: str = Field(default="fx_v1", max_length=32)
+    fx_base: str = Field(default="USD", max_length=16)
+    day_stats: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    duration_ms: int | None = None
+    error: str | None = Field(default=None, max_length=1024)
+    started_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    finished_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
 
 # ---- Traced runs and spans (Langfuse-style local traces) ---------------------------------
