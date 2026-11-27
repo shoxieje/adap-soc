@@ -167,6 +167,8 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-disabled}
       LLM_MODEL: ${LLM_MODEL:-gemini-3.1-flash-lite}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      EKYC_INFERENCE_BACKEND: ${EKYC_INFERENCE_BACKEND:-local}
+      TRITON_GRPC_URL: ${TRITON_GRPC_URL:-host.docker.internal:8001}
     volumes:
       - ./data/weights:/app/data/weights:ro
       # the encrypted image store the api writes captures to

@@ -1,0 +1,46 @@
+name: "rules"
+backend: "python"
+max_batch_size: 0
+
+input [
+  {
+    name: "fields_json"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  },
+  {
+    name: "as_of"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  }
+]
+
+output [
+  {
+    name: "status"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  },
+  {
+    name: "score"
+    data_type: TYPE_FP32
+    dims: [ 1 ]
+  },
+  {
+    name: "reasons_json"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  },
+  {
+    name: "evidence_json"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  }
+]
+
+instance_group [
+  {
+    count: 1
+    kind: KIND_CPU
+  }
+]

@@ -19,6 +19,7 @@ from ekyc.checks.base import Check, check_result
 from ekyc.checks.document.ocr import CardFieldSink, card_field_sink_scope
 from ekyc.checks.person.duplicate import FaceIndex, face_index_scope
 from ekyc.checks.registry import ONBOARDING_CHECKS
+from ekyc.checks.triton_client import build_triton_checks, inference_backend
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.thresholds import CheckThreshold, Thresholds
@@ -119,6 +120,8 @@ def run_onboarding(
         count_attempts, th.retry_budgets.attempts_per_id_number_24h
     )
     checks: dict[str, Check] = {**ONBOARDING_CHECKS, attempts.name: attempts}
+    if inference_backend() == "triton":
+        checks.update(build_triton_checks(th, card_field_sink=card_field_sink))
 
     @cache
     def fields() -> Mapping[str, str]:

@@ -1,0 +1,93 @@
+name: "ekyc_pipeline"
+backend: "python"
+max_batch_size: 0
+
+input [
+  {
+    name: "card_front"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  },
+  {
+    name: "card_back"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+    optional: true
+  },
+  {
+    name: "still_image"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+    optional: true
+  },
+  {
+    name: "liveness_frames"
+    data_type: TYPE_STRING
+    dims: [ -1 ]
+    optional: true
+  },
+  {
+    name: "liveness_t_ms"
+    data_type: TYPE_INT64
+    dims: [ -1 ]
+    optional: true
+  },
+  {
+    name: "challenge_json"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+    optional: true
+  },
+  {
+    name: "as_of"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+    optional: true
+  },
+  {
+    name: "thresholds_json"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+    optional: true
+  }
+]
+
+output [
+  {
+    name: "early_exit"
+    data_type: TYPE_BOOL
+    dims: [ 1 ]
+  },
+  {
+    name: "models_invoked_json"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  },
+  {
+    name: "results_json"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  },
+  {
+    name: "ocr_fields_json"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  },
+  {
+    name: "still_embedding"
+    data_type: TYPE_FP32
+    dims: [ 512 ]
+  },
+  {
+    name: "has_still_embedding"
+    data_type: TYPE_BOOL
+    dims: [ 1 ]
+  }
+]
+
+instance_group [
+  {
+    count: 1
+    kind: KIND_CPU
+  }
+]

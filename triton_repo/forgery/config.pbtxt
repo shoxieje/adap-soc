@@ -1,0 +1,24 @@
+name: "forgery"
+platform: "onnxruntime_onnx"
+max_batch_size: 4
+
+input [
+  {
+    name: "card"
+    data_type: TYPE_FP32
+    dims: [ 3, 480, 768 ]
+  }
+]
+
+output [
+  {
+    name: "probs"
+    data_type: TYPE_FP32
+    dims: [ 3 ]
+  }
+]
+
+dynamic_batching {
+  preferred_batch_size: [ 2 ]
+  max_queue_delay_microseconds: 5000
+}

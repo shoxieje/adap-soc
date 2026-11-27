@@ -1,0 +1,5 @@
+FROM nvcr.io/nvidia/tritonserver:24.08-py3
+
+# Preserve Triton's built-in NumPy ABI while adding OpenCV & Pillow for Python/BLS backends.
+RUN NUMPY_VER=$(python3 -c "import numpy; print(numpy.__version__)") && \
+    pip install --no-cache-dir "numpy==${NUMPY_VER}" "opencv-python-headless<4.12" "pillow>=10,<12"

@@ -1,0 +1,63 @@
+name: "quality"
+backend: "python"
+max_batch_size: 0
+
+input [
+  {
+    name: "image_front"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  },
+  {
+    name: "image_back"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+    optional: true
+  },
+  {
+    name: "threshold"
+    data_type: TYPE_FP32
+    dims: [ 1 ]
+    optional: true
+  }
+]
+
+output [
+  {
+    name: "score"
+    data_type: TYPE_FP32
+    dims: [ 1 ]
+  },
+  {
+    name: "passed"
+    data_type: TYPE_BOOL
+    dims: [ 1 ]
+  },
+  {
+    name: "quad_front"
+    data_type: TYPE_FP64
+    dims: [ 4, 2 ]
+  },
+  {
+    name: "quad_back"
+    data_type: TYPE_FP64
+    dims: [ 4, 2 ]
+  },
+  {
+    name: "reasons_json"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  },
+  {
+    name: "evidence_json"
+    data_type: TYPE_STRING
+    dims: [ 1 ]
+  }
+]
+
+instance_group [
+  {
+    count: 1
+    kind: KIND_CPU
+  }
+]
