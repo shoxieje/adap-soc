@@ -14,7 +14,6 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-import onnxruntime as ort
 from PIL import Image
 
 from ekyc.checks.base import (
@@ -33,7 +32,7 @@ from ekyc.checks.document.forgery_features import (
     straighten,
 )
 from ekyc.checks.images import load_image
-from ekyc.checks.person.faces import onnx_session
+from ekyc.checks.person.faces import OnnxSession, onnx_session
 from ekyc.checks.pinned import PinnedModel
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
@@ -41,9 +40,7 @@ from ekyc.storage.captures import load_card
 from ekyc.storage.store import ImageStore, StoreError, open_store
 from ekyc.timing import Timer
 
-FRG_MODEL: PinnedModel[ort.InferenceSession] = PinnedModel.from_registry(
-    "FRG-1", onnx_session
-)
+FRG_MODEL: PinnedModel[OnnxSession] = PinnedModel.from_registry("FRG-1", onnx_session)
 
 
 class Forgery(ScoredCheck):
@@ -52,7 +49,7 @@ class Forgery(ScoredCheck):
 
     def __init__(
         self,
-        model: PinnedModel[ort.InferenceSession] = FRG_MODEL,
+        model: PinnedModel[OnnxSession] = FRG_MODEL,
         store: Callable[[], ImageStore] = open_store,
     ) -> None:
         self._model = model

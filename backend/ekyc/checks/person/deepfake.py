@@ -14,12 +14,11 @@ D-016 (L1 reports AUC only).
 from collections.abc import Callable
 
 import numpy as np
-import onnxruntime as ort
 from PIL import Image
 
 from ekyc.checks.base import CheckFailure, Score, ScoredCheck
 from ekyc.checks.images import load_image
-from ekyc.checks.person.faces import onnx_session
+from ekyc.checks.person.faces import OnnxSession, onnx_session
 from ekyc.checks.person.liveness import pick_frames
 from ekyc.checks.pinned import PinnedModel
 from ekyc.contracts.check import CheckInput
@@ -50,7 +49,7 @@ class Deepfake(ScoredCheck):
 
     def __init__(
         self,
-        model: PinnedModel[ort.InferenceSession] = COMMUNITY_FORENSICS,
+        model: PinnedModel[OnnxSession] = COMMUNITY_FORENSICS,
         store: Callable[[], ImageStore] = open_store,
     ) -> None:
         self._model = model

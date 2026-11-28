@@ -12,10 +12,9 @@ Both models read a crop of 2.7 times the face box (Silent-Face's geometry):
 from typing import Protocol
 
 import numpy as np
-import onnxruntime as ort
 from PIL import Image
 
-from ekyc.checks.person.faces import Face, onnx_session
+from ekyc.checks.person.faces import Face, OnnxSession, onnx_session
 from ekyc.checks.pinned import PinnedModel
 from ekyc.timing import Timer
 
@@ -57,7 +56,7 @@ LIVE1 = PinnedModel.from_registry("LIVE-1", onnx_session)
 
 
 class MiniFASNet:
-    def __init__(self, model: PinnedModel[ort.InferenceSession] = MINIFASNET) -> None:
+    def __init__(self, model: PinnedModel[OnnxSession] = MINIFASNET) -> None:
         self._model = model
 
     @property
@@ -76,7 +75,7 @@ class MiniFASNet:
 
 
 class Live1:
-    def __init__(self, model: PinnedModel[ort.InferenceSession] = LIVE1) -> None:
+    def __init__(self, model: PinnedModel[OnnxSession] = LIVE1) -> None:
         self._model = model
 
     @property

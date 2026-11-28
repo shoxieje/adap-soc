@@ -2,7 +2,7 @@
 
 The models are InsightFace `buffalo_l` (architecture §4): SCRFD `det_10g` finds faces and their
 five landmarks, ArcFace `w600k_r50` embeds a face aligned on those landmarks. Both run on
-onnxruntime, pinned by SHA-256 (D-038); `data/download/face_models.py` fetches them.
+onnxruntime (or on Triton, `ekyc.checks.triton`), pinned by SHA-256 (D-038); `data/download/face_models.py` fetches them.
 
 The checks take a `FaceEngine`, so unit tests can pass a fake one and run without weights.
 """
@@ -17,6 +17,7 @@ import onnxruntime as ort
 from PIL import Image
 
 from ekyc.checks.pinned import PinnedModel
+from ekyc.checks.triton import TritonSession, inference_backend
 from ekyc.timing import Timer
 
 # Landmark order from SCRFD, in image coordinates: the eye on the image's left, the eye on the
@@ -88,8 +89,15 @@ class FaceEngine(Protocol):
         ...
 
 
-def onnx_session(path: Path) -> ort.InferenceSession:
-    """CPU, a fixed thread count (D-038), no graph from anywhere but the pinned file."""
+# What a check's PinnedModel holds: an in-process session or the same model on Triton.
+type OnnxSession = ort.InferenceSession | TritonSession
+
+
+def onnx_session(path: Path) -> OnnxSession:
+    """CPU, a fixed thread count (D-038), no graph from anywhere but the pinned file. With
+    EKYC_INFERENCE_BACKEND=triton, the same file served by Triton (`ekyc.checks.triton`)."""
+    if inference_backend() == "triton":
+        return TritonSession.for_file(path)
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = 4
     opts.inter_op_num_threads = 1
@@ -193,8 +201,8 @@ class InsightFace:
 
     def __init__(
         self,
-        detector: PinnedModel[ort.InferenceSession] = DETECTOR,
-        embedder: PinnedModel[ort.InferenceSession] = EMBEDDER,
+        detector: PinnedModel[OnnxSession] = DETECTOR,
+        embedder: PinnedModel[OnnxSession] = EMBEDDER,
         input_size: int = 640,
         min_score: float = 0.5,  # InsightFace's default
         nms_iou: float = 0.4,

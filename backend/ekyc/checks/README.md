@@ -35,3 +35,17 @@ the `cfg` it is given, never from a hard-coded number.
 | `attempts/` | #10 attempt pattern | M2 |
 
 `registry.py` holds the default order (the fallback order, baseline B3).
+
+**Where the models run.** `onnx_session` (`person/faces.py`) loads every pinned ONNX model of
+#2, #4, #5, #6, #7 and #9. `EKYC_INFERENCE_BACKEND=local` (the default) runs it with onnxruntime
+in the worker; `triton` sends the same tensors to NVIDIA Triton (`triton.py`, D-053), and the
+check's own code does everything else, so both give the same results (`scripts/triton_parity.py`).
+The Triton model is named after the pinned file's SHA-256: a worker pinned to another run gets
+`TRITON_MODEL_MISSING`, a server that is down or past the 10 s call timeout
+`TRITON_UNAVAILABLE`; both are `error`, never a pass. To run it:
+
+```bash
+cd backend && uv run --with onnx python ../scripts/prepare_triton_models.py  # data/generated/triton/
+docker compose --profile triton up -d triton                                  # rebuild after a re-pin
+EKYC_INFERENCE_BACKEND=triton docker compose up -d worker-checks
+```

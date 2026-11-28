@@ -223,7 +223,7 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
 ## 8. Deployment & non-functional
 | Concern | Target |
 |---|---|
-| Deploy | One host, the Lead's machine (CPU serving, all models loaded at once, estimated at a few GB; D-013), Docker Compose, public HTTPS URL through a named Cloudflare Tunnel, deployed in W5 for the rehearsal and the demo; until then the same compose stack runs locally. Memory smoke test with all real models loaded at C2 (W3); load test in W5 |
+| Deploy | One host, the Lead's machine (CPU serving, all models loaded at once, estimated at a few GB; D-013; the ONNX models can run on Triton instead of in `worker-checks`, the `triton` compose profile, D-053), Docker Compose, public HTTPS URL through a named Cloudflare Tunnel, deployed in W5 for the rehearsal and the demo; until then the same compose stack runs locally. Memory smoke test with all real models loaded at C2 (W3); load test in W5 |
 | Nightly evals | Run on the host (cron) against `main`, not on hosted CI runners: the models and datasets are too large for them |
 | Environments | `local` (compose) until W5; `prod-demo` (the host) from W5, deployed by the manual workflow. |
 | Retries | Every write is idempotent (D-039): a route that changes state takes an `Idempotency-Key` and runs through `app.api.idempotency.once()`; the browser sends it through `sendOnce()`, which retries a lost answer with the same key. A retry replays the first answer and never does the work twice. `tests/safety/test_idempotent_writes.py` fails on a write route without the key |

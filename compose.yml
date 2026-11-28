@@ -173,10 +173,29 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-disabled}
       LLM_MODEL: ${LLM_MODEL:-gemini-3.1-flash-lite}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      EKYC_INFERENCE_BACKEND: ${EKYC_INFERENCE_BACKEND:-local}
+      TRITON_GRPC_URL: triton:8001
     volumes:
       - ./data/weights:/app/data/weights:ro
       # the encrypted image store the api writes captures to
       - app-image-store:/app/data/store
+
+  # Optional: the pinned ONNX models served by Triton instead of in the worker
+  # (EKYC_INFERENCE_BACKEND=triton; ekyc/checks/triton.py). Started only with
+  # `--profile triton`, after `scripts/prepare_triton_models.py` has built the repository.
+  triton:
+    image: nvcr.io/nvidia/tritonserver:24.08-py3
+    profiles: [triton]
+    restart: always
+    command: ["tritonserver", "--model-repository=/models", "--exit-on-error=true"]
+    volumes:
+      - ./data/generated/triton:/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/v2/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
 volumes:
   app-db-data:
