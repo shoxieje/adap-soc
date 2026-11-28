@@ -31,6 +31,11 @@ services:
     ports:
       - "8080:8080"
 
+  # gRPC only: the host's 8000 is the backend
+  triton:
+    ports:
+      - "8001:8001"
+
   backend:
     ports:
       - "8000:8000"

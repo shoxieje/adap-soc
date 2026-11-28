@@ -26,7 +26,6 @@ from typing import Any, Protocol
 
 import cv2
 import numpy as np
-import onnxruntime as ort
 from PIL import Image
 
 from ekyc.checks.base import (
@@ -40,7 +39,7 @@ from ekyc.checks.document.card_detect import detect_card
 from ekyc.checks.document.forgery_features import Quad
 from ekyc.checks.document.rules import parse_date
 from ekyc.checks.images import load_image
-from ekyc.checks.person.faces import onnx_session
+from ekyc.checks.person.faces import OnnxSession, onnx_session
 from ekyc.checks.pinned import PinnedModel
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
@@ -72,10 +71,10 @@ _REC_W_STRIDE = 4
 _REC_W_MIN = 32
 _REC_W_MAX = 1600
 
-OCR_DET_MODEL: PinnedModel[ort.InferenceSession] = PinnedModel.from_registry(
+OCR_DET_MODEL: PinnedModel[OnnxSession] = PinnedModel.from_registry(
     "ocr-1", onnx_session, filename="det.onnx"
 )
-OCR_REC_MODEL: PinnedModel[ort.InferenceSession] = PinnedModel.from_registry(
+OCR_REC_MODEL: PinnedModel[OnnxSession] = PinnedModel.from_registry(
     "ocr-1", onnx_session, filename="viesvtr_v7.onnx"
 )
 
@@ -309,8 +308,8 @@ class OnnxOCREngine:
 
     def __init__(
         self,
-        det_model: PinnedModel[ort.InferenceSession] = OCR_DET_MODEL,
-        rec_model: PinnedModel[ort.InferenceSession] = OCR_REC_MODEL,
+        det_model: PinnedModel[OnnxSession] = OCR_DET_MODEL,
+        rec_model: PinnedModel[OnnxSession] = OCR_REC_MODEL,
     ) -> None:
         self._det = det_model
         self._rec = rec_model

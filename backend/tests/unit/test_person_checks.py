@@ -35,6 +35,7 @@ from ekyc.checks.person.faces import (
     align,
     decode_scrfd,
     head_pose,
+    onnx_session,
     similarity_transform,
 )
 from ekyc.checks.person.liveness import Liveness, pick_frames
@@ -518,7 +519,7 @@ def test_face_match_untuned_reports_its_score_as_error(scene: Scene) -> None:
 
 def test_a_missing_model_is_error_never_a_pass(scene: Scene, tmp_path: Path) -> None:
     missing = PinnedModel(
-        "insightface", "buffalo_l", "x.onnx", "0" * 64, Path, root=tmp_path
+        "insightface", "buffalo_l", "x.onnx", "0" * 64, onnx_session, root=tmp_path
     )
     check = FaceMatch(engine=InsightFace(missing, missing), store=lambda: scene.store)
     refs = inp(

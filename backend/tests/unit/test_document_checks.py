@@ -29,6 +29,7 @@ from ekyc.checks.document.ocr import (
     decode_ctc_greedy,
 )
 from ekyc.checks.document.quality import QualityGate
+from ekyc.checks.person.faces import onnx_session
 from ekyc.checks.pinned import PinnedModel
 from ekyc.contracts.capture import CardCapture
 from ekyc.contracts.check import CheckInput
@@ -417,10 +418,10 @@ def test_ocr_check_grey_zone_missing_fields_and_pinned_failures(
 
     # Missing model weights -> MODEL_MISSING (never a pass)
     missing_det = PinnedModel(
-        "ocr-1", "r", "det.onnx", "0" * 64, lambda p: p, root=tmp_path
+        "ocr-1", "r", "det.onnx", "0" * 64, onnx_session, root=tmp_path
     )
     missing_rec = PinnedModel(
-        "ocr-1", "r", "rec.onnx", "0" * 64, lambda p: p, root=tmp_path
+        "ocr-1", "r", "rec.onnx", "0" * 64, onnx_session, root=tmp_path
     )
     res_missing = OCRCheck(
         engine=OnnxOCREngine(missing_det, missing_rec),
@@ -523,7 +524,7 @@ def test_forgery_scoring_dual_side_and_strict_cfg_reasons(
 def test_forgery_pinned_model_failure_modes(store: ImageStore, tmp_path: Path) -> None:
     cid = _store_card(store, _synthetic_card())
     missing = PinnedModel(
-        "FRG-1", "r03", "model.onnx", "0" * 64, lambda p: p, root=tmp_path
+        "FRG-1", "r03", "model.onnx", "0" * 64, onnx_session, root=tmp_path
     )
     r_miss = Forgery(model=missing, store=lambda: store).run(
         CheckInput(subject_id="f-m", as_of=AS_OF, refs={"card_front": cid}), FRG_CFG
