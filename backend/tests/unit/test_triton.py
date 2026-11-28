@@ -21,7 +21,7 @@ from ekyc.io import file_sha256
 
 META = {
     "inputs": [{"name": "input.1"}],
-    "outputs": [{"name": "448"}, {"name": "451"}],  # the model's order, not sorted
+    "outputs": [{"name": "451"}, {"name": "448"}],  # the model's order, not sorted
 }
 
 
@@ -34,19 +34,23 @@ class FakeResult:
 
 
 class FakeClient:
-    def __init__(self, error: InferenceServerException | None = None) -> None:
-        self.error = error
+    """`error` is raised by the call named in `on` (metadata, infer)."""
+
+    def __init__(
+        self, error: InferenceServerException | None = None, on: str = "metadata"
+    ) -> None:
+        self.error, self.on = error, on
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
     def get_model_metadata(self, name: str, **kw: Any) -> dict[str, Any]:
         self.calls.append(("metadata", {"name": name, **kw}))
-        if self.error is not None:
+        if self.error is not None and self.on == "metadata":
             raise self.error
         return META
 
     def infer(self, name: str, inputs: list[Any], **kw: Any) -> FakeResult:
         self.calls.append(("infer", {"name": name, "inputs": inputs, **kw}))
-        if self.error is not None:
+        if self.error is not None and self.on == "infer":
             raise self.error
         return FakeResult({"448": np.zeros((3, 1)), "451": np.ones((3, 4))})
 
@@ -67,7 +71,10 @@ def test_run_sends_the_feeds_and_returns_outputs_in_the_models_order() -> None:
 
     out = session.run(None, {"input.1": blob})
 
-    assert [o.shape for o in out] == [(3, 1), (3, 4)]  # 448 then 451
+    assert [o.shape for o in out] == [
+        (3, 4),
+        (3, 1),
+    ]  # 451 then 448, as the model lists
     kind, call = client.calls[-1]
     assert kind == "infer" and call["name"] == "m"
     (sent,) = call["inputs"]
@@ -76,7 +83,7 @@ def test_run_sends_the_feeds_and_returns_outputs_in_the_models_order() -> None:
         [1, 3, 320, 320],
         "FP32",
     )
-    assert [o.name() for o in call["outputs"]] == ["448", "451"]
+    assert [o.name() for o in call["outputs"]] == ["451", "448"]
 
 
 def test_every_call_has_the_timeout() -> None:
@@ -116,12 +123,15 @@ def test_run_without_get_inputs_first_still_reads_the_outputs() -> None:
         ),
     ],
 )
+@pytest.mark.parametrize("on", ["metadata", "infer"])
 def test_a_server_failure_is_a_check_failure(
-    error: InferenceServerException, code: str
+    error: InferenceServerException, code: str, on: str
 ) -> None:
+    client = FakeClient(error, on=on)
     with pytest.raises(CheckFailure) as e:
-        TritonSession("m", FakeClient(error)).run(None, {"x": np.zeros(1)})
+        TritonSession("m", client).run(None, {"x": np.zeros(1)})
     assert e.value.code == code
+    assert client.calls[-1][0] == on  # the failure came from that call
 
 
 def test_metadata_is_asked_again_after_a_failure() -> None:

@@ -169,23 +169,28 @@ def run(out: Path) -> None:
             },
         }
         print(f"{sample:12} {cases[sample]['outcome']}", file=sys.stderr)
-    out.write_text(json.dumps({"backend": inference_backend(), "cases": cases}, indent=1))
+    out.write_text(
+        json.dumps({"backend": inference_backend(), "cases": cases}, indent=1)
+    )
 
 
 def compare(a_path: Path, b_path: Path, atol: float) -> int:
     a, b = json.loads(a_path.read_text()), json.loads(b_path.read_text())
+    if a["backend"] == b["backend"]:
+        sys.exit(f"both runs are on {a['backend']}: compare one run per backend")
     diffs: list[str] = []
+    for sample in sorted(a["cases"].keys() ^ b["cases"].keys()):
+        diffs.append(f"{sample}: in one run only")
     gaps: dict[str, float] = {}
     latency: dict[str, dict[str, list[int]]] = {}
-    for sample, ca in a["cases"].items():
-        cb = b["cases"][sample]
+    for sample in a["cases"].keys() & b["cases"].keys():
+        ca, cb = a["cases"][sample], b["cases"][sample]
         if ca["outcome"] != cb["outcome"]:
             diffs.append(f"{sample}: outcome {ca['outcome']} != {cb['outcome']}")
-        for name, ra in ca["checks"].items():
-            rb = cb["checks"].get(name)
-            if rb is None:
-                diffs.append(f"{sample} {name}: missing on {b['backend']}")
-                continue
+        for name in sorted(ca["checks"].keys() ^ cb["checks"].keys()):
+            diffs.append(f"{sample} {name}: ran on one backend only")
+        for name in ca["checks"].keys() & cb["checks"].keys():
+            ra, rb = ca["checks"][name], cb["checks"][name]
             for key in ("status", "reasons", "model_version"):
                 if ra[key] != rb[key]:
                     diffs.append(f"{sample} {name}: {key} {ra[key]} != {rb[key]}")
@@ -195,14 +200,25 @@ def compare(a_path: Path, b_path: Path, atol: float) -> int:
                 gap = abs(ra["score"] - rb["score"])
                 gaps[name] = max(gaps.get(name, 0.0), gap)
                 if gap > atol:
-                    diffs.append(f"{sample} {name}: score {ra['score']} vs {rb['score']}")
+                    diffs.append(
+                        f"{sample} {name}: score {ra['score']} vs {rb['score']}"
+                    )
             for side, r in ((a["backend"], ra), (b["backend"], rb)):
-                latency.setdefault(name, {}).setdefault(side, []).append(r["latency_ms"])
+                latency.setdefault(name, {}).setdefault(side, []).append(
+                    r["latency_ms"]
+                )
     print(f"{len(a['cases'])} cases, {a['backend']} vs {b['backend']}\n")
-    print(f"{'check':16} {'max |Δscore|':>13} {a['backend'] + ' p50':>12} {b['backend'] + ' p50':>12}")
+    print(
+        f"{'check':16} {'max |Δscore|':>13} {a['backend'] + ' p50':>12} {b['backend'] + ' p50':>12}"
+    )
     for name, sides in latency.items():
-        p50 = [statistics.median(sides[s][1:] or sides[s]) for s in (a["backend"], b["backend"])]
-        print(f"{name:16} {gaps.get(name, 0.0):13.2e} {p50[0]:10.0f}ms {p50[1]:10.0f}ms")
+        p50 = [
+            statistics.median(sides[s][1:] or sides[s])
+            for s in (a["backend"], b["backend"])
+        ]
+        print(
+            f"{name:16} {gaps.get(name, 0.0):13.2e} {p50[0]:10.0f}ms {p50[1]:10.0f}ms"
+        )
     print()
     print("\n".join(diffs) if diffs else f"no differences (score atol {atol})")
     return 1 if diffs else 0

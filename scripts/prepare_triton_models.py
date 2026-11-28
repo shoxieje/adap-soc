@@ -3,7 +3,8 @@
 Every active `.onnx` file in `backend/ekyc/models.yaml` is hash-checked in `weights_dir()` and
 written to `data/generated/triton/<triton_name>/1/model.onnx`, named after that hash
 (`ekyc.checks.triton.triton_name`), with a `config.pbtxt` listing its inputs and outputs in the
-graph's order. The folder is rebuilt from scratch, so a run that is no longer pinned is gone.
+graph's order. Every file is checked before anything is written; the folder then holds
+exactly the pinned set, so a run that is no longer pinned is gone.
 
 The copy differs from the pinned file in one way: its declared output shapes are cleared, and
 the config takes the shapes onnxruntime infers from the graph (what Triton checks it against).
@@ -15,6 +16,7 @@ ignores the declaration, Triton enforces it. The weights and the graph are uncha
 
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -79,10 +81,10 @@ def dynamic_outputs(model: onnx.ModelProto) -> onnx.ModelProto:
     return model
 
 
-def main() -> int:
-    if OUT.exists():
-        shutil.rmtree(OUT)
-    OUT.mkdir(parents=True)
+def pinned_onnx() -> list[tuple[str, Path]]:
+    """(Triton name, pinned file) for every active `.onnx` file; exits if one is missing or
+    is not the pinned file, before anything is written."""
+    files = []
     for entry in load_registry(MODELS_REGISTRY).values():
         if entry.stage != "active":
             continue
@@ -90,19 +92,34 @@ def main() -> int:
             if not filename.endswith(".onnx"):
                 continue
             src = weights_dir() / entry.model_id / entry.run / filename
-            if file_sha256(src) != sha256:
-                print(f"{src}: SHA-256 is not the pinned one", file=sys.stderr)
-                return 1
-            name = triton_name(entry.model_id, filename, sha256)
-            model = dynamic_outputs(onnx.load(str(src)))
-            (OUT / name / "1").mkdir(parents=True)
-            onnx.save(model, str(OUT / name / "1" / "model.onnx"))
-            (OUT / name / "config.pbtxt").write_text(
-                config(name, OUT / name / "1" / "model.onnx")
+            if not src.is_file() or file_sha256(src) != sha256:
+                sys.exit(f"{src}: missing, or not the pinned file (models.yaml)")
+            files.append((triton_name(entry.model_id, filename, sha256), src))
+    return files
+
+
+def main() -> None:
+    files = pinned_onnx()
+    OUT.mkdir(parents=True, exist_ok=True)
+    # Build beside OUT, then swap the entries inside it: a running Triton's bind mount keeps
+    # pointing at OUT itself, so `docker compose restart triton` loads the new set.
+    with tempfile.TemporaryDirectory(dir=OUT.parent) as tmp:
+        stage = Path(tmp)
+        for name, src in files:
+            (stage / name / "1").mkdir(parents=True)
+            onnx.save(
+                dynamic_outputs(onnx.load(str(src))),
+                str(stage / name / "1" / "model.onnx"),
             )
-            print(f"{name}  <- {entry.model_id}/{entry.run}/{filename}")
-    return 0
+            (stage / name / "config.pbtxt").write_text(
+                config(name, stage / name / "1" / "model.onnx")
+            )
+            print(f"{name}  <- {src.relative_to(weights_dir())}")
+        for old in OUT.iterdir():
+            shutil.rmtree(old)
+        for new in stage.iterdir():
+            new.rename(OUT / new.name)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

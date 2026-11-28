@@ -4,8 +4,12 @@
 import argparse
 
 from app.jobs import CHECKS, MONITOR, jobs_app
+from ekyc.checks.triton import inference_backend
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(prog="worker")
     p.add_argument("queue", choices=[MONITOR, CHECKS])
-    jobs_app.run_worker(queues=[p.parse_args().queue])
+    queue = p.parse_args().queue
+    if queue == CHECKS:
+        inference_backend()  # a mistyped EKYC_INFERENCE_BACKEND stops the worker here
+    jobs_app.run_worker(queues=[queue])

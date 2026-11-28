@@ -46,6 +46,6 @@ The Triton model is named after the pinned file's SHA-256: a worker pinned to an
 
 ```bash
 cd backend && uv run --with onnx python ../scripts/prepare_triton_models.py  # data/generated/triton/
-docker compose --profile triton up -d triton                                  # rebuild after a re-pin
+docker compose --profile triton up -d triton      # after a re-pin: rebuild, then `docker compose restart triton`
 EKYC_INFERENCE_BACKEND=triton docker compose up -d worker-checks
 ```
