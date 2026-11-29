@@ -12,6 +12,7 @@ import {
   CircleCheck,
   Clock,
   Lock,
+  PartyPopper,
   Phone,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -24,6 +25,7 @@ import {
 } from "@/api/ekyc"
 import type { Account, MyTransaction } from "@/api/types"
 import { TransferDialog } from "@/components/Home/TransferDialog"
+import { AutoplayBar } from "@/components/Onboarding/AutoplayBar"
 import { SamplePicker } from "@/components/Onboarding/SamplePicker"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -36,6 +38,9 @@ export const Route = createFileRoute("/_layout/home")({
   beforeLoad: requireApp("applicant"),
   head: () => ({ meta: [{ title: "Tài khoản · Agentic KYC/AML" }] }),
 })
+
+// An account opened this recently is greeted as new: the screen right after onboarding.
+const NEW_ACCOUNT_MS = 60 * 60 * 1000
 
 // Placeholder contact details until the bank's own are known.
 const HOTLINE = "1900 1234"
@@ -72,6 +77,7 @@ function Home() {
           title="Hồ sơ đang được xem xét"
           lede="Nhân viên của chúng tôi sẽ kiểm tra, thường trong một ngày làm việc. Kết quả sẽ hiện ở đây và gửi qua email."
         />
+        <AutoplayBar outcome />
       </Column>
     )
   if (a.status === "rejected") return <Rejected message={a.message} />
@@ -169,6 +175,7 @@ function Rejected({ message }: { message: string | null }) {
       >
         Làm lại hồ sơ
       </Button>
+      <AutoplayBar outcome />
     </Column>
   )
 }
@@ -199,13 +206,27 @@ function Verified() {
           title="Đã xác minh danh tính"
           lede="Tài khoản của bạn đang được mở."
         />
+        <AutoplayBar outcome />
       </Column>
     )
   const acc = account.data
   const locked = acc.status === "locked"
+  const opened = Date.parse(acc.opened_at)
+  const isNew = Date.now() - opened < NEW_ACCOUNT_MS
 
   return (
     <Column>
+      {isNew && !locked && (
+        <div className="flex flex-col gap-1 rounded-md bg-muted px-4 py-4">
+          <p className="flex items-center gap-2 font-medium">
+            <PartyPopper className="size-4" /> Chào mừng bạn đến với ngân hàng
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Đã xác minh danh tính. Tài khoản thanh toán của bạn đã mở và dùng
+            được ngay.
+          </p>
+        </div>
+      )}
       {locked && (
         <div className="flex flex-col gap-3 rounded-md border border-foreground px-4 py-4">
           <p className="flex items-center gap-2 font-medium">
@@ -219,6 +240,7 @@ function Verified() {
       )}
       <AccountCard acc={acc} />
       <TransactionList items={txns.data} />
+      <AutoplayBar outcome />
     </Column>
   )
 }

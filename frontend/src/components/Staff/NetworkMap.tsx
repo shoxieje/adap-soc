@@ -12,7 +12,9 @@ import { Maximize2, Minus, Plus } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import type { Cluster } from "@/api/types"
+import { ScoreDot } from "@/components/Staff/ScoreDot"
 import { Button } from "@/components/ui/button"
+import { moneyShort } from "@/lib/format"
 
 const ASPECT = 0.45 // the frame's height over its width
 
@@ -39,11 +41,21 @@ interface Node extends SimulationNodeDatum {
   holder: string
   alert: boolean
   score: number | null
+  threshold: number | null
   cluster: string
+  // money with the cluster's other accounts, for the hover card
+  inUsd: number
+  inN: number
+  outUsd: number
+  outN: number
+  partners: number
 }
 interface Link {
   source: Node
   target: Node
+  amount: number // USD
+  count: number
+  weight: number // amount over the cluster's largest link, 0-1
 }
 
 /** Each account once per cluster: a counterparty that several clusters paid (a payroll, a
@@ -60,21 +72,44 @@ function layout(clusters: Cluster[]) {
   const all: Node[] = []
   const links: Link[] = []
   const parts = clusters.map((c) => {
-    const nodes = c.nodes.map((node, i) => ({
+    const nodes: Node[] = c.nodes.map((node, i) => ({
       key: nodeKey(c.id, node.id),
       id: node.id,
       holder: node.holder,
       alert: node.role === "alert",
       score: node.score,
+      threshold:
+        c.alerts.find((a) => a.account_id === node.id)?.threshold ?? null,
       cluster: c.id,
+      inUsd: 0,
+      inN: 0,
+      outUsd: 0,
+      outN: 0,
+      partners: 0,
       x: Math.cos(i * 2.4) * 6 * Math.sqrt(i),
       y: Math.sin(i * 2.4) * 6 * Math.sqrt(i),
     }))
     const byKey = new Map(nodes.map((n) => [n.key, n]))
+    const largest = Math.max(1, ...c.edges.map((e) => e.amount_usd))
     const own = c.edges.flatMap((e) => {
       const source = byKey.get(nodeKey(c.id, e.source))
       const target = byKey.get(nodeKey(c.id, e.target))
-      return source && target ? [{ source, target }] : []
+      if (!source || !target) return []
+      source.outUsd += e.amount_usd
+      source.outN += e.count
+      target.inUsd += e.amount_usd
+      target.inN += e.count
+      source.partners += 1
+      target.partners += 1
+      return [
+        {
+          source,
+          target,
+          amount: e.amount_usd,
+          count: e.count,
+          weight: Math.sqrt(e.amount_usd / largest),
+        },
+      ]
     })
     forceSimulation<Node>(nodes)
       .force("link", forceLink<Node, Link>(own).distance(16))
@@ -139,8 +174,10 @@ function bounds(
 /**
  * Every account with an open alert and every account it traded with, as one network. Alert
  * accounts are toned by score; the accounts they paid or were paid by are small hollow dots.
- * A cluster of two or more alert accounts is shaded behind its accounts. Scroll to zoom, drag
- * to move, click an account or a shade to open its cluster.
+ * A cluster of two or more alert accounts is shaded behind its accounts. Hovering an account
+ * shows what it sent and received and lights the accounts it traded with; a lit link carries an
+ * arrow the way the money went and is wider for more money. Scroll to zoom, drag to move, click
+ * an account or a shade to open its cluster.
  */
 export function NetworkMap({
   clusters,
@@ -224,6 +261,7 @@ export function NetworkMap({
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
   const svg = useRef<SVGSVGElement>(null)
+  const wrap = useRef<HTMLDivElement>(null)
   // The press's target is read on the way down: pointer capture sends the release to the svg.
   const drag = useRef<{
     x: number
@@ -263,14 +301,34 @@ export function NetworkMap({
     return () => el.removeEventListener("wheel", onWheel)
   })
 
-  const dim = (id: string) => members !== null && !members.has(id)
+  // Hovering an account lights it and the accounts it traded with; the rest fade.
+  const [hover, setHover] = useState<{
+    key: string
+    x: number
+    y: number
+  } | null>(null)
+  const near = useMemo(() => {
+    if (!hover) return null
+    const set = new Set([hover.key])
+    for (const l of links)
+      if (l.source.key === hover.key) set.add(l.target.key)
+      else if (l.target.key === hover.key) set.add(l.source.key)
+    return set
+  }, [hover, links])
+  const hovered = hover ? byKey.get(hover.key) : undefined
+  const dim = (id: string) =>
+    near ? !near.has(id) : members !== null && !members.has(id)
+  const lit = (l: Link) =>
+    near
+      ? l.source.key === hover?.key || l.target.key === hover?.key
+      : !!(members?.has(l.source.key) && members.has(l.target.key))
+  const radius = (n: Node) => (n.alert ? 3.5 + 2.5 * rank(n.score) : 2) * dot
   // Labels only where they can be read: the chosen cluster, or the strongest when zoomed in.
   const labelled = (n: Node) =>
-    n.alert &&
-    (members ? members.has(n.key) : unit < 0.35 && rank(n.score) > 0.5)
+    members ? members.has(n.key) : n.alert && unit < 0.35 && rank(n.score) > 0.5
 
   return (
-    <div className="relative">
+    <div ref={wrap} className="relative">
       <svg
         ref={svg}
         viewBox={`${view.x} ${view.y} ${view.w} ${h}`}
@@ -293,7 +351,20 @@ export function NetworkMap({
         }}
         onPointerMove={(e) => {
           const d = drag.current
-          if (!d) return
+          if (!d) {
+            const key =
+              (e.target as Element)
+                .closest("[data-node]")
+                ?.getAttribute("data-node") ?? null
+            const r = wrap.current?.getBoundingClientRect()
+            setHover(
+              key && r
+                ? { key, x: e.clientX - r.left, y: e.clientY - r.top }
+                : null,
+            )
+            return
+          }
+          setHover(null)
           const box = e.currentTarget.getBoundingClientRect()
           const dx = ((e.clientX - d.x) / box.width) * view.w
           const dy = ((e.clientY - d.y) / box.height) * h
@@ -303,12 +374,26 @@ export function NetworkMap({
           d.y = e.clientY
           setView((v) => ({ ...v, x: v.x - dx, y: v.y - dy }))
         }}
+        onPointerLeave={() => setHover(null)}
         onPointerUp={() => {
           const d = drag.current
           drag.current = null
           if (d && !d.moved) onSelect(d.hit)
         }}
       >
+        <defs>
+          <marker
+            id="flow-arrow"
+            viewBox="0 0 10 10"
+            refX="9"
+            refY="5"
+            markerWidth="4"
+            markerHeight="4"
+            orient="auto-start-reverse"
+          >
+            <path d="M0 1 L9 5 L0 9 z" fill="var(--foreground)" />
+          </marker>
+        </defs>
         <g>
           {hulls.map(({ cluster: c, hull }) =>
             hull && hull.length > 0 ? (
@@ -328,17 +413,27 @@ export function NetworkMap({
         </g>
         <g>
           {links.map((l) => {
-            const on = members?.has(l.source.key) && members.has(l.target.key)
+            const on = lit(l)
+            // a lit link stops at the edge of the account it pays, with an arrow
+            const [x1, y1, x2, y2] = [
+              l.source.x ?? 0,
+              l.source.y ?? 0,
+              l.target.x ?? 0,
+              l.target.y ?? 0,
+            ]
+            const len = Math.hypot(x2 - x1, y2 - y1) || 1
+            const back = on ? radius(l.target) + 1.5 * dot : 0
             return (
               <line
                 key={`${l.source.key}|${l.target.key}`}
-                x1={l.source.x}
-                y1={l.source.y}
-                x2={l.target.x}
-                y2={l.target.y}
+                x1={x1}
+                y1={y1}
+                x2={x2 - ((x2 - x1) / len) * back}
+                y2={y2 - ((y2 - y1) / len) * back}
                 stroke={on ? "var(--foreground)" : "var(--muted-foreground)"}
-                strokeOpacity={on ? 0.6 : members ? 0.08 : 0.35}
-                strokeWidth={(on ? 1.4 : 0.7) * dot}
+                strokeOpacity={on ? 0.7 : members || near ? 0.08 : 0.35}
+                strokeWidth={(on ? 0.8 + 2.2 * l.weight : 0.7) * dot}
+                markerEnd={on ? "url(#flow-arrow)" : undefined}
               />
             )
           })}
@@ -348,26 +443,41 @@ export function NetworkMap({
             <g
               key={n.key}
               data-cluster={n.cluster}
+              data-node={n.key}
               className="cursor-pointer transition-opacity duration-200"
               opacity={dim(n.key) ? 0.2 : 1}
             >
-              <title>{n.holder}</title>
+              {/* a wider invisible ring, so a small dot is easy to point at */}
+              <circle
+                cx={n.x}
+                cy={n.y}
+                r={radius(n) + 3 * dot}
+                fill="transparent"
+              />
               {n.alert ? (
                 <circle
                   cx={n.x}
                   cy={n.y}
-                  r={(3.5 + 2.5 * rank(n.score)) * dot}
+                  r={radius(n)}
                   fill={tone(rank(n.score))}
-                  stroke="var(--background)"
+                  stroke={
+                    hover?.key === n.key
+                      ? "var(--foreground)"
+                      : "var(--background)"
+                  }
                   strokeWidth={dot}
                 />
               ) : (
                 <circle
                   cx={n.x}
                   cy={n.y}
-                  r={2 * dot}
+                  r={radius(n)}
                   fill="var(--background)"
-                  stroke="var(--muted-foreground)"
+                  stroke={
+                    hover?.key === n.key
+                      ? "var(--foreground)"
+                      : "var(--muted-foreground)"
+                  }
                   strokeWidth={0.8 * dot}
                 />
               )}
@@ -376,8 +486,10 @@ export function NetworkMap({
                   x={(n.x ?? 0) + 8 * dot}
                   y={n.y}
                   dy="0.35em"
-                  fontSize={12 * unit}
-                  className="fill-foreground"
+                  fontSize={(n.alert ? 12 : 10.5) * unit}
+                  className={
+                    n.alert ? "fill-foreground" : "fill-muted-foreground"
+                  }
                   stroke="var(--background)"
                   strokeWidth={3 * unit}
                   paintOrder="stroke"
@@ -389,6 +501,14 @@ export function NetworkMap({
           ))}
         </g>
       </svg>
+      {hover && hovered && (
+        <NodeCard
+          node={hovered}
+          x={hover.x}
+          y={hover.y}
+          width={wrap.current?.clientWidth ?? 0}
+        />
+      )}
       <div className="absolute right-2 bottom-2 flex gap-1">
         <Button
           variant="outline"
@@ -415,6 +535,53 @@ export function NetworkMap({
           <Maximize2 />
         </Button>
       </div>
+    </div>
+  )
+}
+
+/** What an account did inside its cluster, beside the pointer. */
+function NodeCard({
+  node: n,
+  x,
+  y,
+  width,
+}: {
+  node: Node
+  x: number
+  y: number
+  width: number
+}) {
+  const W = 240
+  const left = x + 16 + W > width ? x - 16 - W : x + 16
+  const money = (usd: number, count: number) =>
+    count > 0 ? `${moneyShort(usd, "USD")} · ${count} giao dịch` : "–"
+  return (
+    <div
+      className="pointer-events-none absolute z-10 flex flex-col gap-2 rounded-md border bg-popover px-3 py-2.5 text-popover-foreground shadow-md"
+      style={{ left, top: Math.max(8, y - 12), width: W }}
+    >
+      <div className="flex flex-col">
+        <span className="truncate text-sm font-medium">{n.holder}</span>
+        <span className="truncate text-xs text-muted-foreground">{n.id}</span>
+      </div>
+      <div className="text-xs">
+        {n.alert && n.score !== null ? (
+          <span className="inline-flex items-center gap-2">
+            <ScoreDot score={n.score} threshold={n.threshold ?? undefined} />
+            <span className="text-muted-foreground">cảnh báo mở</span>
+          </span>
+        ) : (
+          <span className="text-muted-foreground">Đối tác giao dịch</span>
+        )}
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs tabular-nums">
+        <dt className="text-muted-foreground">Nhận</dt>
+        <dd>{money(n.inUsd, n.inN)}</dd>
+        <dt className="text-muted-foreground">Gửi</dt>
+        <dd>{money(n.outUsd, n.outN)}</dd>
+        <dt className="text-muted-foreground">Đối tác</dt>
+        <dd>{n.partners}</dd>
+      </dl>
     </div>
   )
 }

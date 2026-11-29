@@ -11,10 +11,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { MOCK } from "@/lib/role"
+import { startAutoplay } from "./autoplay"
 
 /**
- * Demo only: pick a prepared applicant instead of the camera. The application then runs the
- * same checks as any other. Hidden when the API offers no samples.
+ * Demo only: pick a prepared applicant instead of the camera, or run them all one after another
+ * (`autoplay`). The application then runs the same checks as any other. Hidden when the API
+ * offers no samples.
  */
 export function SamplePicker() {
   const [open, setOpen] = useState(false)
@@ -34,6 +36,7 @@ export function SamplePicker() {
       navigate({ to: "/onboarding" })
     },
   })
+  const run = useMutation({ mutationFn: startAutoplay })
   if (!samples.data?.length) return null
 
   return (
@@ -67,7 +70,15 @@ export function SamplePicker() {
               </li>
             ))}
           </ul>
-          {pick.isError && (
+          {!MOCK && (
+            <Button
+              disabled={run.isPending}
+              onClick={() => samples.data && run.mutate(samples.data)}
+            >
+              Chạy tự động {samples.data.length} ca
+            </Button>
+          )}
+          {(pick.isError || run.isError) && (
             <p className="text-sm text-destructive">
               Chưa gửi được. Thử lại sau giây lát.
             </p>

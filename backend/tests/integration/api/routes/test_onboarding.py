@@ -123,7 +123,7 @@ def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
     assert shown_to_staff.status_code == 200
     summary = shown_to_staff.json()["explanation"]["summary"]
     assert summary == case.onboarding_summary
-    assert "Hồ sơ cần thẩm định (AMBER)." in summary
+    assert summary.startswith("Vàng, cần thẩm định:")
     assert (
         db.exec(
             select(AuditEventRow).where(AuditEventRow.trace_id == decision.trace_id)
