@@ -1,0 +1,1331 @@
+{
+  "contract_version": "1.1.0",
+  "scope": "AML Reviewer Copilot — Phase 1 Tool Calling Contract (Modules 2A & 2B)",
+  "architectural_constraints": {
+    "tool_calling_only": true,
+    "rag_enabled": false,
+    "vector_db_enabled": false,
+    "free_text_to_sql_allowed": false,
+    "read_only": true,
+    "rbac_mode": "single_role_reviewer",
+    "money_precision_rule": "IBM AML dataset uses 15 currencies (NO VND / NO total_amount_vnd). Exact amounts per original currency as Decimal strings; cross-currency USD totals strictly via frozen fx_v1 (data/manifests/fx-v1.json). Never quote *_usd_equiv model float columns."
+  },
+  "shared_enums": {
+    "payment_formats": [
+      "ACH",
+      "Bitcoin",
+      "Cash",
+      "Cheque",
+      "Credit Card",
+      "Reinvestment",
+      "Wire"
+    ],
+    "currencies": [
+      "Australian Dollar",
+      "Bitcoin",
+      "Brazil Real",
+      "Canadian Dollar",
+      "Euro",
+      "Mexican Peso",
+      "Ruble",
+      "Rupee",
+      "Saudi Riyal",
+      "Shekel",
+      "Swiss Franc",
+      "UK Pound",
+      "US Dollar",
+      "Yen",
+      "Yuan"
+    ],
+    "velocity_rules": [
+      "RAPID_FAN_OUT",
+      "RAPID_FAN_IN",
+      "BURST_OUT",
+      "PASS_THROUGH"
+    ],
+    "review_case_statuses": [
+      "open",
+      "claimed",
+      "decided"
+    ],
+    "decision_outcomes": [
+      "GREEN",
+      "AMBER",
+      "RED"
+    ],
+    "rule_categories": [
+      "all",
+      "policy",
+      "velocity",
+      "drift",
+      "network",
+      "model_reason"
+    ]
+  },
+  "response_wrapper_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": [
+      "status",
+      "data",
+      "meta"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "empty",
+          "not_found",
+          "error"
+        ],
+        "description": "ok: có dữ liệu; empty: truy vấn hợp lệ nhưng không có bản ghi trong khoảng lọc; not_found: mã quy chuẩn/thuật ngữ không tồn tại; error: lỗi tham số hoặc lỗi kết nối nội bộ."
+      },
+      "data": {
+        "type": "object",
+        "description": "Payload có cấu trúc riêng của từng tool. Rỗng ({}) khi status là empty/not_found/error (trừ gợi ý suggestions khi not_found)."
+      },
+      "meta": {
+        "type": "object",
+        "required": [
+          "source",
+          "latency_ms"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "Nguồn dữ liệu thực tế (tên bảng PostgreSQL hoặc module quy chuẩn trong backend/ekyc)."
+          },
+          "latency_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "run_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã phiên replay hiện hành từ business_clock.run_id (chỉ có với Module 2A)."
+          },
+          "calendar_mode": {
+            "type": "string",
+            "enum": [
+              "business",
+              "file"
+            ]
+          },
+          "fx_version": {
+            "type": "string",
+            "description": "Phiên bản bảng tỷ giá dùng để quy đổi USD (fx_v1)."
+          },
+          "available_date_range": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "start_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "end_date": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "tools": [
+    {
+      "module": "2A_analytics",
+      "read_only": true,
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "alert",
+          "review_case",
+          "decision",
+          "drift_report"
+        ],
+        "columns_used": [
+          "business_clock.run_id",
+          "business_clock.offset_days",
+          "business_clock.last_day",
+          "business_clock.is_current",
+          "alert.alert_id",
+          "alert.window_start",
+          "alert.window_end",
+          "alert.transaction_ids",
+          "alert.transactions",
+          "alert.score",
+          "alert.threshold",
+          "alert.flag",
+          "alert.model_version",
+          "review_case.case_id",
+          "review_case.kind",
+          "review_case.status",
+          "decision.outcome",
+          "decision.decided_by",
+          "drift_report.txn_count",
+          "drift_report.alert_count",
+          "drift_report.alert_rate"
+        ]
+      },
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_aml_summary",
+          "description": "Tổng hợp số lượng cảnh báo rửa tiền (T1), số giao dịch bị gắn cờ, giá trị giao dịch theo từng loại tiền tệ gốc và quy đổi USD (fx_v1), tỷ lệ cảnh báo, trạng thái xử lý của thẩm định viên (open/claimed/decided; GREEN/AMBER/RED) và số cảnh báo lỗi CHECK_ERROR trong một ngày hoặc khoảng thời gian.",
+          "parameters": {
+            "type": "object",
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "type": "string",
+                "format": "date",
+                "description": "Ngày bắt đầu (YYYY-MM-DD, bao gồm)."
+              },
+              "end_date": {
+                "type": "string",
+                "format": "date",
+                "description": "Ngày kết thúc (YYYY-MM-DD, bao gồm). Với truy vấn 1 ngày, đặt start_date = end_date."
+              },
+              "calendar_mode": {
+                "type": "string",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "default": "business",
+                "description": "business: ngày hiển thị trên giao diện (file_date + business_clock.offset_days); file: ngày gốc của dataset IBM AML."
+              },
+              "payment_format": {
+                "type": "string",
+                "enum": [
+                  "ACH",
+                  "Bitcoin",
+                  "Cash",
+                  "Cheque",
+                  "Credit Card",
+                  "Reinvestment",
+                  "Wire"
+                ],
+                "description": "Tùy chọn: lọc các giao dịch bị gắn cờ theo 1 kênh thanh toán cụ thể (bank_transaction.payment_format)."
+              },
+              "currency": {
+                "type": "string",
+                "description": "Tùy chọn: lọc theo tên loại tiền tệ thanh toán chuẩn trong fx-v1.json (vd: 'US Dollar', 'Euro', 'Bitcoin')."
+              },
+              "review_status": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "open",
+                  "claimed",
+                  "decided"
+                ],
+                "default": "all",
+                "description": "Tùy chọn: lọc theo trạng thái hồ sơ thẩm định review_case.status."
+              }
+            }
+          }
+        }
+      },
+      "data_schema": {
+        "type": "object",
+        "required": [
+          "date_range",
+          "total_transactions_monitored",
+          "total_alerts",
+          "flagged_transaction_count",
+          "alert_rate_pct",
+          "check_error_alerts",
+          "unique_flagged_accounts",
+          "risk_score_stats",
+          "flagged_volume_usd_fx_v1",
+          "flagged_volume_by_currency",
+          "review_status_breakdown",
+          "reviewer_outcome_breakdown"
+        ],
+        "properties": {
+          "date_range": {
+            "type": "object",
+            "properties": {
+              "start_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "end_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "days_with_data": {
+                "type": "integer"
+              }
+            }
+          },
+          "total_transactions_monitored": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_alerts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "flagged_transaction_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "alert_rate_pct": {
+            "type": "number",
+            "description": "Tỷ lệ cảnh báo (%) = (flagged_transaction_count hoặc alert_count / total_transactions_monitored) * 100, làm tròn 4 chữ số thập phân."
+          },
+          "check_error_alerts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unique_flagged_accounts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "risk_score_stats": {
+            "type": "object",
+            "properties": {
+              "model_version": {
+                "type": "string"
+              },
+              "active_threshold": {
+                "type": "number"
+              },
+              "avg_score": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_score": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "flagged_volume_usd_fx_v1": {
+            "type": "string",
+            "description": "Tổng giá trị giao dịch bị gắn cờ quy đổi sang USD qua fx_v1 (chuỗi Decimal 2 chữ số thập phân)."
+          },
+          "flagged_volume_by_currency": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "currency",
+                "transaction_count",
+                "total_amount",
+                "usd_estimate_fx_v1"
+              ],
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "transaction_count": {
+                  "type": "integer"
+                },
+                "total_amount": {
+                  "type": "string",
+                  "description": "Tổng tiền chính xác dạng Decimal string theo đúng loại tiền tệ gốc."
+                },
+                "usd_estimate_fx_v1": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "review_status_breakdown": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "integer"
+              },
+              "claimed": {
+                "type": "integer"
+              },
+              "decided": {
+                "type": "integer"
+              }
+            }
+          },
+          "reviewer_outcome_breakdown": {
+            "type": "object",
+            "description": "Ánh xạ decision.outcome trên các hồ sơ transaction_alert đã quyết định: GREEN=dismiss (Bỏ qua), AMBER=watch (Theo dõi), RED=lock (Khóa tài khoản).",
+            "properties": {
+              "GREEN_dismiss": {
+                "type": "integer"
+              },
+              "AMBER_watch": {
+                "type": "integer"
+              },
+              "RED_lock": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "module": "2A_analytics",
+      "read_only": true,
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "alert",
+          "drift_report"
+        ],
+        "columns_used": [
+          "alert.window_start",
+          "alert.score",
+          "alert.velocity_rule_hits",
+          "alert.transactions",
+          "alert.flag",
+          "drift_report.window_start",
+          "drift_report.txn_count",
+          "drift_report.alert_count",
+          "drift_report.alert_rate",
+          "drift_report.score_psi",
+          "drift_report.flagged"
+        ]
+      },
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_aml_trends",
+          "description": "Phân tích xu hướng biến động cảnh báo rửa tiền, giá trị giao dịch nghi vấn (USD fx_v1), tỷ lệ cảnh báo và mức độ kích hoạt quy chuẩn hoặc kênh thanh toán theo từng ngày trong khoảng thời gian. Tự tính sẵn tỷ lệ thay đổi (delta_pct) để LLM không phải tự tính toán.",
+          "parameters": {
+            "type": "object",
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "type": "string",
+                "format": "date",
+                "description": "Ngày bắt đầu (YYYY-MM-DD)."
+              },
+              "end_date": {
+                "type": "string",
+                "format": "date",
+                "description": "Ngày kết thúc (YYYY-MM-DD)."
+              },
+              "group_by": {
+                "type": "string",
+                "enum": [
+                  "day",
+                  "payment_format",
+                  "velocity_rule",
+                  "currency"
+                ],
+                "default": "day",
+                "description": "Chiều gom nhóm xu hướng theo ngày: tổng thể theo ngày, theo kênh thanh toán (payment_format), theo luật tốc độ (velocity_rule_hits), hoặc theo tiền tệ."
+              },
+              "calendar_mode": {
+                "type": "string",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "default": "business"
+              },
+              "rule_id": {
+                "type": "string",
+                "enum": [
+                  "RAPID_FAN_OUT",
+                  "RAPID_FAN_IN",
+                  "BURST_OUT",
+                  "PASS_THROUGH"
+                ],
+                "description": "Tùy chọn: chỉ theo dõi xu hướng của 1 luật tốc độ cụ thể trong alert.velocity_rule_hits."
+              },
+              "payment_format": {
+                "type": "string",
+                "enum": [
+                  "ACH",
+                  "Bitcoin",
+                  "Cash",
+                  "Cheque",
+                  "Credit Card",
+                  "Reinvestment",
+                  "Wire"
+                ],
+                "description": "Tùy chọn: chỉ theo dõi xu hướng của 1 kênh thanh toán cụ thể."
+              }
+            }
+          }
+        }
+      },
+      "data_schema": {
+        "type": "object",
+        "required": [
+          "group_by",
+          "series",
+          "period_change_summary"
+        ],
+        "properties": {
+          "group_by": {
+            "type": "string"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "dimension_value",
+                "alert_count",
+                "flagged_transaction_count",
+                "flagged_volume_usd_fx_v1",
+                "alert_rate_pct"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "dimension_value": {
+                  "type": "string",
+                  "description": "'ALL' khi group_by='day', hoặc tên kênh/luật/tiền tệ tương ứng."
+                },
+                "txn_count_monitored": {
+                  "type": "integer"
+                },
+                "alert_count": {
+                  "type": "integer"
+                },
+                "flagged_transaction_count": {
+                  "type": "integer"
+                },
+                "flagged_volume_usd_fx_v1": {
+                  "type": "string"
+                },
+                "alert_rate_pct": {
+                  "type": "number"
+                },
+                "avg_score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "score_psi": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "drift_flagged": {
+                  "type": "boolean"
+                },
+                "alert_count_delta_pct_vs_prev_day": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "period_change_summary": {
+            "type": "object",
+            "properties": {
+              "first_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "last_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "alert_count_delta": {
+                "type": "integer"
+              },
+              "alert_count_delta_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "volume_usd_delta_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "trend_direction": {
+                "type": "string",
+                "enum": [
+                  "increasing",
+                  "decreasing",
+                  "stable",
+                  "insufficient_points"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "module": "2A_analytics",
+      "read_only": true,
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "alert"
+        ],
+        "columns_used": [
+          "alert.window_start",
+          "alert.velocity_rule_hits",
+          "alert.explanation",
+          "alert.score",
+          "alert.transactions"
+        ]
+      },
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_top_flagged_rules",
+          "description": "Xếp hạng các luật tốc độ (velocity_rule_hits: RAPID_FAN_OUT, RAPID_FAN_IN, BURST_OUT, PASS_THROUGH) và tùy chọn các mã lý do TreeSHAP (reason_code như SHORT_CYCLE, PAYMENT_FORMAT, CROSS_CURRENCY, PASS_THROUGH_DAYS...) kích hoạt nhiều cảnh báo nhất trong khoảng thời gian.",
+          "parameters": {
+            "type": "object",
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "end_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "calendar_mode": {
+                "type": "string",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "default": "business"
+              },
+              "include_shap_reasons": {
+                "type": "boolean",
+                "default": true,
+                "description": "Nếu true, trả về thêm bảng xếp hạng các mã lý do SHAP dương (làm tăng điểm rủi ro) từ alert.explanation."
+              },
+              "top_k": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20,
+                "default": 5
+              }
+            }
+          }
+        }
+      },
+      "data_schema": {
+        "type": "object",
+        "required": [
+          "total_alerts_analyzed",
+          "velocity_rules_ranking",
+          "shap_reasons_ranking"
+        ],
+        "properties": {
+          "total_alerts_analyzed": {
+            "type": "integer"
+          },
+          "velocity_rules_ranking": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "rule_id",
+                "label_vi",
+                "alert_count",
+                "share_of_alerts_pct",
+                "avg_score",
+                "flagged_volume_usd_fx_v1"
+              ],
+              "properties": {
+                "rule_id": {
+                  "type": "string"
+                },
+                "label_vi": {
+                  "type": "string"
+                },
+                "alert_count": {
+                  "type": "integer"
+                },
+                "share_of_alerts_pct": {
+                  "type": "number"
+                },
+                "avg_score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "flagged_volume_usd_fx_v1": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "shap_reasons_ranking": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "reason_code",
+                "group",
+                "label_vi",
+                "alert_count",
+                "share_of_alerts_pct",
+                "avg_positive_shap"
+              ],
+              "properties": {
+                "reason_code": {
+                  "type": "string"
+                },
+                "group": {
+                  "type": "string"
+                },
+                "label_vi": {
+                  "type": "string"
+                },
+                "alert_count": {
+                  "type": "integer"
+                },
+                "share_of_alerts_pct": {
+                  "type": "number"
+                },
+                "avg_positive_shap": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "module": "2A_analytics",
+      "read_only": true,
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "alert",
+          "bank_transaction"
+        ],
+        "columns_used": [
+          "alert.window_start",
+          "alert.transactions",
+          "bank_transaction.payment_format",
+          "bank_transaction.payment_currency",
+          "bank_transaction.receiving_currency",
+          "bank_transaction.amount_paid",
+          "bank_transaction.amount_received",
+          "bank_transaction.at"
+        ]
+      },
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_channel_and_currency_breakdown",
+          "description": "Phân rã các giao dịch bị gắn cờ AML theo 7 kênh thanh toán (ACH, Bitcoin, Cash, Cheque, Credit Card, Reinvestment, Wire), 15 loại tiền tệ gốc (giữ số Decimal chính xác theo từng loại tiền + quy đổi fx_v1 USD) và tỷ lệ giao dịch đổi tiền tệ (cross-currency).",
+          "parameters": {
+            "type": "object",
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "end_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "calendar_mode": {
+                "type": "string",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "default": "business"
+              },
+              "breakdown_by": {
+                "type": "string",
+                "enum": [
+                  "both",
+                  "payment_format",
+                  "currency"
+                ],
+                "default": "both"
+              },
+              "top_k": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 15,
+                "default": 7
+              }
+            }
+          }
+        }
+      },
+      "data_schema": {
+        "type": "object",
+        "required": [
+          "total_flagged_transactions",
+          "cross_currency_transactions",
+          "cross_currency_share_pct",
+          "by_payment_format",
+          "by_currency"
+        ],
+        "properties": {
+          "total_flagged_transactions": {
+            "type": "integer"
+          },
+          "cross_currency_transactions": {
+            "type": "integer"
+          },
+          "cross_currency_share_pct": {
+            "type": "number"
+          },
+          "by_payment_format": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "payment_format",
+                "label_vi",
+                "alert_count",
+                "flagged_transaction_count",
+                "share_of_flagged_txns_pct",
+                "flagged_volume_usd_fx_v1"
+              ],
+              "properties": {
+                "payment_format": {
+                  "type": "string"
+                },
+                "label_vi": {
+                  "type": "string"
+                },
+                "alert_count": {
+                  "type": "integer"
+                },
+                "flagged_transaction_count": {
+                  "type": "integer"
+                },
+                "share_of_flagged_txns_pct": {
+                  "type": "number"
+                },
+                "flagged_volume_usd_fx_v1": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "by_currency": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "currency",
+                "flagged_transaction_count",
+                "total_amount_paid_exact",
+                "usd_estimate_fx_v1",
+                "share_of_usd_volume_pct"
+              ],
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "flagged_transaction_count": {
+                  "type": "integer"
+                },
+                "total_amount_paid_exact": {
+                  "type": "string"
+                },
+                "usd_estimate_fx_v1": {
+                  "type": "string"
+                },
+                "share_of_usd_volume_pct": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "module": "2A_analytics",
+      "read_only": true,
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "drift_report",
+          "alert",
+          "review_case"
+        ],
+        "columns_used": [
+          "drift_report.window_start",
+          "drift_report.txn_count",
+          "drift_report.alert_count",
+          "drift_report.alert_rate",
+          "drift_report.score_psi",
+          "drift_report.feature_psi",
+          "drift_report.flagged",
+          "alert.account_id",
+          "alert.score",
+          "alert.transactions",
+          "alert.velocity_rule_hits",
+          "review_case.status"
+        ]
+      },
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_aml_drift_and_network_overview",
+          "description": "Tổng hợp tình trạng trôi phân phối mô hình AML (PSI theo ngày cho điểm rủi ro và 5 đặc trưng DRIFT_FEATURES với ngưỡng PSI > 0.2) và tổng quan các cụm mạng lưới cảnh báo đang mở (AML_NETWORK_CLUSTER, không trả về PII cá nhân).",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "type": "string",
+                "format": "date",
+                "description": "Tùy chọn: lọc báo cáo drift từ ngày này. Nếu bỏ trống, lấy toàn bộ các ngày đã chạy trong phiên hiện tại."
+              },
+              "end_date": {
+                "type": "string",
+                "format": "date",
+                "description": "Tùy chọn: lọc báo cáo drift đến ngày này."
+              },
+              "calendar_mode": {
+                "type": "string",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "default": "business"
+              },
+              "top_clusters": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10,
+                "default": 5
+              }
+            }
+          }
+        }
+      },
+      "data_schema": {
+        "type": "object",
+        "required": [
+          "psi_threshold",
+          "drift_days",
+          "any_drift_flagged",
+          "open_network_summary"
+        ],
+        "properties": {
+          "psi_threshold": {
+            "type": "number",
+            "const": 0.2
+          },
+          "any_drift_flagged": {
+            "type": "boolean"
+          },
+          "drift_days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "txn_count",
+                "alert_count",
+                "alert_rate_pct",
+                "score_psi",
+                "feature_psi",
+                "flagged"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "txn_count": {
+                  "type": "integer"
+                },
+                "alert_count": {
+                  "type": "integer"
+                },
+                "alert_rate_pct": {
+                  "type": "number"
+                },
+                "score_psi": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "feature_psi": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  }
+                },
+                "flagged": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "open_network_summary": {
+            "type": "object",
+            "required": [
+              "open_alerts_total",
+              "cluster_count",
+              "multi_account_clusters",
+              "hub_exclusion_threshold",
+              "top_clusters"
+            ],
+            "properties": {
+              "open_alerts_total": {
+                "type": "integer"
+              },
+              "cluster_count": {
+                "type": "integer"
+              },
+              "multi_account_clusters": {
+                "type": "integer"
+              },
+              "hub_exclusion_threshold": {
+                "type": "integer",
+                "const": 10
+              },
+              "top_clusters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "cluster_id",
+                    "max_score",
+                    "alert_count",
+                    "node_count",
+                    "edge_count",
+                    "total_amount_usd_fx_v1",
+                    "top_reason_codes"
+                  ],
+                  "properties": {
+                    "cluster_id": {
+                      "type": "string"
+                    },
+                    "max_score": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "alert_count": {
+                      "type": "integer"
+                    },
+                    "node_count": {
+                      "type": "integer"
+                    },
+                    "edge_count": {
+                      "type": "integer"
+                    },
+                    "total_amount_usd_fx_v1": {
+                      "type": "string"
+                    },
+                    "top_reason_codes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "module": "2B_knowledge_no_rag",
+      "read_only": true,
+      "source_mapping": {
+        "files": [
+          "backend/ekyc/policy/engine.py",
+          "backend/ekyc/models.yaml",
+          "backend/ekyc/risk/aml/rules.py",
+          "backend/ekyc/risk/aml/labels.py",
+          "backend/ekyc/risk/drift/psi.py",
+          "backend/app/aml_network.py"
+        ]
+      },
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "list_aml_rules",
+          "description": "Liệt kê danh sách các quy chuẩn AML, chính sách kích hoạt (T1, CHECK_ERROR), 4 luật tốc độ (RAPID_FAN_OUT, RAPID_FAN_IN, BURST_OUT, PASS_THROUGH), luật giám sát drift (PSI_DRIFT_FLAG), luật gom cụm mạng lưới (AML_NETWORK_CLUSTER) và các mã lý do SHAP của mô hình #12 (không dùng RAG).",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "category": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "policy",
+                  "velocity",
+                  "drift",
+                  "network",
+                  "model_reason"
+                ],
+                "default": "all",
+                "description": "Lọc danh sách quy chuẩn theo nhóm."
+              }
+            }
+          }
+        }
+      },
+      "data_schema": {
+        "type": "object",
+        "required": [
+          "category",
+          "count",
+          "rules"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "rule_id",
+                "name_vi",
+                "category",
+                "role",
+                "threshold_summary"
+              ],
+              "properties": {
+                "rule_id": {
+                  "type": "string"
+                },
+                "name_vi": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "alert_trigger",
+                    "feature_and_evidence",
+                    "monitoring_flag",
+                    "network_grouping",
+                    "shap_reason_code"
+                  ]
+                },
+                "threshold_summary": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "module": "2B_knowledge_no_rag",
+      "read_only": true,
+      "source_mapping": {
+        "files": [
+          "backend/ekyc/policy/engine.py",
+          "backend/ekyc/models.yaml",
+          "backend/ekyc/risk/aml/rules.py",
+          "backend/ekyc/risk/aml/labels.py",
+          "backend/ekyc/risk/aml/graph_features.py",
+          "backend/ekyc/risk/aml/multiday.py",
+          "backend/ekyc/risk/drift/psi.py",
+          "backend/app/aml_network.py"
+        ]
+      },
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_aml_rule_detail",
+          "description": "Tra cứu định nghĩa chính xác, hằng số ngưỡng, phạm vi áp dụng, tệp mã nguồn tham chiếu và hướng dẫn thẩm định cho 1 mã quy chuẩn AML hoặc mã lý do SHAP cụ thể (vd: T1, RAPID_FAN_OUT, RAPID_FAN_IN, BURST_OUT, PASS_THROUGH, PSI_DRIFT_FLAG, AML_NETWORK_CLUSTER, SHORT_CYCLE, PASS_THROUGH_DAYS, CROSS_CURRENCY, CHECK_ERROR).",
+          "parameters": {
+            "type": "object",
+            "required": [
+              "rule_id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Mã quy chuẩn hoặc mã lý do SHAP cần tra cứu (không phân biệt hoa/thường khi đối chiếu)."
+              }
+            }
+          }
+        }
+      },
+      "data_schema": {
+        "type": "object",
+        "required": [
+          "rule_id",
+          "name_vi",
+          "category",
+          "role",
+          "exact_logic",
+          "parameters",
+          "source_code_ref",
+          "reviewer_guidance"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string"
+          },
+          "name_vi": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "exact_logic": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "source_code_ref": {
+            "type": "string"
+          },
+          "reviewer_guidance": {
+            "type": "string",
+            "description": "Các điểm chuyên viên thẩm định nên đối chiếu khi thấy mã này (tuyệt đối không chứa nội dung hướng dẫn né tránh)."
+          },
+          "auto_locks_account": {
+            "type": "boolean",
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "module": "2B_knowledge_no_rag",
+      "read_only": true,
+      "source_mapping": {
+        "files": [
+          "backend/ekyc/risk/aml/README.md",
+          "backend/ekyc/risk/aml/labels.py",
+          "backend/ekyc/risk/aml/fx.py",
+          "frontend/src/components/Staff/DecisionForm.tsx"
+        ]
+      },
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "lookup_banking_term",
+          "description": "Tra cứu từ điển chuẩn hóa các thuật ngữ nghiệp vụ ngân hàng và phòng chống rửa tiền (AML) liên quan đến thẩm định cảnh báo: smurfing/structuring (Điều 28 Luật PCRT 2022), large_value_txn & str (Luật PCRT 2022 & TT 27/2025/TT-NHNN), layering, mule_account, treeshap, psi_drift, fx_v1, hitl_alert_actions (tra cứu khóa cấu trúc, không dùng RAG).",
+          "parameters": {
+            "type": "object",
+            "required": [
+              "term"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "term": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Tên thuật ngữ hoặc mã từ khóa bằng tiếng Anh hoặc tiếng Việt (vd: 'smurfing', 'mule', 'pass-through', 'STR', 'TreeSHAP', 'fx_v1', 'lock vs watch')."
+              }
+            }
+          }
+        }
+      },
+      "data_schema": {
+        "type": "object",
+        "required": [
+          "term_id",
+          "term_vi",
+          "term_en",
+          "definition_vi",
+          "relevance_in_system",
+          "related_rule_ids",
+          "standard_reference"
+        ],
+        "properties": {
+          "term_id": {
+            "type": "string"
+          },
+          "term_vi": {
+            "type": "string"
+          },
+          "term_en": {
+            "type": "string"
+          },
+          "definition_vi": {
+            "type": "string"
+          },
+          "relevance_in_system": {
+            "type": "string"
+          },
+          "related_rule_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "standard_reference": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

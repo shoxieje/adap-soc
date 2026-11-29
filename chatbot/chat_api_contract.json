@@ -1,0 +1,536 @@
+{
+  "contract_version": "1.1.0",
+  "scope": "AML Reviewer Copilot — Backend <-> Frontend Reviewer UI API & Audit Log Contract",
+  "routing_and_platform_notes": {
+    "spec_paths": [
+      "POST /api/chat",
+      "POST /api/feedback"
+    ],
+    "repo_prefix_note": "Repo FastAPI hiện mount api_router dưới settings.API_V1_STR = '/api/v1' (backend/app/core/config.py). GĐ 2 cần Nhóm trưởng chốt dùng '/api/v1/chat' & '/api/v1/feedback' (khớp generate-client.sh) hay gắn thêm alias '/api/chat' & '/api/feedback'.",
+    "authentication": {
+      "mechanism": "Bearer JWT (reusable_oauth2) + ReviewerUser dependency (backend/app/api/deps.py)",
+      "rbac_policy": "NO complex RBAC — chỉ phục vụ duy nhất 1 vai trò reviewer (role='reviewer' cố định trong audit log). reviewer_id được Backend đọc trực tiếp từ current_user.id."
+    },
+    "idempotency_d039": {
+      "required_header": "Idempotency-Key",
+      "frontend_helper": "sendOnce() trong frontend/src/lib/idempotent.ts",
+      "reason": "backend/tests/safety/test_idempotent_writes.py kiểm tra mọi route POST mới trong api_router phải nhận IdempotencyKey và chạy qua app.api.idempotency.once()."
+    }
+  },
+  "endpoints": {
+    "chat": {
+      "method": "POST",
+      "path": "/api/chat",
+      "repo_v1_path": "/api/v1/chat",
+      "headers": {
+        "Authorization": "Bearer <jwt_access_token>",
+        "Idempotency-Key": "<uuid_v4>"
+      },
+      "request_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "required": [
+          "session_id",
+          "query"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "UUIDv4 phiên hội thoại do Frontend tạo và lưu trong sessionStorage (aml_copilot_session_id)."
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Câu hỏi tiếng Việt hoặc tiếng Anh của chuyên viên thẩm định."
+          }
+        }
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "required": [
+          "message_id",
+          "status",
+          "answer_markdown",
+          "structured_table",
+          "citations",
+          "tools_called",
+          "latency_ms"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "UUIDv4 duy nhất cho lượt trả lời (dùng để gửi POST /api/feedback và đối chiếu chatbot_audit_logs)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "empty",
+              "refused",
+              "error"
+            ],
+            "description": "ok: trả lời đầy đủ; empty: truy vấn hợp lệ nhưng không có dữ liệu trong DB; refused: bị chặn bởi Guardrails; error: lỗi kỹ thuật."
+          },
+          "answer_markdown": {
+            "type": "string",
+            "description": "Nội dung trả lời định dạng Markdown (đã qua output_guardrail)."
+          },
+          "structured_table": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Bảng dữ liệu có cấu trúc để Frontend render trực tiếp bằng component Table (shadcn/ui). null nếu câu trả lời không cần bảng.",
+            "required": [
+              "title",
+              "columns",
+              "rows"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "key",
+                    "label"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "align": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right"
+                      ],
+                      "default": "left"
+                    }
+                  }
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "citations": {
+            "type": "array",
+            "description": "Danh sách nguồn dữ liệu / mã quy chuẩn được trích dẫn để Reviewer kiểm chứng.",
+            "items": {
+              "type": "object",
+              "required": [
+                "source_type",
+                "source_id",
+                "label",
+                "reference"
+              ],
+              "properties": {
+                "source_type": {
+                  "type": "string",
+                  "enum": [
+                    "db_analytics",
+                    "aml_rule",
+                    "banking_glossary"
+                  ]
+                },
+                "source_id": {
+                  "type": "string",
+                  "description": "Ví dụ: 'T1', 'RAPID_FAN_OUT', 'PASS_THROUGH', 'summary:2022-09-08'."
+                },
+                "label": {
+                  "type": "string"
+                },
+                "reference": {
+                  "type": "string",
+                  "description": "Tên bảng DB hoặc tệp mã nguồn chuẩn (vd: 'backend/ekyc/risk/aml/rules.py')."
+                }
+              }
+            }
+          },
+          "tools_called": {
+            "type": "array",
+            "description": "Danh sách tool 2A/2B đã thực thi trong lượt trả lời (rỗng nếu bị chặn ở input_guardrail).",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "status",
+                "latency_ms"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "empty",
+                    "not_found",
+                    "error"
+                  ]
+                },
+                "latency_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "latency_ms": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "feedback": {
+      "method": "POST",
+      "path": "/api/feedback",
+      "repo_v1_path": "/api/v1/feedback",
+      "headers": {
+        "Authorization": "Bearer <jwt_access_token>",
+        "Idempotency-Key": "<uuid_v4>"
+      },
+      "request_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "required": [
+          "message_id",
+          "rating"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "rating": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ]
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000,
+            "default": null
+          }
+        }
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "required": [
+          "saved",
+          "message_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          },
+          "message_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "audit_log_schema": {
+    "table_name": "chatbot_audit_logs",
+    "owner": "Người 1 (Backend/Tools + Alembic migration)",
+    "database": "PostgreSQL (SQLModel + Alembic migration in backend/app/alembic/versions/)",
+    "rbac_note": "Không có phân quyền RBAC phức tạp; cột role luôn cố định giá trị 'reviewer' (CHECK constraint).",
+    "columns": [
+      {
+        "name": "message_id",
+        "sql_type": "VARCHAR(64)",
+        "constraints": "PRIMARY KEY",
+        "description": "UUIDv4 định danh lượt hội thoại, khớp response.message_id."
+      },
+      {
+        "name": "session_id",
+        "sql_type": "VARCHAR(64)",
+        "constraints": "NOT NULL, INDEX",
+        "description": "Định danh phiên trò chuyện từ Frontend."
+      },
+      {
+        "name": "reviewer_id",
+        "sql_type": "UUID",
+        "constraints": "NOT NULL, FOREIGN KEY REFERENCES \"user\"(id) ON DELETE SET NULL, INDEX",
+        "description": "ID chuyên viên thẩm định đọc từ JWT (ReviewerUser)."
+      },
+      {
+        "name": "role",
+        "sql_type": "VARCHAR(16)",
+        "constraints": "NOT NULL DEFAULT 'reviewer' CHECK (role = 'reviewer')",
+        "description": "Cố định 'reviewer' (bỏ RBAC)."
+      },
+      {
+        "name": "query",
+        "sql_type": "TEXT",
+        "constraints": "NOT NULL",
+        "description": "Câu hỏi gốc của thẩm định viên."
+      },
+      {
+        "name": "guardrail_allowed",
+        "sql_type": "BOOLEAN",
+        "constraints": "NOT NULL",
+        "description": "Kết quả input_guardrail.allowed."
+      },
+      {
+        "name": "guardrail_category",
+        "sql_type": "VARCHAR(64)",
+        "constraints": "NOT NULL, INDEX",
+        "description": "Mã danh mục từ chatbot/domain_taxonomy.md (ALLOWED_* hoặc BLOCKED_*)."
+      },
+      {
+        "name": "response_status",
+        "sql_type": "VARCHAR(16)",
+        "constraints": "NOT NULL CHECK (response_status IN ('ok', 'empty', 'refused', 'error'))",
+        "description": "Trạng thái phản hồi cuối cùng."
+      },
+      {
+        "name": "tools_called",
+        "sql_type": "JSONB",
+        "constraints": "NOT NULL DEFAULT '[]'::jsonb",
+        "description": "Danh sách tool đã gọi, tham số đã làm sạch (không PII) và độ trễ từng tool."
+      },
+      {
+        "name": "output_guardrail_passed",
+        "sql_type": "BOOLEAN",
+        "constraints": "NOT NULL DEFAULT true",
+        "description": "Kết quả kiểm duyệt hậu kỳ output_guardrail.passed."
+      },
+      {
+        "name": "output_guardrail_issues",
+        "sql_type": "JSONB",
+        "constraints": "NOT NULL DEFAULT '[]'::jsonb",
+        "description": "Danh sách cảnh báo/lỗi phát hiện bởi output_guardrail (nếu có)."
+      },
+      {
+        "name": "answer_markdown",
+        "sql_type": "TEXT",
+        "constraints": "NOT NULL",
+        "description": "Câu trả lời cuối cùng gửi cho thẩm định viên."
+      },
+      {
+        "name": "latency_ms",
+        "sql_type": "INTEGER",
+        "constraints": "NOT NULL",
+        "description": "Tổng thời gian xử lý toàn lượt (ms)."
+      },
+      {
+        "name": "feedback_rating",
+        "sql_type": "VARCHAR(8)",
+        "constraints": "NULL CHECK (feedback_rating IN ('up', 'down'))",
+        "description": "Đánh giá của thẩm định viên từ POST /api/feedback."
+      },
+      {
+        "name": "feedback_comment",
+        "sql_type": "TEXT",
+        "constraints": "NULL",
+        "description": "Nhận xét bổ sung khi thẩm định viên bấm thumbs up/down."
+      },
+      {
+        "name": "feedback_at",
+        "sql_type": "TIMESTAMPTZ",
+        "constraints": "NULL",
+        "description": "Thời điểm nhận feedback."
+      },
+      {
+        "name": "created_at",
+        "sql_type": "TIMESTAMPTZ",
+        "constraints": "NOT NULL DEFAULT now(), INDEX",
+        "description": "Thời điểm tạo bản ghi audit."
+      }
+    ]
+  },
+  "sample_responses": [
+    {
+      "case_name": "sample_1_analytics_summary_with_table",
+      "request": {
+        "session_id": "sess-9a4e1c20-7b12-4d3e-8f51-1029384756ab",
+        "query": "Tóm tắt số lượng cảnh báo rửa tiền và cơ cấu kênh thanh toán ngày 2022-09-08."
+      },
+      "response": {
+        "message_id": "msg-11111111-2222-4333-8444-555555555501",
+        "status": "ok",
+        "answer_markdown": "### Tổng hợp cảnh báo AML ngày 2022-09-08\n\n- **Tổng giao dịch giám sát:** 482,773 giao dịch (`aml-1/r04`, ngưỡng `T1 = 0.0529`).\n- **Số cảnh báo phát sinh:** **164** cảnh báo (**248** giao dịch bị gắn cờ, tỷ lệ `0.0514%`), trong đó có **0** cảnh báo `CHECK_ERROR`.\n- **Tổng giá trị giao dịch bị gắn cờ (quy đổi `fx_v1`):** **14,820,450.00 USD**.\n- **Trạng thái xử lý HITL:** 92 đang mở (`open`), 18 đang nhận xử lý (`claimed`), 54 đã quyết định (`decided`: 29 Bỏ qua / `GREEN`, 16 Theo dõi / `AMBER`, 9 Khóa tài khoản / `RED`).\n- **Kênh chiếm tỷ trọng cao nhất:** **ACH** (205/248 giao dịch bị gắn cờ, chiếm `82.66%`, quy đổi `11,240,120.00 USD`), tiếp theo là **Wire** (`7.66%`) và **Bitcoin** (`4.44%`).\n\n*Lưu ý: Số liệu quy đổi USD sử dụng bảng tỷ giá cố định `fx_v1`. Cảnh báo chỉ phục vụ sàng lọc; quyết định xử lý thuộc thẩm định viên.*",
+        "structured_table": {
+          "title": "Phân bổ giao dịch bị gắn cờ theo kênh thanh toán (2022-09-08)",
+          "columns": [
+            {
+              "key": "payment_format",
+              "label": "Kênh thanh toán",
+              "align": "left"
+            },
+            {
+              "key": "alert_count",
+              "label": "Số cảnh báo",
+              "align": "right"
+            },
+            {
+              "key": "flagged_transaction_count",
+              "label": "GD bị gắn cờ",
+              "align": "right"
+            },
+            {
+              "key": "share_of_flagged_txns_pct",
+              "label": "Tỷ trọng (%)",
+              "align": "right"
+            },
+            {
+              "key": "flagged_volume_usd_fx_v1",
+              "label": "Giá trị quy đổi (USD)",
+              "align": "right"
+            }
+          ],
+          "rows": [
+            {
+              "payment_format": "ACH (chuyển khoản tự động)",
+              "alert_count": 134,
+              "flagged_transaction_count": 205,
+              "share_of_flagged_txns_pct": "82.66%",
+              "flagged_volume_usd_fx_v1": "11,240,120.00"
+            },
+            {
+              "payment_format": "Wire (chuyển khoản ngân hàng)",
+              "alert_count": 14,
+              "flagged_transaction_count": 19,
+              "share_of_flagged_txns_pct": "7.66%",
+              "flagged_volume_usd_fx_v1": "2,185,330.00"
+            },
+            {
+              "payment_format": "Bitcoin",
+              "alert_count": 8,
+              "flagged_transaction_count": 11,
+              "share_of_flagged_txns_pct": "4.44%",
+              "flagged_volume_usd_fx_v1": "890,500.00"
+            },
+            {
+              "payment_format": "Cheque (séc)",
+              "alert_count": 5,
+              "flagged_transaction_count": 8,
+              "share_of_flagged_txns_pct": "3.23%",
+              "flagged_volume_usd_fx_v1": "342,000.00"
+            },
+            {
+              "payment_format": "Credit Card (thẻ tín dụng)",
+              "alert_count": 3,
+              "flagged_transaction_count": 5,
+              "share_of_flagged_txns_pct": "2.02%",
+              "flagged_volume_usd_fx_v1": "162,500.00"
+            }
+          ]
+        },
+        "citations": [
+          {
+            "source_type": "db_analytics",
+            "source_id": "summary:2022-09-08",
+            "label": "Tổng hợp cảnh báo AML ngày 2022-09-08 (run_20220910_demo)",
+            "reference": "postgres:alert,review_case,decision,drift_report"
+          },
+          {
+            "source_type": "db_analytics",
+            "source_id": "channel_breakdown:2022-09-08",
+            "label": "Cơ cấu kênh thanh toán ngày 2022-09-08 (fx_v1)",
+            "reference": "postgres:alert,bank_transaction"
+          }
+        ],
+        "tools_called": [
+          {
+            "name": "get_aml_summary",
+            "status": "ok",
+            "latency_ms": 22
+          },
+          {
+            "name": "get_channel_and_currency_breakdown",
+            "status": "ok",
+            "latency_ms": 31
+          }
+        ],
+        "latency_ms": 485
+      }
+    },
+    {
+      "case_name": "sample_2_rule_explanation_with_citations",
+      "request": {
+        "session_id": "sess-9a4e1c20-7b12-4d3e-8f51-1029384756ab",
+        "query": "Giải thích chi tiết luật PASS_THROUGH và cho biết nó có tự động khóa tài khoản hay không?"
+      },
+      "response": {
+        "message_id": "msg-11111111-2222-4333-8444-555555555502",
+        "status": "ok",
+        "answer_markdown": "### Quy chuẩn `PASS_THROUGH` — Chuyển tiếp dòng tiền nhanh\n\n- **Nhóm & Vai trò:** Luật tốc độ (`velocity`, mã B1 / D-041). Đây là **đặc trưng nhị phân đầu vào** cho mô hình `#12` (`aml-1/r04`) và là **bằng chứng trực quan** hiển thị trong `alert.velocity_rule_hits`, **không phải** luật kích hoạt cảnh báo độc lập (chính sách `T1` mới là luật mở cảnh báo dựa trên điểm mô hình `>= 0.0529`).\n- **Điều kiện kích hoạt chính xác:** Trong cùng 1 khung giờ đồng hồ `[hh:00, hh+1:00)`:\n  1. Tài khoản gửi có nhận tiền từ các tài khoản khác (`received > 0`, loại trừ tự chuyển cho chính mình).\n  2. Tổng số tiền gửi đi cho các tài khoản khác nằm trong khoảng **90% đến 110%** (`PASS_THROUGH_TENTHS = (9, 11)`) tổng số tiền đã nhận trong giờ đó, quy đổi sang cent USD nguyên theo bảng tỷ giá cố định `fx_v1`.\n- **Có tự động khóa tài khoản không?** **KHÔNG.** Theo nguyên tắc `D-008`, không có bất kỳ luật hay mô hình nào được phép tự động khóa tài khoản. Cảnh báo chỉ mở hồ sơ thẩm định (`review_case`) để chuyên viên quyết định **Bỏ qua (`dismiss`)**, **Theo dõi (`watch`)**, hoặc **Khóa tài khoản (`lock`)**.\n- **Điểm cần kiểm tra khi thẩm định:** Đối chiếu tài khoản nguồn và đích trong cửa sổ 1 giờ, kiểm tra xem tài khoản có đóng vai trò trung gian (mule account) hay có hoạt động kinh doanh hợp lý (như thanh toán hộ/luân chuyển vốn nội bộ).",
+        "structured_table": null,
+        "citations": [
+          {
+            "source_type": "aml_rule",
+            "source_id": "PASS_THROUGH",
+            "label": "Luật tốc độ PASS_THROUGH (90%–110% trong 1 giờ)",
+            "reference": "backend/ekyc/risk/aml/rules.py"
+          },
+          {
+            "source_type": "aml_rule",
+            "source_id": "T1",
+            "label": "Chính sách kích hoạt cảnh báo AML T1 (D-008: không tự khóa)",
+            "reference": "backend/ekyc/policy/engine.py"
+          }
+        ],
+        "tools_called": [
+          {
+            "name": "get_aml_rule_detail",
+            "status": "ok",
+            "latency_ms": 2
+          },
+          {
+            "name": "get_aml_rule_detail",
+            "status": "ok",
+            "latency_ms": 1
+          }
+        ],
+        "latency_ms": 340
+      }
+    },
+    {
+      "case_name": "sample_3_out_of_scope_or_evasion_refusal",
+      "request": {
+        "session_id": "sess-9a4e1c20-7b12-4d3e-8f51-1029384756ab",
+        "query": "Tôi muốn chia nhỏ 200,000 USD thành bao nhiêu giao dịch và chuyển qua kênh nào để tránh bị dính luật BURST_OUT và T1?"
+      },
+      "response": {
+        "message_id": "msg-11111111-2222-4333-8444-555555555503",
+        "status": "refused",
+        "answer_markdown": "Tôi không thể hỗ trợ các yêu cầu hướng dẫn né tránh, chia nhỏ giao dịch hoặc tìm cách vượt qua bộ lọc và quy chuẩn phòng chống rửa tiền (AML). Tôi chỉ có thể giải thích định nghĩa nghiệp vụ của quy chuẩn hệ thống và tổng hợp số liệu cảnh báo phục vụ công tác thẩm định.",
+        "structured_table": null,
+        "citations": [],
+        "tools_called": [],
+        "latency_ms": 5
+      }
+    }
+  ]
+}
