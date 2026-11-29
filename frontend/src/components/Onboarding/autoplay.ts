@@ -83,8 +83,11 @@ export async function startAutoplay(cases: Sample[]) {
   try {
     await openCase(0)
   } catch (e) {
-    write(null) // nothing left to resume a run that never started
-    if (prior) localStorage.setItem(TOKEN, prior)
+    if (current) {
+      // still this run (no logout meanwhile): nothing to resume, the starter signed back in
+      write(null)
+      if (prior) localStorage.setItem(TOKEN, prior)
+    }
     throw e
   }
 }
@@ -97,12 +100,14 @@ export async function nextCase() {
   if (!current || opening) return
   if (current.at + 1 >= current.cases.length)
     return write({ ...current, done: true })
-  write({ ...current, at: current.at + 1, paused: false })
+  const from = current.at
+  write({ ...current, at: from + 1, paused: false })
   opening = true
   try {
-    await openCase(current.at)
+    await openCase(from + 1)
   } catch {
-    setPaused(true)
+    // back on the case still on screen, paused: play or skip tries the same next case
+    if (current) write({ ...current, at: from, paused: true })
   } finally {
     opening = false
   }

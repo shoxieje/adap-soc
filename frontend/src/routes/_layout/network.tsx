@@ -467,6 +467,7 @@ function AgentSummary({
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         let alert = await getAlert(a.case_id)
         if (alert.note) return alert.note
+        if (signal.aborted) throw new Error("closed") // closed before asking for a note
         await investigateAlert(a.case_id).catch(() => {}) // already running: wait for it
         for (let i = 0; i < 20 && !alert.note; i++) {
           await new Promise((r) => setTimeout(r, 1500))
