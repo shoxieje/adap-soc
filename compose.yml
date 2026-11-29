@@ -162,6 +162,11 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      # with the `triton` profile on, the first case does not meet a server still loading;
+      # without it the worker starts alone (local backend)
+      triton:
+        condition: service_healthy
+        required: false
     environment:
       PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
       SECRET_KEY: ${SECRET_KEY:?Variable not set}
@@ -184,7 +189,7 @@ services:
   # (EKYC_INFERENCE_BACKEND=triton; ekyc/checks/triton.py). Started only with
   # `--profile triton`, after `scripts/prepare_triton_models.py` has built the repository.
   triton:
-    image: nvcr.io/nvidia/tritonserver:24.08-py3
+    image: nvcr.io/nvidia/tritonserver:26.10-py3
     profiles: [triton]
     restart: always
     command: ["tritonserver", "--model-repository=/models", "--exit-on-error=true"]

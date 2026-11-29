@@ -10,6 +10,10 @@ each check's median latency (the first, cold call left out).
     uv run python ../scripts/triton_parity.py run local.json
     EKYC_INFERENCE_BACKEND=triton uv run python ../scripts/triton_parity.py run triton.json
     uv run python ../scripts/triton_parity.py compare local.json triton.json
+
+`--shard i/N` runs only every N-th cohort case, starting at the i-th, and prints the shard's
+wall time: N such runs at once, in N worker containers, give the throughput of N workers
+(`docker compose up --scale worker-checks=N`) on one backend.
 """
 
 import argparse
@@ -18,6 +22,7 @@ import os
 import statistics
 import sys
 import tempfile
+import time
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
@@ -95,13 +100,22 @@ class Recorder:
         self.results[result.check] = result
 
 
-def folders() -> list[tuple[str, Path]]:
+def folders(shard: tuple[int, int] | None) -> list[tuple[str, Path]]:
     named = [(s, SAMPLES / s) for s in FIRST]
-    cohort = sorted((SAMPLES / "cohort").iterdir())
-    return [*named, *((f"cohort/{p.name}", p) for p in cohort if p.is_dir())]
+    cohort = [
+        (f"cohort/{p.name}", p)
+        for p in sorted((SAMPLES / "cohort").iterdir())
+        if p.is_dir()
+    ]
+    if shard is None:
+        return [*named, *cohort]
+    i, n = shard
+    # each shard has its own face index: a person split across shards is no duplicate (#9),
+    # so a sharded run measures throughput, not parity
+    return cohort[i::n]
 
 
-def run(out: Path) -> None:
+def run(out: Path, shard: tuple[int, int] | None) -> None:
     from ekyc.capture.card import ingest_card
     from ekyc.capture.images import check_image
     from ekyc.checks.triton import inference_backend
@@ -114,7 +128,8 @@ def run(out: Path) -> None:
     store = open_store()
     sink, index = Sink(), Index()
     cases: dict[str, Any] = {}
-    for sample, folder in folders():
+    start = time.perf_counter()
+    for sample, folder in folders(shard):
         front = ingest_card(store, (folder / "front.jpg").read_bytes(), "front")
         back = ingest_card(store, (folder / "back.jpg").read_bytes(), "back")
         images = [
@@ -157,6 +172,7 @@ def run(out: Path) -> None:
         )
         cases[sample] = {
             "outcome": result.outcome if isinstance(result, Decision) else "RETAKE",
+            "done_s": round(time.perf_counter() - start, 3),
             "checks": {
                 name: {
                     "status": r.status,
@@ -169,8 +185,13 @@ def run(out: Path) -> None:
             },
         }
         print(f"{sample:12} {cases[sample]['outcome']}", file=sys.stderr)
+    wall_s = time.perf_counter() - start
+    print(f"{len(cases)} cases in {wall_s:.1f} s", file=sys.stderr)
     out.write_text(
-        json.dumps({"backend": inference_backend(), "cases": cases}, indent=1)
+        json.dumps(
+            {"backend": inference_backend(), "wall_s": wall_s, "cases": cases},
+            indent=1,
+        )
     )
 
 
@@ -229,6 +250,7 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("out", type=Path)
+    r.add_argument("--shard", help="i/N, 0 <= i < N: every N-th cohort case from the i-th")
     c = sub.add_parser("compare")
     c.add_argument("a", type=Path)
     c.add_argument("b", type=Path)
@@ -239,7 +261,13 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as store_dir:  # a throwaway encrypted store
         os.environ["IMAGE_STORE_DIR"] = store_dir
         os.environ.setdefault("IMAGE_STORE_KEY", "parity-run-only")
-        run(args.out)
+        shard = None
+        if args.shard:
+            i, n = (int(v) for v in args.shard.split("/"))
+            if not 0 <= i < n:
+                p.error("--shard i/N needs 0 <= i < N")
+            shard = (i, n)
+        run(args.out, shard)
     return 0
 
 
