@@ -287,20 +287,22 @@ def run_retention(session: Session, *, store: ImageStore | None = None) -> int:
     ).all()
     latest = {cid: (by, out, at) for cid, by, out, at in latest_rows}
 
+    # plain values: the commits below expire the ORM rows
+    scanned = [(s.case_id, s.status, s.updated_at) for s in candidates]
     erased = 0
-    for s in candidates:
-        if s.case_id not in green_cases and is_past_retention(
+    for case_id, status, updated_at in scanned:
+        if case_id not in green_cases and is_past_retention(
             now=now,
-            status=s.status,
-            updated_at=s.updated_at,
-            latest_decision=latest.get(s.case_id),
+            status=status,
+            updated_at=updated_at,
+            latest_decision=latest.get(case_id),
         ):
             # The scan ran without locks, and a worker may have resumed or decided the case
             # since: decide again under its row lock, which the worker's own lock waits for
-            if not _still_past_retention(session, s.case_id, now):
+            if not _still_past_retention(session, case_id, now):
                 session.commit()  # releases the row lock; nothing was written
                 continue
-            if erase_onboarding(session, s.case_id, "retention", store=store):
+            if erase_onboarding(session, case_id, "retention", store=store):
                 erased += 1
     return erased
 

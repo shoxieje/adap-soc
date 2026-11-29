@@ -1,6 +1,7 @@
 """Unit tests for uncapped onboarding account opening, dynamic demo account picking, and AdminUser guard."""
 
 import uuid
+from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime
 from typing import Any
 
@@ -93,6 +94,9 @@ class _FakeSession:
     def add(self, obj: BankAccount) -> None:
         if obj not in self.accounts:
             self.accounts.append(obj)
+
+    def begin_nested(self) -> AbstractContextManager[None]:
+        return nullcontext()  # nothing here can refuse a claim
 
     def flush(self) -> None:
         self.flushed = True

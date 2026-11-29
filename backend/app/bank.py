@@ -22,13 +22,13 @@ from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from app.models import (
     BankAccount,
     BusinessClock,
     OnboardingSession,
-    User,
     get_datetime_utc,
 )
 from app.replay import current_run
@@ -232,17 +232,31 @@ def open_account(session: Session, owner_id: uuid.UUID) -> BankAccount:
     """The owner's account: the one they hold, else the lowest free spare, else a new
     provisional `ONB/...` account. Flushed in the caller's transaction.
 
-    The owner's row is locked first, so two of their sessions approved at once by two workers
-    (or a worker and a reviewer) open one account, not two that collide on `owner_id`.
-    `FOR NO KEY UPDATE`: an idempotent write's claim already holds the row's key-share lock."""
-    session.exec(
-        select(User).where(User.id == owner_id).with_for_update(key_share=True)
-    )
-    mine = session.exec(
-        select(BankAccount).where(BankAccount.owner_id == owner_id)
-    ).first()
+    Two of the owner's sessions approved at once (two workers, or a worker and a reviewer) both
+    try to claim one; `owner_id` is unique, so Postgres holds the second claim until the first
+    commits and then refuses it. The second then takes the account the first committed. No
+    lock is taken on the owner: the callers already hold the audit lock or session rows in
+    different orders."""
+    mine = _account_of(session, owner_id)
     if mine is not None:
         return mine
+    try:
+        with session.begin_nested():  # a refused claim rolls back only itself
+            return _claim_account(session, owner_id)
+    except IntegrityError:
+        committed = _account_of(session, owner_id)
+        if committed is None:
+            raise
+        return committed
+
+
+def _account_of(session: Session, owner_id: uuid.UUID) -> BankAccount | None:
+    return session.exec(
+        select(BankAccount).where(BankAccount.owner_id == owner_id)
+    ).first()
+
+
+def _claim_account(session: Session, owner_id: uuid.UUID) -> BankAccount:
     free = session.exec(
         select(BankAccount)
         .where(col(BankAccount.hold_order).is_not(None))

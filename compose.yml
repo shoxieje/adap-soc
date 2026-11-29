@@ -163,9 +163,9 @@ services:
     command: ["python", "-m", "app.worker", "checks"]
     restart: always
     # One by default (local inference, a model copy per worker); `make triton` runs four,
-    # which share one Triton server. #9, #10, the account opening and the retention job lock
-    # what they share (app/face_index.py, app/onboarding_identity.py, app/bank.py,
-    # app/privacy.py).
+    # which share one Triton server. #9 and #10 lock what they share, a second account
+    # opening waits for the first, and the retention job re-checks under the row lock
+    # (app/face_index.py, app/onboarding_identity.py, app/bank.py, app/privacy.py).
     deploy:
       replicas: ${CHECKS_WORKERS:-1}
     depends_on:
