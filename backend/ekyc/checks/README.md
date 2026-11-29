@@ -45,7 +45,11 @@ The Triton model is named after the pinned file's SHA-256: a worker pinned to an
 `TRITON_UNAVAILABLE`; both are `error`, never a pass. To run it:
 
 ```bash
-cd backend && uv run --with onnx python ../scripts/prepare_triton_models.py  # data/generated/triton/
-docker compose --profile triton up -d triton      # after a re-pin: rebuild, then `docker compose restart triton`
-EKYC_INFERENCE_BACKEND=triton docker compose up -d worker-checks
+make triton   # builds data/generated/triton/ from models.yaml, (re)starts Triton, moves worker-checks onto it
 ```
+
+`make triton` sets the backend for that one start; to keep it across `docker compose up`, put
+`EKYC_INFERENCE_BACKEND=triton` and `COMPOSE_PROFILES=triton` in `.env`. After a re-pin, rebuild
+the backend image (it carries `models.yaml`), then run `make triton` again. With the profile on,
+the worker starts once Triton is healthy; if Triton never gets there, the worker starts anyway
+and its model checks return `TRITON_UNAVAILABLE`: `error`, so the case goes to review.

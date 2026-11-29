@@ -6,7 +6,7 @@ SHELL := /bin/bash
 BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
-.PHONY: help install hooks check check-backend check-frontend fmt test-integration test-train compose-config \
+.PHONY: help install hooks check check-backend check-frontend fmt test-integration test-train compose-config triton \
         eval-l1 eval-l1-all eval-l2 eval-l3 final-checkpoint verify-audit
 
 help: ## List the targets
@@ -51,6 +51,10 @@ test-train: ## The model-training code: types and tests (needs the `train` group
 compose-config: ## Validate the Docker Compose files (needs .env)
 	docker compose config --quiet
 	DOMAIN=$${DOMAIN:-ekyc.example.invalid} CLOUDFLARED_CREDENTIALS=$${CLOUDFLARED_CREDENTIALS:-/dev/null} docker compose -f compose.yml -f compose.deploy.yml config --quiet
+
+triton: ## Serve the pinned ONNX models on Triton (D-053): build the model repository, start it, move worker-checks onto it
+	$(UV) --with onnx python ../scripts/prepare_triton_models.py
+	EKYC_INFERENCE_BACKEND=triton docker compose --profile triton up -d --force-recreate triton worker-checks
 
 # ---- Final checkpoint (docs/tech/eval-plan.md §6) -------------------------------------------
 
