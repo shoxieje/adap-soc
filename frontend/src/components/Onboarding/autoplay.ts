@@ -16,8 +16,11 @@ export interface Autoplay {
   paused: boolean
   done: boolean
   // Each case's login: its customer's screens can be opened again later (the recording
-  // returns to the approved customer's bank after the AML replay).
+  // returns to the approved customer's bank after the AML replay). sessionStorage: this tab
+  // only, gone when it closes.
   tokens: string[]
+  // Whoever started the run: their login comes back when it stops.
+  prior: string | null
 }
 
 /** How long each picture stays up before the run presses its button, and how long an
@@ -61,20 +64,48 @@ export const isRunning = (a: Autoplay | null) => !!a && !a.paused && !a.done
 
 export const setPaused = (paused: boolean) =>
   current && write({ ...current, paused })
-export const stopAutoplay = () => write(null)
 
-export function startAutoplay(cases: Sample[]) {
-  write({ cases, at: 0, paused: false, done: false, tokens: [] })
-  return openCase(0)
+/** Forget the run without touching the login (a logout clears both). */
+export const forgetAutoplay = () => write(null)
+
+/** End the run and sign back in as whoever started it. */
+export function stopAutoplay() {
+  const prior = current?.prior ?? null
+  write(null)
+  if (prior) localStorage.setItem(TOKEN, prior)
+  else localStorage.removeItem(TOKEN)
+  window.location.assign("/")
 }
 
-/** The next case, or the end of the run after the last. */
-export function nextCase() {
-  if (!current) return
+export async function startAutoplay(cases: Sample[]) {
+  const prior = localStorage.getItem(TOKEN)
+  write({ cases, at: 0, paused: false, done: false, tokens: [], prior })
+  try {
+    await openCase(0)
+  } catch (e) {
+    write(null) // nothing left to resume a run that never started
+    if (prior) localStorage.setItem(TOKEN, prior)
+    throw e
+  }
+}
+
+let opening = false
+
+/** The next case, or the end of the run after the last. One at a time: a second press
+ * while a case opens does nothing; a case that fails to open pauses the run. */
+export async function nextCase() {
+  if (!current || opening) return
   if (current.at + 1 >= current.cases.length)
     return write({ ...current, done: true })
   write({ ...current, at: current.at + 1, paused: false })
-  return openCase(current.at)
+  opening = true
+  try {
+    await openCase(current.at)
+  } catch {
+    setPaused(true)
+  } finally {
+    opening = false
+  }
 }
 
 /** A new applicant for case `i` (synthetic email and name), logged in, with the case's sample
@@ -89,12 +120,12 @@ async function openCase(i: number) {
   const token = await LoginService.loginAccessToken({
     body: { username: email, password },
   })
+  // stopped, or moved on, while this applicant was signing up: leave the login alone
+  if (!current || current.at !== i) return
   localStorage.setItem(TOKEN, token.data.access_token)
-  if (current) {
-    const tokens = [...current.tokens]
-    tokens[i] = token.data.access_token
-    write({ ...current, tokens })
-  }
-  chooseSample(current?.cases[i].id ?? "")
+  const tokens = [...current.tokens]
+  tokens[i] = token.data.access_token
+  write({ ...current, tokens })
+  chooseSample(current.cases[i].id)
   window.location.assign("/onboarding")
 }

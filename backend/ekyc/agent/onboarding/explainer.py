@@ -71,13 +71,29 @@ def _metrics(result: CheckResult) -> dict[str, float]:
     }
 
 
+def _number(value: float, places: int) -> str:
+    """At most `places` decimals, trailing zeros dropped, never scientific notation."""
+    text = f"{value:.{places}f}".rstrip("0").rstrip(".")
+    return "0" if text in ("", "-0") else text
+
+
 def _line(result: CheckResult, numbers: dict[str, float]) -> str:
     check = result.check
     text = f"{_LABELS[check]}: {_STATUS[result.status]}."
     if not numbers:
         return text
+    # 4 decimals reads well; 6 when 4 would show a score equal to a threshold it is not
+    score, threshold = numbers.get("score"), numbers.get("threshold")
+    places = (
+        6
+        if score is not None
+        and threshold is not None
+        and score != threshold
+        and _number(score, 4) == _number(threshold, 4)
+        else 4
+    )
     pairs = [
-        f"{'số phiên' if check == 'attempt_pattern' and k == 'score' else _METRIC_LABELS[k]} {v:.4g}"
+        f"{'số phiên' if check == 'attempt_pattern' and k == 'score' else _METRIC_LABELS[k]} {_number(v, places)}"
         for k, v in numbers.items()
     ]
     side = (

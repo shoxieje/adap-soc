@@ -460,16 +460,21 @@ function AgentSummary({
     queries: alerts.map((a) => ({
       queryKey: ["alert-note", a.case_id],
       enabled: asked,
-      staleTime: Infinity,
-      queryFn: async () => {
+      staleTime: Infinity, // a note, once written, does not change
+      retry: false,
+      // Polls until the note is written; stops when the panel closes (`signal`). No note yet
+      // is an error, not an answer: reopening the cluster asks again.
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
         let alert = await getAlert(a.case_id)
         if (alert.note) return alert.note
         await investigateAlert(a.case_id).catch(() => {}) // already running: wait for it
         for (let i = 0; i < 20 && !alert.note; i++) {
           await new Promise((r) => setTimeout(r, 1500))
+          if (signal.aborted) throw new Error("closed")
           alert = await getAlert(a.case_id)
         }
-        return alert.note ?? null
+        if (!alert.note) throw new Error("no note yet")
+        return alert.note
       },
     })),
   })

@@ -91,6 +91,9 @@ function layout(clusters: Cluster[]) {
     }))
     const byKey = new Map(nodes.map((n) => [n.key, n]))
     const largest = Math.max(1, ...c.edges.map((e) => e.amount_usd))
+    const partnersOf = new Map<string, Set<string>>()
+    const meet = (a: string, b: string) =>
+      partnersOf.set(a, (partnersOf.get(a) ?? new Set()).add(b))
     const own = c.edges.flatMap((e) => {
       const source = byKey.get(nodeKey(c.id, e.source))
       const target = byKey.get(nodeKey(c.id, e.target))
@@ -99,8 +102,8 @@ function layout(clusters: Cluster[]) {
       source.outN += e.count
       target.inUsd += e.amount_usd
       target.inN += e.count
-      source.partners += 1
-      target.partners += 1
+      meet(source.key, target.key)
+      meet(target.key, source.key)
       return [
         {
           source,
@@ -111,6 +114,7 @@ function layout(clusters: Cluster[]) {
         },
       ]
     })
+    for (const n of nodes) n.partners = partnersOf.get(n.key)?.size ?? 0
     forceSimulation<Node>(nodes)
       .force("link", forceLink<Node, Link>(own).distance(16))
       .force("charge", forceManyBody<Node>().strength(-40))
@@ -307,15 +311,15 @@ export function NetworkMap({
     x: number
     y: number
   } | null>(null)
+  const hovered = hover ? byKey.get(hover.key) : undefined
   const near = useMemo(() => {
-    if (!hover) return null
+    if (!hover || !hovered) return null // gone from the map since: no highlight
     const set = new Set([hover.key])
     for (const l of links)
       if (l.source.key === hover.key) set.add(l.target.key)
       else if (l.target.key === hover.key) set.add(l.source.key)
     return set
-  }, [hover, links])
-  const hovered = hover ? byKey.get(hover.key) : undefined
+  }, [hover, hovered, links])
   const dim = (id: string) =>
     near ? !near.has(id) : members !== null && !members.has(id)
   const lit = (l: Link) =>
@@ -507,6 +511,7 @@ export function NetworkMap({
           x={hover.x}
           y={hover.y}
           width={wrap.current?.clientWidth ?? 0}
+          height={wrap.current?.clientHeight ?? 0}
         />
       )}
       <div className="absolute right-2 bottom-2 flex gap-1">
@@ -545,20 +550,28 @@ function NodeCard({
   x,
   y,
   width,
+  height,
 }: {
   node: Node
   x: number
   y: number
   width: number
+  height: number
 }) {
   const W = 240
-  const left = x + 16 + W > width ? x - 16 - W : x + 16
+  // inside the frame: beside the pointer, flipped left near the right edge and up in the
+  // lower half
+  const left = Math.max(8, x + 16 + W > width ? x - 16 - W : x + 16)
+  const place =
+    y > height / 2
+      ? { bottom: Math.max(8, height - y - 12) }
+      : { top: Math.max(8, y - 12) }
   const money = (usd: number, count: number) =>
     count > 0 ? `${moneyShort(usd, "USD")} · ${count} giao dịch` : "–"
   return (
     <div
       className="pointer-events-none absolute z-10 flex flex-col gap-2 rounded-md border bg-popover px-3 py-2.5 text-popover-foreground shadow-md"
-      style={{ left, top: Math.max(8, y - 12), width: W }}
+      style={{ left, width: W, ...place }}
     >
       <div className="flex flex-col">
         <span className="truncate text-sm font-medium">{n.holder}</span>
