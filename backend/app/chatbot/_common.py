@@ -11,7 +11,8 @@ nothing more:
   `available_date_range` (`start_date`, `end_date`, :122-137) and `note` (:138-140).
 
 An error says what was wrong in `data.error`, and a value outside a fixed list also gives
-`data.valid_values`, as the contract's mock does (`chatbot/mock_tools.py:1063-1083`).
+`data.valid_values`, as the contract's mock does (`chatbot/mock_tools.py:1063-1083`). A
+`not_found` (a code or term the catalog does not have) has the same shape (`refusal`).
 
 **The calendar.** A replay run shows each file day moved by whole days: business day = file day
 + `business_clock.offset_days` (`app/api/routes/replay.py:67-68`). A tool reads only the replay
@@ -88,6 +89,20 @@ def elapsed_ms(started: float) -> int:
     return max(0, round((time.perf_counter() - started) * 1000))
 
 
+def refusal(
+    status: Literal["error", "not_found"],
+    message: str,
+    *,
+    source: str,
+    valid_values: Sequence[str] | None = None,
+) -> ToolResponse:
+    """An answer with no result: `data.error` says why, `data.valid_values` what would do."""
+    data: dict[str, Any] = {"error": message}
+    if valid_values is not None:
+        data["valid_values"] = list(valid_values)
+    return ToolResponse(status=status, data=data, meta=ToolMeta(source=source))
+
+
 class ToolInputError(ValueError):
     """An argument the tool cannot use; `response` turns it into the `error` answer."""
 
@@ -96,10 +111,9 @@ class ToolInputError(ValueError):
         self.valid_values = list(valid_values) if valid_values is not None else None
 
     def response(self, source: str) -> ToolResponse:
-        data: dict[str, Any] = {"error": str(self)}
-        if self.valid_values is not None:
-            data["valid_values"] = self.valid_values
-        return ToolResponse(status="error", data=data, meta=ToolMeta(source=source))
+        return refusal(
+            "error", str(self), source=source, valid_values=self.valid_values
+        )
 
 
 def parse_iso_date(value: object, *, name: str) -> date:
