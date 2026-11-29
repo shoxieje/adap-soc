@@ -36,3 +36,8 @@ def test_a_subtree_is_its_root_then_everything_under_it_and_nothing_else() -> No
     ]
     assert [s.id for s in _subtree(spans, "a")] == ["a", "a-tool"]
     assert _subtree(spans, "nope") == []
+
+
+def test_a_parent_cycle_does_not_hang_the_walk() -> None:
+    spans = [_span("x", "y", 0.0), _span("y", "x", 0.0)]
+    assert sorted(s.id for s in _subtree(spans, "x")) == ["x", "y"]

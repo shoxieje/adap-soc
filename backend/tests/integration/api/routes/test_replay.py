@@ -186,10 +186,13 @@ def test_committed_advance_hides_job_until_commit_then_leaves_one_job(
 
 
 def test_an_alert_page_shows_only_its_own_investigation(
-    client: TestClient, superuser_token_headers: dict[str, str]
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A played day's trace holds every alert's investigation; the alert's page asks for its
     own subtree of it, a few steps, not the whole day."""
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")  # no LLM trace of its own
     h = superuser_token_headers
     reset = _post(client, "/reset", h, json={"business_start": "2026-12-23"})
     assert reset.status_code == 200
@@ -200,7 +203,9 @@ def test_an_alert_page_shows_only_its_own_investigation(
         run_id = s.exec(
             select(BusinessClock.run_id).where(col(BusinessClock.is_current))
         ).one()
-        llm_run = select(Trace.subject_id).where(Trace.name == "investigator.run")
+        llm_run = select(Trace.subject_id).where(
+            Trace.name == "investigator.run", col(Trace.subject_id).is_not(None)
+        )
         case_id, alert_id = s.exec(
             select(ReviewCase.case_id, ReviewCase.alert_id).where(
                 ReviewCase.kind == "transaction_alert",

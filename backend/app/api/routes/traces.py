@@ -420,8 +420,9 @@ def _subtree(spans: Sequence[TraceSpan], root: str) -> list[TraceSpan]:
     keep, todo = {root}, [root]
     while todo:
         for child in children.get(todo.pop(), []):
-            keep.add(child)
-            todo.append(child)
+            if child not in keep:  # a corrupt parent cycle ends here
+                keep.add(child)
+                todo.append(child)
     return [by_id[root], *(s for s in spans if s.id in keep and s.id != root)]
 
 
@@ -430,6 +431,7 @@ def _subtree_summary(row: TraceRow, spans: list[TraceSpan]) -> TraceRow:
     `app.traces.trace_rows` counts a whole trace."""
     return row.model_copy(
         update={
+            "started_at": row.started_at + timedelta(milliseconds=spans[0].start_ms),
             "duration_ms": spans[0].duration_ms,
             "llm_ms": round(wall_ms(spans, {"llm"}), 3),
             "tool_ms": round(wall_ms(spans, {"tool", "check"}), 3),

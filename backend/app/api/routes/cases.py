@@ -420,11 +420,13 @@ def _alert_trace_root(
     if alert is None or trace_id is None or trace_id != alert.trace_id:
         return None
     return session.exec(
-        select(TraceSpan.id).where(
+        select(TraceSpan.id)
+        .where(
             TraceSpan.trace_id == trace_id,
             TraceSpan.name == "investigator.run",
             col(TraceSpan.attrs).op("->>")("alert_id") == alert.alert_id,
         )
+        .order_by(col(TraceSpan.start_ms).desc(), col(TraceSpan.id).desc())
     ).first()
 
 
