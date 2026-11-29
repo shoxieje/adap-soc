@@ -1,6 +1,7 @@
 """The chatbot's AML rule catalog: `list_aml_rules` and `get_aml_rule_detail`, built from the
 code (rules, labels, PSI, network, the pinned model's threshold), never from copied numbers."""
 
+import re
 import time
 from typing import Any
 
@@ -54,11 +55,9 @@ ALL_IDS = [r["rule_id"] for r in list_aml_rules()["data"]["rules"]]
 
 
 @pytest.fixture
-def approved(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every code has reviewed guidance (the real dict is empty until it is approved)."""
-    monkeypatch.setattr(
-        rule_texts, "REVIEWER_GUIDANCE", {i: f"hướng dẫn {i}" for i in ALL_IDS}
-    )
+def unapproved(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No code has guidance: what a catalog code added before its text is approved sees."""
+    monkeypatch.setattr(rule_texts, "REVIEWER_GUIDANCE", {})
 
 
 def detail(rule_id: object) -> dict[str, Any]:
@@ -184,6 +183,7 @@ def test_t1_summary_quotes_the_pinned_threshold() -> None:
 # ---- get_aml_rule_detail ---------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("unapproved")
 @pytest.mark.parametrize("rule_id", ALL_IDS)
 def test_a_code_without_approved_guidance_is_an_error(rule_id: str) -> None:
     assert rule_texts.REVIEWER_GUIDANCE.get(rule_id) is None
@@ -197,7 +197,6 @@ def test_guidance_not_approved_message() -> None:
     assert GUIDANCE_NOT_APPROVED == "Nội dung hướng dẫn cho mã này chưa được duyệt"
 
 
-@pytest.mark.usefixtures("approved")
 @pytest.mark.parametrize("rule_id", ALL_IDS)
 def test_with_guidance_a_code_has_the_contract_detail(rule_id: str) -> None:
     out = detail(rule_id)
@@ -206,7 +205,7 @@ def test_with_guidance_a_code_has_the_contract_detail(rule_id: str) -> None:
     d = RuleDetail.model_validate(out["data"])
     assert d.model_dump() == out["data"]
     assert d.rule_id == rule_id
-    assert d.reviewer_guidance == f"hướng dẫn {rule_id}"
+    assert d.reviewer_guidance == rule_texts.REVIEWER_GUIDANCE[rule_id]
     assert out["data"]["auto_locks_account"] is False
     for key in ("name_vi", "category", "role", "exact_logic", "source_code_ref"):
         assert isinstance(out["data"][key], str) and out["data"][key]
@@ -214,7 +213,6 @@ def test_with_guidance_a_code_has_the_contract_detail(rule_id: str) -> None:
     assert (d.name_vi, d.category, d.role) == (s["name_vi"], s["category"], s["role"])
 
 
-@pytest.mark.usefixtures("approved")
 def test_velocity_details_are_the_code_constants_and_labels() -> None:
     constants: dict[str, dict[str, object]] = {
         "RAPID_FAN_OUT": {"RAPID_FAN_OUT_MIN": RAPID_FAN_OUT_MIN},
@@ -230,7 +228,6 @@ def test_velocity_details_are_the_code_constants_and_labels() -> None:
         assert d["exact_logic"] == LABELS[rule].description
 
 
-@pytest.mark.usefixtures("approved")
 def test_t1_detail_is_the_pinned_model_and_threshold() -> None:
     c1 = load_c1()
     p = detail("T1")["data"]["parameters"]
@@ -238,7 +235,6 @@ def test_t1_detail_is_the_pinned_model_and_threshold() -> None:
     assert p["model_version"] == c1.run
 
 
-@pytest.mark.usefixtures("approved")
 def test_drift_and_network_details_are_the_code_constants() -> None:
     psi = detail("PSI_DRIFT_FLAG")["data"]
     assert psi["parameters"] == {
@@ -252,7 +248,6 @@ def test_drift_and_network_details_are_the_code_constants() -> None:
         assert "không có trong code" in d["source_code_ref"]
 
 
-@pytest.mark.usefixtures("approved")
 def test_check_error_is_described_as_a_flag_not_a_rule() -> None:
     d = detail("CHECK_ERROR")["data"]
     assert d["role"] == "alert_trigger"
@@ -261,7 +256,6 @@ def test_check_error_is_described_as_a_flag_not_a_rule() -> None:
     assert d["parameters"]["flag"] == "CHECK_ERROR"
 
 
-@pytest.mark.usefixtures("approved")
 @pytest.mark.parametrize("code", sorted(REASON_CODES))
 def test_a_reason_code_detail_comes_from_its_labels(code: str) -> None:
     columns = [c for c, lab in LABELS.items() if lab.reason_code == code]
@@ -271,7 +265,6 @@ def test_a_reason_code_detail_comes_from_its_labels(code: str) -> None:
     assert d["parameters"]["group"] == LABELS[columns[0]].group
 
 
-@pytest.mark.usefixtures("approved")
 @pytest.mark.parametrize(
     "asked", ["pass_through", "  PASS_THROUGH  ", "Pass_Through\n"]
 )
@@ -296,8 +289,35 @@ def test_an_empty_code_is_an_error(asked: object) -> None:
     assert "rule_id" in out["data"]["error"]
 
 
-def test_guidance_keys_are_catalog_codes() -> None:
-    assert set(rule_texts.REVIEWER_GUIDANCE) <= set(ALL_IDS)
+def test_a_code_left_out_of_the_guidance_is_an_error_and_the_others_still_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    partial = {
+        k: v for k, v in rule_texts.REVIEWER_GUIDANCE.items() if k != "SHORT_CYCLE"
+    }
+    monkeypatch.setattr(rule_texts, "REVIEWER_GUIDANCE", partial)
+    assert detail("SHORT_CYCLE")["data"]["error"] == GUIDANCE_NOT_APPROVED
+    assert detail("T1")["status"] == "ok"
+
+
+# ---- the draft guidance (v1, pending review) -------------------------------------------
+
+
+def test_guidance_covers_exactly_the_catalog_codes() -> None:
+    assert set(rule_texts.REVIEWER_GUIDANCE) == set(ALL_IDS)
+    assert len(rule_texts.REVIEWER_GUIDANCE) == len(ALL_IDS)
+
+
+@pytest.mark.parametrize("rule_id", ALL_IDS)
+def test_guidance_is_text(rule_id: str) -> None:
+    text = rule_texts.REVIEWER_GUIDANCE[rule_id]
+    assert isinstance(text, str) and text.strip()
+
+
+@pytest.mark.parametrize("rule_id", ALL_IDS)
+def test_guidance_has_no_number(rule_id: str) -> None:
+    # thresholds are in `parameters`, read from the code: a typed number would go stale
+    assert re.search(r"\d", rule_texts.REVIEWER_GUIDANCE[rule_id]) is None
 
 
 def test_the_catalog_answers_fast() -> None:
