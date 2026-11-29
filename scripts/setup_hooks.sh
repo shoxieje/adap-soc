@@ -3,13 +3,16 @@
 # Run once after cloning: bash scripts/setup_hooks.sh
 set -e
 
-HOOK_FILE=".git/hooks/pre-push"
+HOOK_FILE="$(git rev-parse --git-path hooks)/pre-push"  # also right in a linked worktree
 
 cat > "$HOOK_FILE" <<'EOF'
 #!/usr/bin/env bash
 # Pre-push: sweep recent Antigravity / Gemini prompts, then submit AI logs.
 # Uses the cross-platform Python launcher so it works whether the user
 # has python3, python, or only the `py` launcher (Windows).
+# From the main checkout: a push from a linked worktree (git worktree) would look for
+# .ai-log/ and .env in that worktree, find neither, and submit nothing.
+cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." || exit 0
 bash scripts/_pyrun.sh scripts/log_antigravity.py --auto || true
 bash scripts/_pyrun.sh scripts/submit_log.py || true
 exit 0  # Never block push, even if either step fails

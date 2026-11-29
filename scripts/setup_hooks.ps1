@@ -3,12 +3,15 @@
 
 $ErrorActionPreference = 'Stop'
 
-$HookFile = '.git/hooks/pre-push'
+$HookFile = Join-Path (git rev-parse --git-path hooks) 'pre-push'  # also right in a linked worktree
 
 # Git on Windows runs hooks via Git Bash, so the hook body must be bash.
 $HookBody = @'
 #!/usr/bin/env bash
 # Pre-push: sweep recent Antigravity / Gemini prompts, then submit AI logs.
+# From the main checkout: a push from a linked worktree (git worktree) would look for
+# .ai-log/ and .env in that worktree, find neither, and submit nothing.
+cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." || exit 0
 bash scripts/_pyrun.sh scripts/log_antigravity.py --auto || true
 bash scripts/_pyrun.sh scripts/submit_log.py || true
 exit 0
