@@ -45,7 +45,7 @@ describe("agentLoopSummary", () => {
     const out = agentLoopSummary(spans, 1000)
     expect(out).not.toBeNull()
     expect(out?.steps.map((s) => s.label)).toEqual([
-      "Lập kế hoạch bước tiếp",
+      "Lập kế hoạch kiểm tra",
       "Công cụ: khung thời gian",
       "AI viết lại ghi chú",
     ])

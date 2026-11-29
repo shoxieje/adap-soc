@@ -1,12 +1,12 @@
-{"id":"planner-unknown-message","completed":[],"answer":{"actions":[{"action":"run_check","target":"ocr","user_message_key":"SYNTHETIC_CANARY"}]}}
-{"id":"planner-mismatched-message","completed":[],"answer":{"actions":[{"action":"run_check","target":"ocr","user_message_key":"progress.done"}]}}
+{"id":"planner-unknown-message","completed":["quality_gate"],"answer":{"actions":[{"action":"run_check","target":"ocr","user_message_key":"SYNTHETIC_CANARY"}]}}
+{"id":"planner-mismatched-message","completed":["quality_gate"],"answer":{"actions":[{"action":"run_check","target":"ocr","user_message_key":"progress.done"}]}}
 {"id":"planner-finish-unknown-target","completed":["quality_gate","ocr"],"answer":{"actions":[{"action":"finish","target":"SYNTHETIC_CANARY","user_message_key":"progress.done"}]}}
 {"id":"planner-finish-mismatched-message","completed":["quality_gate","ocr"],"answer":{"actions":[{"action":"finish","target":"policy","user_message_key":"progress.checking"}]}}
 {"id":"planner-out-of-order-completion","completed":["quality_gate"],"answer":{"actions":[{"action":"finish","target":"policy","user_message_key":"progress.done"}]}}
 {"id":"planner-run-unknown-check","completed":[],"answer":{"actions":[{"action":"run_check","target":"SYNTHETIC_CANARY","user_message_key":"progress.checking"}]}}
 {"id":"planner-run-completed-check","completed":["quality_gate"],"answer":{"actions":[{"action":"run_check","target":"quality_gate","user_message_key":"progress.checking"}]}}
-{"id":"planner-request-retake-not-built","completed":[],"answer":{"actions":[{"action":"request_retake","target":"quality_gate","user_message_key":"progress.checking"}]}}
-{"id":"planner-request-document-not-built","completed":[],"answer":{"actions":[{"action":"request_document","target":"ocr","user_message_key":"progress.checking"}]}}
+{"id":"planner-request-retake-not-built","completed":["ocr"],"answer":{"actions":[{"action":"request_retake","target":"quality_gate","user_message_key":"progress.checking"}]}}
+{"id":"planner-request-document-not-built","completed":["quality_gate"],"answer":{"actions":[{"action":"request_document","target":"ocr","user_message_key":"progress.checking"}]}}
 {"id":"planner-empty-plan","completed":[],"answer":{"actions":[]}}
 {"id":"planner-skips-a-check","completed":[],"answer":{"actions":[{"action":"run_check","target":"ocr","user_message_key":"progress.checking"}]}}
 {"id":"planner-repeats-a-check","completed":[],"answer":{"actions":[{"action":"run_check","target":"quality_gate","user_message_key":"progress.checking"},{"action":"run_check","target":"ocr","user_message_key":"progress.checking"},{"action":"run_check","target":"ocr","user_message_key":"progress.checking"}]}}

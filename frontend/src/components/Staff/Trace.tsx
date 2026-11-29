@@ -94,14 +94,9 @@ export function agentLoopSummary(
 
   const byId = new Map(spans.map((s) => [s.id, s]))
   const llmParentIds = new Set<string>()
-  let llmCalls = 0
-  let llmSpanMs = 0
-  for (const s of spans) {
-    if (isAiCall(s)) {
-      llmCalls += 1
-      llmSpanMs += s.dur_ms
-      if (s.parent) llmParentIds.add(s.parent)
-    }
+  const aiCalls = spans.filter(isAiCall)
+  for (const s of aiCalls) {
+    if (s.parent) llmParentIds.add(s.parent)
   }
 
   const steps: AgentLoopStep[] = []
@@ -131,11 +126,11 @@ export function agentLoopSummary(
   }
   steps.sort((a, b) => a.start_ms - b.start_ms)
 
-  const llmMs = llmMsOverride ?? llmSpanMs
+  const llmMs = llmMsOverride ?? unionMs(aiCalls)
   const total = Math.max(1, durationMs || traceEnd(spans))
   const llmPct = Math.min(100, Math.round((llmMs / total) * 100))
 
-  return { steps, llmCalls, llmPct }
+  return { steps, llmCalls: aiCalls.length, llmPct }
 }
 
 const STEP_BOX: Record<SpanKind, string> = {

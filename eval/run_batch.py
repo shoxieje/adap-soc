@@ -20,6 +20,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel, ConfigDict, Field
 
 from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
+from ekyc.agent.onboarding.planner import PLANNER_PROMPT_ID
 from ekyc.audit.log import InMemoryAuditLog, verify_chain
 from ekyc.checks.person.duplicate import Neighbour
 from ekyc.checks.person.faces import cosine
@@ -250,7 +251,7 @@ def execute(
         "seed": dataset.seed,
         "thresholds_sha256": thresholds_fingerprint(thresholds),
         "llm": "disabled",
-        "planner_prompt": "planner_system/v1",
+        "planner_prompt": PLANNER_PROMPT_ID,
         "model_versions": {
             name: sorted(versions) for name, versions in sorted(check_versions.items())
         },

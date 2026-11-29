@@ -108,6 +108,11 @@ class _StubCheck:
         )
 
 
+# The waves the checks run in (ekyc.service.onboarding's prerequisites)
+FIRST_WAVE = {"quality_gate", "ocr", "forgery", "face_match", "liveness", "deepfake"}
+AFTER_OCR = {"cccd_rules", "blacklist", "duplicate_face"}
+
+
 def _stub_checks(
     *,
     calls: list[str] | None = None,
@@ -126,14 +131,14 @@ def _stub_checks(
     }
 
 
-def test_each_check_commits_and_notifies_before_later_checks_and_decision(
+def test_each_check_commits_and_notifies_before_later_waves_and_decision(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
     case_id = _create_submitted_session(db)
     seen_mid_run: list[tuple[set[str], int]] = []
 
-    def observe_before_check_6(cid: str) -> None:
+    def observe_in_second_wave(cid: str) -> None:
         with Session(engine) as other:
             committed_checks = {
                 r.check_name
@@ -149,7 +154,7 @@ def test_each_check_commits_and_notifies_before_later_checks_and_decision(
     monkeypatch.setattr(
         onboarding_service,
         "ONBOARDING_CHECKS",
-        _stub_checks(hooks={"face_match": observe_before_check_6}),
+        _stub_checks(hooks={"duplicate_face": observe_in_second_wave}),
     )
 
     try:
@@ -163,22 +168,17 @@ def test_each_check_commits_and_notifies_before_later_checks_and_decision(
             ]
 
         assert len(seen_mid_run) == 1
-        committed_before_6, decisions_before_6 = seen_mid_run[0]
-        assert committed_before_6 == {
-            "quality_gate",
-            "ocr",
-            "cccd_rules",
-            "forgery",
-            "blacklist",
-        }
-        assert decisions_before_6 == 0
+        committed, decisions = seen_mid_run[0]
+        # the whole first wave is committed; of the second, at most #9's siblings
+        assert FIRST_WAVE <= committed <= FIRST_WAVE | AFTER_OCR - {"duplicate_face"}
+        assert decisions == 0
         # 10 per-check commits + 1 final decision commit = 11 distinct notifications.
         assert len(notifies) == 11
     finally:
         _delete_checkpoint(case_id)
 
 
-def test_retry_after_check_5_failure_runs_only_checks_6_to_10_and_matches_clean_run(
+def test_retry_after_a_failure_in_the_first_wave_writes_each_check_once_and_matches_clean_run(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
@@ -210,34 +210,31 @@ def test_retry_after_check_5_failure_runs_only_checks_6_to_10_and_matches_clean_
         real_record = CommittingCheckRunRecorder.record
         should_fail = True
 
-        def fail_on_check_6(
+        def fail_on_face_match(
             self: CommittingCheckRunRecorder,
             inp: CheckInput,
             cfg: CheckThreshold,
             result: CheckResult,
             *,
             trace_id: str,
-        ) -> None:
+        ) -> CheckResult | None:
             if should_fail and result.check == "face_match":
-                raise RuntimeError("simulated worker failure on check 6")
-            real_record(self, inp, cfg, result, trace_id=trace_id)
+                raise RuntimeError("simulated worker failure on face_match")
+            return real_record(self, inp, cfg, result, trace_id=trace_id)
 
-        monkeypatch.setattr(CommittingCheckRunRecorder, "record", fail_on_check_6)
+        monkeypatch.setattr(CommittingCheckRunRecorder, "record", fail_on_face_match)
 
-        with pytest.raises(RuntimeError, match="simulated worker failure on check 6"):
+        with pytest.raises(
+            RuntimeError, match="simulated worker failure on face_match"
+        ):
             app_onboarding.finish(retry_case)
 
         with Session(engine) as s:
             partial = s.exec(
                 select(CheckRun).where(CheckRun.case_id == retry_case)
             ).all()
-            assert {r.check_name for r in partial} == {
-                "quality_gate",
-                "ocr",
-                "cccd_rules",
-                "forgery",
-                "blacklist",
-            }
+            # face_match's siblings may have committed; nothing after the first wave has
+            assert {r.check_name for r in partial} <= FIRST_WAVE - {"face_match"}
             assert (
                 s.exec(
                     select(DecisionRow).where(DecisionRow.case_id == retry_case)
@@ -251,7 +248,10 @@ def test_retry_after_check_5_failure_runs_only_checks_6_to_10_and_matches_clean_
         calls.clear()
         app_onboarding.finish(retry_case)
 
-        assert calls == ["face_match", "liveness", "deepfake", "duplicate_face"]
+        # the retry runs face_match, any sibling whose checkpoint write was lost, and the
+        # later waves; a check already committed keeps its one row
+        assert "face_match" in calls and AFTER_OCR <= set(calls)
+        assert set(calls) <= FIRST_WAVE | AFTER_OCR
         with Session(engine) as s:
             all_runs = s.exec(
                 select(CheckRun).where(CheckRun.case_id == retry_case)

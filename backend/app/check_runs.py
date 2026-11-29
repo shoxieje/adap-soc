@@ -13,6 +13,9 @@ from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.storage.fields import keyed_hash
 
+# CommittingCheckRunRecorder's row ids: uuid5 of "<run key>/<check>"
+RUN_NAMESPACE = uuid.UUID("6f1c3c2e-6c55-4f0e-9a43-2a9d2b5e7c11")
+
 
 def _canonical(obj: object) -> str:
     return json.dumps(obj, sort_keys=True, ensure_ascii=False)
@@ -114,20 +117,50 @@ class SqlCheckRunRecorder:
         notify_case(self.session, inp.subject_id)
 
 
+def result_from_row(row: CheckRun) -> CheckResult:
+    """The `CheckResult` a row was written from (`check_run_row`), validated again."""
+    grey = (
+        (row.grey_lo, row.grey_hi)
+        if row.grey_lo is not None and row.grey_hi is not None
+        else None
+    )
+    return CheckResult.model_validate(
+        {
+            "check": row.check_name,
+            "score": row.score,
+            "direction": row.direction,
+            "threshold": row.threshold,
+            "grey_zone": grey,
+            "status": row.status,
+            "reasons": row.reasons,
+            "evidence": row.evidence,
+            "model_version": row.model_version,
+            "latency_ms": row.latency_ms,
+            "timings_ms": row.timings_ms,
+        }
+    )
+
+
 class CommittingCheckRunRecorder:
     """Commits each CheckRun (plus any per-check writes and `pg_notify`) in its own short
-    transaction the moment that check returns."""
+    transaction the moment that check returns.
+
+    The row's id is fixed by the run and the check (`run_key`: the case and its card
+    retakes), so a retried job that runs a check again finds the committed row, writes
+    nothing and hands back its result (`CheckRunRecorder.record`)."""
 
     def __init__(
         self,
         session_factory: Callable[[], Session],
         *,
+        run_key: str,
         owner_id: uuid.UUID | None,
         source: str,
         key: str,
         on_recorded: Callable[[Session, CheckRun], None] | None = None,
     ) -> None:
         self._session_factory = session_factory
+        self.run_key = run_key
         self.owner_id, self.source, self.key = owner_id, source, key
         self.on_recorded = on_recorded
 
@@ -138,8 +171,12 @@ class CommittingCheckRunRecorder:
         result: CheckResult,
         *,
         trace_id: str,
-    ) -> None:
+    ) -> CheckResult | None:
+        row_id = uuid.uuid5(RUN_NAMESPACE, f"{self.run_key}/{result.check}")
         with self._session_factory() as session:
+            committed = session.get(CheckRun, row_id)
+            if committed is not None:
+                return result_from_row(committed)
             row = check_run_row(
                 inp,
                 cfg,
@@ -149,9 +186,11 @@ class CommittingCheckRunRecorder:
                 trace_id=trace_id,
                 key=self.key,
             )
+            row.id = row_id
             session.add(row)
             if self.on_recorded is not None:
                 session.flush()
                 self.on_recorded(session, row)
             notify_case(session, inp.subject_id)
             session.commit()
+        return None

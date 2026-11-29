@@ -297,7 +297,6 @@ export function replayDayTrace(
 export const traceEnd = (spans: (Span | LiveSpan)[]) =>
   Math.max(0, ...spans.map(end))
 
-/** Union length of [start, end] intervals so overlapping parallel spans never exceed trace time. */
 function sumCost(values: (number | null | undefined)[]): number | null {
   let sum = 0
   let any = false

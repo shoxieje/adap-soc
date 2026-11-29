@@ -125,6 +125,40 @@ def test_retry_after_check_5_failure_runs_only_remaining_checks_and_matches_clea
     assert len(retry_calls) == 4
 
 
+def test_the_run_goes_on_with_the_result_the_recorder_holds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A retried job re-ran liveness, which passes now; the committed row says error. The
+    decision follows the row."""
+    monkeypatch.setattr(onboarding_service, "ONBOARDING_CHECKS", _counting_checks([]))
+
+    class _HoldsLivenessError:
+        def record(
+            self,
+            inp: CheckInput,
+            cfg: CheckThreshold,
+            result: CheckResult,
+            *,
+            trace_id: str,
+        ) -> CheckResult | None:
+            _ = (inp, trace_id)
+            if result.check != "liveness":
+                return None
+            return result.model_copy(
+                update={"status": "error", "score": None, "reasons": ["CHECK_CRASHED"]}
+            )
+
+    decision = onboarding_service.run_onboarding(
+        "case-held",
+        as_of=AS_OF,
+        card_retakes=0,
+        recorder=_HoldsLivenessError(),
+        read_card_fields=lambda: {"id_number": "079200001234"},
+        count_attempts=lambda _id: 1,
+    )
+    assert isinstance(decision, Decision) and decision.outcome != "GREEN"
+
+
 def test_completed_checkpoint_starts_fresh_on_retake(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -172,6 +206,9 @@ def test_committing_recorder_commits_each_check_in_its_own_short_session(
         def __exit__(self, *_exc: object) -> None:
             events.append(f"close:{self.idx}")
 
+        def get(self, _model: object, _id: object) -> None:
+            return None  # nothing committed yet
+
         def add(self, row: object) -> None:
             assert isinstance(row, CheckRun)
             events.append(f"add:{self.idx}:{row.check_name}")
@@ -199,6 +236,7 @@ def test_committing_recorder_commits_each_check_in_its_own_short_session(
 
     rec = CommittingCheckRunRecorder(
         factory,
+        run_key="case-1/0",
         owner_id=uuid.uuid4(),
         source="app",
         key="k",
@@ -235,6 +273,72 @@ def test_committing_recorder_commits_each_check_in_its_own_short_session(
         "commit:2",
         "close:2",
     ]
+
+
+def test_a_check_run_again_in_the_same_run_keeps_the_committed_row_and_its_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cfg = CheckThreshold(direction="higher_is_safer", threshold=0.5)
+    inp = CheckInput(subject_id="case-1", as_of=AS_OF)
+
+    def result(status: str) -> CheckResult:
+        return check_result(
+            "liveness",
+            cfg,
+            Timer(),
+            status=status,  # type: ignore[arg-type]
+            score=0.9 if status == "pass" else None,
+            reasons=[] if status == "pass" else ["TRITON_UNAVAILABLE"],
+            evidence={},
+            model_version="v1",
+        )
+
+    rows: dict[uuid.UUID, CheckRun] = {}
+    hooks: list[str] = []
+
+    class _Session:
+        def __enter__(self) -> _Session:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            pass
+
+        def get(self, _model: object, row_id: uuid.UUID) -> CheckRun | None:
+            return rows.get(row_id)
+
+        def add(self, row: CheckRun) -> None:
+            rows[row.id] = row
+
+        def flush(self) -> None:
+            pass
+
+        def commit(self) -> None:
+            pass
+
+    def session() -> Any:
+        return _Session()
+
+    def recorder(run_key: str) -> CommittingCheckRunRecorder:
+        return CommittingCheckRunRecorder(
+            session,
+            run_key=run_key,
+            owner_id=None,
+            source="app",
+            key="k",
+            on_recorded=lambda _s, r: hooks.append(r.check_name),
+        )
+
+    monkeypatch.setattr("app.check_runs.notify_case", lambda *_a: None)
+    first = recorder("case-1/0").record(inp, cfg, result("error"), trace_id="t1")
+    # the retried job: the same check, now passing, in the same run
+    again = recorder("case-1/0").record(inp, cfg, result("pass"), trace_id="t2")
+    # a retake is a new run: a new row
+    retake = recorder("case-1/1").record(inp, cfg, result("pass"), trace_id="t3")
+
+    assert first is None and retake is None
+    assert again is not None and again.status == "error"
+    assert again.reasons == ["TRITON_UNAVAILABLE"]
+    assert len(rows) == 2 and hooks == ["liveness", "liveness"]
 
 
 def test_finish_holds_no_session_open_during_checks_and_skips_when_already_decided(
