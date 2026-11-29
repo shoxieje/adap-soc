@@ -536,7 +536,7 @@ class MemoryIndex:
     def __init__(self) -> None:
         self.rows: list[tuple[str, str | None, np.ndarray]] = []
 
-    def nearest(
+    def _nearest(
         self,
         embedding: np.ndarray,
         *,
@@ -551,7 +551,7 @@ class MemoryIndex:
         ]
         return max(hits, key=lambda n: n.cosine, default=None)
 
-    def enrol(
+    def _enrol(
         self,
         embedding: np.ndarray,
         *,
@@ -561,6 +561,30 @@ class MemoryIndex:
         id_number: str | None,
     ) -> None:
         self.rows.append((case_id, id_number, embedding))
+
+    def search_and_enrol(
+        self,
+        embedding: np.ndarray,
+        *,
+        model_version: str,
+        case_id: str,
+        capture_id: str,
+        id_number: str | None,
+    ) -> Neighbour | None:
+        near = self._nearest(
+            embedding,
+            model_version=model_version,
+            exclude_case=case_id,
+            id_number=id_number,
+        )
+        self._enrol(
+            embedding,
+            model_version=model_version,
+            case_id=case_id,
+            capture_id=capture_id,
+            id_number=id_number,
+        )
+        return near
 
 
 def test_the_same_face_under_another_id_number_is_a_duplicate(scene: Scene) -> None:

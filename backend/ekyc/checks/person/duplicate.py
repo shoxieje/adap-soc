@@ -2,7 +2,8 @@
 
 The check embeds the still (ArcFace, as #5), asks the `FaceIndex` for the nearest face enrolled
 by another case under a different ID number (a returning applicant with the same number is not
-a duplicate identity) with the same model version, then enrols this one. Score = that
+a duplicate identity) with the same model version and enrols this one, in one step: two cases
+with the same face checked at the same time cannot both miss each other. Score = that
 neighbour's cosine, clamped at 0 (higher is riskier); the lines are chosen on tuning identities
 (D-044, FACE-1/r01, r02).
 
@@ -35,19 +36,7 @@ class Neighbour:
 
 
 class FaceIndex(Protocol):
-    def nearest(
-        self,
-        embedding: np.ndarray,
-        *,
-        model_version: str,
-        exclude_case: str,
-        id_number: str | None,
-    ) -> Neighbour | None:
-        """The closest face enrolled with `model_version` by another case, leaving out faces
-        enrolled under `id_number` (when both sides have one); None if there is none."""
-        ...
-
-    def enrol(
+    def search_and_enrol(
         self,
         embedding: np.ndarray,
         *,
@@ -55,8 +44,11 @@ class FaceIndex(Protocol):
         case_id: str,
         capture_id: str,
         id_number: str | None,
-    ) -> None:
-        """Store the face; enrolling one capture twice keeps one row."""
+    ) -> Neighbour | None:
+        """The closest face enrolled with `model_version` by another case than `case_id`,
+        leaving out faces enrolled under `id_number` (when both sides have one), or None;
+        then this face enrolled. One step for every caller at once: a search never misses a
+        face whose search finished before it. Enrolling one capture twice keeps one row."""
         ...
 
 
@@ -70,6 +62,11 @@ def face_index_scope(index: FaceIndex | None) -> Iterator[None]:
         yield
     finally:
         _index.reset(token)
+
+
+def face_index_in_scope() -> FaceIndex | None:
+    """The index the run's `face_index_scope` opened (None outside one)."""
+    return _index.get()
 
 
 class DuplicateFace(ScoredCheck):
@@ -89,7 +86,7 @@ class DuplicateFace(ScoredCheck):
         clip_id = inp.refs.get("liveness_capture")
         if clip_id is None:
             raise CheckFailure("MISSING_INPUT")
-        index = _index.get()
+        index = face_index_in_scope()
         if index is None:
             raise CheckFailure("FACE_INDEX_UNAVAILABLE")
         with t.stage("load"):
@@ -104,13 +101,7 @@ class DuplicateFace(ScoredCheck):
         emb = self._engine.embed(still, faces[0], t)
         id_number = inp.fields.get("id_number") or None
         with t.stage("search"):
-            near = index.nearest(
-                emb,
-                model_version=self.model_version,
-                exclude_case=inp.subject_id,
-                id_number=id_number,
-            )
-            index.enrol(
+            near = index.search_and_enrol(
                 emb,
                 model_version=self.model_version,
                 case_id=inp.subject_id,

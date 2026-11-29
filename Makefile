@@ -52,9 +52,9 @@ compose-config: ## Validate the Docker Compose files (needs .env)
 	docker compose config --quiet
 	DOMAIN=$${DOMAIN:-ekyc.example.invalid} CLOUDFLARED_CREDENTIALS=$${CLOUDFLARED_CREDENTIALS:-/dev/null} docker compose -f compose.yml -f compose.deploy.yml config --quiet
 
-triton: ## Serve the pinned ONNX models on Triton (D-053): build the model repository, start it, move worker-checks onto it
+triton: ## Serve the pinned ONNX models on Triton (D-053): build the model repository, start it, run four worker-checks on it
 	$(UV) --with onnx python ../scripts/prepare_triton_models.py
-	EKYC_INFERENCE_BACKEND=triton docker compose --profile triton up -d --force-recreate triton worker-checks
+	EKYC_INFERENCE_BACKEND=triton CHECKS_WORKERS=4 docker compose --profile triton up -d --force-recreate triton worker-checks
 
 # ---- Final checkpoint (docs/tech/eval-plan.md §6) -------------------------------------------
 

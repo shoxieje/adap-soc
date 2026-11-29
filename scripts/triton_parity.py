@@ -57,7 +57,7 @@ class Index:
     def __init__(self) -> None:
         self.rows: list[tuple[str, str, str | None, np.ndarray]] = []
 
-    def enrol(
+    def _enrol(
         self,
         embedding: np.ndarray,
         *,
@@ -68,7 +68,7 @@ class Index:
     ) -> None:
         self.rows.append((model_version, case_id, id_number, embedding.copy()))
 
-    def nearest(
+    def _nearest(
         self,
         embedding: np.ndarray,
         *,
@@ -90,6 +90,30 @@ class Index:
             key=lambda n: n.cosine,
             default=None,
         )
+
+    def search_and_enrol(
+        self,
+        embedding: np.ndarray,
+        *,
+        model_version: str,
+        case_id: str,
+        capture_id: str,
+        id_number: str | None,
+    ) -> Any:
+        near = self._nearest(
+            embedding,
+            model_version=model_version,
+            exclude_case=case_id,
+            id_number=id_number,
+        )
+        self._enrol(
+            embedding,
+            model_version=model_version,
+            case_id=case_id,
+            capture_id=capture_id,
+            id_number=id_number,
+        )
+        return near
 
 
 class Recorder:
@@ -250,7 +274,9 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("out", type=Path)
-    r.add_argument("--shard", help="i/N, 0 <= i < N: every N-th cohort case from the i-th")
+    r.add_argument(
+        "--shard", help="i/N, 0 <= i < N: every N-th cohort case from the i-th"
+    )
     c = sub.add_parser("compare")
     c.add_argument("a", type=Path)
     c.add_argument("b", type=Path)

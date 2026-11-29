@@ -1,9 +1,12 @@
 """Check-by-check onboarding commits, resumability, and lock-free checks on real Postgres."""
 
 import threading
+import time
 import uuid
 from collections.abc import Callable
+from typing import Any
 
+import numpy as np
 import pytest
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg import connect
@@ -14,6 +17,7 @@ from app import onboarding as app_onboarding
 from app.check_runs import CommittingCheckRunRecorder
 from app.core.config import settings
 from app.core.db import engine
+from app.face_index import FACE_INDEX_LOCK, SqlFaceIndex
 from app.live_review import CHANNEL
 from app.models import (
     AuditEventRow,
@@ -22,11 +26,13 @@ from app.models import (
     CaptureKind,
     CheckRun,
     DecisionRow,
+    FaceEmbedding,
     OnboardingSession,
     get_datetime_utc,
 )
 from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
 from ekyc.checks.base import Check, check_result
+from ekyc.checks.person.duplicate import face_index_in_scope
 from ekyc.checks.registry import ONBOARDING_CHECKS
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
@@ -429,4 +435,189 @@ def test_two_concurrent_runners_of_the_same_case_end_with_one_decision(
             ]
             assert len(audits) == 1
     finally:
+        _delete_checkpoint(case_id)
+
+
+class _SameFaceDuplicateCheck:
+    """#9 against the run's real face index (`app.face_index.LockedFaceIndex`), with one fixed
+    face for every case; `found` gets the neighbour each case saw, `lock_free_after` whether
+    the face-index lock was free right after the call returned or raised."""
+
+    name = "duplicate_face"
+    number = 9
+
+    def __init__(
+        self,
+        model_version: str,
+        found: dict[str, str | None],
+        *,
+        barrier: threading.Barrier | None = None,
+        lock_free_after: dict[str, bool] | None = None,
+    ) -> None:
+        self._model = model_version
+        self._found = found
+        self._barrier = barrier
+        self._lock_free_after = lock_free_after
+
+    def run(self, inp: CheckInput, cfg: CheckThreshold) -> CheckResult:
+        index = face_index_in_scope()
+        assert index is not None
+        if self._barrier is not None:
+            self._barrier.wait()
+        try:
+            near = index.search_and_enrol(
+                np.ones(512) / np.sqrt(512),
+                model_version=self._model,
+                case_id=inp.subject_id,
+                capture_id=f"cap-{inp.subject_id}",
+                id_number=None,
+            )
+        finally:
+            if self._lock_free_after is not None:
+                self._lock_free_after[inp.subject_id] = _face_index_lock_is_free()
+        self._found[inp.subject_id] = None if near is None else near.case_id
+        return check_result(
+            self.name,
+            cfg,
+            Timer(),
+            status="pass",
+            score=0.0 if near is None else max(0.0, near.cosine),
+            reasons=[],
+            evidence={},
+            model_version=self._model,
+        )
+
+
+def _face_index_lock_is_free() -> bool:
+    with connect(_conninfo(), autocommit=True) as probe:
+        row = probe.execute(
+            "SELECT pg_try_advisory_lock(%s)", (FACE_INDEX_LOCK,)
+        ).fetchone()
+        assert row is not None
+        if row[0]:
+            probe.execute("SELECT pg_advisory_unlock(%s)", (FACE_INDEX_LOCK,))
+        return bool(row[0])
+
+
+def _slow_enrol(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Widen the window between a search and its enrolment, inside the locked transaction:
+    without the lock, two cases both search inside it."""
+    real = SqlFaceIndex.enrol
+
+    def slow(self: SqlFaceIndex, *args: Any, **kwargs: Any) -> None:
+        time.sleep(0.3)
+        real(self, *args, **kwargs)
+
+    monkeypatch.setattr(SqlFaceIndex, "enrol", slow)
+
+
+def _run_concurrently(*case_ids: str) -> None:
+    errors: list[BaseException] = []
+
+    def run(cid: str) -> None:
+        try:
+            app_onboarding.finish(cid)
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=(cid,)) for cid in case_ids]
+    for t in threads:
+        t.start()
+    deadline = time.monotonic() + 30.0
+    for t in threads:
+        t.join(timeout=max(0.0, deadline - time.monotonic()))
+    assert not any(t.is_alive() for t in threads), "a runner is still running"
+    assert not errors, errors
+
+
+def _duplicate_runs(*case_ids: str) -> dict[str, tuple[str, list[str]]]:
+    with Session(engine) as s:
+        return {
+            r.case_id: (r.status, list(r.reasons))
+            for r in s.exec(
+                select(CheckRun).where(
+                    col(CheckRun.case_id).in_(case_ids),
+                    CheckRun.check_name == "duplicate_face",
+                )
+            ).all()
+        }
+
+
+def _clear_faces(model_version: str) -> None:
+    with Session(engine) as s:
+        for row in s.exec(
+            select(FaceEmbedding).where(FaceEmbedding.model_version == model_version)
+        ).all():
+            s.delete(row)
+        s.commit()
+
+
+def test_two_workers_checking_the_same_face_at_once_find_each_other(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+    model = f"stub-face/{uuid.uuid4().hex[:8]}"
+    first, second = _create_submitted_session(db), _create_submitted_session(db)
+    found: dict[str, str | None] = {}
+    check = _SameFaceDuplicateCheck(
+        model, found, barrier=threading.Barrier(2, timeout=10.0)
+    )
+    monkeypatch.setattr(
+        onboarding_service,
+        "ONBOARDING_CHECKS",
+        _stub_checks() | {"duplicate_face": check},
+    )
+    _slow_enrol(monkeypatch)
+    try:
+        _run_concurrently(first, second)
+        # #9 ran on both, or the run reports why not
+        assert set(found) == {first, second}, _duplicate_runs(first, second)
+        # one searched first and found nobody; the other waited for its enrolment and
+        # found it
+        assert sorted(v is None for v in found.values()) == [False, True], found
+        assert found[first] in (None, second) and found[second] in (None, first)
+    finally:
+        _clear_faces(model)
+        _delete_checkpoint(first)
+        _delete_checkpoint(second)
+
+
+def test_a_duplicate_check_that_fails_inside_the_index_releases_the_lock_at_once(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+    model = f"stub-face/{uuid.uuid4().hex[:8]}"
+    case_id = _create_submitted_session(db)
+    found: dict[str, str | None] = {}
+    lock_free_after: dict[str, bool] = {}
+    monkeypatch.setattr(
+        onboarding_service,
+        "ONBOARDING_CHECKS",
+        _stub_checks()
+        | {
+            "duplicate_face": _SameFaceDuplicateCheck(
+                model, found, lock_free_after=lock_free_after
+            )
+        },
+    )
+
+    def enrol_fails(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("database gone between search and enrolment")
+
+    monkeypatch.setattr(SqlFaceIndex, "enrol", enrol_fails)
+    try:
+        app_onboarding.finish(case_id)  # #9 -> CHECK_CRASHED; the case still decides
+        assert lock_free_after == {case_id: True}  # free before #10 and the planner
+        assert found == {}
+        status, reasons = _duplicate_runs(case_id)[case_id]
+        assert status == "error" and "CHECK_CRASHED" in reasons
+        with Session(engine) as s:
+            assert (
+                s.exec(
+                    select(FaceEmbedding).where(FaceEmbedding.model_version == model)
+                ).first()
+                is None
+            )
+    finally:
+        _clear_faces(model)
         _delete_checkpoint(case_id)

@@ -1,24 +1,43 @@
 """The `faceembedding` table as #9's `FaceIndex` (ekyc.checks.person.duplicate).
 
-Exact cosine search within one `source` and model version (see `FaceEmbedding`). Enrolling adds
-a row to the request's session and does not commit: the caller's transaction (an idempotent
-write, D-039) commits it with the check runs. Enrolling a capture again (a re-run after the
-applicant corrects the ID number, D-034) updates its case and ID-number hash.
+`SqlFaceIndex` is exact cosine search and enrolment within one `source` and model version (see
+`FaceEmbedding`), in a session it is given; enrolling a capture again (a retried #9, or a re-run
+after the applicant corrects the ID number, D-034) updates its case and ID-number hash.
 
-The session is the request's and is not thread-safe: while checks run in parallel threads
-(D-043), give #9 its own session or serialise its calls.
+`LockedFaceIndex` is the one the app's runs use: each search and its enrolment run in one
+transaction of their own under `lock_face_index`, so two workers checking two cases with the
+same face at the same time cannot each search before the other has enrolled. The enrolment
+commits there, not with #9's `CheckRun`: a retried #9 enrols the same capture again (one row),
+and one whose first attempt recorded `error` still leaves the face enrolled, for later cases
+to find.
 """
 
 import uuid
+from collections.abc import Callable
 
 import numpy as np
-from sqlalchemy import Float
+from sqlalchemy import Float, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, or_, select
 
 from app.models import FaceEmbedding, get_datetime_utc
 from ekyc.checks.person.duplicate import Neighbour
 from ekyc.storage.fields import id_number_hash
+
+# Every #9 search-and-enrol, in every worker, runs under this one advisory lock.
+FACE_INDEX_LOCK = 0x6661_6365_5F69_6478  # b"face_idx"
+# A holder that never commits must not stop every other case: past this the search raises,
+# #9 crashes into `error` and the case goes to review.
+LOCK_TIMEOUT = "10s"
+
+
+def lock_face_index(session: Session) -> None:
+    """Take the face-index lock for the session's transaction (released at its end)."""
+    conn = session.connection()
+    conn.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
+    conn.execute(
+        text("SELECT pg_advisory_xact_lock(:key)").bindparams(key=FACE_INDEX_LOCK)
+    )
 
 
 class SqlFaceIndex:
@@ -94,3 +113,50 @@ class SqlFaceIndex:
                 set_={"case_id": case_id, "id_number_hash": self._hash(id_number)},
             )
         )
+
+
+class LockedFaceIndex:
+    """#9's `FaceIndex` for one run: `search_and_enrol` in its own short transaction under the
+    face-index lock. The lock lives only inside that call: a failure rolls it back with the
+    transaction."""
+
+    def __init__(
+        self,
+        session_factory: Callable[[], Session],
+        *,
+        owner_id: uuid.UUID | None,
+        source: str,
+        key: str,
+    ) -> None:
+        self._session_factory = session_factory
+        self.owner_id, self.source, self.key = owner_id, source, key
+
+    def search_and_enrol(
+        self,
+        embedding: np.ndarray,
+        *,
+        model_version: str,
+        case_id: str,
+        capture_id: str,
+        id_number: str | None,
+    ) -> Neighbour | None:
+        with self._session_factory() as session:
+            lock_face_index(session)
+            index = SqlFaceIndex(
+                session, owner_id=self.owner_id, source=self.source, key=self.key
+            )
+            near = index.nearest(
+                embedding,
+                model_version=model_version,
+                exclude_case=case_id,
+                id_number=id_number,
+            )
+            index.enrol(
+                embedding,
+                model_version=model_version,
+                case_id=case_id,
+                capture_id=capture_id,
+                id_number=id_number,
+            )
+            session.commit()
+        return near

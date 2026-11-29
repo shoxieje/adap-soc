@@ -23,8 +23,8 @@ Jobs that exist:
   records its progress in `bank_ingest_run`. One at a time.
 - `onboarding.finish(case_id)`, queue `checks`: runs checks #1-#10 and policy on a submitted
   session (`app.onboarding.finish`) without holding a row lock while checks or the planner run.
-  Each `CheckRun` (with its card fields or face embedding and `pg_notify`) commits in its own
-  short transaction as soon as that check returns, and the graph resumes from its Postgres
+  Each `CheckRun` (with its card fields and `pg_notify`) commits in its own short transaction
+  as soon as that check returns (#9 enrols the face in its own, under the face-index lock), and the graph resumes from its Postgres
   checkpoint (`thread = case id`) on retry. Only the final short transaction locks the
   `OnboardingSession` row `FOR UPDATE`, re-checks `submitted`, and commits the decision, review
   case, audit event and new status; then the reviewer explainer runs without a database

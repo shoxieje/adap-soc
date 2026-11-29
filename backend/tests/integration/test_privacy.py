@@ -9,9 +9,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func
 from sqlmodel import Session, col, select
 
-from app import crud, jobs
+from app import crud, jobs, privacy
 from app.api.routes.captures import get_store
 from app.core.config import settings
+from app.core.db import engine
 from app.models import (
     FACE_EMBEDDING_DIM,
     AuditEventRow,
@@ -26,6 +27,7 @@ from app.models import (
     ReviewCase,
     UserCreate,
 )
+from app.onboarding import APPROVED
 from app.privacy import PRIVACY_ERASED, erase_onboarding
 from app.stores.audit import SqlAuditLog
 from ekyc.audit.verify import verify_database
@@ -457,3 +459,43 @@ def test_erase_me_route_erases_own_sessions_and_enforces_legal_hold(
 
     _, _, broken = verify_database(_db_url())
     assert broken is None
+
+
+def test_retention_keeps_a_case_a_worker_approved_after_the_scan(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The job scans without locks; a worker that approves a case before the job reaches it
+    must win: the job decides again under the row lock and keeps the case."""
+    store = get_store()
+    _, owner = _applicant(client, db)
+    now: datetime = db.exec(select(func.now())).one()
+    case_id, blobs, _ = _seed_case(
+        db,
+        store,
+        owner,
+        status="retake",
+        updated_at=now - timedelta(days=31),
+        submitted_at=now - timedelta(days=32),
+    )
+    real = privacy._still_past_retention
+
+    def approved_meanwhile(session: Session, cid: str, at: datetime) -> bool:
+        if cid == case_id:
+            with Session(engine) as worker:
+                row = worker.get(OnboardingSession, cid)
+                assert row is not None
+                row.status = APPROVED
+                worker.add(row)
+                worker.commit()
+        return real(session, cid, at)
+
+    monkeypatch.setattr(privacy, "_still_past_retention", approved_meanwhile)
+    with Session(engine) as job:
+        privacy.run_retention(job, store=store)
+
+    db.expire_all()
+    row = db.get(OnboardingSession, case_id)
+    assert row is not None and row.front_capture_id is not None
+    assert _erased_events(db, case_id) == []
+    for ref in blobs:
+        store.get(ref)  # still there

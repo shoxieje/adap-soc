@@ -3,8 +3,9 @@ graph, policy, and what the outcome leaves behind.
 
 `finish` is the only code that decides a session. The job queue serializes by case id; it reads
 the submitted session without a lock, runs `ekyc.service.onboarding.run_onboarding` with a
-resumable Postgres checkpointer, and commits each `CheckRun` (plus any card fields or face
-embedding and `pg_notify`) in its own short transaction the moment that check returns. Only the
+resumable Postgres checkpointer, and commits each `CheckRun` (plus any card fields and
+`pg_notify`) in its own short transaction the moment that check returns; #9 enrols the face in
+its own short transaction under the face-index lock (`app.face_index.LockedFaceIndex`). Only the
 final short transaction locks the `OnboardingSession` row `FOR UPDATE`, re-checks that it is
 still `submitted` for the same captures, and commits the policy `Decision` (with the run's trace
 id), a review case when the outcome is AMBER or RED, the audit event and the session's new
@@ -17,12 +18,11 @@ why, anti-probing).
 """
 
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 
-import numpy as np
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg import Connection
 from psycopg.rows import dict_row
@@ -33,7 +33,7 @@ from app.bank import open_account
 from app.check_runs import CommittingCheckRunRecorder
 from app.core.config import settings
 from app.core.db import engine
-from app.face_index import SqlFaceIndex
+from app.face_index import LockedFaceIndex
 from app.live_review import notify_case
 from app.llm import configured_llm
 from app.models import (
@@ -51,7 +51,6 @@ from app.traces import EXPLAINER_TRACE, record_trace
 from ekyc.agent.llm import ObservedLLM
 from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
 from ekyc.agent.onboarding.explainer import explain_review
-from ekyc.checks.person.duplicate import Neighbour
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.service.onboarding import run_onboarding
@@ -121,75 +120,6 @@ class _StagedCardFields:
         identity.persist_staged(check_run_id)
 
 
-class _StagedFaceIndex:
-    """Queries nearest face in a short session and stages enrolment to commit with #9's CheckRun."""
-
-    def __init__(
-        self,
-        session_factory: Callable[[], Session],
-        *,
-        owner_id: uuid.UUID,
-        source: str,
-        key: str,
-    ) -> None:
-        self._session_factory = session_factory
-        self._owner_id = owner_id
-        self._source = source
-        self._key = key
-        self._staged: tuple[np.ndarray, str, str, str, str | None] | None = None
-
-    def nearest(
-        self,
-        embedding: np.ndarray,
-        *,
-        model_version: str,
-        exclude_case: str,
-        id_number: str | None,
-    ) -> Neighbour | None:
-        with self._session_factory() as session:
-            return SqlFaceIndex(
-                session, owner_id=self._owner_id, source=self._source, key=self._key
-            ).nearest(
-                embedding,
-                model_version=model_version,
-                exclude_case=exclude_case,
-                id_number=id_number,
-            )
-
-    def enrol(
-        self,
-        embedding: np.ndarray,
-        *,
-        model_version: str,
-        case_id: str,
-        capture_id: str,
-        id_number: str | None,
-    ) -> None:
-        self._staged = (
-            embedding.copy(),
-            model_version,
-            case_id,
-            capture_id,
-            id_number,
-        )
-
-    def persist_staged(self, session: Session, *, discard: bool = False) -> None:
-        staged = self._staged
-        self._staged = None
-        if discard or staged is None:
-            return
-        embedding, model_version, case_id, capture_id, id_number = staged
-        SqlFaceIndex(
-            session, owner_id=self._owner_id, source=self._source, key=self._key
-        ).enrol(
-            embedding,
-            model_version=model_version,
-            case_id=case_id,
-            capture_id=capture_id,
-            id_number=id_number,
-        )
-
-
 def finish(case_id: str) -> OnboardingSession:
     """Run and decide the submitted session `case_id` in short per-check and final transactions."""
     with _open_session() as session:
@@ -212,7 +142,7 @@ def finish(case_id: str) -> OnboardingSession:
     }
     key = settings.IMAGE_STORE_KEY
     card_fields = _StagedCardFields(snapshot, key=key)
-    face_index = _StagedFaceIndex(
+    face_index = LockedFaceIndex(
         _open_session, owner_id=snapshot.owner_id, source="app", key=key
     )
 
@@ -220,8 +150,6 @@ def finish(case_id: str) -> OnboardingSession:
         crashed = row.status == "error" and "CHECK_CRASHED" in row.reasons
         if row.check_name == "ocr":
             card_fields.persist_staged(tx, row.id, discard=crashed)
-        elif row.check_name == "duplicate_face":
-            face_index.persist_staged(tx, discard=crashed)
 
     def read_card_fields() -> dict[str, str]:
         with _open_session() as tx:
@@ -292,8 +220,6 @@ def finish(case_id: str) -> OnboardingSession:
             decision_id = SqlDecisionStore(session).record(result, trace_id=trace_id)
             s.status = APPROVED if result.outcome == "GREEN" else IN_REVIEW
             s.retake_hint = None
-            if s.status == APPROVED:
-                open_account(session, s.owner_id)
             if s.status == IN_REVIEW:
                 SqlCaseStore(session).open_for_applicant(
                     case_id=case_id,
@@ -316,6 +242,9 @@ def finish(case_id: str) -> OnboardingSession:
             payload=payload,
             trace_id=trace_id,
         )
+        if s.status == APPROVED:
+            # after the audit lock, as a reviewer's approval does (`open_account`)
+            open_account(session, s.owner_id)
         session.flush()
         notify_case(session, case_id)
         session.commit()
