@@ -56,7 +56,9 @@ def tensors(values: list[Any]) -> str:
 
 def config(name: str, path: Path) -> str:
     session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
-    # D-038: CPU, 4 intra-op threads, 1 inter-op, as `onnx_session` runs it in the worker
+    # CPU (D-038). Two instances of 2 intra-op threads: with the four workers `make triton`
+    # starts, the fastest setting measured (TRITON-1/bench-r02); one instance of 4 threads,
+    # as `onnx_session` runs a model in the worker, is faster only with a single worker
     return f"""name: "{name}"
 backend: "onnxruntime"
 max_batch_size: 0
@@ -66,8 +68,8 @@ input [
 output [
 {tensors(session.get_outputs())}
 ]
-instance_group [ {{ kind: KIND_CPU count: 1 }} ]
-parameters {{ key: "intra_op_thread_count" value: {{ string_value: "4" }} }}
+instance_group [ {{ kind: KIND_CPU count: 2 }} ]
+parameters {{ key: "intra_op_thread_count" value: {{ string_value: "2" }} }}
 parameters {{ key: "inter_op_thread_count" value: {{ string_value: "1" }} }}
 """
 

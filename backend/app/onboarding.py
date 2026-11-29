@@ -18,6 +18,7 @@ why, anti-probing).
 
 import uuid
 from collections.abc import Callable, Mapping
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
@@ -33,7 +34,7 @@ from app.bank import open_account
 from app.check_runs import CommittingCheckRunRecorder
 from app.core.config import settings
 from app.core.db import engine
-from app.face_index import SqlFaceIndex
+from app.face_index import SqlFaceIndex, lock_face_index
 from app.live_review import notify_case
 from app.llm import configured_llm
 from app.models import (
@@ -121,8 +122,14 @@ class _StagedCardFields:
         identity.persist_staged(check_run_id)
 
 
-class _StagedFaceIndex:
-    """Queries nearest face in a short session and stages enrolment to commit with #9's CheckRun."""
+class _LockedFaceIndex:
+    """#9's face index for one run. `nearest` opens its own transaction and takes the
+    face-index lock (`lock_face_index`); `enrol` writes in that transaction and commits it,
+    which releases the lock. From one case's search to its enrolment no other worker's #9
+    can search, so two cases with the same face cannot both miss each other. A retried #9
+    enrols the same capture again: one row. `close` ends a transaction that #9 left open
+    (it failed between the search and the enrolment), without enrolling; the run closes it
+    at its end whatever happens (`finish`)."""
 
     def __init__(
         self,
@@ -136,7 +143,15 @@ class _StagedFaceIndex:
         self._owner_id = owner_id
         self._source = source
         self._key = key
-        self._staged: tuple[np.ndarray, str, str, str, str | None] | None = None
+        self._session: Session | None = None
+
+    def _index(self) -> SqlFaceIndex:
+        if self._session is None:
+            self._session = self._session_factory()
+            lock_face_index(self._session)
+        return SqlFaceIndex(
+            self._session, owner_id=self._owner_id, source=self._source, key=self._key
+        )
 
     def nearest(
         self,
@@ -146,15 +161,13 @@ class _StagedFaceIndex:
         exclude_case: str,
         id_number: str | None,
     ) -> Neighbour | None:
-        with self._session_factory() as session:
-            return SqlFaceIndex(
-                session, owner_id=self._owner_id, source=self._source, key=self._key
-            ).nearest(
-                embedding,
-                model_version=model_version,
-                exclude_case=exclude_case,
-                id_number=id_number,
-            )
+        self.close()  # a search starts its own transaction
+        return self._index().nearest(
+            embedding,
+            model_version=model_version,
+            exclude_case=exclude_case,
+            id_number=id_number,
+        )
 
     def enrol(
         self,
@@ -165,29 +178,21 @@ class _StagedFaceIndex:
         capture_id: str,
         id_number: str | None,
     ) -> None:
-        self._staged = (
-            embedding.copy(),
-            model_version,
-            case_id,
-            capture_id,
-            id_number,
-        )
-
-    def persist_staged(self, session: Session, *, discard: bool = False) -> None:
-        staged = self._staged
-        self._staged = None
-        if discard or staged is None:
-            return
-        embedding, model_version, case_id, capture_id, id_number = staged
-        SqlFaceIndex(
-            session, owner_id=self._owner_id, source=self._source, key=self._key
-        ).enrol(
+        self._index().enrol(
             embedding,
             model_version=model_version,
             case_id=case_id,
             capture_id=capture_id,
             id_number=id_number,
         )
+        assert self._session is not None
+        self._session.commit()
+        self.close()
+
+    def close(self) -> None:
+        if self._session is not None:
+            self._session.close()  # rolls back whatever was not committed
+            self._session = None
 
 
 def finish(case_id: str) -> OnboardingSession:
@@ -212,7 +217,7 @@ def finish(case_id: str) -> OnboardingSession:
     }
     key = settings.IMAGE_STORE_KEY
     card_fields = _StagedCardFields(snapshot, key=key)
-    face_index = _StagedFaceIndex(
+    face_index = _LockedFaceIndex(
         _open_session, owner_id=snapshot.owner_id, source="app", key=key
     )
 
@@ -221,7 +226,7 @@ def finish(case_id: str) -> OnboardingSession:
         if row.check_name == "ocr":
             card_fields.persist_staged(tx, row.id, discard=crashed)
         elif row.check_name == "duplicate_face":
-            face_index.persist_staged(tx, discard=crashed)
+            face_index.close()
 
     def read_card_fields() -> dict[str, str]:
         with _open_session() as tx:
@@ -239,6 +244,7 @@ def finish(case_id: str) -> OnboardingSession:
             return count
 
     with (
+        closing(face_index),  # never leave the face-index lock held
         trace_scope() as trace_id,
         record_trace(
             "onboarding.run", subject_id=case_id, user_id=snapshot.owner_id

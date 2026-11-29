@@ -45,11 +45,15 @@ The Triton model is named after the pinned file's SHA-256: a worker pinned to an
 `TRITON_UNAVAILABLE`; both are `error`, never a pass. To run it:
 
 ```bash
-make triton   # builds data/generated/triton/ from models.yaml, (re)starts Triton, moves worker-checks onto it
+make triton   # builds data/generated/triton/ from models.yaml, (re)starts Triton, runs four worker-checks on it
 ```
 
-`make triton` sets the backend for that one start; to keep it across `docker compose up`, put
-`EKYC_INFERENCE_BACKEND=triton` and `COMPOSE_PROFILES=triton` in `.env`. After a re-pin, rebuild
+`make triton` sets the backend and four workers for that one start; to keep them across
+`docker compose up`, put `EKYC_INFERENCE_BACKEND=triton`, `COMPOSE_PROFILES=triton` and
+`CHECKS_WORKERS=4` in `.env`. Triton's models run as two instances of two threads each, the
+fastest setting with four workers and slower than local with one (TRITON-1/bench-r02): keep
+the three together. Several workers are safe because #9 searches and enrols under one lock
+and #10 counts under a lock per ID number. After a re-pin, rebuild
 the backend image (it carries `models.yaml`), then run `make triton` again. With the profile on,
 the worker starts once Triton is healthy; if Triton never gets there, the worker starts anyway
 and its model checks return `TRITON_UNAVAILABLE`: `error`, so the case goes to review.

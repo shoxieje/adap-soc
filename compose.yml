@@ -159,6 +159,11 @@ services:
     image: agentic-ekyc-backend:latest
     command: ["python", "-m", "app.worker", "checks"]
     restart: always
+    # One by default (local inference, a model copy per worker); `make triton` runs four,
+    # which share Triton's one copy. #9 and #10 lock across workers (app/face_index.py,
+    # app/onboarding_identity.py).
+    deploy:
+      replicas: ${CHECKS_WORKERS:-1}
     depends_on:
       backend:
         condition: service_healthy

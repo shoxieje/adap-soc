@@ -1,24 +1,41 @@
 """The `faceembedding` table as #9's `FaceIndex` (ekyc.checks.person.duplicate).
 
 Exact cosine search within one `source` and model version (see `FaceEmbedding`). Enrolling adds
-a row to the request's session and does not commit: the caller's transaction (an idempotent
-write, D-039) commits it with the check runs. Enrolling a capture again (a re-run after the
-applicant corrects the ID number, D-034) updates its case and ID-number hash.
+a row to the given session and does not commit. Enrolling a capture again (a retried #9, or a
+re-run after the applicant corrects the ID number, D-034) updates its case and ID-number hash.
 
-The session is the request's and is not thread-safe: while checks run in parallel threads
-(D-043), give #9 its own session or serialise its calls.
+A search and the enrolment after it must run in one transaction that holds `lock_face_index`:
+otherwise two workers checking two cases with the same face at the same time each search
+before the other has enrolled, and neither finds the duplicate.
+
+The session is not thread-safe: while checks run in parallel threads (D-043), give #9 its own.
 """
 
 import uuid
 
 import numpy as np
-from sqlalchemy import Float
+from sqlalchemy import Float, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, col, or_, select
 
 from app.models import FaceEmbedding, get_datetime_utc
 from ekyc.checks.person.duplicate import Neighbour
 from ekyc.storage.fields import id_number_hash
+
+# Every #9 search-and-enrol, in every worker, runs under this one advisory lock.
+FACE_INDEX_LOCK = 0x6661_6365_5F69_6478  # b"face_idx"
+# A holder that never commits must not stop every other case: past this the search raises,
+# #9 crashes into `error` and the case goes to review.
+LOCK_TIMEOUT = "10s"
+
+
+def lock_face_index(session: Session) -> None:
+    """Take the face-index lock for the session's transaction (released at its end)."""
+    conn = session.connection()
+    conn.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
+    conn.execute(
+        text("SELECT pg_advisory_xact_lock(:key)").bindparams(key=FACE_INDEX_LOCK)
+    )
 
 
 class SqlFaceIndex:

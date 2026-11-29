@@ -1,9 +1,11 @@
 """Check-by-check onboarding commits, resumability, and lock-free checks on real Postgres."""
 
 import threading
+import time
 import uuid
 from collections.abc import Callable
 
+import numpy as np
 import pytest
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg import connect
@@ -22,11 +24,13 @@ from app.models import (
     CaptureKind,
     CheckRun,
     DecisionRow,
+    FaceEmbedding,
     OnboardingSession,
     get_datetime_utc,
 )
 from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
 from ekyc.checks.base import Check, check_result
+from ekyc.checks.person.duplicate import _index as _face_index
 from ekyc.checks.registry import ONBOARDING_CHECKS
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
@@ -430,3 +434,153 @@ def test_two_concurrent_runners_of_the_same_case_end_with_one_decision(
             assert len(audits) == 1
     finally:
         _delete_checkpoint(case_id)
+
+
+class _SameFaceDuplicateCheck:
+    """#9 against the run's real face index, with one fixed face for every case. Both cases
+    reach the search together, and each pauses between its search and its enrolment: the
+    window in which two workers used to miss each other."""
+
+    name = "duplicate_face"
+    number = 9
+
+    def __init__(
+        self,
+        barrier: threading.Barrier,
+        found: dict[str, str | None],
+        *,
+        crash_after_search: bool = False,
+    ) -> None:
+        self._barrier = barrier
+        self._found = found
+        self._crash = crash_after_search
+
+    def run(self, inp: CheckInput, cfg: CheckThreshold) -> CheckResult:
+        index = _face_index.get()
+        assert index is not None
+        face = np.ones(512) / np.sqrt(512)
+        self._barrier.wait()
+        near = index.nearest(
+            face,
+            model_version="stub-face/v1",
+            exclude_case=inp.subject_id,
+            id_number=None,
+        )
+        if self._crash:
+            raise RuntimeError("crashed between search and enrolment")
+        time.sleep(0.3)
+        index.enrol(
+            face,
+            model_version="stub-face/v1",
+            case_id=inp.subject_id,
+            capture_id=f"cap-{inp.subject_id}",
+            id_number=None,
+        )
+        self._found[inp.subject_id] = None if near is None else near.case_id
+        return check_result(
+            self.name,
+            cfg,
+            Timer(),
+            status="pass",
+            score=0.0 if near is None else max(0.0, near.cosine),
+            reasons=[],
+            evidence={},
+            model_version="stub-face/v1",
+        )
+
+
+def _run_concurrently(*case_ids: str) -> list[BaseException]:
+    errors: list[BaseException] = []
+
+    def run(cid: str) -> None:
+        try:
+            app_onboarding.finish(cid)
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=(cid,)) for cid in case_ids]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30.0)
+    assert not any(t.is_alive() for t in threads)
+    return errors
+
+
+def _clear_faces(*case_ids: str) -> None:
+    with Session(engine) as s:
+        for row in s.exec(
+            select(FaceEmbedding).where(col(FaceEmbedding.case_id).in_(case_ids))
+        ).all():
+            s.delete(row)
+        s.commit()
+
+
+def test_two_workers_checking_the_same_face_at_once_find_each_other(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+    first, second = _create_submitted_session(db), _create_submitted_session(db)
+    found: dict[str, str | None] = {}
+    monkeypatch.setattr(
+        onboarding_service,
+        "ONBOARDING_CHECKS",
+        _stub_checks()
+        | {
+            "duplicate_face": _SameFaceDuplicateCheck(
+                threading.Barrier(2, timeout=10.0), found
+            )
+        },
+    )
+    try:
+        assert not _run_concurrently(first, second)
+        # one searched first and found nobody; the other waited for its enrolment and
+        # found it
+        assert set(found) == {first, second}
+        assert sorted(v is None for v in found.values()) == [False, True]
+        assert found[first] in (None, second) and found[second] in (None, first)
+    finally:
+        _clear_faces(first, second)
+        _delete_checkpoint(first)
+        _delete_checkpoint(second)
+
+
+def test_a_duplicate_check_that_crashes_after_its_search_does_not_hold_the_lock(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+    crashed, after = _create_submitted_session(db), _create_submitted_session(db)
+    found: dict[str, str | None] = {}
+    monkeypatch.setattr(
+        onboarding_service,
+        "ONBOARDING_CHECKS",
+        _stub_checks()
+        | {
+            "duplicate_face": _SameFaceDuplicateCheck(
+                threading.Barrier(1), found, crash_after_search=True
+            )
+        },
+    )
+    try:
+        app_onboarding.finish(crashed)  # #9 -> CHECK_CRASHED, the case still decides
+        monkeypatch.setattr(
+            onboarding_service,
+            "ONBOARDING_CHECKS",
+            _stub_checks()
+            | {"duplicate_face": _SameFaceDuplicateCheck(threading.Barrier(1), found)},
+        )
+        started = time.monotonic()
+        app_onboarding.finish(after)
+        assert time.monotonic() - started < 5.0  # well under the 10 s lock timeout
+        assert found == {after: None}  # the crashed case enrolled nothing
+        with Session(engine) as s:
+            row = s.exec(
+                select(CheckRun).where(
+                    CheckRun.case_id == crashed, CheckRun.check_name == "duplicate_face"
+                )
+            ).one()
+            assert row.status == "error" and "CHECK_CRASHED" in row.reasons
+    finally:
+        _clear_faces(crashed, after)
+        _delete_checkpoint(crashed)
+        _delete_checkpoint(after)
