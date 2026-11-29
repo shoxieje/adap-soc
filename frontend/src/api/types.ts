@@ -180,6 +180,8 @@ export interface AmlAlert {
   onward: Transaction[]
   note: string // AI-written, non-binding
   trace_id?: string | null
+  /** This alert's investigation inside `trace_id` when that is its replayed day's trace. */
+  trace_root?: string | null
   trace: Span[]
   status: "open" | "decided"
   decision: {

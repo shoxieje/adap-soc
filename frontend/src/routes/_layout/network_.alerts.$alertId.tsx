@@ -52,9 +52,11 @@ function AlertView() {
     queryFn: () => getAlert(alertId),
   })
   const traceId = query.data?.trace_id ?? null
+  // a replayed day's trace holds every alert's investigation: ask for this alert's only
+  const traceRoot = query.data?.trace_root ?? null
   const traceQuery = useQuery({
-    queryKey: ["trace", traceId],
-    queryFn: () => getTrace(traceId as string),
+    queryKey: ["trace", traceId, traceRoot],
+    queryFn: () => getTrace(traceId as string, traceRoot),
     enabled: Boolean(traceId) && (query.data?.trace.length ?? 0) === 0,
   })
   const names = useQuery({ queryKey: ["names"], queryFn: getNames })

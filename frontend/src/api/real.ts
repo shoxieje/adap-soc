@@ -270,6 +270,7 @@ export async function getAlert(id: string): Promise<AmlAlert> {
     onward: [],
     note: page.notes?.length ? page.notes[page.notes.length - 1].text : "",
     trace_id: page.trace_id ?? traceIdOf(page.decisions),
+    trace_root: page.trace_root ?? null,
     trace: [],
     status: page.case.status === "decided" ? "decided" : "open",
     decision:

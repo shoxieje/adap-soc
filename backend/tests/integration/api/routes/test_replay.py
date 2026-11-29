@@ -12,13 +12,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from sqlmodel import Session
+from sqlmodel import Session, col, select
 
 from app import jobs
 from app.api.routes import replay as replay_routes
 from app.core.config import settings
 from app.core.db import engine
-from app.models import BusinessClock
+from app.models import BusinessClock, ReviewCase, Trace
 from app.replay import Replayer
 from ekyc.policy.thresholds import load_thresholds
 from ekyc.risk.replay.config import C1Config
@@ -183,3 +183,48 @@ def test_committed_advance_hides_job_until_commit_then_leaves_one_job(
     assert second.json()["detail"]["code"] == "ADVANCE_IN_PROGRESS"
     assert _count_replay_jobs(run_id) == 1
     _work()
+
+
+def test_an_alert_page_shows_only_its_own_investigation(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    """A played day's trace holds every alert's investigation; the alert's page asks for its
+    own subtree of it, a few steps, not the whole day."""
+    h = superuser_token_headers
+    reset = _post(client, "/reset", h, json={"business_start": "2026-12-23"})
+    assert reset.status_code == 200
+    assert _post(client, "/advance", h).status_code == 200
+    _work()
+
+    with Session(engine) as s:
+        run_id = s.exec(
+            select(BusinessClock.run_id).where(col(BusinessClock.is_current))
+        ).one()
+        llm_run = select(Trace.subject_id).where(Trace.name == "investigator.run")
+        case_id, alert_id = s.exec(
+            select(ReviewCase.case_id, ReviewCase.alert_id).where(
+                ReviewCase.kind == "transaction_alert",
+                ReviewCase.run_id == run_id,
+                col(ReviewCase.case_id).not_in(llm_run),  # no investigation of its own
+            )
+        ).first() or (None, None)
+    assert case_id is not None
+
+    traces = f"{settings.API_V1_STR}/traces"
+    page = client.get(f"{settings.API_V1_STR}/cases/{case_id}", headers=h).json()
+    assert page["trace_id"] is not None and page["trace_root"] is not None
+    full = client.get(f"{traces}/{page['trace_id']}", headers=h).json()
+    own = client.get(
+        f"{traces}/{page['trace_id']}", params={"root": page["trace_root"]}, headers=h
+    ).json()
+
+    (root,) = [sp for sp in own["spans"] if sp["parent"] is None]
+    assert root["name"] == "investigator.run" and root["attrs"]["alert_id"] == alert_id
+    assert root["start_ms"] == 0  # times from the investigation's start
+    assert 1 < len(own["spans"]) < len(full["spans"])
+    assert own["trace"]["spans"] == len(own["spans"])
+    assert own["trace"]["duration_ms"] == root["dur_ms"]
+    missing = client.get(
+        f"{traces}/{page['trace_id']}", params={"root": "nosuchspan"}, headers=h
+    )
+    assert missing.status_code == 404
