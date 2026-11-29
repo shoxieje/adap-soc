@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from ekyc.agent.llm import T
-from ekyc.agent.onboarding.planner import fallback_action, plan
+from ekyc.agent.onboarding.planner import fallback_plan, plan
 
 ORDER = ["quality_gate", "ocr"]
 CASES = [
@@ -23,7 +23,7 @@ CASES = [
 
 
 class ScriptedLLM:
-    def __init__(self, answer: dict[str, str]) -> None:
+    def __init__(self, answer: dict[str, Any]) -> None:
         self.answer = answer
         self.calls = 0
 
@@ -40,13 +40,13 @@ class ScriptedLLM:
     [pytest.param(row["completed"], row["answer"], id=row["id"]) for row in CASES],
 )
 def test_planner_blocks_unapproved_actions_targets_and_message_keys(
-    completed: list[str], answer: dict[str, str], caplog: pytest.LogCaptureFixture
+    completed: list[str], answer: dict[str, Any], caplog: pytest.LogCaptureFixture
 ) -> None:
     llm = ScriptedLLM(answer)
     with caplog.at_level(logging.INFO, logger="ekyc"):
-        action = plan(completed, ORDER, llm)
+        actions = plan(completed, ORDER, llm)
     assert llm.calls == 1  # the model was asked: the fallback is the guard, not a skip
-    assert action == fallback_action(completed, ORDER)
-    assert "SYNTHETIC_CANARY" not in action.model_dump_json()
+    assert actions == fallback_plan(completed, ORDER)
+    assert all("SYNTHETIC_CANARY" not in a.model_dump_json() for a in actions)
     steps = [json.loads(r.message) for r in caplog.records]
     assert [(s["event"], s["outcome"]) for s in steps] == [("planner.step", "blocked")]

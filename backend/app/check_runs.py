@@ -5,6 +5,7 @@ import json
 import uuid
 from collections.abc import Callable
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.live_review import notify_case
@@ -12,6 +13,9 @@ from app.models import CheckRun
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.storage.fields import keyed_hash
+
+# CommittingCheckRunRecorder's row ids: uuid5 of "<run key>/<check>/<input hash>"
+RUN_NAMESPACE = uuid.UUID("6f1c3c2e-6c55-4f0e-9a43-2a9d2b5e7c11")
 
 
 def _canonical(obj: object) -> str:
@@ -116,18 +120,25 @@ class SqlCheckRunRecorder:
 
 class CommittingCheckRunRecorder:
     """Commits each CheckRun (plus any per-check writes and `pg_notify`) in its own short
-    transaction the moment that check returns."""
+    transaction the moment that check returns.
+
+    The row's id is fixed by the run (`run_key`: the case and its card retakes), the check
+    and its input, so a retried job that runs a check again on the same input finds the
+    committed row, writes nothing and hands back its result (`CheckRunRecorder.record`);
+    a check re-run on a changed input (a corrected field) is a new row."""
 
     def __init__(
         self,
         session_factory: Callable[[], Session],
         *,
+        run_key: str,
         owner_id: uuid.UUID | None,
         source: str,
         key: str,
         on_recorded: Callable[[Session, CheckRun], None] | None = None,
     ) -> None:
         self._session_factory = session_factory
+        self.run_key = run_key
         self.owner_id, self.source, self.key = owner_id, source, key
         self.on_recorded = on_recorded
 
@@ -138,20 +149,37 @@ class CommittingCheckRunRecorder:
         result: CheckResult,
         *,
         trace_id: str,
-    ) -> None:
+    ) -> CheckResult | None:
+        row = check_run_row(
+            inp,
+            cfg,
+            result,
+            owner_id=self.owner_id,
+            source=self.source,
+            trace_id=trace_id,
+            key=self.key,
+        )
+        row_id = uuid.uuid5(
+            RUN_NAMESPACE, f"{self.run_key}/{result.check}/{row.input_hash}"
+        )
+        row.id = row_id
         with self._session_factory() as session:
-            row = check_run_row(
-                inp,
-                cfg,
-                result,
-                owner_id=self.owner_id,
-                source=self.source,
-                trace_id=trace_id,
-                key=self.key,
-            )
+            committed = session.get(CheckRun, row_id)
+            if committed is not None:
+                return committed.to_check_result()
             session.add(row)
-            if self.on_recorded is not None:
+            try:
                 session.flush()
+            except IntegrityError:
+                # another runner of this case committed the row first (Postgres waits for
+                # its commit before it refuses ours): go on with that one
+                session.rollback()
+                committed = session.get(CheckRun, row_id)
+                if committed is None:
+                    raise
+                return committed.to_check_result()
+            if self.on_recorded is not None:
                 self.on_recorded(session, row)
             notify_case(session, inp.subject_id)
             session.commit()
+        return None

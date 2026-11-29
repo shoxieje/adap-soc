@@ -89,7 +89,7 @@ export const SPAN_LABEL: Record<string, string> = {
   "onboarding.run": "Kiểm tra hồ sơ",
   "replay.day": "Chấm điểm một ngày giao dịch",
   "replay.window": "Chấm điểm một ngày giao dịch",
-  "planner.step": "Lập kế hoạch bước tiếp",
+  "planner.step": "Lập kế hoạch kiểm tra",
   "llm.call": "Gọi mô hình ngôn ngữ",
   "investigator.run": "Trợ lý AI điều tra",
   "investigator.wording": "AI viết lại ghi chú",

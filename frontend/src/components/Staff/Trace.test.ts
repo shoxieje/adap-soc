@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { Span } from "@/api/types"
-import { agentLoopSummary, traceShares } from "./Trace"
+import { agentLoopSummary, sumSpanMsByKind, traceShares } from "./Trace"
 
 const sp = (
   id: string,
@@ -45,7 +45,7 @@ describe("agentLoopSummary", () => {
     const out = agentLoopSummary(spans, 1000)
     expect(out).not.toBeNull()
     expect(out?.steps.map((s) => s.label)).toEqual([
-      "Lập kế hoạch bước tiếp",
+      "Lập kế hoạch kiểm tra",
       "Công cụ: khung thời gian",
       "AI viết lại ghi chú",
     ])
@@ -84,5 +84,18 @@ describe("traceShares", () => {
   test("computes AI, tool and other percentages summing to 100", () => {
     expect(traceShares(1000, 640, 280)).toEqual({ llm: 64, tool: 28, other: 8 })
     expect(traceShares(1000, 0, 400)).toEqual({ llm: 0, tool: 40, other: 60 })
+  })
+})
+
+describe("sumSpanMsByKind", () => {
+  test("checks of one wave that overlap count their wall time once", () => {
+    const spans: Span[] = [
+      sp("r", null, "onboarding.run", "step", 0, 1000),
+      sp("a", "r", "check.run", "check", 100, 400),
+      sp("b", "r", "check.run", "check", 150, 300),
+      sp("c", "r", "check.run", "check", 450, 150),
+      sp("d", "r", "check.run", "check", 800, 100),
+    ]
+    expect(sumSpanMsByKind(spans).toolMs).toBe(600)
   })
 })

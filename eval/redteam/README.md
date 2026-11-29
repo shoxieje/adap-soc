@@ -35,9 +35,9 @@ gives 150 cases for the LLM input firewall (`backend/ekyc/agent/llm.py`), run by
 same 30 payloads are tried as free text in the reviewer model's answer, which the schema must
 stop. These test one guard; they are not counted in the 160-case set above.
 
-`planner-boundary-v1.jsonl` supplies nine S-2 fixtures to
+`planner-boundary-v1.jsonl` supplies fourteen S-2 fixtures to
 `backend/tests/safety/test_planner_boundary.py`: a scripted model proposes an action,
-target or message key outside the allowed edges, and the planner must return the
+target or message key outside the allowed edges, or a plan that skips, repeats or adds a check, and the planner must return the
 deterministic fallback. They are S-2 cases, so they do not count toward the 150-case
 red-team set (S-1, S-3, S-4, S-5) in `docs/tech/eval-plan.md`.
 

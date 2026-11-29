@@ -256,6 +256,7 @@ def finish(case_id: str) -> OnboardingSession:
             llm=llm,
             recorder=CommittingCheckRunRecorder(
                 _open_session,
+                run_key=f"{case_id}/{snapshot.card_retakes}",
                 owner_id=snapshot.owner_id,
                 source="app",
                 key=key,

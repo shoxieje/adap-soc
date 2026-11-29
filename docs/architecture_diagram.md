@@ -72,7 +72,7 @@ flowchart TD
 
 Tình trạng: đã có ứng dụng React (đăng nhập theo vai trò, các bước chụp ảnh), FastAPI với các API
 chụp ảnh, kho ảnh mã hoá, `service.py`, bộ quy tắc bản đầu, bước kiểm tra #3, khung agent
-(vòng lập kế hoạch → chạy bước kiểm tra) và `DisabledLLM`. Chưa có: API gọi `service.py`, kết nối
+(lập kế hoạch, chạy các bước kiểm tra song song theo đợt) và `DisabledLLM`. Chưa có: API gọi `service.py`, kết nối
 Claude / Gemini, hàng đợi thẩm định, nhật ký lưu vết, các bước kiểm tra còn lại, phần giao dịch.
 
 ## Luồng mở tài khoản (LangGraph)
@@ -135,9 +135,10 @@ flowchart TD
   (đề xuất cho D-034, M2 chốt).
 - Nếu LLM lỗi hoặc quá thời gian, mỗi lần chụp chạy một bộ bước kiểm tra cố định; kết luận không đổi.
 
-Tình trạng: graph hiện là vòng lập kế hoạch → chạy bước kiểm tra trên các bước kiểm tra tạm
-(`backend/ekyc/agent/onboarding/graph.py`); bộ quy tắc chạy sau graph trong `service.py`. Các bước
-chụp ảnh, chụp lại, xác nhận trường, chạy song song và viết phần giải thích làm theo lộ trình.
+Tình trạng: sau khi hồ sơ được nộp, agent lập kế hoạch một lần cho mọi bước kiểm tra, các bước chạy
+song song theo đợt (#3, #8, #9 chờ #2; #10 chạy sau cùng), rồi agent lập kế hoạch lại khi mọi bước đã
+xong (`backend/ekyc/agent/onboarding/graph.py`); bộ quy tắc chạy sau graph trong `service.py`. Lập
+kế hoạch theo từng lần chụp, chụp lại và xác nhận trường làm theo lộ trình.
 
 ## Luồng giám sát giao dịch (AML)
 

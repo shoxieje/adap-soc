@@ -235,3 +235,42 @@ def test_record_trace_logs_write_failure_without_breaking_work_and_writes_on_rai
     trace, spans = written[0]
     assert trace.subject_id == "case-4" and trace.spans == 2
     assert all(s.status == "error" for s in spans)
+
+
+def test_checks_that_run_at_once_count_their_wall_time_once() -> None:
+    """A wave runs its checks in parallel: tool time is the time they cover, not their sum."""
+    root = "root000000000001"
+    records = [
+        _rec(root, "onboarding.run", duration_ms=1000.0),
+        _rec(
+            "chk0000000000001",
+            "check.run",
+            parent_id=root,
+            offset_ms=100.0,
+            duration_ms=400.0,
+        ),
+        _rec(
+            "chk0000000000002",
+            "check.run",
+            parent_id=root,
+            offset_ms=150.0,
+            duration_ms=300.0,
+        ),
+        _rec(
+            "chk0000000000003",
+            "check.run",
+            parent_id=root,
+            offset_ms=450.0,
+            duration_ms=150.0,
+        ),
+        _rec(
+            "chk0000000000004",
+            "check.run",
+            parent_id=root,
+            offset_ms=800.0,
+            duration_ms=100.0,
+        ),
+    ]
+    trace, _ = trace_rows(records, name="onboarding.run")
+    assert trace.tool_ms == 600.0  # 100-600 and 800-900; the sum would be 950
+    assert trace.tool_ms <= trace.duration_ms

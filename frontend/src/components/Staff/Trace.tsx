@@ -2,6 +2,7 @@ import { ArrowRight, ChevronRight } from "lucide-react"
 import { Fragment, useState } from "react"
 
 import type { LiveSpan, Span, SpanKind } from "@/api/types"
+import { unionMs } from "@/lib/spans"
 import { cn } from "@/lib/utils"
 import { attrLabel, attrValue, spanLabel } from "./labels"
 
@@ -44,15 +45,14 @@ export function traceShares(durationMs: number, llmMs: number, toolMs: number) {
   return { llm, tool, other }
 }
 
+/** LLM and tool time as the wall time their spans cover (the checks of a wave overlap). */
 export function sumSpanMsByKind(spans: AnySpan[]) {
-  let llmMs = 0
-  let toolMs = 0
-  for (const s of spans) {
+  const llm = spans.filter(isAiCall)
+  const tool = spans.filter((s) => {
     const k = spanKind(s)
-    if (isAiCall(s)) llmMs += s.dur_ms
-    else if (k === "tool" || k === "check") toolMs += s.dur_ms
-  }
-  return { llmMs, toolMs }
+    return !isAiCall(s) && (k === "tool" || k === "check")
+  })
+  return { llmMs: unionMs(llm), toolMs: unionMs(tool) }
 }
 
 export interface AgentLoopStep {
@@ -94,14 +94,9 @@ export function agentLoopSummary(
 
   const byId = new Map(spans.map((s) => [s.id, s]))
   const llmParentIds = new Set<string>()
-  let llmCalls = 0
-  let llmSpanMs = 0
-  for (const s of spans) {
-    if (isAiCall(s)) {
-      llmCalls += 1
-      llmSpanMs += s.dur_ms
-      if (s.parent) llmParentIds.add(s.parent)
-    }
+  const aiCalls = spans.filter(isAiCall)
+  for (const s of aiCalls) {
+    if (s.parent) llmParentIds.add(s.parent)
   }
 
   const steps: AgentLoopStep[] = []
@@ -131,11 +126,11 @@ export function agentLoopSummary(
   }
   steps.sort((a, b) => a.start_ms - b.start_ms)
 
-  const llmMs = llmMsOverride ?? llmSpanMs
+  const llmMs = llmMsOverride ?? unionMs(aiCalls)
   const total = Math.max(1, durationMs || traceEnd(spans))
   const llmPct = Math.min(100, Math.round((llmMs / total) * 100))
 
-  return { steps, llmCalls, llmPct }
+  return { steps, llmCalls: aiCalls.length, llmPct }
 }
 
 const STEP_BOX: Record<SpanKind, string> = {

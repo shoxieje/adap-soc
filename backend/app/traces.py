@@ -3,7 +3,7 @@
 import json
 import logging
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence, Set
 from contextlib import contextmanager
 
 from sqlmodel import Session
@@ -44,6 +44,18 @@ def _float_field(value: object) -> float | None:
         if isinstance(value, int | float) and not isinstance(value, bool)
         else None
     )
+
+
+def wall_ms(spans: Sequence[TraceSpan], kinds: Set[str]) -> float:
+    """The wall time the spans of these kinds cover: overlapping spans (the checks of one
+    wave run at the same time) count once, so the shares of a trace never pass 100%."""
+    covered, end = 0.0, float("-inf")
+    for s in sorted((s for s in spans if s.kind in kinds), key=lambda s: s.start_ms):
+        start, stop = max(s.start_ms, end), s.start_ms + s.duration_ms
+        if stop > start:
+            covered += stop - start
+        end = max(end, stop)
+    return covered
 
 
 def trace_rows(
@@ -106,10 +118,8 @@ def trace_rows(
         user_id=user_id,
         started_at=root.started_at,
         duration_ms=root.duration_ms,
-        llm_ms=round(sum((s.duration_ms for s in spans if s.kind == "llm"), 0.0), 3),
-        tool_ms=round(
-            sum((s.duration_ms for s in spans if s.kind in {"tool", "check"}), 0.0), 3
-        ),
+        llm_ms=round(wall_ms(spans, {"llm"}), 3),
+        tool_ms=round(wall_ms(spans, {"tool", "check"}), 3),
         outcome=outcome,
         spans=len(spans),
         tokens_in=sum(s.tokens_in for s in spans),

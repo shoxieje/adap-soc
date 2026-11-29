@@ -5,6 +5,7 @@ path as the deployed app (architecture §8). The agent never imports this module
 """
 
 import logging
+import threading
 from collections.abc import Callable, Mapping
 from datetime import date
 from functools import cache
@@ -31,9 +32,8 @@ log = logging.getLogger("ekyc.checks")
 
 
 class CheckRunRecorder(Protocol):
-    """Where check runs go (the `checkrun` table). One row per run, never updated: a re-run is
-    a new row. The app's implementation adds rows to the request's session and does not
-    commit (D-039)."""
+    """Where check runs go (the `checkrun` table). One row per check and run, never updated:
+    a new run (a retake) is a new row."""
 
     def record(
         self,
@@ -42,7 +42,12 @@ class CheckRunRecorder(Protocol):
         result: CheckResult,
         *,
         trace_id: str,
-    ) -> None: ...
+    ) -> CheckResult | None:
+        """None when `result` is recorded. A retried job can run a check again whose row
+        is already committed (a sibling in its wave failed, or the worker died before the
+        checkpoint): then the recorder keeps that row and returns its result, and the run
+        goes on with it, so the decision rests on what the table holds."""
+        ...
 
 
 def run_check(
@@ -76,7 +81,9 @@ def run_check(
                 evidence={},
                 model_version="unknown",
             )
-        o.note(
+        if recorder is not None:
+            result = recorder.record(inp, cfg, result, trace_id=o.trace_id) or result
+        o.note(  # the result the run goes on with
             check=result.check,
             status=result.status,
             score=result.score,
@@ -84,8 +91,6 @@ def run_check(
             timings_ms=result.timings_ms,
             model_version=result.model_version,
         )
-        if recorder is not None:
-            recorder.record(inp, cfg, result, trace_id=o.trace_id)
         return result
 
 
@@ -120,9 +125,16 @@ def run_onboarding(
     )
     checks: dict[str, Check] = {**ONBOARDING_CHECKS, attempts.name: attempts}
 
+    fields_lock = threading.Lock()
+
     @cache
-    def fields() -> Mapping[str, str]:
+    def read_fields_once() -> Mapping[str, str]:
         return read_card_fields() if read_card_fields is not None else {}
+
+    def fields() -> Mapping[str, str]:
+        # #3, #8 and #9 start together after #2: one of them reads, the others wait for it
+        with fields_lock:
+            return read_fields_once()
 
     def run_one(name: str, subject_id: str) -> CheckResult:
         check_fields = (
@@ -167,9 +179,7 @@ def run_onboarding(
         card_field_sink_scope(card_field_sink),
     ):
         final = graph.invoke(
-            None
-            if resuming
-            else {"case_id": case_id, "results": [], "next_action": None},
+            None if resuming else {"case_id": case_id, "results": [], "planned": []},
             config=config,
         )
     version = f"{POLICY_CODE_VERSION}+{thresholds_fingerprint(th)[:12]}"

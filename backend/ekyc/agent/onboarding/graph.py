@@ -1,31 +1,55 @@
-"""Placeholder onboarding graph: planner -> run_check -> planner ... -> finish.
+"""The onboarding graph: plan -> the checks in prerequisite waves -> plan -> finish.
 
-PLACEHOLDER (W1, Lead): upload, retake and consent nodes and the explainer come next. The
-graph state is checkpointed per case when the caller hands in a checkpointer (case memory:
-`PostgresSaver` in the app and the batch runner, the case id as the thread). Policy runs after the graph, in `ekyc.service`, because
-this package may not import it (import boundary S-13).
+The planner plans once when the case starts (every check, D-043) and once after every check
+has run (finish now; request_retake and request_document when their edges land). In between,
+a deterministic dispatcher starts every planned check whose prerequisites have run, all at
+once (LangGraph `Send`): the checks that need nothing first, then those that need #2's
+fields, then #10 last. The graph knows no check by name; the service hands it the order and
+the prerequisites. The state is checkpointed per case when the caller hands in a checkpointer
+(`PostgresSaver`, the case id as the thread): a retried job resumes the wave it stopped in.
+Policy runs after the graph, in `ekyc.service`, because this package may not import it
+(import boundary S-13).
 """
 
 from collections.abc import Callable, Mapping, Sequence, Set
-from typing import Any, TypedDict
+from graphlib import TopologicalSorter
+from typing import Annotated, Any, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 
 from ekyc.agent.llm import LLMClient
 from ekyc.agent.onboarding.planner import plan
 from ekyc.contracts.check import CheckResult
-from ekyc.contracts.planner import PlannerAction
 
 # (check name, case id) -> CheckResult. Injected by the service layer: the agent reaches checks
 # only through this registered callable; it does not receive the check inputs.
 RunCheck = Callable[[str, str], CheckResult]
 
 
+def merge_results(
+    left: list[CheckResult], right: list[CheckResult]
+) -> list[CheckResult]:
+    """One result per check. An empty update is a new run on the same case (a retake, the
+    same thread): it starts from nothing instead of adding to the previous run."""
+    if not right:
+        return []
+    by_check = {r.check: r for r in left}
+    by_check.update({r.check: r for r in right})
+    return list(by_check.values())
+
+
 class OnboardingState(TypedDict):
     case_id: str
-    results: list[CheckResult]
-    next_action: PlannerAction | None
+    results: Annotated[list[CheckResult], merge_results]
+    # The checks the planner started, in its order; empty once it said finish
+    planned: list[str]
+
+
+class CheckTask(TypedDict):
+    case_id: str
+    target: str
 
 
 def build_onboarding_graph(
@@ -36,33 +60,47 @@ def build_onboarding_graph(
     prerequisites: Mapping[str, Set[str]] | None = None,
     checkpointer: BaseCheckpointSaver[str] | None = None,
 ) -> Any:
+    needs = {name: set((prerequisites or {}).get(name, ())) for name in check_order}
+    if not set().union(*needs.values()) <= set(check_order):
+        raise ValueError("a prerequisite is not one of the checks")
+    TopologicalSorter(needs).prepare()  # raises CycleError: a wave could never start
+
     def planner(state: OnboardingState) -> dict[str, Any]:
         completed = {r.check for r in state["results"]}
-        available = [
-            name
-            for name in check_order
-            if completed.issuperset((prerequisites or {}).get(name, ()))
+        actions = plan(completed, check_order, llm)
+        return {"planned": [a.target for a in actions if a.action == "run_check"]}
+
+    def dispatch(state: OnboardingState) -> list[Send] | str:
+        done = {r.check for r in state["results"]}
+        todo = [name for name in state["planned"] if name not in done]
+        if not todo:
+            return (
+                "planner"  # every planned check ran: the planning point after the join
+            )
+        return [
+            Send("run_check", CheckTask(case_id=state["case_id"], target=name))
+            for name in todo
+            if needs[name] <= done
         ]
-        return {"next_action": plan(completed, available, llm)}
 
-    def execute(state: OnboardingState) -> dict[str, Any]:
-        action = state["next_action"]
-        assert action is not None and action.action == "run_check"
-        return {
-            "results": [*state["results"], run_check(action.target, state["case_id"])]
-        }
+    def after_plan(state: OnboardingState) -> list[Send] | str:
+        return dispatch(state) if state["planned"] else END
 
-    def route(state: OnboardingState) -> str:
-        action = state["next_action"]
-        return (
-            "run_check" if action is not None and action.action == "run_check" else END
-        )
+    def execute(state: CheckTask) -> dict[str, Any]:  # one check of a wave
+        return {"results": [run_check(state["target"], state["case_id"])]}
 
-    # ty does not yet see a TypedDict as langgraph's StateLike; mypy does.
+    def join(state: OnboardingState) -> dict[str, Any]:
+        del state  # runs once after each wave, when all of its checks have returned
+        return {}
+
+    # ty does not yet see a TypedDict as langgraph's StateLike (nor as a node's input
+    # schema); mypy does.
     graph = StateGraph(OnboardingState)  # ty: ignore[invalid-argument-type]
     graph.add_node("planner", planner)
-    graph.add_node("run_check", execute)
+    graph.add_node("run_check", execute, input_schema=CheckTask)  # ty: ignore[no-matching-overload]
+    graph.add_node("join", join)
     graph.add_edge(START, "planner")
-    graph.add_conditional_edges("planner", route, ["run_check", END])
-    graph.add_edge("run_check", "planner")
+    graph.add_conditional_edges("planner", after_plan, ["run_check", END])
+    graph.add_edge("run_check", "join")
+    graph.add_conditional_edges("join", dispatch, ["run_check", "planner"])
     return graph.compile(checkpointer=checkpointer)

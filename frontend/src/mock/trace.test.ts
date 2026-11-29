@@ -15,7 +15,7 @@ import {
 } from "./trace"
 
 describe("mock span shapes and llm usage", () => {
-  test("kycTrace AMBER emits onboarding.run with planner.step -> llm.call alternating with check.run", () => {
+  test("kycTrace AMBER emits onboarding.run with a planner.step that plans, the checks in waves, then a finishing planner.step", () => {
     const spans = kycTrace("KYC-0002", [], "AMBER", "R3")
     expect(spans[0]?.name).toBe("onboarding.run")
     expect(spans[0]?.kind).toBe("step")
