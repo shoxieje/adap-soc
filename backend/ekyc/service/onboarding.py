@@ -5,6 +5,7 @@ path as the deployed app (architecture §8). The agent never imports this module
 """
 
 import logging
+import threading
 from collections.abc import Callable, Mapping
 from datetime import date
 from functools import cache
@@ -120,9 +121,16 @@ def run_onboarding(
     )
     checks: dict[str, Check] = {**ONBOARDING_CHECKS, attempts.name: attempts}
 
+    fields_lock = threading.Lock()
+
     @cache
-    def fields() -> Mapping[str, str]:
+    def read_fields_once() -> Mapping[str, str]:
         return read_card_fields() if read_card_fields is not None else {}
+
+    def fields() -> Mapping[str, str]:
+        # #3, #8 and #9 start together after #2: one of them reads, the others wait for it
+        with fields_lock:
+            return read_fields_once()
 
     def run_one(name: str, subject_id: str) -> CheckResult:
         check_fields = (
@@ -167,9 +175,7 @@ def run_onboarding(
         card_field_sink_scope(card_field_sink),
     ):
         final = graph.invoke(
-            None
-            if resuming
-            else {"case_id": case_id, "results": [], "next_action": None},
+            None if resuming else {"case_id": case_id, "results": [], "planned": []},
             config=config,
         )
     version = f"{POLICY_CODE_VERSION}+{thresholds_fingerprint(th)[:12]}"

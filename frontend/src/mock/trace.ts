@@ -15,6 +15,7 @@ import type {
   TraceRow,
   TraceUser,
 } from "@/api/types"
+import { unionMs } from "@/lib/spans"
 
 export const MOCK_LLM_MODEL = "gemini-3.1-flash-lite"
 /** USD per 1M tokens: input $0.10/M, output $0.40/M. */
@@ -88,8 +89,9 @@ const checkStatus = (r: CheckResult): Span["status"] =>
 
 /**
  * One onboarding (`onboarding.run`): for GREEN, deterministic checks + policy with no LLM call;
- * for AMBER/RED, `planner.step` (-> `llm.call`) alternating with `check.run`, policy, and the
- * explainer (`planner -> tool -> planner -> write`).
+ * for AMBER/RED, a `planner.step` (-> `llm.call`) that plans every check, the checks in waves
+ * (those that need nothing at once, then those that need #2's fields, then #10), a
+ * `planner.step` that finishes, policy, and the explainer (`planner -> tool -> planner -> write`).
  */
 export function kycTrace(
   id: string,
@@ -127,21 +129,25 @@ export function kycTrace(
   if (outcome !== "GREEN") {
     t = end(planStep(root.id, t))
   }
-  const att = check("attempt_pattern", t, 20, 60)
-  const quality = check("quality_gate", t, 120, 240)
-  t = Math.max(end(att), end(quality))
-
+  const wave1 = [
+    check("quality_gate", t, 120, 240),
+    check("ocr", t, 450, 750),
+    check("forgery", t, 380, 650),
+    check("face_match", t, 260, 440),
+    check("liveness", t, 420, 680),
+    check("deepfake", t, 680, 1050),
+  ]
+  t = Math.max(...wave1.map(end))
+  const wave2 = [
+    check("cccd_rules", t, 5, 15),
+    check("blacklist", t, 50, 110),
+    check("duplicate_face", t, 180, 340),
+  ]
+  t = Math.max(...wave2.map(end))
+  t = end(check("attempt_pattern", t, 20, 60))
   if (outcome !== "GREEN") {
-    t = end(planStep(root.id, t))
+    planStep(root.id, t)
   }
-  const ocr = check("ocr", t, 450, 750)
-  check("cccd_rules", end(ocr), 5, 15)
-  check("blacklist", end(ocr), 50, 110)
-  check("forgery", t, 380, 650)
-  const face = check("face_match", t, 260, 440)
-  check("duplicate_face", end(face), 180, 340)
-  check("liveness", t, 420, 680)
-  check("deepfake", t, 680, 1050)
 
   const checksDone = Math.max(...spans.map(end))
   const policy = add(
@@ -292,25 +298,6 @@ export const traceEnd = (spans: (Span | LiveSpan)[]) =>
   Math.max(0, ...spans.map(end))
 
 /** Union length of [start, end] intervals so overlapping parallel spans never exceed trace time. */
-function unionMs(spans: Span[]): number {
-  if (spans.length === 0) return 0
-  const intervals = spans
-    .map((s) => [s.start_ms, s.start_ms + s.dur_ms] as const)
-    .sort((a, b) => a[0] - b[0])
-  let total = 0
-  let [curStart, curEnd] = intervals[0]
-  for (let i = 1; i < intervals.length; i++) {
-    const [s, e] = intervals[i]
-    if (s <= curEnd) curEnd = Math.max(curEnd, e)
-    else {
-      total += curEnd - curStart
-      curStart = s
-      curEnd = e
-    }
-  }
-  return total + (curEnd - curStart)
-}
-
 function sumCost(values: (number | null | undefined)[]): number | null {
   let sum = 0
   let any = false

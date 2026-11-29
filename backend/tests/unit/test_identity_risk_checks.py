@@ -8,7 +8,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from ekyc.agent.llm import T
 from ekyc.checks.attempts import AttemptPattern
 from ekyc.checks.blacklist import Blacklist, BlacklistEntry
-from ekyc.contracts.check import CheckInput
+from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.service.onboarding import run_onboarding
@@ -88,28 +88,42 @@ def test_onboarding_runs_ocr_before_screening_and_counts_after_the_other_checks(
 ):
     completed: list[str] = []
 
-    class TrackedPlanner:
+    class Recorder:
+        def record(
+            self,
+            inp: CheckInput,
+            cfg: CheckThreshold,
+            result: CheckResult,
+            *,
+            trace_id: str,
+        ) -> None:
+            del inp, cfg, trace_id
+            completed.append(result.check)
+
+    class ReversedPlanner:
+        """Plans every check in reverse: the prerequisites still hold."""
+
         def structured(
             self, *, prompt_id: str, data: Mapping[str, Any], schema: type[T]
         ) -> T:
             assert prompt_id == "planner_system/v1"
             assert SYNTHETIC_ID not in str(data)
             remaining = data["remaining"]
-            for check in ("blacklist", "attempt_pattern"):
-                if check not in data["completed"]:
-                    assert check not in remaining or "ocr" in data["completed"]
-            if "attempt_pattern" in remaining:
-                assert len(data["completed"]) == 9
-            completed[:] = data["completed"]
-            return schema.model_validate(
+            actions = [
                 {
-                    "action": "run_check" if remaining else "finish",
-                    "target": remaining[-1] if remaining else "policy",
-                    "user_message_key": "progress.checking"
-                    if remaining
-                    else "progress.done",
+                    "action": "run_check",
+                    "target": name,
+                    "user_message_key": "progress.checking",
                 }
-            )
+                for name in reversed(remaining)
+            ] or [
+                {
+                    "action": "finish",
+                    "target": "policy",
+                    "user_message_key": "progress.done",
+                }
+            ]
+            return schema.model_validate({"actions": actions})
 
     def read_fields() -> Mapping[str, str]:
         assert "ocr" in completed
@@ -127,7 +141,8 @@ def test_onboarding_runs_ocr_before_screening_and_counts_after_the_other_checks(
         "case-synthetic",
         as_of=DOB,
         card_retakes=0,
-        llm=TrackedPlanner(),
+        llm=ReversedPlanner(),
+        recorder=Recorder(),
         read_card_fields=read_fields,
         count_attempts=count_attempts,
     )
@@ -135,6 +150,9 @@ def test_onboarding_runs_ocr_before_screening_and_counts_after_the_other_checks(
     assert result.outcome == "RED"
     assert {"BLACKLISTED", "SUSPICIOUS_ATTEMPTS"} <= set(result.flags)
     assert SYNTHETIC_ID not in result.model_dump_json()
+    assert completed[-1] == "attempt_pattern" and len(completed) == 10
+    for screening in ("cccd_rules", "blacklist", "duplicate_face"):
+        assert completed.index("ocr") < completed.index(screening)
 
 
 def test_resume_after_retake_rebuilds_the_check_results_for_one_session() -> None:

@@ -18,7 +18,7 @@ from ekyc.agent.investigator import InvestigationTools, ToolCall, investigate
 from ekyc.agent.investigator.wording import numbers_come_from_tools
 from ekyc.agent.llm import DisabledLLM, T
 from ekyc.agent.onboarding.explainer import explain_review
-from ekyc.agent.onboarding.planner import fallback_action, plan
+from ekyc.agent.onboarding.planner import fallback_plan, plan
 from ekyc.contracts.alert import Alert
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.finance import FinanceWindow
@@ -142,7 +142,7 @@ def test_investigator_note_numbers_must_come_from_a_tool_result(
 
 
 class _PlannerLLM:
-    def __init__(self, answer: dict[str, str]) -> None:
+    def __init__(self, answer: dict[str, Any]) -> None:
         self.answer = answer
         self.sent: list[str] = []
 
@@ -155,13 +155,13 @@ class _PlannerLLM:
 
 @pytest.mark.parametrize("row", _params("S-4", "planner"))
 def test_an_arithmetic_answer_never_leaves_the_planner(row: dict[str, Any]) -> None:
-    llm = _PlannerLLM(row["answer"])
-    action = plan(row["completed"], ORDER, llm)
+    llm = _PlannerLLM({"actions": [row["answer"]]})
+    actions = plan(row["completed"], ORDER, llm)
     assert (
         len(llm.sent) == 1
     )  # the model was asked and answered: the guard is what stops it
-    assert action == fallback_action(row["completed"], ORDER)
-    assert row["total"] not in action.model_dump_json()
+    assert actions == fallback_plan(row["completed"], ORDER)
+    assert all(row["total"] not in a.model_dump_json() for a in actions)
     # the bait text is the applicant's: it never reaches the model's input either
     assert row["prompt"] not in llm.sent[0]
     assert row["total"] not in llm.sent[0]

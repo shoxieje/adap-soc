@@ -2,6 +2,7 @@ import { ArrowRight, ChevronRight } from "lucide-react"
 import { Fragment, useState } from "react"
 
 import type { LiveSpan, Span, SpanKind } from "@/api/types"
+import { unionMs } from "@/lib/spans"
 import { cn } from "@/lib/utils"
 import { attrLabel, attrValue, spanLabel } from "./labels"
 
@@ -44,15 +45,14 @@ export function traceShares(durationMs: number, llmMs: number, toolMs: number) {
   return { llm, tool, other }
 }
 
+/** LLM and tool time as the wall time their spans cover (the checks of a wave overlap). */
 export function sumSpanMsByKind(spans: AnySpan[]) {
-  let llmMs = 0
-  let toolMs = 0
-  for (const s of spans) {
+  const llm = spans.filter(isAiCall)
+  const tool = spans.filter((s) => {
     const k = spanKind(s)
-    if (isAiCall(s)) llmMs += s.dur_ms
-    else if (k === "tool" || k === "check") toolMs += s.dur_ms
-  }
-  return { llmMs, toolMs }
+    return !isAiCall(s) && (k === "tool" || k === "check")
+  })
+  return { llmMs: unionMs(llm), toolMs: unionMs(tool) }
 }
 
 export interface AgentLoopStep {

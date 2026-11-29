@@ -8,8 +8,8 @@ import pytest
 
 from ekyc.agent.gemini import GeminiLLM
 from ekyc.agent.llm import LLMInvalidOutput, LLMUnavailable, ObservedLLM
-from ekyc.agent.onboarding.planner import PLANNER_PROMPT_ID, fallback_action, plan
-from ekyc.contracts.planner import PlannerAction
+from ekyc.agent.onboarding.planner import PLANNER_PROMPT_ID, fallback_plan, plan
+from ekyc.contracts.planner import PlannerAction, PlannerPlan
 from ekyc.service.onboarding import run_onboarding
 
 
@@ -87,7 +87,7 @@ def test_gemini_failures_use_the_fixed_planner(failure: str) -> None:
         with pytest.raises(LLMUnavailable) as exc:
             llm.structured(prompt_id=PLANNER_PROMPT_ID, data={}, schema=PlannerAction)
         assert "provider detail" not in str(exc.value)
-        assert plan(set(), ["ocr"], llm) == fallback_action(set(), ["ocr"])
+        assert plan(set(), ["ocr"], llm) == fallback_plan(set(), ["ocr"])
 
 
 def test_gemini_schema_mismatch_raises_invalid_output_without_response_text() -> None:
@@ -120,10 +120,9 @@ def test_gemini_can_reorder_checks_without_changing_the_decision() -> None:
     def fake_gemini(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         data: dict[str, Any] = json.loads(body["contents"][0]["parts"][0]["text"])
-        order = list(reversed(data["remaining"]))
-        action = fallback_action(set(), order)
-        chosen.append(action.target)
-        return _response(action.model_dump_json())
+        actions = fallback_plan(set(), list(reversed(data["remaining"])))
+        chosen.extend(a.target for a in actions)
+        return _response(PlannerPlan(actions=actions).model_dump_json())
 
     as_of = date(2026, 11, 18)
     with httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http:
