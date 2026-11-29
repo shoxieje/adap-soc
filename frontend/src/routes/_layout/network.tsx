@@ -1,11 +1,23 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowLeft, ChevronRight } from "lucide-react"
-import { useMemo } from "react"
+import {
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  ChevronRight,
+  Sparkles,
+} from "lucide-react"
+import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
-import { decideAlert, getNetwork } from "@/api/ekyc"
+import { decideAlert, getAlert, getNetwork, investigateAlert } from "@/api/ekyc"
 import type { AlertAction, Cluster } from "@/api/types"
 import {
   type Column,
@@ -13,9 +25,10 @@ import {
   StaffTable,
 } from "@/components/Data/StaffTable"
 import { ALERT_OPTIONS, DecisionForm } from "@/components/Staff/DecisionForm"
-import { ALERT_ACTION } from "@/components/Staff/labels"
+import { AI_LABEL, ALERT_ACTION } from "@/components/Staff/labels"
 import { NetworkMap, ranker, tone } from "@/components/Staff/NetworkMap"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ago, day, moneyShort } from "@/lib/format"
 import { requireApp } from "@/lib/role"
@@ -242,6 +255,8 @@ function ClusterPanel({
 }) {
   const queryClient = useQueryClient()
   const holder = (id: string) => c.nodes.find((x) => x.id === id)?.holder ?? id
+  const single = c.alerts.length === 1
+  const only = c.alerts[0]
   const traces = [
     ...new Map(
       c.alerts
@@ -277,15 +292,22 @@ function ClusterPanel({
         >
           <ArrowLeft className="size-4" />
         </button>
-        <h2 className="truncate text-base font-semibold">
-          {c.alerts.length > 1
-            ? `Nhóm ${n(c.alerts.length)} tài khoản`
-            : lead(c)}
-        </h2>
+        {single ? (
+          <div className="flex min-w-0 flex-col">
+            <h2 className="truncate text-base font-semibold">{lead(c)}</h2>
+            <span className="truncate text-xs text-muted-foreground">
+              {only.account_id}
+            </span>
+          </div>
+        ) : (
+          <h2 className="truncate text-base font-semibold">
+            Nhóm {n(c.alerts.length)} tài khoản
+          </h2>
+        )}
       </div>
 
       <dl className="grid grid-cols-3 gap-3 border-y py-3">
-        <Figure label="Điểm cao nhất">
+        <Figure label={single ? "Điểm" : "Điểm cao nhất"}>
           <span className="inline-flex items-center gap-1.5">
             <span
               aria-hidden
@@ -295,7 +317,11 @@ function ClusterPanel({
             {c.score?.toFixed(3) ?? "–"}
           </span>
         </Figure>
-        <Figure label="Cảnh báo">{n(c.alerts.length)}</Figure>
+        {single ? (
+          <Figure label="Đối tác">{n(c.nodes.length - 1)}</Figure>
+        ) : (
+          <Figure label="Cảnh báo">{n(c.alerts.length)}</Figure>
+        )}
         <Figure label="Tiền qua lại">{moneyShort(c.amount_usd, "USD")}</Figure>
       </dl>
 
@@ -321,8 +347,18 @@ function ClusterPanel({
         </section>
       )}
 
+      <AgentSummary
+        alerts={c.alerts.slice(0, 3)}
+        holder={holder}
+        named={!single}
+      />
+
+      <Flows cluster={c} holder={holder} single={single} />
+
       <section className="flex flex-col gap-1">
-        <h3 className="text-xs text-muted-foreground">Tài khoản</h3>
+        <h3 className="text-xs text-muted-foreground">
+          {single ? "Cảnh báo" : "Tài khoản"}
+        </h3>
         <ul className="-mx-2 flex flex-col">
           {c.alerts.map((a) => (
             <li key={a.case_id}>
@@ -333,9 +369,9 @@ function ClusterPanel({
               >
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm">
-                    {holder(a.account_id)}
+                    {single ? "Mở cảnh báo đầy đủ" : holder(a.account_id)}
                   </span>
-                  {holder(a.account_id) !== a.account_id && (
+                  {!single && holder(a.account_id) !== a.account_id && (
                     <span className="truncate text-xs text-muted-foreground">
                       {a.account_id}
                     </span>
@@ -402,5 +438,167 @@ function Figure({
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-sm font-medium tabular-nums">{children}</dd>
     </div>
+  )
+}
+
+/**
+ * The investigator agent's note on each account, on request: a note the day's run already
+ * wrote shows at once; an account without one is sent to the agent and its note shows when it
+ * is written. The agent only words the facts the tools computed; the reviewer decides.
+ */
+function AgentSummary({
+  alerts,
+  holder,
+  named,
+}: {
+  alerts: Cluster["alerts"]
+  holder: (id: string) => string
+  named: boolean
+}) {
+  const [asked, setAsked] = useState(false)
+  const notes = useQueries({
+    queries: alerts.map((a) => ({
+      queryKey: ["alert-note", a.case_id],
+      enabled: asked,
+      staleTime: Infinity, // a note, once written, does not change
+      retry: false,
+      // Polls until the note is written; stops when the panel closes (`signal`). No note yet
+      // is an error, not an answer: reopening the cluster asks again.
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        let alert = await getAlert(a.case_id)
+        if (alert.note) return alert.note
+        if (signal.aborted) throw new Error("closed") // closed before asking for a note
+        await investigateAlert(a.case_id).catch(() => {}) // already running: wait for it
+        for (let i = 0; i < 20 && !alert.note; i++) {
+          await new Promise((r) => setTimeout(r, 1500))
+          if (signal.aborted) throw new Error("closed")
+          alert = await getAlert(a.case_id)
+        }
+        if (!alert.note) throw new Error("no note yet")
+        return alert.note
+      },
+    })),
+  })
+  const pending = notes.some((q) => q.isFetching)
+
+  if (!asked)
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        onClick={() => setAsked(true)}
+      >
+        <Sparkles className="size-3.5" />
+        Trợ lý AI tóm tắt
+      </Button>
+    )
+  return (
+    <section className="flex flex-col gap-3 border-l-2 border-foreground pl-3">
+      <h3 className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Sparkles className="size-3.5" />
+        {AI_LABEL}
+      </h3>
+      {alerts.map((a, i) => {
+        const q = notes[i]
+        return (
+          <div key={a.case_id} className="flex flex-col gap-1">
+            {named && (
+              <span className="text-xs font-medium">
+                {holder(a.account_id)}
+              </span>
+            )}
+            <p className="text-sm leading-relaxed whitespace-pre-line">
+              {q.data
+                ? q.data
+                : q.isFetching
+                  ? "Trợ lý AI đang đọc giao dịch…"
+                  : "Trợ lý AI chưa viết được ghi chú. Thử lại sau."}
+            </p>
+          </div>
+        )
+      })}
+      {!pending && notes.some((q) => !q.data) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            for (const q of notes) if (!q.data) q.refetch()
+          }}
+        >
+          Thử lại
+        </Button>
+      )}
+    </section>
+  )
+}
+
+/** Where the cluster's money went, largest first: for one account, each counterparty with the
+ * direction; for a group, each payer and payee. */
+function Flows({
+  cluster: c,
+  holder,
+  single,
+}: {
+  cluster: Cluster
+  holder: (id: string) => string
+  single: boolean
+}) {
+  const flows = [...c.edges]
+    .sort((a, b) => b.amount_usd - a.amount_usd)
+    .slice(0, 6)
+  if (flows.length === 0) return null
+  const me = c.alerts[0]?.account_id
+  return (
+    <section className="flex flex-col gap-1">
+      <h3 className="text-xs text-muted-foreground">Dòng tiền</h3>
+      <ul className="flex flex-col">
+        {flows.map((e) => {
+          const sent = e.source === me
+          const other = sent ? e.target : e.source
+          return (
+            <li
+              key={`${e.source}|${e.target}`}
+              className="flex items-center gap-3 py-1.5"
+            >
+              {single ? (
+                <>
+                  {sent ? (
+                    <ArrowUpRight
+                      aria-label="Gửi"
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
+                  ) : (
+                    <ArrowDownLeft
+                      aria-label="Nhận"
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
+                  )}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-sm">{holder(other)}</span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {sent ? "Gửi" : "Nhận"} · {n(e.count)} giao dịch
+                    </span>
+                  </span>
+                </>
+              ) : (
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+                  <span className="truncate">{holder(e.source)}</span>
+                  <ArrowRight
+                    aria-label="chuyển cho"
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                  />
+                  <span className="truncate">{holder(e.target)}</span>
+                </span>
+              )}
+              <span className="shrink-0 text-sm tabular-nums">
+                {moneyShort(e.amount_usd, "USD")}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }

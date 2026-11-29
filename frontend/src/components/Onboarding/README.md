@@ -7,6 +7,12 @@ to `/api/v1/captures` (backend `ekyc/capture/`) and comes back as a capture id. 
 those ids to the onboarding API (`/api/v1/onboarding/sessions`), polls until checks finish, and
 submits new card captures via `POST .../{case_id}/card` when R1b asks for a retake.
 
+**Demo:** with `DEMO_SAMPLES_DIR` set, "Dùng hồ sơ mẫu" picks a prepared applicant whose images
+stand in for the camera (`SampleStep`); "Chạy tự động" (`autoplay.ts`, `AutoplayBar`) plays every
+sample in turn, each as a new applicant, pressing the buttons and holding each outcome a few
+seconds. The captures, checks, policy and review queue run as for anyone.
+`frontend/scripts/record-demo.ts` records the whole demo (customer and staff) as a video.
+
 Everything computed in the browser is **guidance only** (D-033): it never becomes a check and
 is never uploaded. The server re-derives everything (#1, #4-#7).
 

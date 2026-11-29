@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Spinner } from "@/components/ui/spinner"
+import { AutoplayBar } from "./AutoplayBar"
 import { CaptureStep } from "./CaptureStep"
 import { releaseCamera } from "./camera/useCamera"
 import { OnboardingShell, ProgressDots, STEP_NAMES } from "./OnboardingShell"
@@ -215,6 +216,7 @@ export function Wizard() {
         lede="Thường chưa tới một phút."
       >
         <Spinner className="size-8" />
+        <AutoplayBar />
       </OnboardingShell>
     )
   }

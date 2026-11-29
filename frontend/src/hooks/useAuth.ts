@@ -8,6 +8,7 @@ import {
   type UserRegister,
   UsersService,
 } from "@/client"
+import { forgetAutoplay } from "@/components/Onboarding/autoplay"
 import { belongsHere, TOKEN, WRONG_APP_MESSAGE } from "@/lib/role"
 import { handleError } from "@/utils"
 import useCustomToast from "./useCustomToast"
@@ -67,6 +68,7 @@ const useAuth = () => {
 
   const logout = () => {
     localStorage.removeItem(TOKEN)
+    forgetAutoplay()
     queryClient.clear()
     navigate({ to: "/login" })
   }

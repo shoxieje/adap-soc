@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from "react"
 import { sampleFrames, sampleImage, takeSampleStep } from "@/api/ekyc"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { AutoplayBar } from "./AutoplayBar"
+import { AUTO_FPS, HOLD_MS, isRunning, useAutoplay } from "./autoplay"
 import { type CaptureStepProps, ShutterButton, StepHeader } from "./CaptureStep"
 
-const FPS = 10 // the sample's face frames, as the API stores them
+const FPS = 10 // the sample's face frames, as the API stores them (AUTO_FPS during a run)
 
 /**
  * Demo only: a capture step that shows the picked sample where the camera would be. The
@@ -27,6 +29,8 @@ export function SampleStep(
   const [error, setError] = useState(false)
   const busy = useRef(false) // one capture per tap, even two taps in the same tick
   const frames = useFrames(props.sample, props.step === "selfie")
+  const card = useCardUrl(props.sample, props.step)
+  const running = isRunning(useAutoplay())
 
   const send = async () => {
     if (busy.current) return
@@ -42,6 +46,18 @@ export function SampleStep(
     }
   }
 
+  // The run presses the button once the picture has been up for a moment.
+  const ready = props.step === "selfie" ? !!frames.data : !!card
+  const auto = running && ready && state === "idle" && !error
+  const press = useRef(() => {})
+  press.current = () =>
+    props.step === "selfie" ? setState("recording") : send()
+  useEffect(() => {
+    if (!auto) return
+    const timer = setTimeout(() => press.current(), HOLD_MS)
+    return () => clearTimeout(timer)
+  }, [auto])
+
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-black text-white">
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 px-4 pt-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
@@ -50,10 +66,17 @@ export function SampleStep(
             <FacePlayer
               urls={frames.data ?? null}
               playing={state === "recording"}
+              fps={running ? AUTO_FPS : FPS}
               onEnd={send}
             />
+          ) : card ? (
+            <img
+              src={card}
+              alt="Ảnh mẫu căn cước"
+              className="h-auto max-h-full w-auto max-w-[min(100%,28rem)] rounded-lg border-2 border-white"
+            />
           ) : (
-            <CardImage sample={props.sample} side={props.step} />
+            <Spinner className="size-8" />
           )}
         </div>
         <div className="flex flex-col items-center gap-3 text-center">
@@ -97,38 +120,29 @@ export function SampleStep(
         {...props}
         onBack={() => state !== "sending" && props.onBack()}
       />
+      <AutoplayBar />
     </div>
   )
 }
 
-function useObjectUrl(key: string, load: () => Promise<string>) {
+function useObjectUrl(
+  key: string,
+  load: () => Promise<string>,
+  enabled: boolean,
+) {
   const q = useQuery({
     queryKey: ["sample-image", key],
     queryFn: load,
     staleTime: Infinity,
+    enabled,
   })
   return q.data ?? null
 }
 
-function CardImage({
-  sample,
-  side,
-}: {
-  sample: string
-  side: "front" | "back"
-}) {
-  const url = useObjectUrl(`${sample}/card/${side}`, () =>
-    sampleImage(`${sample}/card/${side}`),
-  )
-  return url ? (
-    <img
-      src={url}
-      alt="Ảnh mẫu căn cước"
-      className="h-auto max-h-full w-auto max-w-[min(100%,28rem)] rounded-lg border-2 border-white"
-    />
-  ) : (
-    <Spinner className="size-8" />
-  )
+/** The sample's card side as an object URL; none at the face step. */
+function useCardUrl(sample: string, step: "front" | "back" | "selfie") {
+  const path = `${sample}/card/${step}`
+  return useObjectUrl(path, () => sampleImage(path), step !== "selfie")
 }
 
 function useFrames(sample: string, enabled: boolean) {
@@ -145,15 +159,17 @@ function useFrames(sample: string, enabled: boolean) {
   })
 }
 
-/** The sample's face frames in the oval: the first frame still, then played once as the
- * recording, then `onEnd`. */
+/** The sample's face frames in the oval: the first frame still, then played once at `fps` as
+ * the recording, then `onEnd`. */
 function FacePlayer({
   urls,
   playing,
+  fps,
   onEnd,
 }: {
   urls: string[] | null
   playing: boolean
+  fps: number
   onEnd: () => void
 }) {
   const [at, setAt] = useState(0)
@@ -170,9 +186,9 @@ function FacePlayer({
         clearInterval(timer)
         end.current()
       } else setAt(i)
-    }, 1000 / FPS)
+    }, 1000 / fps)
     return () => clearInterval(timer)
-  }, [playing, count])
+  }, [playing, count, fps])
 
   if (!urls?.length) return <Spinner className="size-8" />
   return (

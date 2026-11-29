@@ -33,6 +33,16 @@ _STATUS: dict[CheckStatus, str] = {
     "error": "chưa có kết quả",
 }
 _METRIC_LABELS = {"score": "điểm", "threshold": "ngưỡng"}
+# The colour as the reviewer sees it, and what it asks of them (architecture §6).
+_HEADER = {
+    "RED": "Đỏ, cần thẩm định: có bằng chứng gian lận. Xác nhận bằng chứng rồi quyết định.",
+    "AMBER": "Vàng, cần thẩm định: chưa đủ chắc chắn, chưa phải bằng chứng gian lận.",
+}
+# Which side of the threshold is the bad one, from the check's own direction.
+_SIDE = {
+    "higher_is_riskier": "từ ngưỡng trở lên là đáng ngờ",
+    "higher_is_safer": "dưới ngưỡng là chưa đạt",
+}
 
 
 class _NumberQuote(BaseModel):
@@ -61,15 +71,37 @@ def _metrics(result: CheckResult) -> dict[str, float]:
     }
 
 
-def _line(check: str, status: CheckStatus, numbers: dict[str, float]) -> str:
-    text = f"{_LABELS[check]}: {_STATUS[status]}."
+def _number(value: float, places: int) -> str:
+    """At most `places` decimals, trailing zeros dropped, never scientific notation."""
+    text = f"{value:.{places}f}".rstrip("0").rstrip(".")
+    return "0" if text in ("", "-0") else text
+
+
+def _line(result: CheckResult, numbers: dict[str, float]) -> str:
+    check = result.check
+    text = f"{_LABELS[check]}: {_STATUS[result.status]}."
     if not numbers:
         return text
+    # 4 decimals reads well; 6 when 4 would show a score equal to a threshold it is not
+    score, threshold = numbers.get("score"), numbers.get("threshold")
+    places = (
+        6
+        if score is not None
+        and threshold is not None
+        and score != threshold
+        and _number(score, 4) == _number(threshold, 4)
+        else 4
+    )
     pairs = [
-        f"{'số phiên' if check == 'attempt_pattern' and k == 'score' else _METRIC_LABELS[k]} {v}"
+        f"{'số phiên' if check == 'attempt_pattern' and k == 'score' else _METRIC_LABELS[k]} {_number(v, places)}"
         for k, v in numbers.items()
     ]
-    return f"{text} {', '.join(pairs)}."
+    side = (
+        f" ({_SIDE[result.direction]})"
+        if "threshold" in numbers and result.direction in _SIDE
+        else ""
+    )
+    return f"{text} {', '.join(pairs).capitalize()}{side}."
 
 
 def explain_review(
@@ -79,7 +111,7 @@ def explain_review(
     by_check = {r.check: r for r in results if r.check in _LABELS}
     statuses = {name: result.status for name, result in by_check.items()}
     metrics = {name: _metrics(result) for name, result in by_check.items()}
-    header = f"Hồ sơ cần thẩm định ({outcome})."
+    header = _HEADER[outcome]
     data = {
         "checks": [
             {"check": name, "status": statuses[name], "numbers": metrics[name]}
@@ -118,8 +150,7 @@ def explain_review(
                         f"{header} Do AI viết, không có giá trị quyết định.",
                         *(
                             _line(
-                                r.check,
-                                statuses[r.check],
+                                by_check[r.check],
                                 {n.field: metrics[r.check][n.field] for n in r.numbers},
                             )
                             for r in answer.lines
@@ -131,7 +162,7 @@ def explain_review(
         [
             header,
             *(
-                _line(name, statuses[name], metrics[name])
+                _line(by_check[name], metrics[name])
                 for name in sorted(by_check)
                 if statuses[name] != "pass"
             ),
