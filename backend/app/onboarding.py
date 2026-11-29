@@ -220,8 +220,6 @@ def finish(case_id: str) -> OnboardingSession:
             decision_id = SqlDecisionStore(session).record(result, trace_id=trace_id)
             s.status = APPROVED if result.outcome == "GREEN" else IN_REVIEW
             s.retake_hint = None
-            if s.status == APPROVED:
-                open_account(session, s.owner_id)
             if s.status == IN_REVIEW:
                 SqlCaseStore(session).open_for_applicant(
                     case_id=case_id,
@@ -244,6 +242,9 @@ def finish(case_id: str) -> OnboardingSession:
             payload=payload,
             trace_id=trace_id,
         )
+        if s.status == APPROVED:
+            # after the audit lock, as a reviewer's approval does (`open_account`)
+            open_account(session, s.owner_id)
         session.flush()
         notify_case(session, case_id)
         session.commit()

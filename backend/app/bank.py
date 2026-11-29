@@ -234,9 +234,10 @@ def open_account(session: Session, owner_id: uuid.UUID) -> BankAccount:
 
     Two of the owner's sessions approved at once (two workers, or a worker and a reviewer) both
     try to claim one; `owner_id` is unique, so Postgres holds the second claim until the first
-    commits and then refuses it. The second then takes the account the first committed. No
-    lock is taken on the owner: the callers already hold the audit lock or session rows in
-    different orders."""
+    commits and then refuses it. The second then takes the account the first committed. Both
+    callers (`onboarding.finish`, a reviewer's approval) append their audit event first, so
+    they hold the audit lock before this wait and cannot wait on each other in a cycle; no
+    lock is taken on the owner's row (`erase_me` locks it before session rows)."""
     mine = _account_of(session, owner_id)
     if mine is not None:
         return mine
