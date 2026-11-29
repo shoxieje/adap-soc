@@ -81,7 +81,9 @@ def run_check(
                 evidence={},
                 model_version="unknown",
             )
-        o.note(
+        if recorder is not None:
+            result = recorder.record(inp, cfg, result, trace_id=o.trace_id) or result
+        o.note(  # the result the run goes on with
             check=result.check,
             status=result.status,
             score=result.score,
@@ -89,8 +91,6 @@ def run_check(
             timings_ms=result.timings_ms,
             model_version=result.model_version,
         )
-        if recorder is not None:
-            return recorder.record(inp, cfg, result, trace_id=o.trace_id) or result
         return result
 
 

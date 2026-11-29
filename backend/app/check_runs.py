@@ -5,6 +5,7 @@ import json
 import uuid
 from collections.abc import Callable
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.live_review import notify_case
@@ -13,7 +14,7 @@ from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.storage.fields import keyed_hash
 
-# CommittingCheckRunRecorder's row ids: uuid5 of "<run key>/<check>"
+# CommittingCheckRunRecorder's row ids: uuid5 of "<run key>/<check>/<input hash>"
 RUN_NAMESPACE = uuid.UUID("6f1c3c2e-6c55-4f0e-9a43-2a9d2b5e7c11")
 
 
@@ -117,37 +118,14 @@ class SqlCheckRunRecorder:
         notify_case(self.session, inp.subject_id)
 
 
-def result_from_row(row: CheckRun) -> CheckResult:
-    """The `CheckResult` a row was written from (`check_run_row`), validated again."""
-    grey = (
-        (row.grey_lo, row.grey_hi)
-        if row.grey_lo is not None and row.grey_hi is not None
-        else None
-    )
-    return CheckResult.model_validate(
-        {
-            "check": row.check_name,
-            "score": row.score,
-            "direction": row.direction,
-            "threshold": row.threshold,
-            "grey_zone": grey,
-            "status": row.status,
-            "reasons": row.reasons,
-            "evidence": row.evidence,
-            "model_version": row.model_version,
-            "latency_ms": row.latency_ms,
-            "timings_ms": row.timings_ms,
-        }
-    )
-
-
 class CommittingCheckRunRecorder:
     """Commits each CheckRun (plus any per-check writes and `pg_notify`) in its own short
     transaction the moment that check returns.
 
-    The row's id is fixed by the run and the check (`run_key`: the case and its card
-    retakes), so a retried job that runs a check again finds the committed row, writes
-    nothing and hands back its result (`CheckRunRecorder.record`)."""
+    The row's id is fixed by the run (`run_key`: the case and its card retakes), the check
+    and its input, so a retried job that runs a check again on the same input finds the
+    committed row, writes nothing and hands back its result (`CheckRunRecorder.record`);
+    a check re-run on a changed input (a corrected field) is a new row."""
 
     def __init__(
         self,
@@ -172,24 +150,35 @@ class CommittingCheckRunRecorder:
         *,
         trace_id: str,
     ) -> CheckResult | None:
-        row_id = uuid.uuid5(RUN_NAMESPACE, f"{self.run_key}/{result.check}")
+        row = check_run_row(
+            inp,
+            cfg,
+            result,
+            owner_id=self.owner_id,
+            source=self.source,
+            trace_id=trace_id,
+            key=self.key,
+        )
+        row_id = uuid.uuid5(
+            RUN_NAMESPACE, f"{self.run_key}/{result.check}/{row.input_hash}"
+        )
+        row.id = row_id
         with self._session_factory() as session:
             committed = session.get(CheckRun, row_id)
             if committed is not None:
-                return result_from_row(committed)
-            row = check_run_row(
-                inp,
-                cfg,
-                result,
-                owner_id=self.owner_id,
-                source=self.source,
-                trace_id=trace_id,
-                key=self.key,
-            )
-            row.id = row_id
+                return committed.to_check_result()
             session.add(row)
-            if self.on_recorded is not None:
+            try:
                 session.flush()
+            except IntegrityError:
+                # another runner of this case committed the row first (Postgres waits for
+                # its commit before it refuses ours): go on with that one
+                session.rollback()
+                committed = session.get(CheckRun, row_id)
+                if committed is None:
+                    raise
+                return committed.to_check_result()
+            if self.on_recorded is not None:
                 self.on_recorded(session, row)
             notify_case(session, inp.subject_id)
             session.commit()

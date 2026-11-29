@@ -275,6 +275,75 @@ def test_retry_after_a_failure_in_the_first_wave_writes_each_check_once_and_matc
         _delete_checkpoint(retry_case)
 
 
+def test_a_retry_that_lost_its_checkpoint_writes_no_check_twice(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The worker died after some checks committed and before LangGraph saved them: the retry
+    runs every check again, and each keeps its one committed row."""
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
+    clean_case = _create_submitted_session(db)
+    retry_case = _create_submitted_session(db)
+    try:
+        monkeypatch.setattr(onboarding_service, "ONBOARDING_CHECKS", _stub_checks())
+        app_onboarding.finish(clean_case)
+        with Session(engine) as s:
+            clean = s.exec(
+                select(DecisionRow).where(DecisionRow.case_id == clean_case)
+            ).one()
+
+        real_record = CommittingCheckRunRecorder.record
+
+        def die_after_the_first_wave(
+            self: CommittingCheckRunRecorder,
+            inp: CheckInput,
+            cfg: CheckThreshold,
+            result: CheckResult,
+            *,
+            trace_id: str,
+        ) -> CheckResult | None:
+            if result.check in AFTER_OCR:
+                raise RuntimeError("worker killed")
+            return real_record(self, inp, cfg, result, trace_id=trace_id)
+
+        monkeypatch.setattr(
+            CommittingCheckRunRecorder, "record", die_after_the_first_wave
+        )
+        with pytest.raises(RuntimeError, match="worker killed"):
+            app_onboarding.finish(retry_case)
+        with Session(engine) as s:
+            committed = s.exec(
+                select(CheckRun).where(CheckRun.case_id == retry_case)
+            ).all()
+            assert {r.check_name for r in committed} == FIRST_WAVE
+
+        _delete_checkpoint(retry_case)  # nothing LangGraph saved survives
+        monkeypatch.setattr(CommittingCheckRunRecorder, "record", real_record)
+        calls: list[str] = []
+        monkeypatch.setattr(
+            onboarding_service, "ONBOARDING_CHECKS", _stub_checks(calls=calls)
+        )
+        app_onboarding.finish(retry_case)
+
+        assert FIRST_WAVE <= set(calls)  # run again, recorded once
+        with Session(engine) as s:
+            runs = s.exec(select(CheckRun).where(CheckRun.case_id == retry_case)).all()
+            assert len(runs) == 10
+            assert {r.check_name for r in runs} == set(ONBOARDING_CHECKS) | {
+                "attempt_pattern"
+            }
+            retried = s.exec(
+                select(DecisionRow).where(DecisionRow.case_id == retry_case)
+            ).one()
+            assert (retried.outcome, retried.flags, retried.rule_trace) == (
+                clean.outcome,
+                clean.flags,
+                clean.rule_trace,
+            )
+    finally:
+        _delete_checkpoint(clean_case)
+        _delete_checkpoint(retry_case)
+
+
 def test_no_session_row_lock_is_held_while_checks_run(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
