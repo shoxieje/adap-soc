@@ -39,6 +39,7 @@ from app.models import (
     OnboardingSession,
     ReviewCase,
     Trace,
+    TraceSpan,
     User,
 )
 from app.onboarding_identity import SqlOnboardingIdentity
@@ -126,6 +127,8 @@ class CasePage(BaseModel):
         InvestigationNote
     ] = []  # transaction alerts: the investigator's, oldest first
     trace_id: str | None = None
+    # an alert's own investigation inside `trace_id` (a replayed day's trace), else None
+    trace_root: str | None = None
 
 
 class DecisionIn(BaseModel):
@@ -408,6 +411,25 @@ def _case_trace_id(
     return None
 
 
+def _alert_trace_root(
+    session: Session, alert: AlertRow | None, trace_id: str | None
+) -> str | None:
+    """When an alert's page shows its replayed day's trace (no investigation of its own was
+    traced), the span of this alert's investigation in it: the page shows that subtree, not
+    every alert's investigation (`GET /traces/{id}?root=`)."""
+    if alert is None or trace_id is None or trace_id != alert.trace_id:
+        return None
+    return session.exec(
+        select(TraceSpan.id)
+        .where(
+            TraceSpan.trace_id == trace_id,
+            TraceSpan.name == "investigator.run",
+            col(TraceSpan.attrs).op("->>")("alert_id") == alert.alert_id,
+        )
+        .order_by(col(TraceSpan.start_ms).desc(), col(TraceSpan.id).desc())
+    ).first()
+
+
 @router.get("/{case_id}", response_model=CasePage)
 def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
     row = session.get(ReviewCase, case_id)
@@ -416,6 +438,7 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
     s = seen(session)
     alert = _alert_row(session, row)
     trace_id = _case_trace_id(session, row, alert)
+    trace_root = _alert_trace_root(session, alert, trace_id)
     explanation = alert.explanation if alert else None
     applicant: CaseApplicant | None = None
     checks: list[CaseCheck] = []
@@ -457,6 +480,7 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
         if row.alert_id is not None
         else [],
         trace_id=trace_id,
+        trace_root=trace_root,
     )
 
 

@@ -13,7 +13,7 @@ from sqlmodel import col, select
 
 from app.api.deps import ReviewerUser, SessionDep
 from app.models import Trace, TraceSpan, User
-from app.traces import EXPLAINER_TRACE
+from app.traces import EXPLAINER_TRACE, wall_ms
 
 router = APIRouter(tags=["traces"])
 
@@ -358,7 +358,16 @@ def list_traces(
 
 
 @router.get("/traces/{trace_id}", response_model=TraceDetail)
-def get_trace(trace_id: str, session: SessionDep, _: ReviewerUser) -> TraceDetail:
+def get_trace(
+    trace_id: str,
+    session: SessionDep,
+    _: ReviewerUser,
+    root: str | None = Query(
+        default=None,
+        description="Only this span and the spans under it, timed from its start, with "
+        "the summary of that subtree (an alert's investigation in its day's trace).",
+    ),
+) -> TraceDetail:
     row = session.exec(
         select(Trace, User.full_name, User.email)
         .outerjoin(User, col(User.id) == col(Trace.user_id))
@@ -374,9 +383,70 @@ def get_trace(trace_id: str, session: SessionDep, _: ReviewerUser) -> TraceDetai
         .where(col(TraceSpan.trace_id) == trace_id)
         .order_by(col(TraceSpan.start_ms).asc(), col(TraceSpan.id).asc())
     ).all()
-    return TraceDetail(
-        trace=_to_trace_row(trace, full_name, email),
-        spans=[_to_span(s) for s in spans],
+    summary = _to_trace_row(trace, full_name, email)
+    if root is not None:
+        spans = _subtree(spans, root)
+        if not spans:
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "SPAN_NOT_FOUND", "trace_id": trace_id, "span": root},
+            )
+        summary = _subtree_summary(summary, spans)
+        start = spans[0].start_ms
+        return TraceDetail(
+            trace=summary,
+            spans=[
+                _to_span(s).model_copy(
+                    # the subtree's root is the tree's root: its parent is not in it
+                    update={"start_ms": s.start_ms - start}
+                    | ({"parent": None} if s.id == root else {})
+                )
+                for s in spans
+            ],
+        )
+    return TraceDetail(trace=summary, spans=[_to_span(s) for s in spans])
+
+
+def _subtree(spans: Sequence[TraceSpan], root: str) -> list[TraceSpan]:
+    """`root` first, then every span under it in the trace's order; empty if it is not
+    there."""
+    by_id = {s.id: s for s in spans}
+    if root not in by_id:
+        return []
+    children: dict[str, list[str]] = {}
+    for s in spans:
+        if s.parent_id is not None:
+            children.setdefault(s.parent_id, []).append(s.id)
+    keep, todo = {root}, [root]
+    while todo:
+        for child in children.get(todo.pop(), []):
+            if child not in keep:  # a corrupt parent cycle ends here
+                keep.add(child)
+                todo.append(child)
+    return [by_id[root], *(s for s in spans if s.id in keep and s.id != root)]
+
+
+def _subtree_summary(row: TraceRow, spans: list[TraceSpan]) -> TraceRow:
+    """The trace's summary counted over `spans` (its root first) only, as
+    `app.traces.trace_rows` counts a whole trace."""
+    return row.model_copy(
+        update={
+            "started_at": row.started_at + timedelta(milliseconds=spans[0].start_ms),
+            "duration_ms": spans[0].duration_ms,
+            "llm_ms": round(wall_ms(spans, {"llm"}), 3),
+            "tool_ms": round(wall_ms(spans, {"tool", "check"}), 3),
+            "spans": len(spans),
+            "tokens_in": sum(s.tokens_in for s in spans),
+            "tokens_out": sum(s.tokens_out for s in spans),
+            "cost_usd": _cost(
+                sum((s.cost_usd for s in spans if s.cost_usd is not None), 0.0)
+            ),
+            "unpriced": sum(
+                1
+                for s in spans
+                if (s.tokens_in > 0 or s.tokens_out > 0) and s.cost_usd is None
+            ),
+        }
     )
 
 

@@ -578,6 +578,10 @@ export type CasePage = {
      * Trace Id
      */
     trace_id?: string | null;
+    /**
+     * Trace Root
+     */
+    trace_root?: string | null;
 };
 
 /**
@@ -2086,6 +2090,10 @@ export type CasePageWritable = {
      * Trace Id
      */
     trace_id?: string | null;
+    /**
+     * Trace Root
+     */
+    trace_root?: string | null;
 };
 
 /**
@@ -3721,7 +3729,14 @@ export type tracesGetTraceData = {
          */
         trace_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Root
+         *
+         * Only this span and the spans under it, timed from its start, with the summary of that subtree (an alert's investigation in its day's trace).
+         */
+        root?: string | null;
+    };
     url: '/api/v1/traces/{trace_id}';
 };
 

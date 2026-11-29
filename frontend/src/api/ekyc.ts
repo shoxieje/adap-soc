@@ -197,8 +197,12 @@ export const getLog = async (query: { actor?: string; q?: string }) =>
 // answer the same paths and shapes.
 export const getTraces = (query: TraceQuery) =>
   get<Paged<TraceRow>>("/api/v1/traces", query)
-export const getTrace = (id: string) =>
-  get<TraceDetail>(`/api/v1/traces/${encodeURIComponent(id)}`)
+/** `root`: only that span's subtree (an alert's own investigation in its day's trace). */
+export const getTrace = (id: string, root?: string | null) =>
+  get<TraceDetail>(
+    `/api/v1/traces/${encodeURIComponent(id)}`,
+    root ? { root } : undefined,
+  )
 export const getTraceUsers = (query: {
   q?: string
   sort?: "cost_usd" | "traces" | "last_at"
