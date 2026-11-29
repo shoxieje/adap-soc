@@ -1,17 +1,19 @@
 """The `faceembedding` table as #9's `FaceIndex` (ekyc.checks.person.duplicate).
 
-Exact cosine search within one `source` and model version (see `FaceEmbedding`). Enrolling adds
-a row to the given session and does not commit. Enrolling a capture again (a retried #9, or a
-re-run after the applicant corrects the ID number, D-034) updates its case and ID-number hash.
+`SqlFaceIndex` is exact cosine search and enrolment within one `source` and model version (see
+`FaceEmbedding`), in a session it is given; enrolling a capture again (a retried #9, or a re-run
+after the applicant corrects the ID number, D-034) updates its case and ID-number hash.
 
-A search and the enrolment after it must run in one transaction that holds `lock_face_index`:
-otherwise two workers checking two cases with the same face at the same time each search
-before the other has enrolled, and neither finds the duplicate.
-
-The session is not thread-safe: while checks run in parallel threads (D-043), give #9 its own.
+`LockedFaceIndex` is the one the app's runs use: each search and its enrolment run in one
+transaction of their own under `lock_face_index`, so two workers checking two cases with the
+same face at the same time cannot each search before the other has enrolled. The enrolment
+commits there, not with #9's `CheckRun`: a retried #9 enrols the same capture again (one row),
+and one whose first attempt recorded `error` still leaves the face enrolled, for later cases
+to find.
 """
 
 import uuid
+from collections.abc import Callable
 
 import numpy as np
 from sqlalchemy import Float, text
@@ -111,3 +113,50 @@ class SqlFaceIndex:
                 set_={"case_id": case_id, "id_number_hash": self._hash(id_number)},
             )
         )
+
+
+class LockedFaceIndex:
+    """#9's `FaceIndex` for one run: `search_and_enrol` in its own short transaction under the
+    face-index lock. The lock lives only inside that call: a failure rolls it back with the
+    transaction."""
+
+    def __init__(
+        self,
+        session_factory: Callable[[], Session],
+        *,
+        owner_id: uuid.UUID | None,
+        source: str,
+        key: str,
+    ) -> None:
+        self._session_factory = session_factory
+        self.owner_id, self.source, self.key = owner_id, source, key
+
+    def search_and_enrol(
+        self,
+        embedding: np.ndarray,
+        *,
+        model_version: str,
+        case_id: str,
+        capture_id: str,
+        id_number: str | None,
+    ) -> Neighbour | None:
+        with self._session_factory() as session:
+            lock_face_index(session)
+            index = SqlFaceIndex(
+                session, owner_id=self.owner_id, source=self.source, key=self.key
+            )
+            near = index.nearest(
+                embedding,
+                model_version=model_version,
+                exclude_case=case_id,
+                id_number=id_number,
+            )
+            index.enrol(
+                embedding,
+                model_version=model_version,
+                case_id=case_id,
+                capture_id=capture_id,
+                id_number=id_number,
+            )
+            session.commit()
+        return near

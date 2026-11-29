@@ -95,7 +95,7 @@ class EvalFaceIndex:
     def __init__(self) -> None:
         self.rows: dict[tuple[str, str], tuple[str, str | None, np.ndarray]] = {}
 
-    def enrol(
+    def _enrol(
         self,
         embedding: np.ndarray,
         *,
@@ -106,7 +106,7 @@ class EvalFaceIndex:
     ) -> None:
         self.rows[model_version, capture_id] = (case_id, id_number, embedding.copy())
 
-    def nearest(
+    def _nearest(
         self,
         embedding: np.ndarray,
         *,
@@ -125,6 +125,30 @@ class EvalFaceIndex:
             key=lambda n: n.cosine,
             default=None,
         )
+
+    def search_and_enrol(
+        self,
+        embedding: np.ndarray,
+        *,
+        model_version: str,
+        case_id: str,
+        capture_id: str,
+        id_number: str | None,
+    ) -> Neighbour | None:
+        near = self._nearest(
+            embedding,
+            model_version=model_version,
+            exclude_case=case_id,
+            id_number=id_number,
+        )
+        self._enrol(
+            embedding,
+            model_version=model_version,
+            case_id=case_id,
+            capture_id=capture_id,
+            id_number=id_number,
+        )
+        return near
 
 
 def execute(

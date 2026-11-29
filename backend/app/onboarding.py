@@ -3,8 +3,9 @@ graph, policy, and what the outcome leaves behind.
 
 `finish` is the only code that decides a session. The job queue serializes by case id; it reads
 the submitted session without a lock, runs `ekyc.service.onboarding.run_onboarding` with a
-resumable Postgres checkpointer, and commits each `CheckRun` (plus any card fields or face
-embedding and `pg_notify`) in its own short transaction the moment that check returns. Only the
+resumable Postgres checkpointer, and commits each `CheckRun` (plus any card fields and
+`pg_notify`) in its own short transaction the moment that check returns; #9 enrols the face in
+its own short transaction under the face-index lock (`app.face_index.LockedFaceIndex`). Only the
 final short transaction locks the `OnboardingSession` row `FOR UPDATE`, re-checks that it is
 still `submitted` for the same captures, and commits the policy `Decision` (with the run's trace
 id), a review case when the outcome is AMBER or RED, the audit event and the session's new
@@ -17,13 +18,11 @@ why, anti-probing).
 """
 
 import uuid
-from collections.abc import Callable, Mapping
-from contextlib import closing
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 
-import numpy as np
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg import Connection
 from psycopg.rows import dict_row
@@ -34,7 +33,7 @@ from app.bank import open_account
 from app.check_runs import CommittingCheckRunRecorder
 from app.core.config import settings
 from app.core.db import engine
-from app.face_index import SqlFaceIndex, lock_face_index
+from app.face_index import LockedFaceIndex
 from app.live_review import notify_case
 from app.llm import configured_llm
 from app.models import (
@@ -52,7 +51,6 @@ from app.traces import EXPLAINER_TRACE, record_trace
 from ekyc.agent.llm import ObservedLLM
 from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
 from ekyc.agent.onboarding.explainer import explain_review
-from ekyc.checks.person.duplicate import Neighbour
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.service.onboarding import run_onboarding
@@ -122,79 +120,6 @@ class _StagedCardFields:
         identity.persist_staged(check_run_id)
 
 
-class _LockedFaceIndex:
-    """#9's face index for one run. `nearest` opens its own transaction and takes the
-    face-index lock (`lock_face_index`); `enrol` writes in that transaction and commits it,
-    which releases the lock. From one case's search to its enrolment no other worker's #9
-    can search, so two cases with the same face cannot both miss each other. A retried #9
-    enrols the same capture again: one row. `close` ends a transaction that #9 left open
-    (it failed between the search and the enrolment), without enrolling; the run closes it
-    at its end whatever happens (`finish`)."""
-
-    def __init__(
-        self,
-        session_factory: Callable[[], Session],
-        *,
-        owner_id: uuid.UUID,
-        source: str,
-        key: str,
-    ) -> None:
-        self._session_factory = session_factory
-        self._owner_id = owner_id
-        self._source = source
-        self._key = key
-        self._session: Session | None = None
-
-    def _index(self) -> SqlFaceIndex:
-        if self._session is None:
-            self._session = self._session_factory()
-            lock_face_index(self._session)
-        return SqlFaceIndex(
-            self._session, owner_id=self._owner_id, source=self._source, key=self._key
-        )
-
-    def nearest(
-        self,
-        embedding: np.ndarray,
-        *,
-        model_version: str,
-        exclude_case: str,
-        id_number: str | None,
-    ) -> Neighbour | None:
-        self.close()  # a search starts its own transaction
-        return self._index().nearest(
-            embedding,
-            model_version=model_version,
-            exclude_case=exclude_case,
-            id_number=id_number,
-        )
-
-    def enrol(
-        self,
-        embedding: np.ndarray,
-        *,
-        model_version: str,
-        case_id: str,
-        capture_id: str,
-        id_number: str | None,
-    ) -> None:
-        self._index().enrol(
-            embedding,
-            model_version=model_version,
-            case_id=case_id,
-            capture_id=capture_id,
-            id_number=id_number,
-        )
-        assert self._session is not None
-        self._session.commit()
-        self.close()
-
-    def close(self) -> None:
-        if self._session is not None:
-            self._session.close()  # rolls back whatever was not committed
-            self._session = None
-
-
 def finish(case_id: str) -> OnboardingSession:
     """Run and decide the submitted session `case_id` in short per-check and final transactions."""
     with _open_session() as session:
@@ -217,7 +142,7 @@ def finish(case_id: str) -> OnboardingSession:
     }
     key = settings.IMAGE_STORE_KEY
     card_fields = _StagedCardFields(snapshot, key=key)
-    face_index = _LockedFaceIndex(
+    face_index = LockedFaceIndex(
         _open_session, owner_id=snapshot.owner_id, source="app", key=key
     )
 
@@ -225,8 +150,6 @@ def finish(case_id: str) -> OnboardingSession:
         crashed = row.status == "error" and "CHECK_CRASHED" in row.reasons
         if row.check_name == "ocr":
             card_fields.persist_staged(tx, row.id, discard=crashed)
-        elif row.check_name == "duplicate_face":
-            face_index.close()
 
     def read_card_fields() -> dict[str, str]:
         with _open_session() as tx:
@@ -244,7 +167,6 @@ def finish(case_id: str) -> OnboardingSession:
             return count
 
     with (
-        closing(face_index),  # never leave the face-index lock held
         trace_scope() as trace_id,
         record_trace(
             "onboarding.run", subject_id=case_id, user_id=snapshot.owner_id

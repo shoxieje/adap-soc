@@ -22,6 +22,9 @@ services:
   db:
     # Postgres with the pgvector extension available (D-011). Same major version as the template.
     image: pgvector/pgvector:pg18
+    # Room for several worker-checks (CHECKS_WORKERS): each holds a SQLAlchemy pool (up to 15
+    # while a wave of checks runs), Procrastinate's 5 and a checkpointer connection per case.
+    command: ["postgres", "-c", "max_connections=200"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d ekyc"]
       interval: 10s
@@ -160,8 +163,9 @@ services:
     command: ["python", "-m", "app.worker", "checks"]
     restart: always
     # One by default (local inference, a model copy per worker); `make triton` runs four,
-    # which share Triton's one copy. #9 and #10 lock across workers (app/face_index.py,
-    # app/onboarding_identity.py).
+    # which share one Triton server. #9, #10, the account opening and the retention job lock
+    # what they share (app/face_index.py, app/onboarding_identity.py, app/bank.py,
+    # app/privacy.py).
     deploy:
       replicas: ${CHECKS_WORKERS:-1}
     depends_on:

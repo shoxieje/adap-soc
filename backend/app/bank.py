@@ -24,7 +24,13 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlmodel import Session, col, select
 
-from app.models import BankAccount, BusinessClock, OnboardingSession, get_datetime_utc
+from app.models import (
+    BankAccount,
+    BusinessClock,
+    OnboardingSession,
+    User,
+    get_datetime_utc,
+)
 from app.replay import current_run
 from ekyc.contracts.alert import Alert
 from ekyc.risk.aml.fx import cached_fx
@@ -224,7 +230,14 @@ PROVISIONAL_PREFIX = "ONB/"
 
 def open_account(session: Session, owner_id: uuid.UUID) -> BankAccount:
     """The owner's account: the one they hold, else the lowest free spare, else a new
-    provisional `ONB/...` account. Flushed in the caller's transaction."""
+    provisional `ONB/...` account. Flushed in the caller's transaction.
+
+    The owner's row is locked first, so two of their sessions approved at once by two workers
+    (or a worker and a reviewer) open one account, not two that collide on `owner_id`.
+    `FOR NO KEY UPDATE`: an idempotent write's claim already holds the row's key-share lock."""
+    session.exec(
+        select(User).where(User.id == owner_id).with_for_update(key_share=True)
+    )
     mine = session.exec(
         select(BankAccount).where(BankAccount.owner_id == owner_id)
     ).first()

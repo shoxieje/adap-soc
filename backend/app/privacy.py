@@ -295,6 +295,46 @@ def run_retention(session: Session, *, store: ImageStore | None = None) -> int:
             updated_at=s.updated_at,
             latest_decision=latest.get(s.case_id),
         ):
+            # The scan ran without locks, and a worker may have resumed or decided the case
+            # since: decide again under its row lock, which the worker's own lock waits for
+            if not _still_past_retention(session, s.case_id, now):
+                session.commit()  # releases the row lock; nothing was written
+                continue
             if erase_onboarding(session, s.case_id, "retention", store=store):
                 erased += 1
     return erased
+
+
+def _still_past_retention(session: Session, case_id: str, now: datetime) -> bool:
+    row = session.exec(
+        select(OnboardingSession)
+        .where(OnboardingSession.case_id == case_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if row is None:
+        return False
+    decisions = session.exec(
+        select(
+            DecisionRow.decided_by,
+            DecisionRow.outcome,
+            DecisionRow.created_at,
+        )
+        .where(DecisionRow.case_id == case_id)
+        .order_by(
+            col(DecisionRow.created_at).desc(),
+            col(DecisionRow.decision_id).desc(),
+        )
+    ).all()
+    if any(outcome == "GREEN" for _, outcome, _ in decisions):
+        return False
+    latest: tuple[str, str, datetime] | None = None
+    if decisions:
+        by, outcome, at = decisions[0]
+        latest = (by, outcome, at)
+    return is_past_retention(
+        now=now,
+        status=row.status,
+        updated_at=row.updated_at,
+        latest_decision=latest,
+    )
