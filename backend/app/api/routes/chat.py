@@ -18,6 +18,7 @@ from app.chatbot.mock_tools import (
     MOCK_FILE_DATES,
     MOCK_TOOL_REGISTRY,
 )
+from app.chatbot.registry import build_tool_registry
 from app.chatbot.tools_knowledge import (
     get_aml_rule_detail,
     list_aml_rules,
@@ -63,11 +64,12 @@ def chat(
 
     def work() -> ChatResponse:
         conversation = locked_conversation(session, owner_id, body.session_id)
+        tools = {**_TOOLS, **build_tool_registry(session)}
         with configured_llm() as llm:
             reply, conversation.context = run_chat(
                 body,
                 llm=llm,
-                tools=_TOOLS,
+                tools=tools,
                 last_days=_LAST_DAYS,
                 context=conversation.context,
             )
