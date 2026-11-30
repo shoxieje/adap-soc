@@ -1,5 +1,5 @@
 """Module 2A analytics tools: `get_aml_summary`, `get_aml_trends`, `get_top_flagged_rules`,
-`get_channel_and_currency_breakdown`.
+`get_channel_and_currency_breakdown`, `get_aml_drift_and_network_overview`.
 
 Each tool is three steps. `_common.resolve_window` checks the arguments (the fixed choices,
 then the dates) and keeps the replay days the current run has played; `_analytics_sql.read_facts`
@@ -51,31 +51,46 @@ counts do not overlap; an alert with transactions in two formats counts in both
 currency's share is of the US Dollar estimate of every flagged transaction, `top_k` or not. A
 format's `label_vi` is the public label of its model column (`labels.LABELS`,
 `payment_format_<flag>`) without its "Hình thức thanh toán: " prefix.
+
+**Drift and network.** The drift days are the stored `drift_report` rows of the played days
+(`flagged` as stored, against `PSI_FLAG_THRESHOLD`); an unset start or end is the first or the
+last played day, and a played day with no report monitored nothing. The network is not filtered
+by date: it is every open alert of the current run, read and clustered as the network screen
+does (`app.aml_network.open_network_alerts`, `build_network`), with no holder names. A cluster
+has several accounts when it has more than one alert account. Its money is the network's
+float sum over the alerts' stored `transactions`, written to the cent and called approximate
+in `meta.note`. A cluster id is an account id, passed through `format_cluster_id`
+(`MASK_ACCOUNT_IDS`, off until the Lead decides).
 """
 
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from functools import cache
 from statistics import fmean
 from typing import Any, Final, cast, get_args
 
 from sqlmodel import Session
 
+from app.aml_network import HUB, NetworkAlert, build_network, open_network_alerts
 from app.bank import seen_for
 from app.chatbot._analytics_sql import (
     AlertFact,
     DayFact,
+    DriftFact,
     Facts,
     TxnFact,
+    read_drift,
     read_explanations,
     read_facts,
 )
 from app.chatbot._common import (
+    ClockSnapshot,
     DayWindow,
     ToolInputError,
+    check_choice,
     elapsed_ms,
     parse_iso_date,
     refusal,
@@ -87,7 +102,10 @@ from app.models import BusinessClock
 from app.replay import current_run
 from ekyc.contracts.alert import AlertExplanation
 from ekyc.contracts.chatbot import (
+    CALENDAR_MODES,
     SHARE_DECIMALS,
+    TOP_CLUSTERS_DEFAULT,
+    TOP_CLUSTERS_MAX,
     TOP_K_BREAKDOWN_DEFAULT,
     TOP_K_BREAKDOWN_MAX,
     TOP_K_RULES_DEFAULT,
@@ -95,12 +113,17 @@ from ekyc.contracts.chatbot import (
     TREND_STABLE_BAND_PCT,
     BreakdownBy,
     BreakdownData,
+    CalendarMode,
+    ClusterSummary,
     CurrencyBreakdown,
     CurrencyVolume,
     DateRange,
     DayTrendPoint,
+    DriftDay,
+    DriftNetworkData,
     FormatBreakdown,
     GroupTrendPoint,
+    NetworkSummary,
     PaymentFormat,
     PeriodChange,
     ReasonRanking,
@@ -126,6 +149,7 @@ from ekyc.risk.aml.features import PAYMENT_FORMATS as FORMAT_FLAGS
 from ekyc.risk.aml.fx import cached_fx, fx_sha256, to_usd
 from ekyc.risk.aml.labels import LABELS
 from ekyc.risk.aml.reasons import UnknownFeature, reasons
+from ekyc.risk.drift.psi import PSI_FLAG_THRESHOLD
 from ekyc.risk.replay.config import load_c1
 
 SUMMARY_SOURCE: Final = (
@@ -136,6 +160,11 @@ TOP_RULES_SOURCE: Final = (
     "postgres:business_clock,alert,bank_transaction; ekyc.risk.aml.reasons"
 )
 BREAKDOWN_SOURCE: Final = "postgres:business_clock,alert,bank_transaction"
+DRIFT_NETWORK_SOURCE: Final = (
+    "postgres:business_clock,drift_report,alert,review_case; app.aml_network"
+)
+TOP_CLUSTER_REASONS: Final = 3
+MASK_ACCOUNT_IDS: Final = False  # pending the Lead's PII decision on account ids
 FX_VERSION: Final = "fx_v1"
 
 PAYMENT_FORMATS: Final = get_args(PaymentFormat)
@@ -149,6 +178,11 @@ _OUTCOME_FIELD: Final = {
     "AMBER": "AMBER_watch",
     "RED": "RED_lock",
 }
+_NETWORK_NOTE: Final = (
+    "Phần mạng lưới không lọc theo ngày: mọi cảnh báo mở (hồ sơ chưa quyết định) của run "
+    "hiện tại. Số tiền của cụm lấy từ alert.transactions (tối đa 50 giao dịch mỗi cảnh báo) "
+    "qua app.aml_network, cộng bằng số thực: là ước tính xấp xỉ."
+)
 _UNFILTERED_DENOMINATOR: Final = (
     "Bộ lọc áp cho cảnh báo, giao dịch bị gắn cờ và mọi breakdown; tổng giao dịch đã giám "
     "sát (total_transactions_monitored / txn_count_monitored, mẫu số của các tỷ lệ) không "
@@ -678,10 +712,10 @@ def get_aml_trends(
 # ---- arguments a choice list does not cover ---------------------------------------------
 
 
-def _top_k(value: object, *, high: int) -> int:
+def _top_k(value: object, *, high: int, name: str = "top_k") -> int:
     """`value` when it is a whole number in `[1, high]` (a bool is not a number here)."""
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= high:
-        raise ToolInputError(f"top_k phải là số nguyên từ 1 đến {high}: {value!r}.")
+        raise ToolInputError(f"{name} phải là số nguyên từ 1 đến {high}: {value!r}.")
     return value
 
 
@@ -717,8 +751,8 @@ def _checked_window(
 
 @cache
 def _reason_names() -> dict[str, str]:
-    """A reason code's name as the rule catalog (`list_aml_rules`) gives it."""
-    rules = list_aml_rules("model_reason")["data"]["rules"]
+    """A rule's or a reason code's name as the rule catalog (`list_aml_rules`) gives it."""
+    rules = list_aml_rules("all")["data"]["rules"]
     return {r["rule_id"]: r["name_vi"] for r in rules}
 
 
@@ -998,4 +1032,163 @@ def get_channel_and_currency_breakdown(
             fx=cached_fx(),
             fx_hash=_fx_hash(),
         )
+    return answer.with_latency(elapsed_ms(started)).as_dict()
+
+
+# ---- get_aml_drift_and_network_overview ------------------------------------------------
+
+
+def drift_window(
+    clock: ClockSnapshot | None,
+    start: date | None,
+    end: date | None,
+    mode: CalendarMode,
+    source: str,
+) -> DayWindow | ToolResponse:
+    """The played days from `start` to `end`; an unset end is the first or last played day."""
+    if clock is None:
+        return ToolResponse(
+            status="empty",
+            meta=ToolMeta(
+                source=source,
+                calendar_mode=mode,
+                note="Chưa có phiên replay nào đang chạy.",
+            ),
+        )
+    found = DayWindow(
+        clock=clock,
+        calendar_mode=mode,
+        file_days=tuple(
+            d
+            for d in clock.played_days
+            if (start is None or clock.shown(d, mode) >= start)
+            and (end is None or clock.shown(d, mode) <= end)
+        ),
+    )
+    if not found.file_days:
+        return ToolResponse(
+            status="empty",
+            meta=found.meta(
+                source,
+                note=f"Không có ngày replay đã chạy nào trong khoảng đã hỏi (lịch {mode}).",
+            ),
+        )
+    return found
+
+
+def format_cluster_id(account_id: str) -> str:
+    """The account id a cluster is named by; its last 3 characters when ids are masked."""
+    return f"***{account_id[-3:]}" if MASK_ACCOUNT_IDS else account_id
+
+
+def _cents(amount: float) -> str:
+    return format(Decimal(str(amount)).quantize(Decimal("0.01"), ROUND_HALF_UP), "f")
+
+
+def overview(
+    window: DayWindow,
+    drift: Sequence[DriftFact],
+    alerts: list[NetworkAlert],
+    *,
+    top_clusters: int,
+    fx_hash: str,
+) -> ToolResponse:
+    """The drift days of `window` and the network of every open alert of the run."""
+    stored = {d.file_day: d for d in drift}
+    days = [
+        stored.get(d, DriftFact(d, 0, 0, None, {}, False)) for d in window.file_days
+    ]
+    drift_days = [
+        DriftDay(
+            date=window.clock.shown(d.file_day, window.calendar_mode),
+            txn_count=d.txn_count,
+            alert_count=d.alert_count,
+            alert_rate_pct=alert_rate_pct(d.alert_count, d.txn_count),
+            score_psi=d.score_psi,
+            feature_psi=d.feature_psi,
+            flagged=d.flagged,
+        )
+        for d in days
+    ]
+    net = build_network(alerts, {})
+    names = _reason_names()
+    clusters = [
+        ClusterSummary(
+            cluster_id=format_cluster_id(c.id),
+            max_score=c.score,
+            alert_count=len(c.alerts),
+            node_count=len(c.nodes),
+            edge_count=len(c.edges),
+            total_amount_usd_estimate_fx_v1=_cents(c.amount_usd),
+            top_reason_codes=[r.code for r in c.reasons[:TOP_CLUSTER_REASONS]],
+            top_reason_names_vi=[
+                names.get(r.code, r.label) for r in c.reasons[:TOP_CLUSTER_REASONS]
+            ],
+        )
+        for c in net.clusters[:top_clusters]
+    ]
+    data = DriftNetworkData(
+        psi_threshold=PSI_FLAG_THRESHOLD,
+        any_drift_flagged=any(d.flagged for d in drift_days),
+        drift_days=drift_days,
+        open_network_summary=NetworkSummary(
+            open_alerts_total=net.alerts,
+            cluster_count=len(net.clusters),
+            multi_account_clusters=sum(
+                1 for c in net.clusters if len({a.account_id for a in c.alerts}) > 1
+            ),
+            hub_exclusion_threshold=HUB,
+            top_clusters=clusters,
+        ),
+    )
+    return ToolResponse(
+        status="ok",
+        data=data.model_dump(mode="json"),
+        meta=_fx_meta(window.meta(DRIFT_NETWORK_SOURCE, note=_NETWORK_NOTE), fx_hash),
+    )
+
+
+def get_aml_drift_and_network_overview(
+    session: Session,
+    start_date: object = None,
+    end_date: object = None,
+    calendar_mode: object = "business",
+    top_clusters: object = TOP_CLUSTERS_DEFAULT,
+) -> dict[str, Any]:
+    """The drift reports of the played days and the open alerts as a network (2A)."""
+    started = time.perf_counter()
+    try:
+        mode: CalendarMode = (
+            "business"
+            if check_choice(calendar_mode, name="calendar_mode", allowed=CALENDAR_MODES)
+            == "business"
+            else "file"
+        )
+        start = (
+            None
+            if start_date is None
+            else parse_iso_date(start_date, name="start_date")
+        )
+        end = None if end_date is None else parse_iso_date(end_date, name="end_date")
+        if start is not None and end is not None and start > end:
+            raise ToolInputError(
+                f"start_date ({start.isoformat()}) không được sau end_date ({end.isoformat()})."
+            )
+        clusters = _top_k(top_clusters, high=TOP_CLUSTERS_MAX, name="top_clusters")
+    except ToolInputError as bad:
+        answer = bad.response(DRIFT_NETWORK_SOURCE)
+    else:
+        run = current_run(session)
+        window = drift_window(snapshot_of(run), start, end, mode, DRIFT_NETWORK_SOURCE)
+        if isinstance(window, ToolResponse):
+            answer = window
+        else:
+            answer = overview(
+                window,
+                read_drift(session, window.clock.run_id, window.file_days),
+                # a window has a clock only when a run is current
+                open_network_alerts(session, cast(BusinessClock, run)),
+                top_clusters=clusters,
+                fx_hash=_fx_hash(),
+            )
     return answer.with_latency(elapsed_ms(started)).as_dict()

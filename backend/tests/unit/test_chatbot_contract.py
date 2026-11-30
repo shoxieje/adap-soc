@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from app.chatbot import rule_texts
 from app.chatbot.tools_analytics import (
+    get_aml_drift_and_network_overview,
     get_aml_summary,
     get_aml_trends,
     get_channel_and_currency_breakdown,
@@ -367,6 +368,7 @@ BUILT: dict[str, Callable[..., dict[str, Any]]] = {
     "get_aml_trends": get_aml_trends,
     "get_channel_and_currency_breakdown": get_channel_and_currency_breakdown,
     "get_top_flagged_rules": get_top_flagged_rules,
+    "get_aml_drift_and_network_overview": get_aml_drift_and_network_overview,
     "list_aml_rules": list_aml_rules,
     "get_aml_rule_detail": get_aml_rule_detail,
     "lookup_banking_term": lookup_banking_term,

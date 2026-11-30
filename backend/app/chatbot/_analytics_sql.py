@@ -1,8 +1,8 @@
 """The reads behind the 2A analytics tools: stored rows as they are, nothing computed.
 
-Each statement is built by a pure function, so a unit test compiles it, and `read_facts` runs
-the three of them. Every statement is fixed here: no SQL comes from the model or the user.
-Three rules hold in each:
+Each statement is built by a pure function, so a unit test compiles it; `read_facts` runs
+three of them, `read_explanations` and `read_drift` one each. Every statement is fixed here:
+no SQL comes from the model or the user. Three rules hold in each:
 
 - **the current run only**: `alert.run_id` and `drift_report.run_id` are the run of
   `business_clock`; an earlier run's rows stay in the tables after a reset;
@@ -66,6 +66,17 @@ class DayFact(NamedTuple):
     txn_count: int
     score_psi: float | None
     drift_flagged: bool
+
+
+class DriftFact(NamedTuple):
+    """One played day's `drift_report` row, as stored."""
+
+    file_day: date
+    txn_count: int
+    alert_count: int
+    score_psi: float | None
+    feature_psi: dict[str, float]
+    flagged: bool
 
 
 class Facts(NamedTuple):
@@ -155,6 +166,42 @@ def days_stmt(run_id: str, file_days: Sequence[date]) -> Select[Any]:
             col(DriftReportRow.window_start).in_(_starts(file_days)),
         )
         .order_by(col(DriftReportRow.window_start))
+    )
+
+
+def drift_stmt(run_id: str, file_days: Sequence[date]) -> Select[Any]:
+    return (
+        select(
+            col(DriftReportRow.window_start),
+            col(DriftReportRow.txn_count),
+            col(DriftReportRow.alert_count),
+            col(DriftReportRow.score_psi),
+            col(DriftReportRow.feature_psi),
+            col(DriftReportRow.flagged),
+        )
+        .where(
+            col(DriftReportRow.run_id) == run_id,
+            col(DriftReportRow.window_start).in_(_starts(file_days)),
+        )
+        .order_by(col(DriftReportRow.window_start))
+    )
+
+
+def read_drift(
+    session: Session, run_id: str, file_days: Sequence[date]
+) -> tuple[DriftFact, ...]:
+    """The stored drift reports of `run_id`'s `file_days`."""
+    rows = session.connection().execute(drift_stmt(run_id, file_days))
+    return tuple(
+        DriftFact(
+            file_day=start.date(),
+            txn_count=txns,
+            alert_count=alerts,
+            score_psi=psi,
+            feature_psi=dict(features),
+            flagged=flagged,
+        )
+        for start, txns, alerts, psi, features, flagged in rows
     )
 
 

@@ -34,6 +34,9 @@ The decisions, on top of the JSON contract:
    (`RefusalData`); a glossary `not_found` may also point at the rule tool or at the terms
    citing the article or document asked for.
 10. `role` has `error_flag`: `CHECK_ERROR` is the flag of an alert #12 could not score.
+11. The network's money is the network screen's (`app.aml_network`): each alert's stored
+    `transactions` (at most 50), added as floats, so it is approximate, unlike decision 5.
+    A cluster's reasons carry their names from the rule catalog (`list_aml_rules`).
 """
 
 from datetime import date
@@ -486,8 +489,17 @@ class ClusterSummary(_Model):
     alert_count: int = Field(ge=0)
     node_count: int = Field(ge=0)
     edge_count: int = Field(ge=0)
-    total_amount_usd_estimate_fx_v1: str = Field(description=_USD_HELP)
-    top_reason_codes: list[str]
+    total_amount_usd_estimate_fx_v1: str = Field(
+        description=f"{_USD_HELP}; xấp xỉ: từ alert.transactions (tối đa 50 giao dịch mỗi "
+        "cảnh báo) qua app.aml_network, cộng bằng số thực"
+    )
+    top_reason_codes: list[str] = Field(
+        description="Tối đa 3 lý do phổ biến nhất trong cụm (luật velocity và lý do mô hình)."
+    )
+    top_reason_names_vi: list[str] = Field(
+        description="Tên tiếng Việt của top_reason_codes theo catalog list_aml_rules, "
+        "cùng thứ tự."
+    )
 
 
 class NetworkSummary(_Model):
