@@ -474,6 +474,11 @@ _MOCK_NETWORK_CLUSTERS: list[dict[str, Any]] = [
         "edge_count": 19,
         "total_amount_usd_estimate_fx_v1": "3420800.00",
         "top_reason_codes": ["PASS_THROUGH", "RAPID_FAN_OUT", "SHORT_CYCLE"],
+        "top_reason_names_vi": [
+            "Chuyển tiếp",
+            "Phân tán tiền nhanh",
+            "Độ dài vòng chuyển tiền ngắn nhất",
+        ],
     },
     {
         "cluster_id": "12/800912441",
@@ -483,6 +488,11 @@ _MOCK_NETWORK_CLUSTERS: list[dict[str, Any]] = [
         "edge_count": 11,
         "total_amount_usd_estimate_fx_v1": "1985400.00",
         "top_reason_codes": ["RAPID_FAN_IN", "PASS_THROUGH_DAYS", "PAYMENT_FORMAT"],
+        "top_reason_names_vi": [
+            "Tiền dồn về nhanh",
+            "Tỷ lệ tiền vào và tiền ra trong ba ngày; Tỷ lệ tiền vào và tiền ra trong năm ngày",
+            "Hình thức thanh toán: ACH (chuyển khoản tự động); Hình thức thanh toán: Bitcoin; Hình thức thanh toán: tiền mặt; Hình thức thanh toán: séc; Hình thức thanh toán: thẻ tín dụng; Hình thức thanh toán: tái đầu tư; Hình thức thanh toán: chuyển khoản ngân hàng (wire)",
+        ],
     },
     {
         "cluster_id": "20/331049210",
@@ -492,6 +502,11 @@ _MOCK_NETWORK_CLUSTERS: list[dict[str, Any]] = [
         "edge_count": 9,
         "total_amount_usd_estimate_fx_v1": "1240500.00",
         "top_reason_codes": ["BURST_OUT", "MANY_PATHS_OUT", "CROSS_CURRENCY"],
+        "top_reason_names_vi": [
+            "Chuyển liên tiếp",
+            "Số trung gian nhiều nhất, chiều ra",
+            "Tỷ lệ giao dịch đổi tiền tệ",
+        ],
     },
     {
         "cluster_id": "11/504118902",
@@ -501,6 +516,11 @@ _MOCK_NETWORK_CLUSTERS: list[dict[str, Any]] = [
         "edge_count": 5,
         "total_amount_usd_estimate_fx_v1": "890250.00",
         "top_reason_codes": ["RAPID_FAN_OUT", "SENT_TODAY_SHARE", "PAYMENT_FORMAT"],
+        "top_reason_names_vi": [
+            "Phân tán tiền nhanh",
+            "Phần tiền gửi trong ngày so với ba ngày; Phần tiền gửi trong ngày so với năm ngày",
+            "Hình thức thanh toán: ACH (chuyển khoản tự động); Hình thức thanh toán: Bitcoin; Hình thức thanh toán: tiền mặt; Hình thức thanh toán: séc; Hình thức thanh toán: thẻ tín dụng; Hình thức thanh toán: tái đầu tư; Hình thức thanh toán: chuyển khoản ngân hàng (wire)",
+        ],
     },
     {
         "cluster_id": "70/209881734",
@@ -510,6 +530,11 @@ _MOCK_NETWORK_CLUSTERS: list[dict[str, Any]] = [
         "edge_count": 3,
         "total_amount_usd_estimate_fx_v1": "415000.00",
         "top_reason_codes": ["PASS_THROUGH", "MULTI_CURRENCY", "PAYMENT_FORMAT"],
+        "top_reason_names_vi": [
+            "Chuyển tiếp",
+            "Số loại tiền tệ",
+            "Hình thức thanh toán: ACH (chuyển khoản tự động); Hình thức thanh toán: Bitcoin; Hình thức thanh toán: tiền mặt; Hình thức thanh toán: séc; Hình thức thanh toán: thẻ tín dụng; Hình thức thanh toán: tái đầu tư; Hình thức thanh toán: chuyển khoản ngân hàng (wire)",
+        ],
     },
 ]
 
