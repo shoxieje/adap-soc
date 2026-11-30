@@ -1,0 +1,265 @@
+"""The chatbot's banking glossary (`lookup_banking_term`): terms from the repo's own docs and
+code (group A) and the reviewed legal and business terms (group B)."""
+
+import re
+import time
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.chatbot import glossary_texts as g
+from app.chatbot._common import ToolResponse
+from app.chatbot.tools_knowledge import (
+    GlossaryEntry,
+    fold,
+    glossary,
+    list_aml_rules,
+    lookup_banking_term,
+)
+
+REPO = Path(__file__).resolve().parents[3]
+CATALOG = [r["rule_id"] for r in list_aml_rules()["data"]["rules"]]
+REQUIRED = (
+    "term_id",
+    "term_vi",
+    "term_en",
+    "definition_vi",
+    "relevance_in_system",
+    "related_rule_ids",
+    "standard_reference",
+)
+ENTRIES = glossary()
+BY_ID = {e.term_id: e for e in ENTRIES}
+LEGAL_BY_ID = {t["term_id"]: t for t in g.LEGAL_TERMS}
+
+
+def look(term: object) -> dict[str, Any]:
+    return lookup_banking_term(term=term)
+
+
+def found(term: object) -> str:
+    out = look(term)
+    assert out["status"] == "ok", out
+    term_id: str = out["data"]["term_id"]
+    return term_id
+
+
+# ---- matching ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("asked", "term_id"),
+    [
+        ("Giao dịch đáng ngờ", "giao_dich_dang_ngo"),  # the term
+        ("STR", "giao_dich_dang_ngo"),  # an alias
+        ("smurfing", "chia_nho_giao_dich"),
+        ("structuring", "chia_nho_giao_dich"),
+        ("mule account", "tai_khoan_trung_chuyen"),
+        ("SHAP", "shap"),
+        ("fx_v1", "fx_v1"),
+        ("Bỏ qua", "nut_quyet_dinh_hitl"),
+        ("scatter_gather", "kieu_phan_tan_roi_gom"),
+    ],
+)
+def test_a_term_is_found_by_its_name_or_an_alias(asked: str, term_id: str) -> None:
+    assert found(asked) == term_id
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "giao dich dang ngo",  # no diacritics
+        "GIAO DỊCH ĐÁNG NGỜ",  # upper case
+        "  Giao   dịch  đáng ngờ \n",  # extra spaces
+        "Giao Dich Dang Ngo",
+    ],
+)
+def test_matching_ignores_case_diacritics_and_extra_spaces(asked: str) -> None:
+    assert found(asked) == "giao_dich_dang_ngo"
+
+
+@pytest.mark.parametrize(
+    "asked", ["Khoá tài khoản", "Khóa tài khoản", "khoa tai khoan"]
+)
+def test_both_spellings_of_khoa_are_found(asked: str) -> None:
+    assert found(asked) == "nut_quyet_dinh_hitl"
+
+
+@pytest.mark.parametrize("asked", ["quantum_astrology", "AML_R01", "giao dịch"])
+def test_an_unknown_term_is_not_found_with_the_known_terms(asked: str) -> None:
+    out = look(asked)
+    assert out["status"] == "not_found"
+    assert out["data"]["valid_values"] == [e.term_vi for e in ENTRIES]
+    ToolResponse.model_validate(out)
+
+
+@pytest.mark.parametrize("asked", ["", "   ", None, 7])
+def test_an_empty_term_is_an_error(asked: object) -> None:
+    out = look(asked)
+    assert out["status"] == "error"
+    assert "term" in out["data"]["error"]
+
+
+def test_no_two_terms_share_a_folded_name() -> None:
+    keys = [fold(k) for e in ENTRIES for k in (e.term_vi, *e.aliases)]
+    assert len(keys) == len(set(keys))
+
+
+# ---- the answer -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("term_id", list(BY_ID))
+def test_every_term_answers_the_contract_fields(term_id: str) -> None:
+    out = look(BY_ID[term_id].term_vi)
+    assert out["status"] == "ok"
+    ToolResponse.model_validate(out)
+    data = out["data"]
+    assert GlossaryEntry.model_validate(data).model_dump() == data
+    for key in REQUIRED:
+        assert key in data
+    for key in set(REQUIRED) - {"related_rule_ids"}:
+        assert isinstance(data[key], str) and data[key].strip(), (term_id, key)
+    assert isinstance(data["related_rule_ids"], list)
+    assert isinstance(data["legal_refs"], list)
+
+
+def test_related_rule_ids_are_catalog_codes() -> None:
+    for e in ENTRIES:
+        assert set(e.related_rule_ids) <= set(CATALOG), e.term_id
+
+
+def test_the_catalog_answers_fast() -> None:
+    started = time.perf_counter()
+    look("smurfing")
+    look("không có")
+    assert time.perf_counter() - started < 0.5
+
+
+# ---- group B: legal and business terms -------------------------------------------------
+
+
+def test_every_legal_reference_points_at_a_known_document() -> None:
+    for term in g.LEGAL_TERMS:
+        for doc, _ in term["legal"]:
+            assert doc in g.LEGAL_REFS, (term["term_id"], doc)
+
+
+@pytest.mark.parametrize("doc", list(g.LEGAL_REFS))
+def test_every_legal_document_has_a_link_and_its_dates(doc: str) -> None:
+    ref = g.LEGAL_REFS[doc]
+    assert ref["url"].startswith("https://")
+    issued = date.fromisoformat(ref["issued"])
+    assert date.fromisoformat(ref["effective_from"]) >= issued
+
+
+@pytest.mark.parametrize("term_id", list(LEGAL_BY_ID))
+def test_a_group_b_term_has_its_reviewed_extras(term_id: str) -> None:
+    extra = g.GLOSSARY_B_EXTRA[term_id]
+    e = BY_ID[term_id]
+    assert e.term_en == extra["term_en"]
+    assert e.relevance_in_system == extra["relevance_in_system"]
+    assert e.definition_vi == LEGAL_BY_ID[term_id]["definition_vi"]
+    assert e.term_vi == LEGAL_BY_ID[term_id]["term"]
+
+
+def test_group_b_extras_cover_exactly_the_legal_terms() -> None:
+    assert set(g.GLOSSARY_B_EXTRA) == set(LEGAL_BY_ID)
+
+
+@pytest.mark.parametrize("term_id", [t["term_id"] for t in g.LEGAL_TERMS if t["legal"]])
+def test_standard_reference_is_built_from_the_legal_refs(term_id: str) -> None:
+    term = LEGAL_BY_ID[term_id]
+    expected = "; ".join(
+        f"{g.LEGAL_REFS[doc]['doc_number']} – {article}"
+        if article
+        else g.LEGAL_REFS[doc]["doc_number"]
+        for doc, article in term["legal"]
+    )
+    e = BY_ID[term_id]
+    assert e.standard_reference == expected
+    assert [r.article for r in e.legal_refs] == [a for _, a in term["legal"]]
+    for ref, (doc, _) in zip(e.legal_refs, term["legal"], strict=True):
+        src = g.LEGAL_REFS[doc]
+        assert (ref.doc_number, ref.url, ref.issued, ref.effective_from) == (
+            src["doc_number"],
+            src["url"],
+            src["issued"],
+            src["effective_from"],
+        )
+        assert (ref.title, ref.status_note) == (src["title"], src["status_note"])
+
+
+@pytest.mark.parametrize(
+    "term_id", [t["term_id"] for t in g.LEGAL_TERMS if not t["legal"]]
+)
+def test_a_term_with_no_legal_text_uses_its_reviewed_reference(term_id: str) -> None:
+    e = BY_ID[term_id]
+    assert e.standard_reference == g.GLOSSARY_B_EXTRA[term_id]["standard_reference"]
+    assert e.legal_refs == []
+
+
+def test_the_suspicious_transaction_definition_leaves_the_app_to_relevance() -> None:
+    e = BY_ID["giao_dich_dang_ngo"]
+    assert "Trong ứng dụng này" not in e.definition_vi
+    assert "thẩm định viên" in e.relevance_in_system
+
+
+def test_no_old_mock_citation_is_left() -> None:
+    for e in ENTRIES:
+        text = f"{e.standard_reference} {e.definition_vi} {e.relevance_in_system}"
+        for old in ("Rec. 20", "3-Stage", "Typologies", "FATF Recommendations"):
+            assert old not in text, (e.term_id, old)
+
+
+# ---- group A: terms from the repo ------------------------------------------------------
+
+
+def _refs(source_ref: str) -> list[tuple[str, int, int]]:
+    out = []
+    for part in source_ref.split("; "):
+        path, _, lines = part.partition(":")
+        first, _, last = lines.partition("-")
+        out.append((path, int(first) if first else 0, int(last or first or 0)))
+    return out
+
+
+@pytest.mark.parametrize("term", g.REPO_TERMS, ids=lambda t: t["term_id"])
+def test_a_group_a_source_points_at_lines_that_exist(term: g.RepoTerm) -> None:
+    for path, first, last in _refs(term["source_ref"]):
+        file = REPO / path
+        assert file.is_file(), path
+        if first:
+            n = len(file.read_text(encoding="utf-8").splitlines())
+            assert 1 <= first <= last <= n, (path, first, last, n)
+
+
+@pytest.mark.parametrize("term", g.REPO_TERMS, ids=lambda t: t["term_id"])
+def test_a_group_a_term_uses_one_supplied_line(term: g.RepoTerm) -> None:
+    term_en, relevance = g.GLOSSARY_A_EXTRA[term["extra"]]
+    e = BY_ID[term["term_id"]]
+    assert e.relevance_in_system == relevance
+    assert e.term_en == term.get("term_en", term_en)
+    assert e.standard_reference == f"Nguồn trong repo: {term['source_ref']}"
+    assert e.legal_refs == []
+
+
+def test_every_supplied_group_a_line_is_used() -> None:
+    assert {t["extra"] for t in g.REPO_TERMS} == set(g.GLOSSARY_A_EXTRA)
+
+
+def test_a_laundering_pattern_is_named_as_in_the_ibm_data() -> None:
+    log = (REPO / "docs/logs/experiment-log.md").read_text(encoding="utf-8")
+    line = log.splitlines()[25]  # experiment-log.md:26
+    patterns = [t for t in g.REPO_TERMS if "term_en" in t]
+    assert len(patterns) == 4
+    for t in patterns:
+        assert f"{t['term_en']} " in line, t["term_id"]
+
+
+@pytest.mark.parametrize("term", g.REPO_TERMS, ids=lambda t: t["term_id"])
+def test_a_group_a_term_relates_the_codes_its_relevance_names(term: g.RepoTerm) -> None:
+    relevance = g.GLOSSARY_A_EXTRA[term["extra"]][1]
+    named = [c for c in CATALOG if re.search(rf"\b{re.escape(c)}\b", relevance)]
+    assert sorted(term["related_rule_ids"]) == sorted(named)

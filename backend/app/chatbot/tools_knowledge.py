@@ -1,7 +1,9 @@
-"""Module 2B (no RAG): the AML rule catalog the chatbot reads, built from the code.
+"""Module 2B (no RAG): the AML rule catalog and the banking glossary the chatbot reads.
 
-The tools are the contract's `list_aml_rules` and `get_aml_rule_detail`
-(`chatbot/tools_contract.json:1085-1258` on `origin/chatbot/phase1-contracts` at a0c7ec3).
+The tools are the contract's `list_aml_rules`, `get_aml_rule_detail` and
+`lookup_banking_term` (`chatbot/tools_contract.json:1085-1329` on
+`origin/chatbot/phase1-contracts` at a0c7ec3). The glossary's words are all in
+`glossary_texts`; see `lookup_banking_term` for how they fill the contract's fields.
 Pure: no database, no file but `ekyc/models.yaml` (read once, through `load_c1`).
 
 Where each part comes from:
@@ -33,6 +35,7 @@ Assumptions (the contract leaves them open):
 """
 
 import time
+import unicodedata
 from dataclasses import dataclass
 from functools import cache
 from typing import Any, Final, Literal
@@ -40,7 +43,7 @@ from typing import Any, Final, Literal
 from pydantic import BaseModel, ConfigDict
 
 from app.aml_network import HUB, TOP_FEATURES
-from app.chatbot import rule_texts
+from app.chatbot import glossary_texts, rule_texts
 from app.chatbot._common import (
     ToolInputError,
     ToolMeta,
@@ -333,5 +336,148 @@ def get_aml_rule_detail(rule_id: object) -> dict[str, Any]:
                 status="ok",
                 data=entry.detail(guidance).model_dump(),
                 meta=ToolMeta(source=SOURCE),
+            )
+    return answer.with_latency(elapsed_ms(started)).as_dict()
+
+
+# ---- lookup_banking_term ----------------------------------------------------------------
+
+GLOSSARY_SOURCE: Final = "glossary:app.chatbot.glossary_texts"
+
+
+class LegalRefOut(BaseModel):
+    """One cited legal text, with the article the term rests on ("" for the whole text)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    doc_number: str
+    title: str
+    article: str
+    issued: str
+    effective_from: str
+    url: str
+    status_note: str
+
+
+class GlossaryEntry(BaseModel):
+    """The data of `lookup_banking_term`: the contract's seven fields
+    (`tools_contract.json:1291-1328`) and `legal_refs`, which the schema lets a tool add."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    term_id: str
+    term_vi: str
+    term_en: str
+    definition_vi: str
+    relevance_in_system: str
+    related_rule_ids: list[str]
+    standard_reference: str
+    legal_refs: list[LegalRefOut]
+
+
+class GlossaryTerm(GlossaryEntry):
+    """A glossary entry and the other names it is found by (`lookup_banking_term` matches
+    the term and these; the answer leaves them out)."""
+
+    aliases: tuple[str, ...]
+
+    def answer(self) -> GlossaryEntry:
+        return GlossaryEntry.model_validate(self.model_dump(exclude={"aliases"}))
+
+
+def fold(text: str) -> str:
+    """`text` as it is matched: case and diacritics dropped (đ as d), spaces collapsed."""
+    text = text.casefold().replace("đ", "d")
+    text = "".join(
+        c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c)
+    )
+    return " ".join(text.split())
+
+
+def _legal_term(term: glossary_texts.LegalTerm) -> GlossaryTerm:
+    extra = glossary_texts.GLOSSARY_B_EXTRA[term["term_id"]]
+    refs = [
+        LegalRefOut(article=article, **glossary_texts.LEGAL_REFS[doc])
+        for doc, article in term["legal"]
+    ]
+    reference = (
+        "; ".join(
+            f"{r.doc_number} – {r.article}" if r.article else r.doc_number for r in refs
+        )
+        if refs
+        else extra["standard_reference"]
+    )
+    return GlossaryTerm(
+        term_id=term["term_id"],
+        term_vi=term["term"],
+        term_en=extra["term_en"],
+        definition_vi=term["definition_vi"],
+        relevance_in_system=extra["relevance_in_system"],
+        related_rule_ids=term["related_rule_ids"],
+        standard_reference=reference,
+        legal_refs=refs,
+        aliases=tuple(term["aliases"]),
+    )
+
+
+def _repo_term(term: glossary_texts.RepoTerm) -> GlossaryTerm:
+    term_en, relevance = glossary_texts.GLOSSARY_A_EXTRA[term["extra"]]
+    return GlossaryTerm(
+        term_id=term["term_id"],
+        term_vi=term["term"],
+        term_en=term.get("term_en", term_en),
+        definition_vi=term["definition_vi"],
+        relevance_in_system=relevance,
+        related_rule_ids=term["related_rule_ids"],
+        standard_reference=f"Nguồn trong repo: {term['source_ref']}",
+        legal_refs=[],
+        aliases=tuple(term["aliases"]),
+    )
+
+
+@cache
+def glossary() -> tuple[GlossaryTerm, ...]:
+    """Every term, group A (from the repo) then group B (legal and business)."""
+    return (
+        *(_repo_term(t) for t in glossary_texts.REPO_TERMS),
+        *(_legal_term(t) for t in glossary_texts.LEGAL_TERMS),
+    )
+
+
+@cache
+def _index() -> dict[str, GlossaryTerm]:
+    """Folded name or alias -> its term; two terms sharing one is an error at first use."""
+    index: dict[str, GlossaryTerm] = {}
+    for term in glossary():
+        for key in (term.term_vi, *term.aliases):
+            folded = fold(key)
+            other = index.setdefault(folded, term)
+            if other is not term:
+                raise ValueError(
+                    f"{key!r} names both {other.term_id} and {term.term_id}"
+                )
+    return index
+
+
+def lookup_banking_term(term: object) -> dict[str, Any]:
+    """A glossary term found by its name or an alias, ignoring case, diacritics and extra
+    spaces; the whole name must match, never a part of it."""
+    started = time.perf_counter()
+    if not isinstance(term, str) or not term.strip():
+        answer = refusal("error", "term không được để trống.", source=GLOSSARY_SOURCE)
+    else:
+        hit = _index().get(fold(term))
+        if hit is None:
+            answer = refusal(
+                "not_found",
+                f"Không có thuật ngữ {term.strip()!r} trong từ điển.",
+                source=GLOSSARY_SOURCE,
+                valid_values=[t.term_vi for t in glossary()],
+            )
+        else:
+            answer = ToolResponse(
+                status="ok",
+                data=hit.answer().model_dump(),
+                meta=ToolMeta(source=GLOSSARY_SOURCE),
             )
     return answer.with_latency(elapsed_ms(started)).as_dict()
