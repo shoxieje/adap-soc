@@ -23,7 +23,7 @@ off (eval-plan S-6).
 
 ## AML reviewer copilot guardrails (Module 2C)
 
-The Phase 1 taxonomy and JSON envelopes are on `origin/chatbot/phase1-contracts` at `a0c7ec3`.
+The Phase 1 taxonomy and v1.2.0 JSON envelopes are on `origin/chatbot/phase1-contracts`.
 The Phase 3 orchestrator calls `input_guardrail(query, session_id, last_day=...)` before
 dispatch. Supply the replay cutoff in the calendar used by the query. An explicit ISO date
 beyond that cutoff is refused. Refusal categories are checked before allowed topics.
@@ -39,3 +39,6 @@ Call `output_guardrail(draft_answer, tool_outputs)` and use its `final_answer` f
 reviewer response. The draft format is a list of such cited facts. This tightens the free-form
 Markdown example in the Phase 1 contract, so each number, date and text claim can be checked
 against its own field. Build any response tables or citations from the same verified fields.
+
+The eval suite on `origin/chatbot/eval-suite` accepts
+`ekyc.agent.copilot.guardrails:input_guardrail` as its `--target`.

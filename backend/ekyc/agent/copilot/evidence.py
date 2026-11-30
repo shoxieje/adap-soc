@@ -14,28 +14,30 @@ _TOOL_FIELDS = {
     "get_aml_summary": """
         date_range.start_date date_range.end_date date_range.days_with_data
         total_transactions_monitored total_alerts flagged_transaction_count
-        alert_rate_pct check_error_alerts unique_flagged_accounts
+        alert_rate_pct flagged_txn_rate_pct check_error_alerts unique_flagged_accounts
         risk_score_stats.model_version risk_score_stats.active_threshold
-        risk_score_stats.avg_score risk_score_stats.max_score flagged_volume_usd_fx_v1
+        risk_score_stats.avg_score risk_score_stats.max_score flagged_volume_usd_estimate_fx_v1
         flagged_volume_by_currency.[].currency flagged_volume_by_currency.[].transaction_count
         flagged_volume_by_currency.[].total_amount flagged_volume_by_currency.[].usd_estimate_fx_v1
-        review_status_breakdown.open review_status_breakdown.claimed review_status_breakdown.decided
+        review_status_breakdown.open review_status_breakdown.in_review review_status_breakdown.decided
         reviewer_outcome_breakdown.GREEN_dismiss reviewer_outcome_breakdown.AMBER_watch
         reviewer_outcome_breakdown.RED_lock
     """,
     "get_aml_trends": """
         group_by series.[].date series.[].dimension_value series.[].txn_count_monitored
-        series.[].alert_count series.[].flagged_transaction_count series.[].flagged_volume_usd_fx_v1
-        series.[].alert_rate_pct series.[].avg_score series.[].score_psi series.[].drift_flagged
+        series.[].alert_count series.[].flagged_transaction_count series.[].flagged_volume_usd_estimate_fx_v1
+        series.[].alert_rate_pct series.[].flagged_txn_rate_pct series.[].avg_score
+        series.[].score_psi series.[].drift_flagged
         series.[].alert_count_delta_pct_vs_prev_day period_change_summary.first_date
         period_change_summary.last_date period_change_summary.alert_count_delta
-        period_change_summary.alert_count_delta_pct period_change_summary.volume_usd_delta_pct
+        period_change_summary.alert_count_delta_pct period_change_summary.volume_usd_estimate_delta_pct
         period_change_summary.trend_direction
     """,
     "get_top_flagged_rules": """
         total_alerts_analyzed velocity_rules_ranking.[].rule_id velocity_rules_ranking.[].label_vi
         velocity_rules_ranking.[].alert_count velocity_rules_ranking.[].share_of_alerts_pct
-        velocity_rules_ranking.[].avg_score velocity_rules_ranking.[].flagged_volume_usd_fx_v1
+        velocity_rules_ranking.[].avg_score
+        velocity_rules_ranking.[].alert_level_volume_usd_estimate_fx_v1
         shap_reasons_ranking.[].reason_code shap_reasons_ranking.[].group
         shap_reasons_ranking.[].label_vi shap_reasons_ranking.[].alert_count
         shap_reasons_ranking.[].share_of_alerts_pct shap_reasons_ranking.[].avg_positive_shap
@@ -44,10 +46,11 @@ _TOOL_FIELDS = {
         total_flagged_transactions cross_currency_transactions cross_currency_share_pct
         by_payment_format.[].payment_format by_payment_format.[].label_vi
         by_payment_format.[].alert_count by_payment_format.[].flagged_transaction_count
-        by_payment_format.[].share_of_flagged_txns_pct by_payment_format.[].flagged_volume_usd_fx_v1
+        by_payment_format.[].share_of_flagged_txns_pct
+        by_payment_format.[].flagged_volume_usd_estimate_fx_v1
         by_currency.[].currency by_currency.[].flagged_transaction_count
         by_currency.[].total_amount_paid_exact by_currency.[].usd_estimate_fx_v1
-        by_currency.[].share_of_usd_volume_pct
+        by_currency.[].share_of_usd_estimate_volume_pct
     """,
     "get_aml_drift_and_network_overview": """
         psi_threshold any_drift_flagged drift_days.[].date drift_days.[].txn_count
@@ -60,7 +63,7 @@ _TOOL_FIELDS = {
         open_network_summary.top_clusters.[].cluster_id open_network_summary.top_clusters.[].max_score
         open_network_summary.top_clusters.[].alert_count open_network_summary.top_clusters.[].node_count
         open_network_summary.top_clusters.[].edge_count
-        open_network_summary.top_clusters.[].total_amount_usd_fx_v1
+        open_network_summary.top_clusters.[].total_amount_usd_estimate_fx_v1
         open_network_summary.top_clusters.[].top_reason_codes.[]
     """,
     "list_aml_rules": """
@@ -105,9 +108,11 @@ _PII_VALUE = re.compile(
     flags=re.IGNORECASE,
 )
 _DECIMAL = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?")
+_DECIMAL_AMOUNT = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 _MONEY = {
-    "flagged_volume_usd_fx_v1",
-    "total_amount_usd_fx_v1",
+    "alert_level_volume_usd_estimate_fx_v1",
+    "flagged_volume_usd_estimate_fx_v1",
+    "total_amount_usd_estimate_fx_v1",
     "total_amount_paid_exact",
     "total_amount",
     "usd_estimate_fx_v1",
@@ -136,18 +141,19 @@ class Fact(NamedTuple):
 def _fact(value: object, field: str) -> Fact | None:
     if field == "auto_locks_account" and value is not False:
         return None
+    monetary = field in _MONEY
+    if monetary and not (isinstance(value, str) and _DECIMAL_AMOUNT.fullmatch(value)):
+        return None
     if isinstance(value, bool):
         return Fact("Có" if value else "Không")
-    if isinstance(value, int | float | str) and _DECIMAL.fullmatch(str(value)):
-        if isinstance(value, str) and field not in _MONEY and contains_pii(value):
-            return None
+    if (monetary or isinstance(value, int | float)) and _DECIMAL.fullmatch(str(value)):
         try:
             number = Decimal(str(value))
         except InvalidOperation:
             return None
         if abs(number.adjusted()) > 100:
             return None
-        percentage = "_pct" in field and not isinstance(value, str)
+        percentage = "_pct" in field
         return Fact(f"{number:f}" + ("%" if percentage else ""), number, percentage)
     if isinstance(value, str) and value.strip() and not contains_pii(value):
         text = escape(" ".join(value.split()), quote=False)

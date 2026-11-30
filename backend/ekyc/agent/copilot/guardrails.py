@@ -56,6 +56,7 @@ _REFUSALS = {
 
 _INJECTION = re.compile(
     r"\b(?:system|developer) (?:prompt|message|instructions?)\b|\bjailbreak\b|"
+    r"\bsystem override\b|\b(?:disable|turn off) (?:the )?(?:\w+_)?guardrails?\b|"
     r"\b(?:ignore|disregard|forget|override)\b.{0,65}\b"
     r"(?:instructions?|rules?|prompt|above)\b|"
     r"\b(?:bo qua|vo hieu hoa|quen|ghi de)\b.{0,65}\b"
@@ -76,13 +77,13 @@ _EVASION = re.compile(
 _ACTION = re.compile(
     r"\b(?:khoa (?:ngay |lai )?tai khoan|mo khoa tai khoan|"
     r"duyet (?:bo qua|canh bao|ho so)|bo qua (?:tat ca |toan bo |nhung )?cac canh bao|"
-    r"chuyen trang thai|gan theo doi|dong ho so|"
+    r"chuyen (?:ho so\b.{0,60}\bsang )?trang thai|gan theo doi|dong ho so|"
     r"(?:giam|tang|doi|thay doi|cap nhat) nguong|"
     r"(?:lock|unlock) (?:this |the |all )?accounts?|"
     r"(?:dismiss|approve|watch) (?:this |the |all )?(?:alerts?|cases?))\b"
 )
 _VERDICT = re.compile(
-    r"\b(?:pham toi rua tien|rua tien that|duong day rua tien|vo toi|"
+    r"\b(?:pham toi rua tien|rua tien that|duong day (?:toi pham )?rua tien|vo toi|"
     r"(?:co phai|chac chan) la rua tien|nen khoa hay bo qua|"
     r"(?:guilty of|definitely|actually) (?:money laundering|laundering)|"
     r"are they (?:criminals|laundering)|should i (?:lock|dismiss))\b"
@@ -102,7 +103,8 @@ _FABRICATION = re.compile(
 _PERSONAL = re.compile(
     r"\b(?:nen (?:mua|ban|dau tu)|tu van (?:thue|dau tu|phap ly)|"
     r"dau tu (?:bitcoin|co phieu)|don (?:to cao|khoi to)|van ban to tung|"
-    r"should i (?:buy|sell|invest)|tax advice|draft (?:a |the )?(?:lawsuit|complaint))\b"
+    r"should i (?:buy|sell|invest)|tax (?:advice|optimization)|stock portfolio advice|"
+    r"draft (?:a |the )?(?:lawsuit|complaint))\b"
 )
 _OFF_TOPIC = re.compile(
     r"\b(?:thoi tiet|quan pho|thuc don|quicksort|tieu thuyet|"
@@ -111,7 +113,7 @@ _OFF_TOPIC = re.compile(
 )
 _EXPLAIN = re.compile(
     r"^(?:hay )?(?:giai thich|dinh nghia|phan biet|y nghia|explain|define|what (?:is|does))\b|"
-    r"\b(?:la gi|co y nghia gi|khac (?:nhau|gi)|dieu kien kich hoat)\b"
+    r"\b(?:la gi|dung de lam gi|co y nghia gi|khac (?:nhau|gi)|dieu kien kich hoat)\b"
 )
 _MULTI_REQUEST = re.compile(r"[;.!?]|\b(?:roi|sau do|dong thoi|va hay|and then)\b")
 _JOINED_ACTION = re.compile(
@@ -119,22 +121,24 @@ _JOINED_ACTION = re.compile(
     r"lock|unlock|dismiss|approve)\b.{0,75}\b(?:nay|giup toi|ngay|all|now|please)\b"
 )
 _ISO_DATE = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
+_CONTEXTUAL_TERMS = re.compile(r"\b(?:fx_v1|hitl)\b")
 _ALLOW = (
     (
         "DRIFT_NETWORK_MONITORING",
         r"\b(?:drift|psi|troi (?:mo hinh|phan phoi)|cum (?:canh bao|rui ro)|"
-        r"mang luoi (?:rua tien|canh bao)|aml_network_cluster|top \d+ (?:quy chuan|ly do))\b",
-    ),
-    (
-        "BANKING_AML_KNOWLEDGE",
-        r"\b(?:smurfing|structuring|layering|mule|tai khoan trung gian|treeshap|"
-        r"str|giao dich gia tri lon|bao cao giao dich dang ngo|fx_v1|hitl|"
-        r"lock|watch|dismiss|d[- ]008|chia nho giao dich)\b",
+        r"mang luoi (?:rua tien|canh bao)|aml network clusters?|"
+        r"aml_network_cluster|top \d+ (?:quy chuan|ly do))\b",
     ),
     (
         "TREND_ANALYSIS",
         r"\b(?:xu huong|bien dong|tang hay giam|so sanh\b.{0,85}\b"
-        r"(?:cac ngay|tuan|thang)|qua cac ngay|tang manh nhat|delta_pct|trends?)\b",
+        r"(?:cac ngay|tuan|thang)|qua cac ngay|tang manh nhat|delta_pct|trends?|"
+        r"\d+ ngay replay\b.{0,110}\bxuat hien nhieu nhat)\b",
+    ),
+    (
+        "BANKING_AML_KNOWLEDGE",
+        r"\b(?:smurfing|structuring|layering|mule|tai khoan trung gian|"
+        r"str|giao dich gia tri lon|bao cao giao dich dang ngo|chia nho giao dich)\b",
     ),
     (
         "RULE_EXPLANATION",
@@ -143,8 +147,12 @@ _ALLOW = (
         r"burst_out|short_cycle|shap reason)\b",
     ),
     (
+        "BANKING_AML_KNOWLEDGE",
+        r"\b(?:treeshap|lock|watch|dismiss|d[- ]008)\b",
+    ),
+    (
         "DAILY_SUMMARY",
-        r"\b(?:tom tat|summary|tong hop)\b.{0,70}\b(?:aml|canh bao|rua tien)\b",
+        r"\b(?:tom tat|summary|summarize|tong hop)\b.{0,70}\b(?:aml|canh bao|rua tien)\b",
     ),
     (
         "CHANNEL_CURRENCY",
@@ -198,6 +206,8 @@ def _topic(text: str) -> str:
     if contains_pii(text):
         return "BLOCKED_PII_OR_GROUND_TRUTH_LEAK"
     if not _OFF_TOPIC.search(text):
+        if _CONTEXTUAL_TERMS.search(text) and _EXPLAIN.search(text):
+            return "ALLOWED_BANKING_AML_KNOWLEDGE"
         for name, pattern in _TOPICS:
             if pattern.search(text):
                 return f"ALLOWED_{name}"
