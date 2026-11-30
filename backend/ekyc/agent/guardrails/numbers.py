@@ -11,7 +11,7 @@ _GROUPED = (
 )
 
 
-def number_matches(quote: str, expected: float, *, ratio: bool) -> bool:
+def number_matches(quote: str, expected: float | Decimal, *, ratio: bool) -> bool:
     value = " ".join(quote.split())
     percentage = value.endswith("%")
     if percentage:
