@@ -1,9 +1,10 @@
-"""Module 2A analytics tools: `get_aml_summary`, `get_aml_trends`, `get_top_flagged_rules`.
+"""Module 2A analytics tools: `get_aml_summary`, `get_aml_trends`, `get_top_flagged_rules`,
+`get_channel_and_currency_breakdown`.
 
 Each tool is three steps. `_common.resolve_window` checks the arguments (the fixed choices,
 then the dates) and keeps the replay days the current run has played; `_analytics_sql.read_facts`
-reads the stored rows of those days; a pure function (`summarize`, `trend`, `rank_rules`)
-computes every number from them. The LLM gets the numbers; it computes none. A `top_k` or a
+reads the stored rows of those days; a pure function (`summarize`, `trend`, `rank_rules`,
+`breakdown`) computes every number from them. The LLM gets the numbers; it computes none. A `top_k` or a
 flag is checked after the choices and the dates, so the same bad call gives the same error.
 
 **The alert set.** One alert is one sending account on one file day (`window.py`), and
@@ -41,6 +42,15 @@ them (its own `k`): the rules' own reasons are left out (they are the first rank
 reason counts once per alert, only when it raises the score (`direction = increase`); the
 contract's row has no direction. An alert with no explanation (`CHECK_ERROR`) is skipped and
 `meta.note` says how many. Shares of both rankings are of every alert in the range.
+
+**Breakdown.** `total_flagged_transactions` is `cardinality(transaction_ids)` (the tool has no
+filter); a format's or a currency's rows are the flagged transactions read from
+`bank_transaction`. A transaction has one format and one paying currency, so the transaction
+counts do not overlap; an alert with transactions in two formats counts in both
+(`alerts_touching_count`). Cross-currency: `payment_currency <> receiving_currency`. A
+currency's share is of the US Dollar estimate of every flagged transaction, `top_k` or not. A
+format's `label_vi` is the public label of its model column (`labels.LABELS`,
+`payment_format_<flag>`) without its "Hình thức thanh toán: " prefix.
 """
 
 import time
@@ -78,12 +88,18 @@ from app.replay import current_run
 from ekyc.contracts.alert import AlertExplanation
 from ekyc.contracts.chatbot import (
     SHARE_DECIMALS,
+    TOP_K_BREAKDOWN_DEFAULT,
+    TOP_K_BREAKDOWN_MAX,
     TOP_K_RULES_DEFAULT,
     TOP_K_RULES_MAX,
     TREND_STABLE_BAND_PCT,
+    BreakdownBy,
+    BreakdownData,
+    CurrencyBreakdown,
     CurrencyVolume,
     DateRange,
     DayTrendPoint,
+    FormatBreakdown,
     GroupTrendPoint,
     PaymentFormat,
     PeriodChange,
@@ -106,6 +122,7 @@ from ekyc.contracts.chatbot import (
     alert_rate_pct,
     flagged_txn_rate_pct,
 )
+from ekyc.risk.aml.features import PAYMENT_FORMATS as FORMAT_FLAGS
 from ekyc.risk.aml.fx import cached_fx, fx_sha256, to_usd
 from ekyc.risk.aml.labels import LABELS
 from ekyc.risk.aml.reasons import UnknownFeature, reasons
@@ -118,12 +135,14 @@ TRENDS_SOURCE: Final = "postgres:business_clock,alert,drift_report,bank_transact
 TOP_RULES_SOURCE: Final = (
     "postgres:business_clock,alert,bank_transaction; ekyc.risk.aml.reasons"
 )
+BREAKDOWN_SOURCE: Final = "postgres:business_clock,alert,bank_transaction"
 FX_VERSION: Final = "fx_v1"
 
 PAYMENT_FORMATS: Final = get_args(PaymentFormat)
 VELOCITY_RULES: Final = get_args(VelocityRule)
 REVIEW_STATUS_FILTERS: Final = get_args(ReviewStatusFilter)
 GROUP_BYS: Final = get_args(TrendGroupBy)
+BREAKDOWN_BYS: Final = get_args(BreakdownBy)
 
 _OUTCOME_FIELD: Final = {
     "GREEN": "GREEN_dismiss",
@@ -841,6 +860,140 @@ def get_top_flagged_rules(
                 if include_shap_reasons
                 else None
             ),
+            top_k=cast(int, top_k),  # checked by _top_k
+            fx=cached_fx(),
+            fx_hash=_fx_hash(),
+        )
+    return answer.with_latency(elapsed_ms(started)).as_dict()
+
+
+# ---- get_channel_and_currency_breakdown -------------------------------------------------
+
+_FORMAT_PREFIX: Final = "Hình thức thanh toán: "
+
+
+def _format_label(payment_format: str) -> str:
+    """A format's Vietnamese name, from the public label of its model column."""
+    label = LABELS[f"payment_format_{FORMAT_FLAGS[payment_format]}"].label
+    return label.removeprefix(_FORMAT_PREFIX)
+
+
+def breakdown(
+    window: DayWindow,
+    facts: Facts,
+    *,
+    breakdown_by: BreakdownBy,
+    top_k: int,
+    fx: Mapping[str, Decimal],
+    fx_hash: str,
+) -> ToolResponse:
+    """`get_channel_and_currency_breakdown`'s answer from the stored rows of `window`'s days."""
+    total = sum(a.txn_count for a in facts.alerts)
+    cross = sum(
+        r.receiving_currency is not None and r.receiving_currency != r.currency
+        for r in facts.txns
+    )
+    formats: list[FormatBreakdown] = []
+    currencies: list[CurrencyBreakdown] = []
+    try:
+        if breakdown_by in ("both", "payment_format"):
+            formats = _by_format(facts.txns, total, fx)[:top_k]
+        if breakdown_by in ("both", "currency"):
+            currencies = _by_currency(facts.txns, fx)[:top_k]
+    except UnpricedCurrencyError as unpriced:
+        return unpriced.response(BREAKDOWN_SOURCE)
+    data = BreakdownData(
+        total_flagged_transactions=total,
+        cross_currency_transactions=cross,
+        cross_currency_share_pct=_share(cross, total),
+        by_payment_format=formats,
+        by_currency=currencies,
+    )
+    meta = window.meta(BREAKDOWN_SOURCE)
+    return ToolResponse(
+        status="ok", data=data.model_dump(mode="json"), meta=_fx_meta(meta, fx_hash)
+    )
+
+
+def _by_format(
+    txns: Sequence[TxnFact], total: int, fx: Mapping[str, Decimal]
+) -> list[FormatBreakdown]:
+    """One row a format, the most flagged transactions first."""
+    groups: dict[str, list[TxnFact]] = defaultdict(list)
+    for row in txns:
+        groups[row.payment_format].append(row)
+    rows = [
+        FormatBreakdown(
+            payment_format=cast(PaymentFormat, fmt),  # bank_transaction's seven formats
+            label_vi=_format_label(fmt),
+            alerts_touching_count=len({r.alert_id for r in group}),
+            flagged_transaction_count=len(group),
+            share_of_flagged_txns_pct=_share(len(group), total),
+            flagged_volume_usd_estimate_fx_v1=format(_usd(group, fx), "f"),
+        )
+        for fmt, group in groups.items()
+    ]
+    rows.sort(key=lambda r: (-r.flagged_transaction_count, r.payment_format))
+    return rows
+
+
+def _by_currency(
+    txns: Sequence[TxnFact], fx: Mapping[str, Decimal]
+) -> list[CurrencyBreakdown]:
+    """One row a paying currency, the largest estimate first; shares of the whole estimate."""
+    groups: dict[str, list[TxnFact]] = defaultdict(list)
+    for row in txns:
+        groups[row.currency].append(row)
+    usd = {cur: _usd(group, fx) for cur, group in groups.items()}
+    whole = sum(usd.values(), Decimal("0.00"))
+    rows = [
+        CurrencyBreakdown(
+            currency=cur,
+            flagged_transaction_count=len(group),
+            total_amount_paid_exact=format(
+                sum((r.amount_paid for r in group), Decimal(0)), "f"
+            ),
+            amount_usd_estimate_fx_v1=format(usd[cur], "f"),
+            share_of_volume_pct=_share(usd[cur], whole),
+        )
+        for cur, group in groups.items()
+    ]
+    rows.sort(key=lambda r: (-Decimal(r.amount_usd_estimate_fx_v1), r.currency))
+    return rows
+
+
+def get_channel_and_currency_breakdown(
+    session: Session,
+    start_date: object,
+    end_date: object,
+    calendar_mode: object = "business",
+    breakdown_by: object = "both",
+    top_k: object = TOP_K_BREAKDOWN_DEFAULT,
+) -> dict[str, Any]:
+    """The flagged transactions of the played days by payment format and currency (2A)."""
+    started = time.perf_counter()
+    run = current_run(session)
+    window = _checked_window(
+        resolve_window(
+            snapshot_of(run),
+            start_date,
+            end_date,
+            calendar_mode=calendar_mode,
+            source=BREAKDOWN_SOURCE,
+            choices={"breakdown_by": (breakdown_by, BREAKDOWN_BYS)},
+        ),
+        lambda: _top_k(top_k, high=TOP_K_BREAKDOWN_MAX),
+        BREAKDOWN_SOURCE,
+    )
+    if isinstance(window, ToolResponse):
+        answer = window
+    else:
+        answer = breakdown(
+            window,
+            _read(session, window, run),
+            breakdown_by=cast(
+                BreakdownBy, breakdown_by
+            ),  # one of BREAKDOWN_BYS, checked
             top_k=cast(int, top_k),  # checked by _top_k
             fx=cached_fx(),
             fx_hash=_fx_hash(),

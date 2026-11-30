@@ -51,12 +51,14 @@ class AlertFact(NamedTuple):
 
 
 class TxnFact(NamedTuple):
-    """One flagged transaction's paying leg, under the alert that flagged it."""
+    """One flagged transaction's paying leg, under the alert that flagged it, and the
+    currency it was received in (None when a caller builds a row without it)."""
 
     alert_id: str
     payment_format: str
     currency: str
     amount_paid: Decimal
+    receiving_currency: str | None = None
 
 
 class DayFact(NamedTuple):
@@ -124,6 +126,7 @@ def txns_stmt(run_id: str, file_days: Sequence[date], until: datetime) -> Select
             col(BankTransaction.payment_format),
             col(BankTransaction.payment_currency),
             col(BankTransaction.amount_paid),
+            col(BankTransaction.receiving_currency),
         )
         .select_from(AlertRow)
         .join(
@@ -199,6 +202,7 @@ def read_facts(
             payment_format=r[1].strip(),
             currency=r[2].strip(),
             amount_paid=Decimal(r[3]),
+            receiving_currency=r[4].strip(),
         )
         for r in conn.execute(txns_stmt(run_id, file_days, until))
     )
