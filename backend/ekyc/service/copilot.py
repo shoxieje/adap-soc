@@ -7,7 +7,8 @@ from typing import Any
 from ekyc.agent.copilot.orchestrator import ToolRegistry, converse
 from ekyc.agent.copilot.router import ConversationMemory
 from ekyc.agent.llm import LLMClient, ObservedLLM
-from ekyc.contracts.chatbot import CalendarMode, ChatRequest, ChatResponse
+from ekyc.contracts.chatbot import CalendarMode
+from ekyc.contracts.chatbot_api import ChatRequest, ChatResponse
 
 
 def run_chat(

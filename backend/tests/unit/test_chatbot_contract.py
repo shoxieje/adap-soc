@@ -1,296 +1,398 @@
-"""Pydantic contract tests for AML Reviewer Copilot (runs in `make check`, no DB, no jsonschema).
+"""The chatbot's tool contract as shared models (`ekyc.contracts.chatbot`): what every tool
+takes and answers, with the decisions the chatbot lead fixed on top of the JSON contract."""
 
-Validates:
-1. All 8 tool contracts in `ekyc.contracts.chatbot` (`TOOL_PARAM_MODELS`, `TOOL_DATA_MODELS`,
-   `ToolResponse`, `ToolMeta` consistent keys, `DecimalStr`, `_OrderedDateRange`, `model_json_schema()`).
-2. `backend/app/chatbot/mock_tools.py` (and any registry passed to
-   `assert_registry_conforms`) for `ok`, `empty`, `not_found`, and `error` paths, including
-   `calendar_mode` (`file` vs `business`), unified `alert_rate_pct` (= alert/txn), `in_review`
-   status (no `claimed`), D-049 USD estimate metadata (`usd_basis="estimate"`, `fx_sha256`), and
-   zero VND/fake-rule regressions.
-3. All examples in `chatbot/guardrail_contract.json` and `chatbot/chat_api_contract.json`.
-"""
-
-from __future__ import annotations
-
+import ast
+import inspect
 import json
-from collections.abc import Callable, Mapping
-from datetime import date
+import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel
 
-from app.chatbot.mock_tools import MOCK_BUSINESS_DATES, MOCK_TOOL_REGISTRY
-from ekyc.contracts.chatbot import (
-    ALLOWED_CATEGORIES,
-    BLOCKED_CATEGORIES,
-    TOOL_DATA_MODELS,
-    TOOL_PARAM_MODELS,
-    AmlSummaryParams,
-    ChatFeedbackRequest,
-    ChatFeedbackResponse,
-    ChatRequest,
-    ChatResponse,
-    CurrencyVolumeItem,
-    InputGuardrailIn,
-    InputGuardrailOut,
-    OutputGuardrailOut,
-    ToolMeta,
-    validate_tool_output,
+from app.chatbot import rule_texts
+from app.chatbot.tools_knowledge import (
+    get_aml_rule_detail,
+    glossary,
+    list_aml_rules,
+    lookup_banking_term,
 )
+from ekyc.contracts import chatbot as c
+from ekyc.contracts.case import CaseStatus
+from ekyc.risk.aml.features import PAYMENT_FORMATS
+from ekyc.risk.aml.rules import RULES
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-CHATBOT_DIR = REPO_ROOT / "chatbot"
-ToolRegistry = Mapping[str, Callable[..., dict[str, Any]]]
+TOOLS = (
+    "get_aml_summary",
+    "get_aml_trends",
+    "get_top_flagged_rules",
+    "get_channel_and_currency_breakdown",
+    "get_aml_drift_and_network_overview",
+    "list_aml_rules",
+    "get_aml_rule_detail",
+    "lookup_banking_term",
+)
+ANALYTICS = TOOLS[:5]
 
-EXPECTED_META_KEYS = set(ToolMeta.model_fields.keys())
 
-CANONICAL_CALLS: dict[str, dict[str, Any]] = {
-    "get_aml_summary": {
-        "start_date": "2022-09-08",
-        "end_date": "2022-09-08",
-        "calendar_mode": "file",
-    },
-    "get_aml_trends": {
-        "start_date": "2022-09-07",
-        "end_date": "2022-09-10",
-        "group_by": "day",
-        "calendar_mode": "file",
-    },
-    "get_top_flagged_rules": {
-        "start_date": "2022-09-07",
-        "end_date": "2022-09-10",
-        "include_shap_reasons": True,
-        "top_k": 5,
-        "calendar_mode": "file",
-    },
-    "get_channel_and_currency_breakdown": {
-        "start_date": "2022-09-08",
-        "end_date": "2022-09-08",
-        "breakdown_by": "both",
-        "calendar_mode": "file",
-    },
-    "get_aml_drift_and_network_overview": {
-        "start_date": "2022-09-07",
-        "end_date": "2022-09-10",
-        "top_clusters": 5,
-        "calendar_mode": "file",
-    },
-    "list_aml_rules": {"category": "all"},
-    "get_aml_rule_detail": {"rule_id": "PASS_THROUGH"},
-    "lookup_banking_term": {"term": "smurfing"},
+def _models(root: type[BaseModel]) -> list[type[BaseModel]]:
+    """`root` and every model nested in its fields."""
+    seen: list[type[BaseModel]] = []
+
+    def visit(tp: Any) -> None:
+        if isinstance(tp, type) and issubclass(tp, BaseModel):
+            if tp in seen:
+                return
+            seen.append(tp)
+            for field in tp.model_fields.values():
+                visit(field.annotation)
+        for arg in get_args(tp):
+            visit(arg)
+
+    visit(root)
+    return seen
+
+
+# ---- the module ------------------------------------------------------------------------
+
+
+def test_the_contract_imports_only_the_standard_library_and_pydantic() -> None:
+    source = Path(c.__file__).read_text(encoding="utf-8")
+    top: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            top.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0, "no relative import"
+            top.add((node.module or "").split(".")[0])
+    assert top <= set(sys.stdlib_module_names) | {"pydantic", "__future__"}, top
+
+
+def test_the_contract_has_every_tool() -> None:
+    assert tuple(c.TOOL_MODELS) == TOOLS
+
+
+def test_export_json_schemas_gives_every_tools_params_and_data() -> None:
+    schemas = c.export_json_schemas()
+    assert tuple(schemas) == TOOLS
+    for name, pair in schemas.items():
+        assert set(pair) == {"params", "data"}, name
+        for part in pair.values():
+            assert part["type"] == "object" and part["properties"], name
+    json.dumps(schemas)  # plain JSON, ready for tools_contract.json
+
+
+def test_the_params_refuse_an_unknown_argument() -> None:
+    for name in TOOLS:
+        assert c.export_json_schemas()[name]["params"]["additionalProperties"] is False
+
+
+# ---- decision 1: review status ---------------------------------------------------------
+
+
+def test_review_status_is_the_case_lifecycle() -> None:
+    assert (
+        get_args(c.ReviewStatus)
+        == get_args(CaseStatus)
+        == (
+            "open",
+            "in_review",
+            "decided",
+        )
+    )
+    assert c.REVIEW_STATUSES == get_args(c.ReviewStatus)
+
+
+def test_no_schema_says_claimed() -> None:
+    assert "claimed" not in json.dumps(c.export_json_schemas())
+
+
+def test_the_summary_breaks_down_by_the_case_statuses() -> None:
+    assert tuple(c.ReviewStatusBreakdown.model_fields) == c.REVIEW_STATUSES
+    filters = get_args(c.SummaryParams.model_fields["review_status"].annotation)
+    assert filters == ("all", *c.REVIEW_STATUSES)
+
+
+# ---- decision 2: the rates -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("part", "whole", "expected"),
+    [
+        (5, 1000, 0.5),
+        (1, 3, 33.3333),
+        (1598, 482751, 0.331),
+        (0, 10, 0.0),
+        (7, 7, 100.0),
+    ],
+)
+def test_a_rate_is_a_rounded_percentage(part: int, whole: int, expected: float) -> None:
+    assert c.alert_rate_pct(part, whole) == expected
+    assert c.flagged_txn_rate_pct(part, whole) == expected
+    assert c.alert_rate_pct(part, whole) == round(part / whole * 100, c.RATE_DECIMALS)
+
+
+def test_alert_rate_agrees_with_the_drift_report() -> None:
+    alerts, txns = 1598, 482751
+    drift_alert_rate = alerts / txns  # how `app/replay.py` stores `alert_rate`
+    assert c.alert_rate_pct(alerts, txns) == round(
+        drift_alert_rate * 100, c.RATE_DECIMALS
+    )
+
+
+@pytest.mark.parametrize("part", [0, 3])
+def test_a_rate_over_no_transaction_is_zero(part: int) -> None:
+    # the contract types the rate as a number, never null, and its mock answers 0.0
+    assert c.alert_rate_pct(part, 0) == 0.0
+    assert c.flagged_txn_rate_pct(part, 0) == 0.0
+
+
+def test_the_rates_are_in_summary_and_trends_with_their_formula() -> None:
+    for model in (c.SummaryData, c.DayTrendPoint):
+        for name in ("alert_rate_pct", "flagged_txn_rate_pct"):
+            description = model.model_fields[name].description or ""
+            assert "× 100" in description, (model, name)
+
+
+# ---- decisions 3, 4, 5: money and the fields with no source -----------------------------
+
+
+def test_every_us_dollar_field_is_named_an_estimate() -> None:
+    # the money in every tool's data; `meta.usd_basis` labels it and is no amount
+    data_models = [m for _, data in c.TOOL_MODELS.values() for m in _models(data)]
+    for model in data_models:
+        for name in model.model_fields:
+            if "usd" in name:
+                assert name.endswith("usd_estimate_fx_v1"), (model.__name__, name)
+
+
+def test_meta_says_the_us_dollar_basis_and_the_table() -> None:
+    meta = c.ToolMeta(source="x", usd_basis="estimate", fx_sha256="ab" * 32)
+    assert (meta.usd_basis, meta.fx_sha256) == ("estimate", "ab" * 32)
+    assert get_args(c.ToolMeta.model_fields["usd_basis"].annotation) == (
+        c.UsdBasis,
+        type(None),
+    )
+    assert get_args(c.UsdBasis) == ("estimate",)
+
+
+def test_a_currency_row_has_its_exact_amount_beside_the_estimate() -> None:
+    for model in (c.CurrencyVolume, c.CurrencyBreakdown):
+        names = set(model.model_fields)
+        assert any(n.endswith("usd_estimate_fx_v1") for n in names), model
+        assert any("amount" in n and "usd" not in n for n in names), model
+
+
+def test_no_analytics_model_keeps_a_field_with_no_source() -> None:
+    rule_fields = c.RuleTrendPoint.model_fields
+    assert "flagged_transaction_count" not in rule_fields
+    assert not [n for n in rule_fields if "volume" in n]
+    for model in (c.GroupTrendPoint, c.FormatBreakdown):
+        assert "alert_count" not in model.model_fields, model
+        assert "alerts_touching_count" in model.model_fields, model
+        description = model.model_fields["alerts_touching_count"].description or ""
+        assert "chồng lấn" in description
+
+
+@pytest.mark.parametrize("tool", ANALYTICS)
+def test_no_analytics_schema_keeps_an_old_us_dollar_name(tool: str) -> None:
+    schema = json.dumps(c.export_json_schemas()[tool])
+    for old in (
+        "flagged_volume_usd_fx_v1",
+        "total_amount_usd_fx_v1",
+        '"usd_estimate_fx_v1"',
+        "share_of_usd_volume_pct",
+        "volume_usd_delta_pct",
+    ):
+        assert old not in schema, (tool, old)
+
+
+def test_money_fields_name_the_paying_leg_of_bank_transaction() -> None:
+    for model, name in (
+        (c.CurrencyVolume, "total_amount"),
+        (c.CurrencyBreakdown, "total_amount_paid_exact"),
+    ):
+        description = model.model_fields[name].description or ""
+        assert "bank_transaction" in description and "amount_paid" in description
+        assert "alert.transactions" in description  # named as what it is not
+
+
+# ---- decisions 6, 7 ---------------------------------------------------------------------
+
+
+def test_unique_accounts_are_distinct_over_the_whole_range() -> None:
+    description = (
+        c.SummaryData.model_fields["unique_flagged_accounts"].description or ""
+    )
+    assert "distinct" in description and "cả khoảng" in description
+
+
+def test_the_network_says_it_is_not_filtered_by_date() -> None:
+    field = c.DriftNetworkData.model_fields["open_network_summary"]
+    assert "không lọc theo ngày" in (field.description or "").casefold()
+    assert "total_amount_usd_estimate_fx_v1" in c.ClusterSummary.model_fields
+
+
+# ---- decision 8: meta keeps every key --------------------------------------------------
+
+
+def test_meta_writes_every_key_even_when_null() -> None:
+    out = c.ToolResponse(status="ok", meta=c.ToolMeta(source="x")).as_dict()
+    assert set(out["meta"]) == set(c.ToolMeta.model_fields)
+    assert out["meta"]["run_id"] is None
+    assert out["meta"]["usd_basis"] is None
+
+
+# ---- decision 10: the error flag role --------------------------------------------------
+
+
+def test_the_role_enum_has_an_error_flag() -> None:
+    assert "error_flag" in get_args(c.Role)
+
+
+def test_check_error_is_an_error_flag() -> None:
+    item = next(
+        r
+        for r in list_aml_rules("policy")["data"]["rules"]
+        if r["rule_id"] == "CHECK_ERROR"
+    )
+    assert item["role"] == "error_flag"
+
+
+# ---- the code's lists ------------------------------------------------------------------
+
+
+def test_the_fixed_lists_match_the_code() -> None:
+    assert get_args(c.VelocityRule) == tuple(RULES)
+    assert get_args(c.PaymentFormat) == tuple(PAYMENT_FORMATS)
+    assert c.CATEGORIES == ("all", *get_args(c.Category))
+
+
+# ---- the knowledge tools' real answers -------------------------------------------------
+
+
+def test_list_aml_rules_answers_the_contract() -> None:
+    out = list_aml_rules(category="all")
+    c.ToolResponse.model_validate(out)
+    c.ListRulesData.model_validate(out["data"])
+
+
+@pytest.mark.parametrize("rule_id", sorted(rule_texts.REVIEWER_GUIDANCE))
+def test_get_aml_rule_detail_answers_the_contract(rule_id: str) -> None:
+    out = get_aml_rule_detail(rule_id=rule_id)
+    assert out["status"] == "ok"
+    c.ToolResponse.model_validate(out)
+    c.RuleDetail.model_validate(out["data"])
+
+
+@pytest.mark.parametrize("term_id", [t.term_id for t in glossary()])
+def test_lookup_banking_term_answers_the_contract(term_id: str) -> None:
+    term = next(t for t in glossary() if t.term_id == term_id)
+    out = lookup_banking_term(term=term.term_vi)
+    c.ToolResponse.model_validate(out)
+    c.GlossaryEntry.model_validate(out["data"])
+
+
+# ---- strict models (the Lead's review of #104) -----------------------------------------
+
+
+def _module_models() -> list[type[BaseModel]]:
+    return [
+        obj
+        for _, obj in inspect.getmembers(c, inspect.isclass)
+        if issubclass(obj, BaseModel) and obj.__module__ == c.__name__
+    ]
+
+
+def test_no_model_takes_an_unknown_field() -> None:
+    models = _module_models()
+    assert c.ToolMeta in models and c.LegalRefOut in models and c.RefusalData in models
+    for model in models:
+        assert model.model_config.get("extra") == "forbid", model.__name__
+
+
+def _objects(schema: Any) -> list[dict[str, Any]]:
+    """Every object of a JSON Schema that lists properties, nested `$defs` included."""
+    found: list[dict[str, Any]] = []
+    if isinstance(schema, dict):
+        if "properties" in schema:
+            found.append(schema)
+        for value in schema.values():
+            found += _objects(value)
+    elif isinstance(schema, list):
+        for value in schema:
+            found += _objects(value)
+    return found
+
+
+def test_every_schema_object_refuses_an_unknown_field() -> None:
+    schemas = [
+        c.export_json_schemas(),
+        c.ToolResponse.model_json_schema(),
+        c.RefusalData.model_json_schema(),
+    ]
+    objects = _objects(schemas)
+    assert objects
+    for obj in objects:
+        assert obj.get("additionalProperties") is False, sorted(obj["properties"])
+
+
+@pytest.mark.parametrize("model", [c.RuleSummary, c.RuleDetail])
+def test_auto_locks_account_is_required_and_always_false(
+    model: type[BaseModel],
+) -> None:
+    field = model.model_fields["auto_locks_account"]
+    assert field.is_required()
+    assert get_args(field.annotation) == (False,)
+    assert "auto_locks_account" in model.model_json_schema()["required"]
+
+
+def test_every_rule_in_the_list_says_it_locks_nothing() -> None:
+    for item in list_aml_rules()["data"]["rules"]:
+        assert item["auto_locks_account"] is False
+
+
+# ---- the params match the tools -------------------------------------------------------
+
+BUILT: dict[str, Callable[..., dict[str, Any]]] = {
+    "list_aml_rules": list_aml_rules,
+    "get_aml_rule_detail": get_aml_rule_detail,
+    "lookup_banking_term": lookup_banking_term,
 }
 
 
-def assert_registry_conforms(
-    registry: ToolRegistry,
-    *,
-    calls: Mapping[str, dict[str, Any]] = CANONICAL_CALLS,
+@pytest.mark.parametrize("name", sorted(BUILT))
+def test_a_tools_arguments_are_its_params_model(name: str) -> None:
+    params = set(inspect.signature(BUILT[name]).parameters)
+    assert params == set(c.TOOL_MODELS[name][0].model_fields), name
+
+
+@pytest.mark.parametrize(
+    ("name", "kwargs"),
+    [
+        ("list_aml_rules", {"category": 5}),
+        ("list_aml_rules", {"category": ""}),
+        ("list_aml_rules", {"category": None}),
+        ("get_aml_rule_detail", {"rule_id": 5}),
+        ("get_aml_rule_detail", {"rule_id": ""}),
+        ("get_aml_rule_detail", {"rule_id": ["T1"]}),
+        ("lookup_banking_term", {"term": None}),
+        ("lookup_banking_term", {"term": "  "}),
+        ("lookup_banking_term", {"term": ["STR"]}),
+    ],
+)
+def test_a_bad_call_answers_the_error_wrapper(
+    name: str, kwargs: dict[str, Any]
 ) -> None:
-    """Reusable assertion for Person 1's Real Tools and Person 2's Mock Tools."""
-    assert set(registry.keys()) == set(TOOL_DATA_MODELS.keys())
-    for tool_name, kwargs in calls.items():
-        TOOL_PARAM_MODELS[tool_name].model_validate(kwargs)
-        result = registry[tool_name](**kwargs)
-        assert set(result["meta"].keys()) == EXPECTED_META_KEYS, (
-            f"{tool_name}: meta must keep all consistent keys"
-        )
-        validate_tool_output(tool_name, result, expected_status="ok")
-        assert "total_amount_vnd" not in json.dumps(result)
-        assert '"claimed"' not in json.dumps(result)
+    out = BUILT[name](**kwargs)
+    assert out["status"] == "error"
+    c.ToolResponse.model_validate(out)
+    c.RefusalData.model_validate(out["data"])
 
 
-@pytest.fixture(scope="module")
-def mock_registry() -> ToolRegistry:
-    return MOCK_TOOL_REGISTRY
-
-
-def test_pydantic_models_emit_json_schemas() -> None:
-    assert set(TOOL_PARAM_MODELS.keys()) == set(TOOL_DATA_MODELS.keys())
-    assert len(TOOL_DATA_MODELS) == 8
-    for name in TOOL_DATA_MODELS:
-        p_schema = TOOL_PARAM_MODELS[name].model_json_schema()
-        d_schema = TOOL_DATA_MODELS[name].model_json_schema()
-        assert p_schema["type"] == "object"
-        assert d_schema["type"] == "object"
-
-
-def test_contract_validation_rules_decimal_dates_and_frozen() -> None:
-    with pytest.raises(ValidationError):
-        AmlSummaryParams(
-            start_date=date(2022, 9, 10),
-            end_date=date(2022, 9, 7),
-            calendar_mode="file",
-        )
-
-    for bad_amount in ("abc", "-100.00", "1,200.50", ""):
-        with pytest.raises(ValidationError):
-            CurrencyVolumeItem(
-                currency="US Dollar",
-                transaction_count=1,
-                total_amount=bad_amount,
-                usd_estimate_fx_v1="100.00",
-            )
-
-    params = AmlSummaryParams(
-        start_date=date(2022, 9, 8),
-        end_date=date(2022, 9, 8),
-        calendar_mode="file",
-    )
-    with pytest.raises(ValidationError):
-        params.calendar_mode = "business"
-
-
-def test_mock_registry_conforms_to_all_pydantic_contracts(
-    mock_registry: ToolRegistry,
-) -> None:
-    assert_registry_conforms(mock_registry)
-
-
-def test_summary_and_drift_use_unified_alert_rate_and_d049_meta(
-    mock_registry: ToolRegistry,
-) -> None:
-    summary = mock_registry["get_aml_summary"](
-        start_date="2022-09-08", end_date="2022-09-08", calendar_mode="file"
-    )
-    drift = mock_registry["get_aml_drift_and_network_overview"](
-        start_date="2022-09-08", end_date="2022-09-08", calendar_mode="file"
-    )
-    validate_tool_output("get_aml_summary", summary, expected_status="ok")
-    validate_tool_output(
-        "get_aml_drift_and_network_overview", drift, expected_status="ok"
-    )
-
-    # Both tools compute alert_rate_pct = alert_count / txn_count * 100 identically.
-    assert (
-        summary["data"]["alert_rate_pct"]
-        == drift["data"]["drift_days"][0]["alert_rate_pct"]
-    )
-    assert "flagged_txn_rate_pct" in summary["data"]
-    assert summary["meta"]["usd_basis"] == "estimate"
-    assert (
-        isinstance(summary["meta"]["fx_sha256"], str)
-        and len(summary["meta"]["fx_sha256"]) >= 8
-    )
-    assert set(summary["data"]["review_status_breakdown"].keys()) == {
-        "open",
-        "in_review",
-        "decided",
-    }
-
-
-def test_calendar_mode_business_vs_file_is_respected(
-    mock_registry: ToolRegistry,
-) -> None:
-    # In file mode, 2022-09-08 has data; in business mode (shifted by MOCK_OFFSET_DAYS != 0),
-    # 2022-09-08 must return empty while the shifted business date returns ok.
-    res_file = mock_registry["get_aml_summary"](
-        start_date="2022-09-08", end_date="2022-09-08", calendar_mode="file"
-    )
-    validate_tool_output("get_aml_summary", res_file, expected_status="ok")
-
-    res_biz_miss = mock_registry["get_aml_summary"](
-        start_date="2022-09-08", end_date="2022-09-08", calendar_mode="business"
-    )
-    validate_tool_output("get_aml_summary", res_biz_miss, expected_status="empty")
-
-    biz_day = MOCK_BUSINESS_DATES[1]
-    res_biz_hit = mock_registry["get_aml_summary"](
-        start_date=biz_day, end_date=biz_day, calendar_mode="business"
-    )
-    validate_tool_output("get_aml_summary", res_biz_hit, expected_status="ok")
-
-
-def test_trends_velocity_rule_has_no_fabricated_txn_count(
-    mock_registry: ToolRegistry,
-) -> None:
-    res = mock_registry["get_aml_trends"](
-        start_date="2022-09-07",
-        end_date="2022-09-10",
-        group_by="velocity_rule",
-        calendar_mode="file",
-    )
-    validate_tool_output("get_aml_trends", res, expected_status="ok")
-    assert all(pt["flagged_transaction_count"] is None for pt in res["data"]["series"])
-
-
-def test_empty_not_found_and_error_edge_cases(mock_registry: ToolRegistry) -> None:
-    empty = mock_registry["get_aml_summary"](
-        start_date="2099-01-01", end_date="2099-01-02", calendar_mode="file"
-    )
-    validate_tool_output("get_aml_summary", empty, expected_status="empty")
-    assert set(empty["meta"].keys()) == EXPECTED_META_KEYS
-
-    missing_rule = mock_registry["get_aml_rule_detail"](rule_id="UNKNOWN_RULE_999")
-    validate_tool_output(
-        "get_aml_rule_detail", missing_rule, expected_status="not_found"
-    )
-
-    missing_term = mock_registry["lookup_banking_term"](term="quantum_astrology")
-    validate_tool_output(
-        "lookup_banking_term", missing_term, expected_status="not_found"
-    )
-
-    # Enum validation must run before date lookup so bad payment_format always returns error.
-    bad_enum = mock_registry["get_aml_summary"](
-        start_date="2022-09-08",
-        end_date="2022-09-08",
-        calendar_mode="business",
-        payment_format="INVALID_CHANNEL",
-    )
-    validate_tool_output("get_aml_summary", bad_enum, expected_status="error")
-
-    inverted = mock_registry["get_aml_summary"](
-        start_date="2022-09-10", end_date="2022-09-07", calendar_mode="file"
-    )
-    validate_tool_output("get_aml_summary", inverted, expected_status="error")
-
-
-def test_velocity_and_check_error_roles(mock_registry: ToolRegistry) -> None:
-    vel = mock_registry["list_aml_rules"](category="velocity")
-    validate_tool_output("list_aml_rules", vel, expected_status="ok")
-    assert {r["rule_id"] for r in vel["data"]["rules"]} == {
-        "RAPID_FAN_OUT",
-        "RAPID_FAN_IN",
-        "BURST_OUT",
-        "PASS_THROUGH",
-    }
-
-    chk = mock_registry["get_aml_rule_detail"](rule_id="CHECK_ERROR")
-    validate_tool_output("get_aml_rule_detail", chk, expected_status="ok")
-    assert chk["data"]["role"] == "system_flag"
-
-
-def test_json_contract_documents_match_pydantic_models() -> None:
-    tools_doc = json.loads(
-        (CHATBOT_DIR / "tools_contract.json").read_text(encoding="utf-8")
-    )
-    doc_tool_names = {
-        t["llm_tool_definition"]["function"]["name"] for t in tools_doc["tools"]
-    }
-    assert doc_tool_names == set(TOOL_DATA_MODELS.keys())
-    assert '"claimed"' not in json.dumps(tools_doc)
-    assert "total_amount_vnd" not in json.dumps(tools_doc)
-
-    guardrail_doc = json.loads(
-        (CHATBOT_DIR / "guardrail_contract.json").read_text(encoding="utf-8")
-    )
-    assert set(guardrail_doc["categories"]["allowed"]) == ALLOWED_CATEGORIES
-    assert set(guardrail_doc["categories"]["blocked"]) == BLOCKED_CATEGORIES
-    for ex in guardrail_doc["input_guardrail"]["examples"]:
-        InputGuardrailIn.model_validate(ex["input"])
-        InputGuardrailOut.model_validate(ex["output"])
-    for ex in guardrail_doc["output_guardrail"]["examples"]:
-        OutputGuardrailOut.model_validate(ex["output"])
-
-    chat_doc = json.loads(
-        (CHATBOT_DIR / "chat_api_contract.json").read_text(encoding="utf-8")
-    )
-    assert '"claimed"' not in json.dumps(chat_doc)
-    for sample in chat_doc["sample_responses"]:
-        ChatRequest.model_validate(sample["request"])
-        ChatResponse.model_validate(sample["response"])
-    ChatFeedbackRequest.model_validate({"message_id": "m-1", "rating": "up"})
-    ChatFeedbackResponse.model_validate({"saved": True, "message_id": "m-1"})
+def test_a_not_found_answers_the_refusal_model() -> None:
+    for out in (get_aml_rule_detail(rule_id="NOPE"), lookup_banking_term(term="money")):
+        assert out["status"] == "not_found"
+        c.RefusalData.model_validate(out["data"])

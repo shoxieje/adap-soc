@@ -1,7 +1,8 @@
 """Reviewer chat API backed by the Phase 1 synthetic tool registry."""
 
+from collections.abc import Callable
 from datetime import date
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -17,12 +18,24 @@ from app.chatbot.mock_tools import (
     MOCK_FILE_DATES,
     MOCK_TOOL_REGISTRY,
 )
+from app.chatbot.tools_knowledge import (
+    get_aml_rule_detail,
+    list_aml_rules,
+    lookup_banking_term,
+)
 from app.llm import configured_llm
 from app.stores.audit import SqlAuditLog
-from ekyc.contracts.chatbot import CalendarMode, ChatRequest, ChatResponse
+from ekyc.contracts.chatbot import CalendarMode
+from ekyc.contracts.chatbot_api import ChatRequest, ChatResponse
 from ekyc.service.copilot import run_chat
 
 router = APIRouter(tags=["copilot"])
+_TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
+    **MOCK_TOOL_REGISTRY,
+    "list_aml_rules": list_aml_rules,
+    "get_aml_rule_detail": get_aml_rule_detail,
+    "lookup_banking_term": lookup_banking_term,
+}
 _LAST_DAYS: dict[CalendarMode, date] = {
     "business": date.fromisoformat(MOCK_BUSINESS_DATES[-1]),
     "file": date.fromisoformat(MOCK_FILE_DATES[-1]),
@@ -54,7 +67,7 @@ def chat(
             reply, conversation.context = run_chat(
                 body,
                 llm=llm,
-                tools=MOCK_TOOL_REGISTRY,
+                tools=_TOOLS,
                 last_days=_LAST_DAYS,
                 context=conversation.context,
             )

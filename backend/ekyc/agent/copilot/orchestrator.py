@@ -23,13 +23,11 @@ from ekyc.agent.copilot.router import (
     select_tool,
 )
 from ekyc.agent.llm import LLMClient
-from ekyc.contracts.chatbot import (
-    TOOL_PARAM_MODELS,
-    CalendarMode,
+from ekyc.contracts.chatbot import TOOL_MODELS, CalendarMode, ToolResponse
+from ekyc.contracts.chatbot_api import (
     ChatRequest,
     ChatResponse,
     ChatToolCall,
-    ToolResponse,
     validate_tool_output,
 )
 
@@ -39,7 +37,8 @@ _MAX_CALLS = 6
 
 def _dispatch(call: ToolCall, tools: ToolRegistry) -> ToolResponse:
     try:
-        arguments = TOOL_PARAM_MODELS[call.name].model_validate(call.arguments)
+        param_model, _ = TOOL_MODELS[call.name]
+        arguments = param_model.model_validate(call.arguments)
         result = tools[call.name](
             **arguments.model_dump(mode="json", exclude_none=True)
         )
@@ -55,13 +54,17 @@ def _dispatch(call: ToolCall, tools: ToolRegistry) -> ToolResponse:
 
 
 def _spike_date(result: ToolResponse, arguments: dict[str, Any]) -> str | None:
-    changes = [
-        (point["alert_count_delta_pct_vs_prev_day"], point["date"])
-        for point in result.data.get("series", [])
-        if point.get("alert_count_delta_pct_vs_prev_day") is not None
-        and point["alert_count_delta_pct_vs_prev_day"] > 0
-        and arguments["start_date"] <= point["date"] <= arguments["end_date"]
-    ]
+    changes: list[tuple[float, str]] = []
+    for point in result.data.get("series", []):
+        delta = point.get("alert_count_delta_pct_vs_prev_day")
+        if delta is None:
+            delta = point.get("alerts_touching_delta_pct_vs_prev_day")
+        if (
+            delta is not None
+            and delta > 0
+            and arguments["start_date"] <= point["date"] <= arguments["end_date"]
+        ):
+            changes.append((delta, point["date"]))
     return max(changes)[1] if changes else None
 
 

@@ -546,7 +546,7 @@ _AML_RULES_CATALOG: dict[str, dict[str, Any]] = {
         "rule_id": "CHECK_ERROR",
         "name_vi": "Cờ cảnh báo lỗi chấm điểm mô hình #12",
         "category": "policy",
-        "role": "system_flag",
+        "role": "error_flag",
         "threshold_summary": "score is None hoặc không hữu hạn / lỗi tải model (MODEL_MISSING, MODEL_HASH_MISMATCH...)",
         "exact_logic": (
             "Khi mô hình #12 gặp lỗi kỹ thuật (thiếu tệp model.json, sai mã băm SHA-256 được ghim, "
@@ -1255,7 +1255,7 @@ def get_aml_summary(
             "currency": c,
             "transaction_count": v["txns"],
             "total_amount": format(v["exact"], "f"),
-            "usd_estimate_fx_v1": f"{v['usd']:.2f}",
+            "amount_usd_estimate_fx_v1": f"{v['usd']:.2f}",
         }
         for c, v in sorted(currency_acc.items(), key=lambda kv: -kv[1]["usd"])
     ]
@@ -1378,12 +1378,56 @@ def get_aml_trends(
         if group_by == "day":
             if rule_id is not None:
                 v = row["velocity_hits"][rule_id]
-                a_cnt, t_cnt, usd = v["alerts"], None, v["usd"]
+                a_cnt = v["alerts"]
                 dim = rule_id
+                prev = prev_by_dim.get(dim)
+                delta_pct = (
+                    round(((a_cnt - prev) / prev) * 100.0, 2)
+                    if prev and prev > 0
+                    else None
+                )
+                prev_by_dim[dim] = a_cnt
+                day_totals_for_summary.append((shown_d, a_cnt, Decimal("0.00")))
+                series.append(
+                    {
+                        "date": shown_d,
+                        "dimension_value": dim,
+                        "txn_count_monitored": monitored,
+                        "alert_count": a_cnt,
+                        "alert_rate_pct": round((a_cnt / monitored) * 100.0, 4),
+                        "avg_score": v["avg_score"],
+                        "score_psi": row["score_psi"],
+                        "drift_flagged": row["drift_flagged"],
+                        "alert_count_delta_pct_vs_prev_day": delta_pct,
+                    }
+                )
             elif payment_format is not None:
                 v = row["by_format"][payment_format]
                 a_cnt, t_cnt, usd = v["alerts"], v["txns"], v["usd"]
                 dim = payment_format
+                prev = prev_by_dim.get(dim)
+                delta_pct = (
+                    round(((a_cnt - prev) / prev) * 100.0, 2)
+                    if prev and prev > 0
+                    else None
+                )
+                prev_by_dim[dim] = a_cnt
+                day_totals_for_summary.append((shown_d, a_cnt, usd))
+                series.append(
+                    {
+                        "date": shown_d,
+                        "dimension_value": dim,
+                        "txn_count_monitored": monitored,
+                        "alerts_touching_count": a_cnt,
+                        "flagged_transaction_count": t_cnt,
+                        "total_amount_paid": None,
+                        "flagged_volume_usd_estimate_fx_v1": f"{usd:.2f}",
+                        "avg_score": row["avg_score"],
+                        "score_psi": row["score_psi"],
+                        "drift_flagged": row["drift_flagged"],
+                        "alerts_touching_delta_pct_vs_prev_day": delta_pct,
+                    }
+                )
             else:
                 a_cnt = row["total_alerts"]
                 t_cnt = row["flagged_transaction_count"]
@@ -1391,32 +1435,30 @@ def get_aml_trends(
                     (x["usd"] for x in row["by_format"].values()), Decimal("0.00")
                 )
                 dim = "ALL"
-            prev = prev_by_dim.get(dim)
-            delta_pct = (
-                round(((a_cnt - prev) / prev) * 100.0, 2) if prev and prev > 0 else None
-            )
-            prev_by_dim[dim] = a_cnt
-            day_totals_for_summary.append((shown_d, a_cnt, usd))
-            series.append(
-                {
-                    "date": shown_d,
-                    "dimension_value": dim,
-                    "txn_count_monitored": monitored,
-                    "alert_count": a_cnt,
-                    "flagged_transaction_count": t_cnt,
-                    "flagged_volume_usd_estimate_fx_v1": f"{usd:.2f}",
-                    "alert_rate_pct": round((a_cnt / monitored) * 100.0, 4),
-                    "flagged_txn_rate_pct": (
-                        round((t_cnt / monitored) * 100.0, 4)
-                        if t_cnt is not None
-                        else None
-                    ),
-                    "avg_score": row["avg_score"],
-                    "score_psi": row["score_psi"],
-                    "drift_flagged": row["drift_flagged"],
-                    "alert_count_delta_pct_vs_prev_day": delta_pct,
-                }
-            )
+                prev = prev_by_dim.get(dim)
+                delta_pct = (
+                    round(((a_cnt - prev) / prev) * 100.0, 2)
+                    if prev and prev > 0
+                    else None
+                )
+                prev_by_dim[dim] = a_cnt
+                day_totals_for_summary.append((shown_d, a_cnt, usd))
+                series.append(
+                    {
+                        "date": shown_d,
+                        "dimension_value": dim,
+                        "txn_count_monitored": monitored,
+                        "alert_count": a_cnt,
+                        "flagged_transaction_count": t_cnt,
+                        "alert_rate_pct": round((a_cnt / monitored) * 100.0, 4),
+                        "flagged_txn_rate_pct": round((t_cnt / monitored) * 100.0, 4),
+                        "flagged_volume_usd_estimate_fx_v1": f"{usd:.2f}",
+                        "avg_score": row["avg_score"],
+                        "score_psi": row["score_psi"],
+                        "drift_flagged": row["drift_flagged"],
+                        "alert_count_delta_pct_vs_prev_day": delta_pct,
+                    }
+                )
         elif group_by == "payment_format":
             day_a, day_u = 0, Decimal("0.00")
             for fmt, v in row["by_format"].items():
@@ -1438,22 +1480,19 @@ def get_aml_trends(
                         "date": shown_d,
                         "dimension_value": fmt,
                         "txn_count_monitored": monitored,
-                        "alert_count": v["alerts"],
+                        "alerts_touching_count": v["alerts"],
                         "flagged_transaction_count": v["txns"],
+                        "total_amount_paid": None,
                         "flagged_volume_usd_estimate_fx_v1": f"{v['usd']:.2f}",
-                        "alert_rate_pct": round((v["alerts"] / monitored) * 100.0, 4),
-                        "flagged_txn_rate_pct": round(
-                            (v["txns"] / monitored) * 100.0, 4
-                        ),
                         "avg_score": row["avg_score"],
                         "score_psi": row["score_psi"],
                         "drift_flagged": row["drift_flagged"],
-                        "alert_count_delta_pct_vs_prev_day": delta_pct,
+                        "alerts_touching_delta_pct_vs_prev_day": delta_pct,
                     }
                 )
             day_totals_for_summary.append((shown_d, day_a, day_u))
         elif group_by == "velocity_rule":
-            day_a, day_u = 0, Decimal("0.00")
+            day_a = 0
             for r_id, v in row["velocity_hits"].items():
                 if rule_id is not None and r_id != rule_id:
                     continue
@@ -1465,7 +1504,6 @@ def get_aml_trends(
                 )
                 prev_by_dim[r_id] = v["alerts"]
                 day_a += v["alerts"]
-                day_u += v["usd"]
                 # Velocity rule hits are stored at alert level only (rules.py:88-91), never per txn.
                 series.append(
                     {
@@ -1473,17 +1511,14 @@ def get_aml_trends(
                         "dimension_value": r_id,
                         "txn_count_monitored": monitored,
                         "alert_count": v["alerts"],
-                        "flagged_transaction_count": None,
-                        "flagged_volume_usd_estimate_fx_v1": f"{v['usd']:.2f}",
                         "alert_rate_pct": round((v["alerts"] / monitored) * 100.0, 4),
-                        "flagged_txn_rate_pct": None,
                         "avg_score": v["avg_score"],
                         "score_psi": row["score_psi"],
                         "drift_flagged": row["drift_flagged"],
                         "alert_count_delta_pct_vs_prev_day": delta_pct,
                     }
                 )
-            day_totals_for_summary.append((shown_d, day_a, day_u))
+            day_totals_for_summary.append((shown_d, day_a, Decimal("0.00")))
         else:  # currency
             day_a, day_u = 0, Decimal("0.00")
             for cur, v in row["by_currency"].items():
@@ -1502,17 +1537,14 @@ def get_aml_trends(
                         "date": shown_d,
                         "dimension_value": cur,
                         "txn_count_monitored": monitored,
-                        "alert_count": a_cnt,
+                        "alerts_touching_count": a_cnt,
                         "flagged_transaction_count": v["txns"],
+                        "total_amount_paid": format(v["exact"], "f"),
                         "flagged_volume_usd_estimate_fx_v1": f"{v['usd']:.2f}",
-                        "alert_rate_pct": round((a_cnt / monitored) * 100.0, 4),
-                        "flagged_txn_rate_pct": round(
-                            (v["txns"] / monitored) * 100.0, 4
-                        ),
                         "avg_score": row["avg_score"],
                         "score_psi": row["score_psi"],
                         "drift_flagged": row["drift_flagged"],
-                        "alert_count_delta_pct_vs_prev_day": delta_pct,
+                        "alerts_touching_delta_pct_vs_prev_day": delta_pct,
                     }
                 )
             day_totals_for_summary.append((shown_d, day_a, day_u))
@@ -1561,9 +1593,9 @@ def get_aml_trends(
             "period_change_summary": {
                 "first_date": first_d,
                 "last_date": last_d,
-                "alert_count_delta": a_delta,
-                "alert_count_delta_pct": a_delta_pct,
-                "volume_usd_estimate_delta_pct": u_delta_pct,
+                "count_delta": a_delta,
+                "count_delta_pct": a_delta_pct,
+                "volume_delta_pct": u_delta_pct,
                 "trend_direction": direction,
             },
         },
@@ -1635,7 +1667,7 @@ def get_top_flagged_rules(
             "avg_score": round(v["score_sum"] / v["alerts"], 4)
             if v["alerts"]
             else None,
-            "alert_level_volume_usd_estimate_fx_v1": f"{v['usd']:.2f}",
+            "flagged_volume_usd_estimate_fx_v1": f"{v['usd']:.2f}",
         }
         for r_id, v in sorted(agg.items(), key=lambda kv: -kv[1]["alerts"])
     ][:top_k]
@@ -1747,7 +1779,7 @@ def get_channel_and_currency_breakdown(
             {
                 "payment_format": fmt,
                 "label_vi": PAYMENT_FORMATS[fmt],
-                "alert_count": v["alerts"],
+                "alerts_touching_count": v["alerts"],
                 "flagged_transaction_count": v["txns"],
                 "share_of_flagged_txns_pct": (
                     round((v["txns"] / total_txns) * 100.0, 2) if total_txns else 0.0
@@ -1766,8 +1798,8 @@ def get_channel_and_currency_breakdown(
                 "currency": cur,
                 "flagged_transaction_count": v["txns"],
                 "total_amount_paid_exact": format(v["exact"], "f"),
-                "usd_estimate_fx_v1": f"{v['usd']:.2f}",
-                "share_of_usd_estimate_volume_pct": (
+                "amount_usd_estimate_fx_v1": f"{v['usd']:.2f}",
+                "share_of_volume_pct": (
                     round(float(v["usd"] / total_usd) * 100.0, 2)
                     if total_usd > 0
                     else 0.0
@@ -1914,6 +1946,7 @@ def list_aml_rules(
             "category": r["category"],
             "role": r["role"],
             "threshold_summary": r["threshold_summary"],
+            "auto_locks_account": False,
         }
         for r in _AML_RULES_CATALOG.values()
         if category == "all" or r["category"] == category
@@ -1943,8 +1976,8 @@ def get_aml_rule_detail(rule_id: str) -> dict[str, Any]:
         return _wrap(
             "not_found",
             {
-                "requested_rule_id": rule_id,
-                "suggestions": list(_AML_RULES_CATALOG.keys()),
+                "error": f"Không tìm thấy mã quy chuẩn '{rule_id}' trong hệ thống.",
+                "valid_values": list(_AML_RULES_CATALOG.keys()),
             },
             source=source,
             latency_ms=2,
@@ -1978,13 +2011,14 @@ def lookup_banking_term(term: str) -> dict[str, Any]:
         prefix_match = len(needle) >= 4 and any(needle in h for h in haystack)
         if exact_or_token or prefix_match:
             payload = {k: v for k, v in entry.items() if k != "aliases"}
+            payload.setdefault("legal_refs", [])
             return _wrap("ok", payload, source=source, latency_ms=2)
 
     return _wrap(
         "not_found",
         {
-            "requested_term": term,
-            "available_term_ids": list(_BANKING_GLOSSARY.keys()),
+            "error": f"Không tìm thấy thuật ngữ '{term}' trong từ điển nghiệp vụ AML chuẩn hóa.",
+            "valid_values": list(_BANKING_GLOSSARY.keys()),
         },
         source=source,
         latency_ms=2,

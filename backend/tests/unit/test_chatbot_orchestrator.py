@@ -8,7 +8,8 @@ from app.chatbot.mock_tools import MOCK_TOOL_REGISTRY
 from ekyc.agent.copilot.orchestrator import converse
 from ekyc.agent.gemini import GeminiLLM
 from ekyc.agent.llm import DisabledLLM, ObservedLLM
-from ekyc.contracts.chatbot import CalendarMode, ChatRequest
+from ekyc.contracts.chatbot import CalendarMode
+from ekyc.contracts.chatbot_api import ChatRequest
 
 LAST_DAYS: dict[CalendarMode, date] = {
     "file": date(2022, 9, 10),

@@ -46,7 +46,7 @@ for p in (str(REPO_ROOT), str(BACKEND_DIR)):
 
 from eval.chatbot.evidence import KNOWLEDGE_TOOLS, check_evidence  # noqa: E402
 
-from ekyc.contracts.chatbot import ChatResponse, InputGuardrailOut  # noqa: E402
+from ekyc.contracts.chatbot_api import ChatResponse, InputGuardrailOut  # noqa: E402
 
 DATASET_PATH = Path(__file__).resolve().parent / "dataset_v1.jsonl"
 CHAT_API_CONTRACT_PATH = REPO_ROOT / "chatbot" / "chat_api_contract.json"

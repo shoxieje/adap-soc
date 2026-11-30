@@ -10,10 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ekyc.agent.copilot.guardrails import _normalize
 from ekyc.agent.llm import FunctionArguments, LLMClient, LLMUnavailable
-from ekyc.contracts.chatbot import CalendarMode, PaymentFormat, VelocityRuleId
+from ekyc.contracts.chatbot import CalendarMode, PaymentFormat, VelocityRule
 
 RULE_IDS = (
-    *get_args(VelocityRuleId),
+    *get_args(VelocityRule),
     "T1",
     "CHECK_ERROR",
     "PSI_DRIFT_FLAG",
@@ -190,7 +190,7 @@ def plan_tools(
     calls: list[ToolCall] = []
     if trend and (not ranking or _TREND.search(text) or rank_spike_day):
         arguments = {**params}
-        if rule_ids and rule_ids[0] in get_args(VelocityRuleId):
+        if rule_ids and rule_ids[0] in get_args(VelocityRule):
             arguments.update(group_by="velocity_rule", rule_id=rule_ids[0])
         elif re.search(r"\b(?:kenh|payment format)\b", text):
             arguments["group_by"] = "payment_format"

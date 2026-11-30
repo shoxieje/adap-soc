@@ -5,7 +5,7 @@ from html import unescape
 from typing import Literal
 
 from ekyc.agent.copilot.evidence import contains_pii
-from ekyc.contracts.chatbot import (
+from ekyc.contracts.chatbot_api import (
     ChatCitation,
     ChatStructuredTable,
     ChatTableColumn,
