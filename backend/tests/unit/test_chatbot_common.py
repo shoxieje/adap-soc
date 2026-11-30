@@ -8,19 +8,16 @@ import pytest
 from pydantic import ValidationError
 
 from app.chatbot._common import (
-    CALENDAR_MODES,
     ClockSnapshot,
-    DateRange,
     DayWindow,
     ToolInputError,
-    ToolMeta,
-    ToolResponse,
     check_choice,
     parse_iso_date,
     resolve_window,
     to_business_day,
     to_file_day,
 )
+from ekyc.contracts.chatbot import CALENDAR_MODES, DateRange, ToolMeta, ToolResponse
 
 SOURCE = "postgres:alert"
 DAYS = (date(2022, 9, 7), date(2022, 9, 8), date(2022, 9, 9), date(2022, 9, 10))
@@ -66,7 +63,11 @@ def test_wrapper_dumps_status_data_and_meta_only() -> None:
     r = ToolResponse(status="ok", data={"n": 1}, meta=ToolMeta(source=SOURCE))
     out = r.as_dict()
     assert set(out) == {"status", "data", "meta"}
-    assert out["meta"] == {"source": SOURCE, "latency_ms": 0}
+    # every meta key, null when unset (decision 8 of ekyc.contracts.chatbot)
+    assert out["meta"] == dict.fromkeys(ToolMeta.model_fields) | {
+        "source": SOURCE,
+        "latency_ms": 0,
+    }
     assert out["data"] == {"n": 1}
 
 

@@ -10,14 +10,13 @@ from typing import Any
 import pytest
 
 from app.chatbot import glossary_texts as g
-from app.chatbot._common import ToolResponse
 from app.chatbot.tools_knowledge import (
-    GlossaryEntry,
     fold,
     glossary,
     list_aml_rules,
     lookup_banking_term,
 )
+from ekyc.contracts.chatbot import GlossaryEntry, ToolResponse
 
 REPO = Path(__file__).resolve().parents[3]
 CATALOG = [r["rule_id"] for r in list_aml_rules()["data"]["rules"]]

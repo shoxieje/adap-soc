@@ -1,14 +1,8 @@
-"""What every chatbot tool shares: the answer wrapper, the argument checks, the calendar.
+"""What every chatbot tool shares: the argument checks, the calendar, the refusals.
 
-**The wrapper** is the chatbot contract's `response_wrapper_schema`
-(`chatbot/tools_contract.json:65-144` on `origin/chatbot/phase1-contracts` at a0c7ec3), and
-nothing more:
-
-- `status` is `ok | empty | not_found | error` (:75-84);
-- `data` is an object (:85-88);
-- `meta` needs `source` and `latency_ms >= 0` (:91-103) and may carry `run_id` (:104-110),
-  `calendar_mode` (`business | file`, :111-117), `fx_version` (:118-121),
-  `available_date_range` (`start_date`, `end_date`, :122-137) and `note` (:138-140).
+**The wrapper** (`ToolResponse`, `ToolMeta`, `DateRange`) is the shared contract
+`ekyc.contracts.chatbot`, the chatbot contract's `response_wrapper_schema` with the decisions
+fixed on 30/11/2026 (every `meta` key written, null when unset; the US Dollar basis).
 
 An error says what was wrong in `data.error`, and a value outside a fixed list also gives
 `data.valid_values`, as the contract's mock does (`chatbot/mock_tools.py:1063-1083`). A
@@ -30,58 +24,21 @@ import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any, Literal, Self
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import Session
 
 from app.replay import current_run
+from ekyc.contracts.chatbot import (
+    CALENDAR_MODES,
+    CalendarMode,
+    DateRange,
+    ToolMeta,
+    ToolResponse,
+)
 from ekyc.risk.replay.clock import REPLAY_DAYS
 
-Status = Literal["ok", "empty", "not_found", "error"]
-CalendarMode = Literal["business", "file"]
-CALENDAR_MODES: tuple[CalendarMode, ...] = ("business", "file")
-
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")  # ASCII digits only
-
-
-class DateRange(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    start_date: date
-    end_date: date
-
-
-class ToolMeta(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    source: str = Field(min_length=1)  # the table(s) or module the answer was read from
-    latency_ms: int = Field(default=0, ge=0)
-    run_id: str | None = None
-    calendar_mode: CalendarMode | None = None
-    fx_version: str | None = None
-    available_date_range: DateRange | None = None
-    note: str | None = None
-
-
-class ToolResponse(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    status: Status
-    data: dict[str, Any] = Field(default_factory=dict)
-    meta: ToolMeta
-
-    def with_latency(self, ms: int) -> Self:
-        meta = ToolMeta.model_validate({**self.meta.model_dump(), "latency_ms": ms})
-        return self.model_copy(update={"meta": meta})
-
-    def as_dict(self) -> dict[str, Any]:
-        """The JSON the LLM layer gets: dates as ISO text, unset `meta` fields left out."""
-        return {
-            "status": self.status,
-            "data": self.model_dump(mode="json", include={"data"})["data"],
-            "meta": self.meta.model_dump(mode="json", exclude_none=True),
-        }
 
 
 def elapsed_ms(started: float) -> int:

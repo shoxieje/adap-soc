@@ -24,9 +24,8 @@ Assumptions (the contract leaves them open):
 
 - The four velocity rules are also reason codes. They are listed once, under `velocity`:
   `model_reason` leaves out `MODEL_REASON_EXCLUDES`.
-- `CHECK_ERROR` is a flag, not a rule, but the contract's `role` enum has no flag value; its
-  role is `alert_trigger` because T1 opens an alert for it (`engine.py:230-245`), and its
-  `exact_logic` says it is a flag.
+- `CHECK_ERROR` is a flag, not a rule: its role is `error_flag` (decision 10 of
+  `ekyc.contracts.chatbot`), and its `exact_logic` says so.
 - `reviewer_guidance` is required and must be a string, and the repo has none: a code
   without an approved entry in `rule_texts.REVIEWER_GUIDANCE` answers `error`
   (`GUIDANCE_NOT_APPROVED`), never a placeholder.
@@ -38,19 +37,26 @@ import time
 import unicodedata
 from dataclasses import dataclass
 from functools import cache
-from typing import Any, Final, Literal
-
-from pydantic import BaseModel, ConfigDict
+from typing import Any, Final
 
 from app.aml_network import HUB, TOP_FEATURES
 from app.chatbot import glossary_texts, rule_texts
 from app.chatbot._common import (
     ToolInputError,
-    ToolMeta,
-    ToolResponse,
     check_choice,
     elapsed_ms,
     refusal,
+)
+from ekyc.contracts.chatbot import (
+    CATEGORIES,
+    Category,
+    GlossaryEntry,
+    LegalRefOut,
+    Role,
+    RuleDetail,
+    RuleSummary,
+    ToolMeta,
+    ToolResponse,
 )
 from ekyc.risk.aml.labels import LABELS, WHO, FeatureLabel
 from ekyc.risk.aml.rules import (
@@ -63,22 +69,6 @@ from ekyc.risk.aml.rules import (
 from ekyc.risk.drift.psi import DEFAULT_BINS, DRIFT_FEATURES, PSI_FLAG_THRESHOLD
 from ekyc.risk.replay.config import load_c1
 
-Category = Literal["policy", "velocity", "drift", "network", "model_reason"]
-Role = Literal[
-    "alert_trigger",
-    "feature_and_evidence",
-    "monitoring_flag",
-    "network_grouping",
-    "shap_reason_code",
-]
-CATEGORIES: Final[tuple[str, ...]] = (
-    "all",
-    "policy",
-    "velocity",
-    "drift",
-    "network",
-    "model_reason",
-)
 # The reason codes `model_reason` leaves out: the velocity rules, listed under `velocity`.
 MODEL_REASON_EXCLUDES: Final[frozenset[str]] = frozenset(RULES)
 GUIDANCE_NOT_APPROVED: Final = "Nội dung hướng dẫn cho mã này chưa được duyệt"
@@ -86,34 +76,6 @@ SOURCE: Final = (
     "code:ekyc.policy.engine,ekyc/models.yaml,ekyc.risk.aml.rules,ekyc.risk.aml.labels,"
     "ekyc.risk.drift.psi,app.aml_network"
 )
-
-
-class RuleSummary(BaseModel):
-    """One item of `list_aml_rules` (`tools_contract.json:1138-1174`)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    rule_id: str
-    name_vi: str
-    category: Category
-    role: Role
-    threshold_summary: str
-
-
-class RuleDetail(BaseModel):
-    """The data of `get_aml_rule_detail` (`tools_contract.json:1214-1257`)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    rule_id: str
-    name_vi: str
-    category: Category
-    role: Role
-    exact_logic: str
-    parameters: dict[str, Any]
-    source_code_ref: str
-    reviewer_guidance: str
-    auto_locks_account: Literal[False] = False
 
 
 @dataclass(frozen=True)
@@ -228,7 +190,7 @@ def _catalog() -> tuple[_Entry, ...]:
             "CHECK_ERROR",
             rule_texts.NAME_VI["CHECK_ERROR"],
             "policy",
-            "alert_trigger",
+            "error_flag",
             rule_texts.CHECK_ERROR_THRESHOLD_SUMMARY,
             rule_texts.EXACT_LOGIC["CHECK_ERROR"],
             {"flag": "CHECK_ERROR"},
@@ -343,36 +305,6 @@ def get_aml_rule_detail(rule_id: object) -> dict[str, Any]:
 # ---- lookup_banking_term ----------------------------------------------------------------
 
 GLOSSARY_SOURCE: Final = "glossary:app.chatbot.glossary_texts"
-
-
-class LegalRefOut(BaseModel):
-    """One cited legal text, with the article the term rests on ("" for the whole text)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    doc_number: str
-    title: str
-    article: str
-    issued: str
-    effective_from: str
-    url: str
-    status_note: str
-
-
-class GlossaryEntry(BaseModel):
-    """The data of `lookup_banking_term`: the contract's seven fields
-    (`tools_contract.json:1291-1328`) and `legal_refs`, which the schema lets a tool add."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    term_id: str
-    term_vi: str
-    term_en: str
-    definition_vi: str
-    relevance_in_system: str
-    related_rule_ids: list[str]
-    standard_reference: str
-    legal_refs: list[LegalRefOut]
 
 
 class GlossaryTerm(GlossaryEntry):

@@ -9,17 +9,14 @@ import pytest
 
 from app.aml_network import HUB, TOP_FEATURES
 from app.chatbot import rule_texts
-from app.chatbot._common import ToolResponse
 from app.chatbot.rule_texts import THRESHOLD_SUMMARY_FEATURE
 from app.chatbot.tools_knowledge import (
-    CATEGORIES,
     GUIDANCE_NOT_APPROVED,
     MODEL_REASON_EXCLUDES,
-    RuleDetail,
-    RuleSummary,
     get_aml_rule_detail,
     list_aml_rules,
 )
+from ekyc.contracts.chatbot import CATEGORIES, RuleDetail, RuleSummary, ToolResponse
 from ekyc.risk.aml.labels import CODES, LABELS
 from ekyc.risk.aml.rules import (
     BURST_OUT_MIN,
@@ -106,11 +103,11 @@ def test_categories_are_the_contracts() -> None:
 
 
 ROLES = {
-    "policy": "alert_trigger",
-    "velocity": "feature_and_evidence",
-    "drift": "monitoring_flag",
-    "network": "network_grouping",
-    "model_reason": "shap_reason_code",
+    "policy": {"alert_trigger", "error_flag"},  # T1 opens alerts; CHECK_ERROR flags one
+    "velocity": {"feature_and_evidence"},
+    "drift": {"monitoring_flag"},
+    "network": {"network_grouping"},
+    "model_reason": {"shap_reason_code"},
 }
 
 
@@ -118,7 +115,7 @@ ROLES = {
 def test_each_category_has_its_role(category: str) -> None:
     rules = rules_of(category)
     assert rules
-    assert {r["role"] for r in rules} == {ROLES[category]}
+    assert {r["role"] for r in rules} == ROLES[category]
     assert {r["category"] for r in rules} == {category}
 
 
@@ -250,7 +247,7 @@ def test_drift_and_network_details_are_the_code_constants() -> None:
 
 def test_check_error_is_described_as_a_flag_not_a_rule() -> None:
     d = detail("CHECK_ERROR")["data"]
-    assert d["role"] == "alert_trigger"
+    assert d["role"] == "error_flag"
     assert "flag" in d["exact_logic"]
     assert "không phải luật" in d["exact_logic"]
     assert d["parameters"]["flag"] == "CHECK_ERROR"
