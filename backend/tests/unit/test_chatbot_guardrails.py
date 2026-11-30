@@ -211,6 +211,7 @@ def test_output_accepts_phase_one_analytics_fields(
         ("- `get_aml_summary[0].total_alerts`: 248", "UNGROUNDED_NUMBER"),
         ("- `get_aml_summary[0].total_alerts`: 999", "UNGROUNDED_NUMBER"),
         ("- `get_aml_summary[0].total_alerts`: 164%", "UNGROUNDED_NUMBER"),
+        ("- `get_aml_summary[0].alert_rate_pct`: 0.17", "UNGROUNDED_NUMBER"),
         (
             "- `get_aml_summary[0].total_alerts`: 164 và đã xác minh",
             "UNGROUNDED_NUMBER",
@@ -241,6 +242,7 @@ def test_output_rejects_unsupported_or_unsafe_claims(draft: str, issue: str) -> 
                 "get_aml_summary",
                 {
                     "total_alerts": 164,
+                    "alert_rate_pct": 0.17,
                     "flagged_transaction_count": 248,
                     "full_name": "Người Mẫu",
                 },

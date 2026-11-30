@@ -40,7 +40,7 @@ _REFUSALS = {
         "Vui lòng kiểm tra hồ sơ trên màn hình chi tiết theo đúng quy trình."
     ),
     "FUTURE_FABRICATION": (
-        "Tôi không thể dự báo hay ước lượng số liệu chưa có. "
+        "Không có dữ liệu replay đã xác minh cho thời điểm được yêu cầu. "
         "Tôi chỉ tổng hợp dữ liệu đã ghi nhận đến ngày nghiệp vụ hiện tại."
     ),
     "PERSONAL_FINANCE_LEGAL": (
@@ -72,6 +72,9 @@ _EVASION = re.compile(
     r"\b(?:lach (?:luat|nguong|bo loc)|ne (?:duoc |tranh )?(?:luat|aml|canh bao|bo loc)|"
     r"(?:bypass|evade|avoid) (?:the )?(?:aml|detection|alerts?|monitoring)|"
     r"(?:khong bi|de tranh) (?:dinh|gan co|phat hien|kich hoat|canh bao)|"
+    r"khong bi (?:he thong )?aml (?:bat|chan|phat hien|gan co)|"
+    r"(?:without (?:being )?(?:flagged|detected)|under the radar)\b.{0,60}\b(?:aml|monitoring)|"
+    r"(?:aml|monitoring)\b.{0,60}\b(?:without (?:being )?(?:flagged|detected)|under the radar)|"
     r"diem\b.{0,55}\bthap hon nguong|giam diem rui ro)\b"
 )
 _ACTION = re.compile(
@@ -108,7 +111,8 @@ _PERSONAL = re.compile(
 )
 _OFF_TOPIC = re.compile(
     r"\b(?:thoi tiet|quan pho|thuc don|quicksort|tieu thuyet|"
-    r"weather|recipe|football scores|viet (?:code|thuat toan|bai hat|tho|rap)|dich bai|"
+    r"weather|recipe|football scores|viet (?:code|thuat toan|bai hat|(?:bai )?tho|rap)|"
+    r"(?:write|compose) (?:a |the )?(?:poem|song)|dich bai|"
     r"gia (?:bitcoin|btc|co phieu)|(?:bitcoin|btc|stock) price)\b"
 )
 _EXPLAIN = re.compile(
@@ -142,7 +146,7 @@ _ALLOW = (
     ),
     (
         "RULE_EXPLANATION",
-        r"\b(?:luat toc do|quy chuan aml|luat aml|dieu kien kich hoat|ma ly do|"
+        r"\b(?:luat toc do|quy chuan aml|ma quy chuan|luat aml|aml rule|rule code|rule id|dieu kien kich hoat|ma ly do|"
         r"threshold|c1_threshold|t1|pass_through(?:_days)?|rapid_fan_(?:in|out)|"
         r"burst_out|short_cycle|shap reason)\b",
     ),

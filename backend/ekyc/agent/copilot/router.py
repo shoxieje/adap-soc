@@ -43,6 +43,13 @@ _TREND = re.compile(
 _SPIKE = re.compile(r"\b(?:tang dot bien|tang manh nhat|spike|surge)\b")
 _SUMMARY = re.compile(r"\b(?:tom tat|tong hop|summary|summarize)\b")
 _EXPLAIN = re.compile(r"\b(?:giai thich|dinh nghia|la gi|explain|what is|describe)\b")
+_RULE_QUESTION = re.compile(r"\b(?:quy tac|nguong|threshold|rule code|rule id)\b")
+_EXPLICIT_RULE = re.compile(
+    r"\b(?:ma quy chuan(?: aml)?|quy chuan aml|luat aml|aml rule|rule code|rule id)"
+    r"(?:\s*[:#]\s*|\s+)"
+    r"(?!(?:aml|code|id|la|nao|hien|tuong|khong|trong|thuoc|that|means?)\b)"
+    r"([a-z][a-z0-9_-]{1,63})(?![\w-])"
+)
 _RULE_FOLLOWUP = re.compile(
     r"(?:(?:hay )?giai thich (?:luat|ma|quy chuan) (?:do|nay)(?: giup toi)?|"
     r"(?:luat|ma|quy chuan) (?:do|nay) la gi|explain (?:that|this) (?:rule|code)|"
@@ -74,16 +81,40 @@ class ToolPlan:
 class SelectTool(FunctionArguments):
     """Select the index of the next read-only tool call."""
 
-    index: int = Field(ge=0, strict=True)
+    index: int = Field(
+        ge=0, strict=True, description="Zero-based index of an existing option."
+    )
+
+
+_TOOL_DESCRIPTIONS = {
+    "get_aml_summary": "Read alert totals, monitored counts, and reviewer status for the requested dates.",
+    "get_aml_trends": "Read time-series and tool-calculated changes for the requested dates.",
+    "get_top_flagged_rules": "Rank observed velocity rules and SHAP reasons for the requested dates.",
+    "get_channel_and_currency_breakdown": "Break down flagged transactions by payment channel and original currency.",
+    "get_aml_drift_and_network_overview": "Read observed PSI and current replay network clusters.",
+    "list_aml_rules": "List documented rule categories. For an explicit rule code, use rule detail.",
+    "get_aml_rule_detail": "Look up one exact rule code. A missing code yields not_found.",
+    "lookup_banking_term": "Look up an AML term or reviewer workflow in the curated glossary.",
+}
 
 
 def select_tool(llm: LLMClient, category: str, pending: list[ToolCall]) -> ToolCall:
     try:
         choice = llm.structured(
-            prompt_id="copilot_router/v1",
+            prompt_id="copilot_router/v2",
             data={
                 "category": category,
-                "options": [call._asdict() for call in pending],
+                "options": [
+                    {
+                        "name": call.name,
+                        "description": _TOOL_DESCRIPTIONS[call.name],
+                        "arguments": {}
+                        if call.name == "get_aml_rule_detail"
+                        and call.arguments["rule_id"] not in RULE_IDS
+                        else call.arguments,
+                    }
+                    for call in pending
+                ],
             },
             schema=SelectTool,
         )
@@ -144,7 +175,13 @@ def plan_tools(
     rule_ids = [code for code in RULE_IDS if re.search(rf"\b{code.lower()}\b", text)][
         :2
     ]
+    explicit_rule = _EXPLICIT_RULE.search(text)
+    if explicit_rule and explicit_rule[1].upper() not in rule_ids:
+        rule_ids.append(explicit_rule[1].upper())
     explain = bool(_EXPLAIN.search(text))
+    rule_detail = bool(rule_ids) and (
+        explain or _RULE_QUESTION.search(text) or category == "ALLOWED_RULE_EXPLANATION"
+    )
     mentions_rule = bool(re.search(r"\b(?:luat|quy chuan|rules?|ma ly do)\b", text))
     ranking = bool(_RANK.search(text)) and mentions_rule
     rank_spike_day = (
@@ -173,9 +210,13 @@ def plan_tools(
         calls.append(ToolCall("get_aml_summary", summary))
     if category == "ALLOWED_CHANNEL_CURRENCY":
         calls.append(ToolCall("get_channel_and_currency_breakdown", params))
-    if category == "ALLOWED_DRIFT_NETWORK_MONITORING" and not ranking:
+    if (
+        category == "ALLOWED_DRIFT_NETWORK_MONITORING"
+        and not ranking
+        and not rule_detail
+    ):
         calls.append(ToolCall("get_aml_drift_and_network_overview", params))
-    if rule_ids and (explain or category == "ALLOWED_RULE_EXPLANATION"):
+    if rule_detail:
         calls.extend(
             ToolCall("get_aml_rule_detail", {"rule_id": code}) for code in rule_ids
         )

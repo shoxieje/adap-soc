@@ -81,16 +81,14 @@ def converse(
     except ValueError:
         invalid_date = True
         text, calendar, dates = request.query, "business", []
-    guard = input_guardrail(request.query, last_day=last_days[calendar])
+    # Historical file dates can be outside the dataset. The tool reports empty.
+    cutoff = last_days["business"]
+    guard = input_guardrail(request.query, last_day=cutoff)
     if guard["category"] == "BLOCKED_OFF_TOPIC":
-        guard = input_guardrail(text, last_day=last_days[calendar])
+        guard = input_guardrail(text, last_day=cutoff)
 
     message_id = str(uuid4())
-    if (
-        invalid_date
-        or not guard["allowed"]
-        or any(day > last_days[calendar] for day in dates)
-    ):
+    if invalid_date or not guard["allowed"] or any(day > cutoff for day in dates):
         return ChatResponse(
             message_id=message_id,
             status="refused",

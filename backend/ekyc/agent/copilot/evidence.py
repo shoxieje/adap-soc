@@ -134,6 +134,8 @@ class Fact(NamedTuple):
         if self.number is None:
             return False
         if self.percentage:
+            if not quote.endswith("%"):
+                return False
             quote = quote.removesuffix("%").rstrip()
         return number_matches(quote, self.number, ratio=False)
 

@@ -40,5 +40,6 @@ reviewer response. The draft format is a list of such cited facts. This tightens
 Markdown example in the Phase 1 contract, so each number, date and text claim can be checked
 against its own field. Build any response tables or citations from the same verified fields.
 
-The eval suite on `origin/chatbot/eval-suite` accepts
-`ekyc.agent.copilot.guardrails:input_guardrail` as its `--target`.
+The [copilot eval suite](../../../eval/chatbot/) exercises the API and compares returned facts with
+captured tool JSON. The callable target for classification-only checks is
+`ekyc.agent.copilot.guardrails:input_guardrail`.
