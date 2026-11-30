@@ -314,6 +314,16 @@ def test_guidance_is_text(rule_id: str) -> None:
     assert isinstance(text, str) and text.strip()
 
 
+@pytest.mark.parametrize("code", sorted(REASON_CODES))
+def test_reason_code_guidance_does_not_say_which_way_it_moved_the_score(
+    code: str,
+) -> None:
+    # a reason can raise or lower the score (`reasons()`'s `direction`): the text stays neutral
+    text = rule_texts.REVIEWER_GUIDANCE[code].casefold()
+    for word in ("đẩy", "tăng", "giảm"):
+        assert word not in text, (code, word)
+
+
 @pytest.mark.parametrize("rule_id", ALL_IDS)
 def test_guidance_has_no_number(rule_id: str) -> None:
     # thresholds are in `parameters`, read from the code: a typed number would go stale
