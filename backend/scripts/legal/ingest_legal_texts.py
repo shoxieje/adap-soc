@@ -500,7 +500,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         fetched = {s.doc_id: download(s) for s in SOURCES}
         sources_file.write_text(
-            json.dumps(fetched, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            json.dumps(fetched, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+            newline="\n",
         )
     documents, rows = [], []
     for source in SOURCES:
@@ -524,6 +526,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     _say(f"{'ref':<24} {'tiêu đề':<64} {'ký tự':>6} {'hiệu lực':>10}")
     for r in rows:
