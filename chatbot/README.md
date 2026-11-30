@@ -5,6 +5,31 @@
 
 ---
 
+## Chạy API GĐ 3 với dữ liệu mô phỏng
+
+Chạy migration `uv run --directory backend alembic upgrade head` trước khi khởi động API.
+`POST /api/chat` và `POST /api/v1/chat` dùng chung hợp đồng `ChatRequest` và phạm vi
+idempotency. Gửi JWT của reviewer trong `Authorization: Bearer <token>` và giữ nguyên
+`Idempotency-Key` khi thử lại một lượt. Mỗi lượt mới dùng key mới và giữ cùng `session_id`.
+
+```json
+{
+  "session_id": "review-demo",
+  "query": "Cảnh báo AML tăng đột biến khi nào từ 2022-09-07 đến 2022-09-10, rồi giải thích quy chuẩn tương ứng?"
+}
+```
+
+Gửi tiếp `Giải thích luật đó` với cùng `session_id` để kiểm tra memory. PostgreSQL lưu
+mã quy chuẩn và khoảng ngày gần nhất đã có kết quả theo cặp reviewer và phiên.
+Audit dùng hash chain sẵn có của ứng dụng và ghi mã lượt, trạng thái, danh sách tool.
+
+Endpoint cấp tám tool mô phỏng từ `app/chatbot/mock_tools.py`. Các trích dẫn có nguồn
+`mock:`. Các câu hỏi tương đối về ngày dựa trên ngày cuối của bộ replay. Với
+`LLM_PROVIDER=disabled` (mặc định), router chạy theo thứ tự xác định. Chọn
+`LLM_PROVIDER=gemini` và cấp `GEMINI_API_KEY` trong môi trường backend để dùng Function Calling.
+Router gửi danh sách lựa chọn đã đóng kiểu và mã phân loại của 2C. Guardrail kiểm chứng phần
+Markdown với kết quả tool trong lượt hiện tại.
+
 ## 1. Cấu Trúc Thư Mục `chatbot/`
 
 Toàn bộ tài liệu thiết kế, hợp đồng I/O, phân công, bản mock và kiểm thử hợp đồng của hệ thống Chatbot được quản lý tập trung tại `chatbot/`:
@@ -18,7 +43,7 @@ Toàn bộ tài liệu thiết kế, hợp đồng I/O, phân công, bản mock 
 | `tools_contract.json` | JSON Schema (Draft 2020-12) chuẩn LLM Function Calling cho 8 tool (5 tool 2A + 3 tool 2B) | Người 1, Người 2 |
 | `guardrail_contract.json` | Hợp đồng I/O cho `input_guardrail` và `output_guardrail` | Người 2, Người 3 |
 | `chat_api_contract.json` | Hợp đồng `POST /api/chat`, `POST /api/feedback`, bảng `chatbot_audit_logs` & 3 payload mẫu | Người 1, 2, 3 |
-| `backend/tests/fixtures/chatbot_mock_tools.py` | Bản cài đặt mock chạy được cho đủ 8 tool (`ok`, `empty`, `not_found`, `error`) | Người 2 (T+4h–T+8h) |
+| `backend/app/chatbot/mock_tools.py` | Bản cài đặt mock chạy được cho đủ 8 tool (`ok`, `empty`, `not_found`, `error`) | Người 2 (T+4h–T+8h) |
 | `backend/ekyc/contracts/chatbot.py` | **Nguồn sự thật duy nhất (Pydantic v2)** cho wrapper, 8 tool, guardrail & chat API — dùng chung cho Người 1 (`app.chatbot`) và Người 2 (`ekyc.agent.copilot`) không vi phạm S-13 | Người 1, Người 2 |
 | `backend/tests/unit/test_chatbot_contract.py` | Bộ Contract Test bằng **Pydantic** chạy trực tiếp trong `make check` (không cần `jsonschema`, không cần Docker/DB) | Người 1, Người 2 |
 
@@ -185,7 +210,7 @@ sequenceDiagram
 
 ## 6. Cách Chạy Bộ Contract Test (Pydantic — nằm trực tiếp trong `make check`)
 
-Cả bản Mock (`backend/tests/fixtures/chatbot_mock_tools.py`) lẫn các hàm tổng hợp thuần / Tool 2B của Người 1 đều được kiểm chứng bằng **Pydantic** trong `backend/tests/unit/test_chatbot_contract.py` (không cần `jsonschema`, không cần Docker):
+Cả bản Mock (`backend/app/chatbot/mock_tools.py`) lẫn các hàm tổng hợp thuần / Tool 2B của Người 1 đều được kiểm chứng bằng **Pydantic** trong `backend/tests/unit/test_chatbot_contract.py` (không cần `jsonschema`, không cần Docker):
 
 ```bash
 # Chạy unit contract test (nằm trong make check)

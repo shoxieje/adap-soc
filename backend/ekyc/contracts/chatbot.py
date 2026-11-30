@@ -563,7 +563,8 @@ def validate_tool_output(
             f"{tool_name}: expected status={expected_status!r}, got {wrapped.status!r}"
         )
     if wrapped.status == "ok":
-        TOOL_DATA_MODELS[tool_name].model_validate(wrapped.data)
+        data = TOOL_DATA_MODELS[tool_name].model_validate(wrapped.data)
+        return wrapped.model_copy(update={"data": data.model_dump(mode="json")})
     elif wrapped.status == "error":
         ToolErrorData.model_validate(wrapped.data)
     return wrapped

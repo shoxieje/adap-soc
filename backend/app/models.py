@@ -719,6 +719,20 @@ class BankIngestRun(SQLModel, table=True):
     finished_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
 
+class ChatConversation(SQLModel, table=True):
+    """Safe context from the last successful copilot turns of a reviewer session."""
+
+    __tablename__ = "chat_conversation"
+
+    owner_id: uuid.UUID = Field(
+        primary_key=True, foreign_key="user.id", ondelete="CASCADE"
+    )
+    session_id: str = Field(primary_key=True, max_length=64)
+    context: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSONB, nullable=False)
+    )
+
+
 # ---- Traced runs and spans (Langfuse-style local traces) ---------------------------------
 
 

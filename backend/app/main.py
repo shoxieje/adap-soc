@@ -8,6 +8,7 @@ from fastapi.routing import APIRoute
 from starlette.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
+from app.api.routes import chat
 from app.core.config import settings
 from app.live_review import live_hub
 
@@ -46,4 +47,6 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
+if settings.API_V1_STR != "/api":
+    app.include_router(chat.router, prefix="/api", include_in_schema=False)
 app.frontend("/", directory=FRONTEND_DIR)

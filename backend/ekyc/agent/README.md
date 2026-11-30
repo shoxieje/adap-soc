@@ -23,7 +23,7 @@ off (eval-plan S-6).
 
 ## AML reviewer copilot guardrails (Module 2C)
 
-The Phase 1 taxonomy and v1.2.0 JSON envelopes are on `origin/chatbot/phase1-contracts`.
+The Phase 1 taxonomy and v1.2.0 JSON envelopes are in [chatbot/](../../../chatbot/).
 The Phase 3 orchestrator calls `input_guardrail(query, session_id, last_day=...)` before
 dispatch. Supply the replay cutoff in the calendar used by the query. An explicit ISO date
 beyond that cutoff is refused. Refusal categories are checked before allowed topics.
