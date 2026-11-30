@@ -33,6 +33,7 @@ Assumptions (the contract leaves them open):
   `engine.py:234`).
 """
 
+import re
 import time
 import unicodedata
 from dataclasses import dataclass
@@ -52,6 +53,7 @@ from ekyc.contracts.chatbot import (
     Category,
     GlossaryEntry,
     LegalRefOut,
+    RefusalData,
     Role,
     RuleDetail,
     RuleSummary,
@@ -96,6 +98,7 @@ class _Entry:
             parameters=self.parameters,
             source_code_ref=self.source_code_ref,
             reviewer_guidance=guidance,
+            auto_locks_account=False,
         )
 
 
@@ -116,6 +119,7 @@ def _entry(
             category=category,
             role=role,
             threshold_summary=threshold_summary,
+            auto_locks_account=False,
         ),
         exact_logic=exact_logic,
         parameters=parameters,
@@ -391,21 +395,104 @@ def _index() -> dict[str, GlossaryTerm]:
     return index
 
 
+def _code_key(text: str) -> str:
+    """`fold`, with `-`, `_` and spaces alike: "pass-through" is PASS_THROUGH's key."""
+    return " ".join(re.split(r"[-_\s]+", fold(text))).strip()
+
+
+@cache
+def _rule_keys() -> dict[str, list[str]]:
+    """A catalog code's or name's key -> the codes it names, in catalog order."""
+    keys: dict[str, list[str]] = {}
+    for e in _catalog():
+        for name in (e.summary.rule_id, e.summary.name_vi):
+            codes = keys.setdefault(_code_key(name), [])
+            if e.summary.rule_id not in codes:
+                codes.append(e.summary.rule_id)
+    return keys
+
+
+# "Điều 28", "điều 27–33", "Điều 33a" once folded: the article and, for a range, its end
+_ARTICLE = re.compile(r"\bdieu\s+(\d+)([a-z]?)(?:\s*[–-]\s*(\d+)([a-z]?))?\b")
+
+
+def _articles(text: str) -> set[str]:
+    """The articles a folded text names, a range spelled out: "dieu 27–33" is 27 to 33."""
+    found: set[str] = set()
+    for first, letter, last, last_letter in _ARTICLE.findall(text):
+        if last:
+            found.update(str(n) for n in range(int(first), int(last) + 1))
+            found.add(f"{last}{last_letter}")
+        found.add(f"{first}{letter}")
+    return found
+
+
+def _doc_numbers(text: str) -> set[str]:
+    """The `LEGAL_REFS` keys whose number ("27/2025" of "27/2025/TT-NHNN") `text` holds."""
+    return {
+        key
+        for key, ref in glossary_texts.LEGAL_REFS.items()
+        if re.search(
+            rf"(?<!\d){re.escape(fold('/'.join(ref['doc_number'].split('/')[:2])))}(?!\d)",
+            text,
+        )
+    }
+
+
+def _citing_terms(asked: str) -> list[str] | None:
+    """The terms citing the article or the document `asked` names, or None if it names
+    neither (or nothing cites it)."""
+    articles, docs = _articles(asked), _doc_numbers(asked)
+    if not articles and not docs:
+        return None
+    hits = [
+        t.term_id
+        for t in glossary()
+        if any(
+            (not docs or doc in docs)
+            and (not articles or _articles(fold(art)) & articles)
+            for doc, art in _legal_of(t.term_id)
+        )
+    ]
+    return hits or None
+
+
+def _legal_of(term_id: str) -> list[tuple[str, str]]:
+    for t in glossary_texts.LEGAL_TERMS:
+        if t["term_id"] == term_id:
+            return t["legal"]
+    return []
+
+
+def _not_found(term: str) -> ToolResponse:
+    """The `not_found` of a term, with a hint when it is a rule code or name, or an
+    article or a document the glossary cites (exact keys only, never part of a name)."""
+    rules = _rule_keys().get(_code_key(term))
+    data = RefusalData(
+        error=f"Không có thuật ngữ {term.strip()!r} trong từ điển.",
+        valid_values=[t.term_vi for t in glossary()],
+        suggested_tool="get_aml_rule_detail" if rules else None,
+        suggested_rule_ids=rules,
+        suggested_term_ids=_citing_terms(fold(term)),
+    )
+    return ToolResponse(
+        status="not_found",
+        data=data.model_dump(),
+        meta=ToolMeta(source=GLOSSARY_SOURCE),
+    )
+
+
 def lookup_banking_term(term: object) -> dict[str, Any]:
     """A glossary term found by its name or an alias, ignoring case, diacritics and extra
-    spaces; the whole name must match, never a part of it."""
+    spaces; the whole name must match, never a part of it. Not found, it may suggest the
+    rule tool (a rule's code or name) or the terms citing an article or a document."""
     started = time.perf_counter()
     if not isinstance(term, str) or not term.strip():
         answer = refusal("error", "term không được để trống.", source=GLOSSARY_SOURCE)
     else:
         hit = _index().get(fold(term))
         if hit is None:
-            answer = refusal(
-                "not_found",
-                f"Không có thuật ngữ {term.strip()!r} trong từ điển.",
-                source=GLOSSARY_SOURCE,
-                valid_values=[t.term_vi for t in glossary()],
-            )
+            answer = _not_found(term)
         else:
             answer = ToolResponse(
                 status="ok",

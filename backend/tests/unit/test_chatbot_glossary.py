@@ -16,7 +16,7 @@ from app.chatbot.tools_knowledge import (
     list_aml_rules,
     lookup_banking_term,
 )
-from ekyc.contracts.chatbot import GlossaryEntry, ToolResponse
+from ekyc.contracts.chatbot import GlossaryEntry, RefusalData, ToolResponse
 
 REPO = Path(__file__).resolve().parents[3]
 CATALOG = [r["rule_id"] for r in list_aml_rules()["data"]["rules"]]
@@ -300,3 +300,112 @@ def test_a_bare_test_or_validation_is_not_a_term(asked: str) -> None:
 @pytest.mark.parametrize("asked", ["tập test", "Tập validation", "tap test"])
 def test_the_split_sets_are_found_by_their_vietnamese_names(asked: str) -> None:
     assert found(asked) == "tap_chon_nguong_tap_danh_gia"
+
+
+# ---- hints when a term is not found ----------------------------------------------------
+
+
+def _hints(asked: str) -> dict[str, Any]:
+    out = look(asked)
+    assert out["status"] == "not_found", out
+    RefusalData.model_validate(out["data"])
+    data: dict[str, Any] = out["data"]
+    return data
+
+
+@pytest.mark.parametrize(
+    "asked",
+    ["pass-through", "PASS_THROUGH", "pass through", "chuyển tiếp", "Chuyen tiep"],
+)
+def test_a_rule_code_or_name_points_at_the_rule_tool(asked: str) -> None:
+    data = _hints(asked)
+    assert data["suggested_tool"] == "get_aml_rule_detail"
+    assert data["suggested_rule_ids"] == ["PASS_THROUGH"]
+    assert data["suggested_term_ids"] is None
+
+
+def test_a_reason_code_points_at_the_rule_tool() -> None:
+    assert _hints("short_cycle")["suggested_rule_ids"] == ["SHORT_CYCLE"]
+
+
+def _citing(doc: str | None, article: int | None) -> list[str]:
+    """The group B terms whose legal references cite `doc` and article `article`."""
+    out = []
+    for t in g.LEGAL_TERMS:
+        for d, art in t["legal"]:
+            numbers = {
+                n
+                for a, b in re.findall(r"Điều (\d+)(?:–(\d+))?", art)
+                for n in range(int(a), int(b or a) + 1)
+            }
+            if (doc is None or d == doc) and (article is None or article in numbers):
+                out.append(t["term_id"])
+                break
+    return out
+
+
+def test_an_article_points_at_the_terms_that_cite_it() -> None:
+    data = _hints("Điều 28")
+    assert set(data["suggested_term_ids"]) == {
+        "chia_nho_giao_dich",
+        "giao_dich_dang_ngo",
+    }
+    assert data["suggested_term_ids"] == _citing(None, 28)
+    assert data["suggested_tool"] is None and data["suggested_rule_ids"] is None
+
+
+@pytest.mark.parametrize(
+    ("asked", "article"), [("điều 30", 30), ("Dieu 25", 25), ("Điều 7", 7)]
+)
+def test_an_article_inside_a_range_or_a_clause_is_found(
+    asked: str, article: int
+) -> None:
+    assert _hints(asked)["suggested_term_ids"] == _citing(None, article)
+
+
+def test_an_article_with_a_letter_is_found() -> None:
+    assert _hints("Điều 33a")["suggested_term_ids"] == ["giao_dich_dang_ngo"]
+
+
+@pytest.mark.parametrize(
+    ("asked", "doc"),
+    [("27/2025", "TT_27_2025"), ("14/2022", "LPCRT_2022"), ("11/2023", "QD_11_2023")],
+)
+def test_a_document_number_points_at_the_terms_that_cite_it(
+    asked: str, doc: str
+) -> None:
+    assert _hints(asked)["suggested_term_ids"] == _citing(doc, None)
+
+
+def test_an_alias_still_wins_over_a_hint() -> None:
+    assert found("Thông tư 27") == "thong_tu_27_2025"
+
+
+@pytest.mark.parametrize("asked", ["money", "Điều 999", "điều", "2027/2025"])
+def test_an_unknown_term_has_no_hint(asked: str) -> None:
+    data = _hints(asked)
+    assert data["suggested_tool"] is None
+    assert data["suggested_rule_ids"] is None
+    assert data["suggested_term_ids"] is None
+
+
+def test_a_hint_never_matches_part_of_a_name() -> None:
+    # "pass" is part of PASS_THROUGH's code, never a match for it
+    assert _hints("pass")["suggested_rule_ids"] is None
+
+
+# ---- the reviewer's decision buttons ---------------------------------------------------
+
+
+def test_the_decision_buttons_name_their_backend_actions() -> None:
+    e = BY_ID["nut_quyet_dinh_hitl"]
+    assert e.term_en == (
+        "Dismiss / Watch / Lock account (backend actions: approve / request_documents / reject)"
+    )
+    assert "approve, request_documents và reject" in e.relevance_in_system
+    assert "Bỏ qua và Theo dõi đều gỡ hạn chế" in e.relevance_in_system
+
+
+@pytest.mark.parametrize("asked", ["approve", "request_documents", "reject"])
+def test_the_backend_actions_find_the_buttons(asked: str) -> None:
+    assert found(asked) == "nut_quyet_dinh_hitl"

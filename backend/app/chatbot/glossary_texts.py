@@ -293,8 +293,9 @@ GLOSSARY_A_EXTRA: dict[str, tuple[str, str]] = {
         "Các kiểu mẫu có trong dữ liệu IBM HI-Small. Luật vận tốc và đặc trưng đồ thị như RAPID_FAN_IN, RAPID_FAN_OUT, SHORT_CYCLE nhắm vào một số kiểu này.",
     ),
     "nút quyết định HITL (Bỏ qua/Theo dõi/Khoá tài khoản)": (
-        "Dismiss / Watch / Lock account",
-        "Ba nút quyết định trên màn cảnh báo; chỉ thẩm định viên bấm, chatbot và AI không thực hiện thao tác này.",
+        "Dismiss / Watch / Lock account (backend actions: approve / request_documents / reject)",
+        # the restriction rule: `app/bank.py:12-14`, `:135-142`
+        "Ba nút quyết định trên màn cảnh báo, lưu ở backend là approve, request_documents và reject, tương ứng kết luận GREEN, AMBER và RED. Tài khoản bị hạn chế khi còn cảnh báo chưa quyết định hoặc có kết luận RED, nên Bỏ qua và Theo dõi đều gỡ hạn chế. Chỉ thẩm định viên bấm các nút này; chatbot và AI không thực hiện.",
     ),
     "fx_v1": (
         "FX rate table v1",
@@ -497,6 +498,9 @@ REPO_TERMS: list[RepoTerm] = [
             "dismiss",
             "watch",
             "lock",
+            "approve",
+            "request_documents",
+            "reject",
         ],
         "definition_vi": "Ba quyết định của thẩm định viên với một cảnh báo: Bỏ qua (giao dịch bình thường), Theo dõi (chưa chắc, xem tiếp; phải ghi lý do) và Khoá tài khoản (khách không giao dịch được). Ứng dụng lưu chúng thành GREEN, AMBER và RED.",
         "source_ref": "frontend/src/components/Staff/DecisionForm.tsx:19-33; frontend/src/api/real.ts:207-216",

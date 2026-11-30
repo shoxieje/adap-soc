@@ -30,7 +30,9 @@ The decisions, on top of the JSON contract:
 6. `unique_flagged_accounts` counts distinct `account_id`s over the whole range.
 7. The network is not filtered by date: every open alert of the current run.
 8. `meta` always carries every key, null when unset.
-9. An error says why in `data.error`, and a bad choice lists `data.valid_values`.
+9. An error says why in `data.error`, and a bad choice lists `data.valid_values`
+   (`RefusalData`); a glossary `not_found` may also point at the rule tool or at the terms
+   citing the article or document asked for.
 10. `role` has `error_flag`: `CHECK_ERROR` is the flag of an alert #12 could not score.
 """
 
@@ -168,6 +170,27 @@ class ToolResponse(_Model):
             "data": self.model_dump(mode="json", include={"data"})["data"],
             "meta": self.meta.model_dump(mode="json"),
         }
+
+
+class RefusalData(_Model):
+    """The `data` of an `error` or a `not_found` (decision 9). The three hints come only
+    from `lookup_banking_term`; they are null when there is nothing to suggest."""
+
+    error: str = Field(description="Vì sao không có kết quả.")
+    valid_values: list[str] | None = Field(
+        default=None,
+        description="Các giá trị hợp lệ, khi tham số sai hoặc mã không có.",
+    )
+    suggested_tool: Literal["get_aml_rule_detail"] | None = Field(
+        default=None, description="Tool nên gọi thay: thuật ngữ hỏi là một mã luật."
+    )
+    suggested_rule_ids: list[str] | None = Field(
+        default=None, description="Mã luật trùng với thuật ngữ đã chuẩn hoá."
+    )
+    suggested_term_ids: list[str] | None = Field(
+        default=None,
+        description="Thuật ngữ có legal_refs trích đúng điều hoặc văn bản được hỏi.",
+    )
 
 
 # ---- 2A parameters ---------------------------------------------------------------------
@@ -501,6 +524,9 @@ class RuleSummary(_Model):
     category: Category
     role: Role
     threshold_summary: str
+    auto_locks_account: Literal[False] = Field(
+        description="Luôn false: không luật nào tự khoá tài khoản (D-008)."
+    )
 
 
 class ListRulesData(_Model):
@@ -524,7 +550,9 @@ class RuleDetail(_Model):
     parameters: dict[str, Any]
     source_code_ref: str
     reviewer_guidance: str
-    auto_locks_account: Literal[False] = False
+    auto_locks_account: Literal[False] = Field(
+        description="Luôn false: không luật nào tự khoá tài khoản (D-008)."
+    )
 
 
 class LookupTermParams(_Model):

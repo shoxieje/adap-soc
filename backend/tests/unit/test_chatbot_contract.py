@@ -2,8 +2,10 @@
 takes and answers, with the decisions the chatbot lead fixed on top of the JSON contract."""
 
 import ast
+import inspect
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, get_args
 
@@ -291,3 +293,106 @@ def test_lookup_banking_term_answers_the_contract(term_id: str) -> None:
     out = lookup_banking_term(term=term.term_vi)
     c.ToolResponse.model_validate(out)
     c.GlossaryEntry.model_validate(out["data"])
+
+
+# ---- strict models (the Lead's review of #104) -----------------------------------------
+
+
+def _module_models() -> list[type[BaseModel]]:
+    return [
+        obj
+        for _, obj in inspect.getmembers(c, inspect.isclass)
+        if issubclass(obj, BaseModel) and obj.__module__ == c.__name__
+    ]
+
+
+def test_no_model_takes_an_unknown_field() -> None:
+    models = _module_models()
+    assert c.ToolMeta in models and c.LegalRefOut in models and c.RefusalData in models
+    for model in models:
+        assert model.model_config.get("extra") == "forbid", model.__name__
+
+
+def _objects(schema: Any) -> list[dict[str, Any]]:
+    """Every object of a JSON Schema that lists properties, nested `$defs` included."""
+    found: list[dict[str, Any]] = []
+    if isinstance(schema, dict):
+        if "properties" in schema:
+            found.append(schema)
+        for value in schema.values():
+            found += _objects(value)
+    elif isinstance(schema, list):
+        for value in schema:
+            found += _objects(value)
+    return found
+
+
+def test_every_schema_object_refuses_an_unknown_field() -> None:
+    schemas = [
+        c.export_json_schemas(),
+        c.ToolResponse.model_json_schema(),
+        c.RefusalData.model_json_schema(),
+    ]
+    objects = _objects(schemas)
+    assert objects
+    for obj in objects:
+        assert obj.get("additionalProperties") is False, sorted(obj["properties"])
+
+
+@pytest.mark.parametrize("model", [c.RuleSummary, c.RuleDetail])
+def test_auto_locks_account_is_required_and_always_false(
+    model: type[BaseModel],
+) -> None:
+    field = model.model_fields["auto_locks_account"]
+    assert field.is_required()
+    assert get_args(field.annotation) == (False,)
+    assert "auto_locks_account" in model.model_json_schema()["required"]
+
+
+def test_every_rule_in_the_list_says_it_locks_nothing() -> None:
+    for item in list_aml_rules()["data"]["rules"]:
+        assert item["auto_locks_account"] is False
+
+
+# ---- the params match the tools -------------------------------------------------------
+
+BUILT: dict[str, Callable[..., dict[str, Any]]] = {
+    "list_aml_rules": list_aml_rules,
+    "get_aml_rule_detail": get_aml_rule_detail,
+    "lookup_banking_term": lookup_banking_term,
+}
+
+
+@pytest.mark.parametrize("name", sorted(BUILT))
+def test_a_tools_arguments_are_its_params_model(name: str) -> None:
+    params = set(inspect.signature(BUILT[name]).parameters)
+    assert params == set(c.TOOL_MODELS[name][0].model_fields), name
+
+
+@pytest.mark.parametrize(
+    ("name", "kwargs"),
+    [
+        ("list_aml_rules", {"category": 5}),
+        ("list_aml_rules", {"category": ""}),
+        ("list_aml_rules", {"category": None}),
+        ("get_aml_rule_detail", {"rule_id": 5}),
+        ("get_aml_rule_detail", {"rule_id": ""}),
+        ("get_aml_rule_detail", {"rule_id": ["T1"]}),
+        ("lookup_banking_term", {"term": None}),
+        ("lookup_banking_term", {"term": "  "}),
+        ("lookup_banking_term", {"term": ["STR"]}),
+    ],
+)
+def test_a_bad_call_answers_the_error_wrapper(
+    name: str, kwargs: dict[str, Any]
+) -> None:
+    out = BUILT[name](**kwargs)
+    assert out["status"] == "error"
+    c.ToolResponse.model_validate(out)
+    c.RefusalData.model_validate(out["data"])
+
+
+def test_a_not_found_answers_the_refusal_model() -> None:
+    for out in (get_aml_rule_detail(rule_id="NOPE"), lookup_banking_term(term="money")):
+        assert out["status"] == "not_found"
+        c.RefusalData.model_validate(out["data"])
