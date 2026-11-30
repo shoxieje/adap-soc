@@ -43,7 +43,7 @@ Thiết kế tuân thủ tuyệt đối luật tách lớp `S-13` trong `backend
 ```mermaid
 flowchart TB
     subgraph FE["Frontend — Reviewer UI (React 19 + TS)"]
-        UI["CopilotDrawer.tsx<br/>(nhúng trong _layout.tsx, APP='staff')"]
+        UI["MiniChatbot.tsx<br/>(nhúng trong _layout.tsx, APP='staff')"]
         SESS["sessionStorage: aml_copilot_session_id<br/>sendOnce() + Idempotency-Key"]
         UI --> SESS
     end
@@ -94,7 +94,7 @@ flowchart TB
 sequenceDiagram
     autonumber
     actor Reviewer as Chuyên viên thẩm định (Reviewer)
-    participant UI as CopilotDrawer (Frontend)
+    participant UI as MiniChatbot (Frontend)
     participant API as FastAPI (/api/v1/chat)
     participant IG as input_guardrail (2C)
     participant Orch as Orchestrator (GĐ 3)
