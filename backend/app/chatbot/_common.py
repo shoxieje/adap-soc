@@ -16,7 +16,7 @@ nothing of an earlier run. A window with no such day is `empty`, with the days t
 The checks run in a fixed order, so the same bad call always gives the same error: the fixed
 choices first (`calendar_mode`, then the tool's own), then the dates, then the calendar.
 
-Everything here is pure except `snapshot_from_session`, the one read of `business_clock`.
+Everything here is pure except `snapshot_from_session`, a read of `business_clock`.
 """
 
 import re
@@ -28,6 +28,7 @@ from typing import Any, Literal
 
 from sqlmodel import Session
 
+from app.models import BusinessClock
 from app.replay import current_run
 from ekyc.contracts.chatbot import (
     CALENDAR_MODES,
@@ -225,7 +226,12 @@ def resolve_window(
 
 def snapshot_from_session(session: Session) -> ClockSnapshot | None:
     """The current run's clock (`app.replay.current_run`), or None when no run is current."""
-    run = current_run(session)
+    return snapshot_of(current_run(session))
+
+
+def snapshot_of(run: BusinessClock | None) -> ClockSnapshot | None:
+    """`run` as a tool needs it; a tool that also reads `app.bank.seen_for(run)` reads the
+    clock once and passes the same row to both."""
     if run is None:
         return None
     return ClockSnapshot(
