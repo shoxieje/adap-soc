@@ -780,6 +780,69 @@ class LegalArticle(SQLModel, table=True):
     effective_to: date | None = None
 
 
+# ---- The chatbot's audit (`app.chatbot.audit`) -------------------------------------------
+
+
+class ChatbotAuditLog(SQLModel, table=True):
+    """One answered copilot turn and the reviewer's feedback on it, as
+    `chatbot/chat_api_contract.json` `audit_log_schema` fixes it, plus `trace_id` and
+    `pii_redacted` (a text that held personal data is stored as a fixed marker instead)."""
+
+    __tablename__ = "chatbot_audit_logs"
+    __table_args__ = (
+        CheckConstraint("role = 'reviewer'", name="ck_chatbot_audit_logs_role"),
+        CheckConstraint(
+            "response_status IN ('ok', 'empty', 'refused', 'error')",
+            name="ck_chatbot_audit_logs_response_status",
+        ),
+        CheckConstraint(
+            "feedback_rating IN ('up', 'down')",
+            name="ck_chatbot_audit_logs_feedback_rating",
+        ),
+    )
+
+    message_id: str = Field(primary_key=True, max_length=64)
+    session_id: str = Field(max_length=64, index=True)
+    reviewer_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL", index=True
+    )
+    role: str = Field(
+        default="reviewer",
+        max_length=16,
+        sa_column_kwargs={"server_default": text("'reviewer'")},
+    )
+    query: str = Field(sa_column=Column(Text, nullable=False))
+    guardrail_allowed: bool
+    guardrail_category: str = Field(max_length=64, index=True)
+    response_status: str = Field(max_length=16)
+    tools_called: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    output_guardrail_passed: bool = Field(
+        default=True, sa_column_kwargs={"server_default": text("true")}
+    )
+    output_guardrail_issues: list[Any] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    answer_markdown: str = Field(sa_column=Column(Text, nullable=False))
+    latency_ms: int
+    trace_id: str | None = Field(default=None, max_length=32)
+    pii_redacted: bool = Field(
+        default=False, sa_column_kwargs={"server_default": text("false")}
+    )
+    feedback_rating: str | None = Field(default=None, max_length=8)
+    feedback_comment: str | None = Field(default=None, sa_column=Column(Text))
+    feedback_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"server_default": text("now()")},
+        index=True,
+    )
+
+
 # ---- Traced runs and spans (Langfuse-style local traces) ---------------------------------
 
 
