@@ -25,6 +25,7 @@ from app.models import (
     DecisionRow,
     OnboardingSession,
     ReviewCase,
+    Trace,
     User,
 )
 from app.onboarding_identity import SqlOnboardingIdentity
@@ -238,6 +239,10 @@ def test_r1b_resubmits_new_card_once_and_reuses_the_original_selfie(
     db.expire_all()
     retake_row = db.get(OnboardingSession, case_id)
     assert retake_row is not None and retake_row.id_number_hash is not None
+    retake_trace = db.exec(
+        select(Trace).where(Trace.name == "onboarding.run", Trace.subject_id == case_id)
+    ).one()
+    assert retake_trace.outcome == "retake"
 
     new_captures = _captures(db, settings.EMAIL_TEST_USER)
     path = f"/{case_id}/card"

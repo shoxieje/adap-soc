@@ -20,6 +20,9 @@ router = APIRouter(tags=["traces"])
 SortDir = Literal["asc", "desc"]
 TRACE_SORTS = frozenset({"started_at", "duration_ms", "cost_usd", "tokens"})
 USER_SORTS = frozenset({"cost_usd", "traces", "last_at"})
+# A replay day with a missing model opens one alert per account: cap the tree. The trace's
+# `spans` keeps the full count, so the page can say how many were left out.
+MAX_DETAIL_SPANS = 2000
 
 
 class FacetCount(BaseModel):
@@ -378,11 +381,14 @@ def get_trace(
             status_code=404, detail={"code": "TRACE_NOT_FOUND", "trace_id": trace_id}
         )
     trace, full_name, email = row
-    spans = session.exec(
+    spans_q = (
         select(TraceSpan)
         .where(col(TraceSpan.trace_id) == trace_id)
         .order_by(col(TraceSpan.start_ms).asc(), col(TraceSpan.id).asc())
-    ).all()
+    )
+    if root is None:
+        spans_q = spans_q.limit(MAX_DETAIL_SPANS)
+    spans = session.exec(spans_q).all()
     summary = _to_trace_row(trace, full_name, email)
     if root is not None:
         spans = _subtree(spans, root)
@@ -401,7 +407,7 @@ def get_trace(
                     update={"start_ms": s.start_ms - start}
                     | ({"parent": None} if s.id == root else {})
                 )
-                for s in spans
+                for s in spans[:MAX_DETAIL_SPANS]
             ],
         )
     return TraceDetail(trace=summary, spans=[_to_span(s) for s in spans])

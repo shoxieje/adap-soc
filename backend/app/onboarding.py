@@ -196,8 +196,9 @@ def finish(case_id: str) -> OnboardingSession:
             count_attempts=count_attempts,
             checkpointer=PostgresSaver(conn, serde=onboarding_checkpoint_serializer()),
         )
-        if isinstance(result, Decision):
-            trace_obs.note(outcome=result.outcome)
+        trace_obs.note(
+            outcome=result.outcome if isinstance(result, Decision) else "retake"
+        )
 
     with _open_session() as session:
         s = session.exec(

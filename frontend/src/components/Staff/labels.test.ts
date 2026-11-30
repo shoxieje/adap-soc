@@ -49,6 +49,8 @@ describe("attrLabel and attrValue", () => {
     expect(attrValue("check", "face_match")).toBe("Khớp khuôn mặt")
     expect(attrValue("tool", "window")).toBe("Công cụ: khung thời gian")
     expect(attrValue("outcome", "GREEN")).toBe("Xanh")
+    expect(attrValue("outcome", "retake")).toBe("Chụp lại thẻ")
+    expect(attrValue("outcome", "blocked")).toBe("Bị chặn")
     expect(attrValue("status", "grey")).toBe("Cần xem")
     expect(attrValue("alerts", 3)).toBe("3")
   })

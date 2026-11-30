@@ -4,7 +4,7 @@ import { type ReactNode, useMemo, useState } from "react"
 
 import { getOverview } from "@/api/ekyc"
 import type { Overview as OverviewData } from "@/api/types"
-import { spanLabel } from "@/components/Staff/labels"
+import { OUTCOME_LABEL, spanLabel } from "@/components/Staff/labels"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ms, usd } from "@/lib/format"
@@ -21,6 +21,7 @@ const OUTCOME_META: Record<string, { label: string; color: string }> = {
   GREEN: { label: "Xanh", color: "var(--outcome-green)" },
   AMBER: { label: "Vàng", color: "var(--outcome-amber)" },
   RED: { label: "Đỏ", color: "var(--outcome-red)" },
+  retake: { label: "Chụp lại thẻ", color: "var(--outcome-amber)" },
   error: { label: "Lỗi", color: "var(--outcome-red)" },
 }
 
@@ -342,7 +343,7 @@ function OutcomeDonut({ data }: { data: OverviewData["outcomes"] }) {
                 strokeDashoffset={-offset}
               >
                 <title>
-                  {`${OUTCOME_META[d.outcome]?.label ?? d.outcome}: ${d.count}`}
+                  {`${OUTCOME_META[d.outcome]?.label ?? OUTCOME_LABEL[d.outcome] ?? d.outcome}: ${d.count}`}
                 </title>
               </circle>
             )
@@ -371,7 +372,11 @@ function OutcomeDonut({ data }: { data: OverviewData["outcomes"] }) {
                 opacity: OUTCOME_META[d.outcome] ? 1 : 0.3,
               }}
             />
-            <span>{OUTCOME_META[d.outcome]?.label ?? d.outcome}</span>
+            <span>
+              {OUTCOME_META[d.outcome]?.label ??
+                OUTCOME_LABEL[d.outcome] ??
+                d.outcome}
+            </span>
             <span className="ml-2 tabular-nums text-muted-foreground">
               {d.count.toLocaleString("vi-VN")}
             </span>

@@ -9,7 +9,7 @@ import {
   type Source,
   StaffTable,
 } from "@/components/Data/StaffTable"
-import { spanLabel } from "@/components/Staff/labels"
+import { OUTCOME_LABEL, spanLabel } from "@/components/Staff/labels"
 import { Section } from "@/components/Staff/Section"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cost, dateTime, ms, tokens } from "@/lib/format"
@@ -169,7 +169,11 @@ function UserPanel({ user }: { user: TraceUser }) {
                       {isOutcome(r.outcome) ? (
                         <OutcomeBadge outcome={r.outcome} />
                       ) : (
-                        (r.outcome ?? "–")
+                        <span className="text-muted-foreground">
+                          {r.outcome
+                            ? (OUTCOME_LABEL[r.outcome] ?? r.outcome)
+                            : "–"}
+                        </span>
                       )}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">

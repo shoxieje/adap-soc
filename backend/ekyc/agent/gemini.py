@@ -15,6 +15,37 @@ _PROMPTS = Path(__file__).with_name("prompts")
 _MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
 
+def _opt_int(value: object) -> int | None:
+    """Parse an optional non-boolean integer token count without raising."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    return None
+
+
+def _extract_usage(body: Mapping[str, Any], model: str) -> Usage | None:
+    """Extract token usage from Gemini `usageMetadata` when any token count is present."""
+    meta = body.get("usageMetadata")
+    if not isinstance(meta, Mapping):
+        return None
+    prompt = _opt_int(meta.get("promptTokenCount"))
+    candidates = _opt_int(meta.get("candidatesTokenCount"))
+    thoughts = _opt_int(meta.get("thoughtsTokenCount"))
+    if prompt is None and candidates is None and thoughts is None:
+        return None
+    return Usage(
+        model=model,
+        input_tokens=prompt or 0,
+        output_tokens=(candidates or 0) + (thoughts or 0),
+    )
+
+
 class GeminiLLM:
     def __init__(self, *, model: str, api_key: str, http: httpx.Client) -> None:
         self._model = model
@@ -57,15 +88,8 @@ class GeminiLLM:
             )
             response.raise_for_status()
             body = response.json()
-            meta = body.get("usageMetadata") or {}
-            report_usage(
-                Usage(
-                    model=self._model,
-                    input_tokens=int(meta.get("promptTokenCount", 0)),
-                    output_tokens=int(meta.get("candidatesTokenCount", 0))
-                    + int(meta.get("thoughtsTokenCount", 0)),
-                )
-            )
+            if (usage := _extract_usage(body, self._model)) is not None:
+                report_usage(usage)
             candidate = body["candidates"][0]
             if candidate["finishReason"] != "STOP":
                 raise LLMUnavailable("Gemini did not complete the response")

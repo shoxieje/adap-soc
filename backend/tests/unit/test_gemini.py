@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from ekyc.agent.gemini import GeminiLLM
-from ekyc.agent.llm import LLMInvalidOutput, LLMUnavailable, ObservedLLM
+from ekyc.agent.llm import DisabledLLM, LLMInvalidOutput, LLMUnavailable, ObservedLLM
 from ekyc.agent.onboarding.planner import PLANNER_PROMPT_ID, fallback_plan, plan
 from ekyc.contracts.planner import PlannerAction, PlannerPlan
 from ekyc.service.onboarding import run_onboarding
@@ -222,3 +222,94 @@ def test_tokens_spent_on_an_invalid_answer_are_still_counted(
     assert line["outcome"] == "fallback"
     assert line["gen_ai.usage.input_tokens"] == 10
     assert line["cost_usd"] is None  # an unpriced model is unknown, never free
+
+
+def test_null_usage_fields_do_not_fail_a_valid_answer(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    answer = {"action": "run_check", "target": "ocr", "user_message_key": "k"}
+
+    def fake_gemini(request: httpx.Request) -> httpx.Response:
+        del request
+        body = _response(json.dumps(answer)).json()
+        body["usageMetadata"] = {
+            "promptTokenCount": 40,
+            "candidatesTokenCount": 8,
+            "thoughtsTokenCount": None,
+        }
+        return httpx.Response(200, json=body)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http,
+        caplog.at_level(logging.INFO, logger="ekyc"),
+    ):
+        llm = ObservedLLM(
+            GeminiLLM(model="gemini-3.1-flash-lite", api_key="k", http=http)
+        )
+        assert llm.structured(
+            prompt_id=PLANNER_PROMPT_ID,
+            data={"completed": [], "remaining": ["ocr"]},
+            schema=PlannerAction,
+        ) == PlannerAction.model_validate(answer)
+    (line,) = [json.loads(r.getMessage()) for r in caplog.records]
+    assert line["outcome"] == "ok"
+    assert line["gen_ai.usage.input_tokens"] == 40
+    assert line["gen_ai.usage.output_tokens"] == 8
+
+
+@pytest.mark.parametrize(
+    "usage_metadata",
+    [
+        ...,
+        None,
+        {},
+        {"promptTokenCount": None, "candidatesTokenCount": None},
+        {"trafficType": "ON_DEMAND"},
+        "unexpected",
+    ],
+)
+def test_an_answer_without_usage_records_no_model_or_tokens(
+    caplog: pytest.LogCaptureFixture,
+    usage_metadata: Any,
+) -> None:
+    answer = {"action": "run_check", "target": "ocr", "user_message_key": "k"}
+
+    def fake_gemini(request: httpx.Request) -> httpx.Response:
+        del request
+        body = _response(json.dumps(answer)).json()
+        if usage_metadata is not ...:
+            body["usageMetadata"] = usage_metadata
+        return httpx.Response(200, json=body)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http,
+        caplog.at_level(logging.INFO, logger="ekyc"),
+    ):
+        llm = ObservedLLM(GeminiLLM(model="unpriced-model", api_key="k", http=http))
+        assert llm.structured(
+            prompt_id=PLANNER_PROMPT_ID,
+            data={"completed": [], "remaining": ["ocr"]},
+            schema=PlannerAction,
+        ) == PlannerAction.model_validate(answer)
+    (line,) = [json.loads(r.getMessage()) for r in caplog.records]
+    assert line["outcome"] == "ok"
+    for field in (
+        "gen_ai.request.model",
+        "gen_ai.usage.input_tokens",
+        "gen_ai.usage.output_tokens",
+        "cost_usd",
+    ):
+        assert field not in line
+
+
+def test_a_blocked_input_is_logged_as_blocked_not_as_a_crash(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    llm = ObservedLLM(DisabledLLM())
+    with caplog.at_level(logging.INFO, logger="ekyc"), pytest.raises(LLMUnavailable):
+        llm.structured(
+            prompt_id=PLANNER_PROMPT_ID, data={"full_name": "x"}, schema=PlannerAction
+        )
+    events = [json.loads(r.getMessage())["event"] for r in caplog.records]
+    assert events == ["llm.call"]
+    assert json.loads(caplog.records[0].getMessage())["outcome"] == "blocked"
