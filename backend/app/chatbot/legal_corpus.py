@@ -8,6 +8,7 @@ calls `seed_legal_corpus`: the documents and rows are upserted by key, and a row
 longer has is deleted, so a new corpus file replaces the old one on the next start.
 """
 
+import re
 from datetime import date, datetime
 from functools import cache
 from pathlib import Path
@@ -74,6 +75,16 @@ class LegalCorpus(_Row):
         if orphans:
             raise ValueError(f"rows of no document: {orphans}")
         return self
+
+
+def cited_ref(doc_id: str, cited: str) -> str | None:
+    """The ref of an article as a citation names it (`Điều 28`, `Điều 25 khoản 2`); None
+    for a whole text ("") or a group of articles. Whether the library has it is the
+    caller's to check."""
+    found = re.fullmatch(r"Điều (\d+[a-z]?)(?: khoản (\d+))?", cited.strip())
+    if found is None:
+        return None
+    return f"{doc_id}/D{found[1]}" + (f"/K{found[2]}" if found[2] else "")
 
 
 @cache
