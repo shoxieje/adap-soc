@@ -7,9 +7,10 @@ Run by hand, never at runtime or in `make check`:
 
 It downloads each source from its official URL into `data/legal/raw/` (git-ignored), with
 `sources.json` beside it (url, sha256, retrieved_at); `--offline` reuses those files. It reads
-the text with `pdftotext` (Poppler or xpdf, on PATH), splits the asked articles into article,
-clause (khoản) and point (điểm) rows, and writes `data/manifests/legal-corpus-v1.json`, the
-file `app.chatbot.legal_corpus` seeds the database from. It prints one line per article.
+the text with xpdf's `pdftotext` 4.x (`PDFTOTEXT` or PATH; not Poppler's), splits the asked
+articles into article, clause (khoản) and point (điểm) rows, and writes
+`data/manifests/legal-corpus-v1.json`, the file `app.chatbot.legal_corpus` seeds the database
+from. It prints one line per article.
 
 The checks, each fatal:
 - the document's number, date and effective date are in its text (`evidence`);
@@ -26,6 +27,7 @@ document's and of the footnotes in its own text or its labels.
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -471,9 +473,21 @@ def download(source: Source) -> dict[str, str]:
 
 
 def pdf_text(path: Path) -> str:
-    tool = shutil.which("pdftotext")
+    """The PDF's text by xpdf's `pdftotext` 4.x (`PDFTOTEXT`, else the one on PATH).
+
+    The corpus was read with xpdf 4.00 (Git for Windows ships it). Poppler's `pdftotext`
+    lays the consolidated law's footnotes out elsewhere on the page, so the checks would
+    fail on it: it is refused up front, by its version line."""
+    tool = os.environ.get("PDFTOTEXT") or shutil.which("pdftotext")
     if tool is None:
-        raise IngestError("pdftotext (Poppler or xpdf) is not on PATH")
+        raise IngestError("pdftotext is not on PATH; set PDFTOTEXT to xpdf's")
+    probe = subprocess.run([tool, "-v"], capture_output=True, check=False)
+    version = (probe.stdout + probe.stderr).decode("utf-8", "replace")
+    if "pdftotext version 4." not in version or "Glyph & Cog" not in version:
+        raise IngestError(
+            f"{tool} is not xpdf's pdftotext 4.x ({version.splitlines()[0]!r}); "
+            "set PDFTOTEXT to it"
+        )
     # xpdf's pdftotext on Windows cannot open a path with non-ASCII letters: read a copy
     with tempfile.TemporaryDirectory() as scratch:
         copy = Path(scratch) / "source.pdf"
