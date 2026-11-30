@@ -17,6 +17,7 @@ from sqlalchemy import (
     LargeBinary,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -731,6 +732,52 @@ class ChatConversation(SQLModel, table=True):
     context: dict[str, Any] = Field(
         default_factory=dict, sa_column=Column(JSONB, nullable=False)
     )
+
+
+# ---- Legal texts the copilot cites (`app.chatbot.legal_corpus`) -------------------------
+
+
+class LegalDocument(SQLModel, table=True):
+    """One official legal text, as `scripts/legal/ingest_legal_texts.py` read it from its
+    official URL (`data/manifests/legal-corpus-v1.json`, seeded by `init_db`)."""
+
+    __tablename__ = "legal_document"
+
+    doc_id: str = Field(primary_key=True, max_length=32)  # e.g. LPCRT_2022
+    doc_number: str = Field(max_length=64)  # e.g. 14/2022/QH15
+    title: str = Field(max_length=512)
+    issuer: str = Field(max_length=128)
+    issued: date
+    effective_from: date
+    status_note: str | None = Field(default=None, max_length=1024)
+    amended_by: str | None = Field(default=None, max_length=256)
+    replaced: str | None = Field(default=None, max_length=256)
+    url: str = Field(max_length=1024)
+    source_sha256: str = Field(max_length=64)
+    retrieved_at: datetime = Field(sa_type=DateTime(timezone=True))
+
+
+class LegalArticle(SQLModel, table=True):
+    """One article (Điều), clause (khoản) or point (điểm) of a legal text, word for word.
+    `ref` is ours: `<doc_id>/D<article>[/K<clause>[/P<point>]]`, `đ` written `dd`."""
+
+    __tablename__ = "legal_article"
+
+    ref: str = Field(primary_key=True, max_length=64)
+    doc_id: str = Field(
+        foreign_key="legal_document.doc_id",
+        ondelete="CASCADE",
+        index=True,
+        max_length=32,
+    )
+    article: str = Field(max_length=8)
+    clause: str | None = Field(default=None, max_length=8)
+    point: str | None = Field(default=None, max_length=4)
+    heading: str = Field(max_length=512)
+    text: str = Field(sa_column=Column(Text, nullable=False))
+    version_label: str = Field(max_length=128)
+    effective_from: date
+    effective_to: date | None = None
 
 
 # ---- Traced runs and spans (Langfuse-style local traces) ---------------------------------
