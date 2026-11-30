@@ -13,7 +13,11 @@ import pytest
 from pydantic import BaseModel
 
 from app.chatbot import rule_texts
-from app.chatbot.tools_analytics import get_aml_summary, get_aml_trends
+from app.chatbot.tools_analytics import (
+    get_aml_summary,
+    get_aml_trends,
+    get_top_flagged_rules,
+)
 from app.chatbot.tools_knowledge import (
     get_aml_rule_detail,
     glossary,
@@ -360,6 +364,7 @@ def test_every_rule_in_the_list_says_it_locks_nothing() -> None:
 BUILT: dict[str, Callable[..., dict[str, Any]]] = {
     "get_aml_summary": get_aml_summary,
     "get_aml_trends": get_aml_trends,
+    "get_top_flagged_rules": get_top_flagged_rules,
     "list_aml_rules": list_aml_rules,
     "get_aml_rule_detail": get_aml_rule_detail,
     "lookup_banking_term": lookup_banking_term,

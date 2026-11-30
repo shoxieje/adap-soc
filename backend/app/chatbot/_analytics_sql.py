@@ -33,6 +33,7 @@ from app.models import (
     DriftReportRow,
     ReviewCase,
 )
+from ekyc.contracts.alert import AlertExplanation
 
 
 class AlertFact(NamedTuple):
@@ -152,6 +153,23 @@ def days_stmt(run_id: str, file_days: Sequence[date]) -> Select[Any]:
         )
         .order_by(col(DriftReportRow.window_start))
     )
+
+
+def explanations_stmt(run_id: str, file_days: Sequence[date]) -> Select[Any]:
+    return select(col(AlertRow.alert_id), col(AlertRow.explanation)).where(
+        col(AlertRow.run_id) == run_id,
+        col(AlertRow.window_start).in_(_starts(file_days)),
+    )
+
+
+def read_explanations(
+    session: Session, run_id: str, file_days: Sequence[date]
+) -> dict[str, AlertExplanation | None]:
+    """Each alert's SHAP explanation (`AlertRow.to_explanation`), None when it has none."""
+    return {
+        r[0]: None if r[1] is None else AlertExplanation.model_validate(r[1])
+        for r in session.connection().execute(explanations_stmt(run_id, file_days))
+    }
 
 
 def read_facts(

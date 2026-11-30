@@ -1,9 +1,10 @@
-"""Module 2A analytics tools: `get_aml_summary` and `get_aml_trends`.
+"""Module 2A analytics tools: `get_aml_summary`, `get_aml_trends`, `get_top_flagged_rules`.
 
 Each tool is three steps. `_common.resolve_window` checks the arguments (the fixed choices,
 then the dates) and keeps the replay days the current run has played; `_analytics_sql.read_facts`
-reads the stored rows of those days; a pure function (`summarize`, `trend`) computes every
-number from them. The LLM gets the numbers; it computes none.
+reads the stored rows of those days; a pure function (`summarize`, `trend`, `rank_rules`)
+computes every number from them. The LLM gets the numbers; it computes none. A `top_k` or a
+flag is checked after the choices and the dates, so the same bad call gives the same error.
 
 **The alert set.** One alert is one sending account on one file day (`window.py`), and
 `CHECK_ERROR` alerts are inside every alert count. The filters pick one set of alerts, and every
@@ -30,6 +31,16 @@ So a total is the sum of rounded rows, not a rounded sum. A currency `fx_v1` lac
 `trend_direction` compares the first and last day: within `TREND_STABLE_BAND_PCT` (5 %, the
 contract mock's band, pending sign-off) it is stable; from zero to more is increasing, zero to
 zero stable; one day is `insufficient_points`.
+
+**Top rules.** A velocity rule counts the alerts whose `velocity_rule_hits` has it. One alert
+can hit several rules, so the rules overlap: each share is of every alert in the range, and the
+shares can add up past 100 %. A rule's money is every flagged transaction of its alerts: no
+transaction carries its own rule bit (`rules.py` keeps them per alert). The SHAP reasons are
+`ekyc.risk.aml.reasons.reasons` on each alert's stored explanation, as the alert screen shows
+them (its own `k`): the rules' own reasons are left out (they are the first ranking), and a
+reason counts once per alert, only when it raises the score (`direction = increase`); the
+contract's row has no direction. An alert with no explanation (`CHECK_ERROR`) is skipped and
+`meta.note` says how many. Shares of both rankings are of every alert in the range.
 """
 
 import time
@@ -44,19 +55,31 @@ from typing import Any, Final, cast, get_args
 from sqlmodel import Session
 
 from app.bank import seen_for
-from app.chatbot._analytics_sql import AlertFact, DayFact, Facts, TxnFact, read_facts
+from app.chatbot._analytics_sql import (
+    AlertFact,
+    DayFact,
+    Facts,
+    TxnFact,
+    read_explanations,
+    read_facts,
+)
 from app.chatbot._common import (
     DayWindow,
+    ToolInputError,
     elapsed_ms,
     parse_iso_date,
     refusal,
     resolve_window,
     snapshot_of,
 )
+from app.chatbot.tools_knowledge import list_aml_rules
 from app.models import BusinessClock
 from app.replay import current_run
+from ekyc.contracts.alert import AlertExplanation
 from ekyc.contracts.chatbot import (
     SHARE_DECIMALS,
+    TOP_K_RULES_DEFAULT,
+    TOP_K_RULES_MAX,
     TREND_STABLE_BAND_PCT,
     CurrencyVolume,
     DateRange,
@@ -64,15 +87,18 @@ from ekyc.contracts.chatbot import (
     GroupTrendPoint,
     PaymentFormat,
     PeriodChange,
+    ReasonRanking,
     ReviewerOutcomeBreakdown,
     ReviewStatusBreakdown,
     ReviewStatusFilter,
     RiskScoreStats,
+    RuleRanking,
     RuleTrendPoint,
     SummaryData,
     SummaryDateRange,
     ToolMeta,
     ToolResponse,
+    TopRulesData,
     TrendDirection,
     TrendGroupBy,
     TrendsData,
@@ -81,12 +107,17 @@ from ekyc.contracts.chatbot import (
     flagged_txn_rate_pct,
 )
 from ekyc.risk.aml.fx import cached_fx, fx_sha256, to_usd
+from ekyc.risk.aml.labels import LABELS
+from ekyc.risk.aml.reasons import UnknownFeature, reasons
 from ekyc.risk.replay.config import load_c1
 
 SUMMARY_SOURCE: Final = (
     "postgres:business_clock,alert,review_case,decision,drift_report,bank_transaction"
 )
 TRENDS_SOURCE: Final = "postgres:business_clock,alert,drift_report,bank_transaction"
+TOP_RULES_SOURCE: Final = (
+    "postgres:business_clock,alert,bank_transaction; ekyc.risk.aml.reasons"
+)
 FX_VERSION: Final = "fx_v1"
 
 PAYMENT_FORMATS: Final = get_args(PaymentFormat)
@@ -619,6 +650,198 @@ def get_aml_trends(
             group_by=cast(TrendGroupBy, group_by),  # one of GROUP_BYS, checked
             rule_id=_opt(rule_id),
             payment_format=_opt(payment_format),
+            fx=cached_fx(),
+            fx_hash=_fx_hash(),
+        )
+    return answer.with_latency(elapsed_ms(started)).as_dict()
+
+
+# ---- arguments a choice list does not cover ---------------------------------------------
+
+
+def _top_k(value: object, *, high: int) -> int:
+    """`value` when it is a whole number in `[1, high]` (a bool is not a number here)."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= high:
+        raise ToolInputError(f"top_k phải là số nguyên từ 1 đến {high}: {value!r}.")
+    return value
+
+
+def _flag(value: object, *, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ToolInputError(f"{name} phải là true hoặc false: {value!r}.")
+    return value
+
+
+def _share(part: int | Decimal, whole: int | Decimal) -> float:
+    """part / whole × 100 to `SHARE_DECIMALS`; 0.0 over nothing."""
+    if whole == 0:
+        return 0.0
+    return round(float(Decimal(part) / Decimal(whole) * 100), SHARE_DECIMALS)
+
+
+def _checked_window(
+    window: DayWindow | ToolResponse, check: Callable[[], object], source: str
+) -> DayWindow | ToolResponse:
+    """`window`, unless a choice or a date was wrong (that error comes first) or `check`
+    raises on an argument `resolve_window` does not see (then that error)."""
+    if isinstance(window, ToolResponse) and window.status == "error":
+        return window
+    try:
+        check()
+    except ToolInputError as bad:
+        return bad.response(source)
+    return window
+
+
+# ---- get_top_flagged_rules --------------------------------------------------------------
+
+
+@cache
+def _reason_names() -> dict[str, str]:
+    """A reason code's name as the rule catalog (`list_aml_rules`) gives it."""
+    rules = list_aml_rules("model_reason")["data"]["rules"]
+    return {r["rule_id"]: r["name_vi"] for r in rules}
+
+
+def rank_rules(
+    window: DayWindow,
+    facts: Facts,
+    explanations: Mapping[str, AlertExplanation | None] | None,
+    *,
+    top_k: int,
+    fx: Mapping[str, Decimal],
+    fx_hash: str,
+) -> ToolResponse:
+    """`get_top_flagged_rules`'s answer; `explanations` None leaves the SHAP reasons out."""
+    alerts = facts.alerts
+    by_alert = _by_alert(facts.txns)
+    rules: list[tuple[int, int, RuleRanking]] = []
+    try:
+        for order, rule in enumerate(VELOCITY_RULES):
+            hit = [a for a in alerts if rule in a.rule_hits]
+            if not hit:
+                continue
+            usd = _usd((r for a in hit for r in by_alert[a.alert_id]), fx)
+            rules.append(
+                (
+                    -len(hit),
+                    order,
+                    RuleRanking(
+                        rule_id=rule,
+                        label_vi=LABELS[rule].label,
+                        alert_count=len(hit),
+                        share_of_alerts_pct=_share(len(hit), len(alerts)),
+                        avg_score=_avg(a.score for a in hit),
+                        flagged_volume_usd_estimate_fx_v1=format(usd, "f"),
+                    ),
+                )
+            )
+    except UnpricedCurrencyError as unpriced:
+        return unpriced.response(TOP_RULES_SOURCE)
+    rules.sort(key=lambda r: r[:2])
+
+    ranked: list[ReasonRanking] = []
+    note = None
+    if explanations is not None:
+        try:
+            ranked, skipped, errors = _rank_reasons(alerts, explanations)
+        except UnknownFeature as unknown:
+            return refusal(
+                "error",
+                f"Giải thích SHAP có cột chưa có nhãn: {unknown}",
+                source=TOP_RULES_SOURCE,
+            )
+        if skipped:
+            note = (
+                f"Bỏ qua {skipped} cảnh báo không có giải thích SHAP "
+                f"(CHECK_ERROR: {errors}) khi xếp hạng lý do."
+            )
+    data = TopRulesData(
+        total_alerts_analyzed=len(alerts),
+        velocity_rules_ranking=[r for *_, r in rules[:top_k]],
+        shap_reasons_ranking=ranked[:top_k],
+    )
+    meta = window.meta(TOP_RULES_SOURCE, note=note)
+    return ToolResponse(
+        status="ok", data=data.model_dump(mode="json"), meta=_fx_meta(meta, fx_hash)
+    )
+
+
+def _rank_reasons(
+    alerts: Sequence[AlertFact],
+    explanations: Mapping[str, AlertExplanation | None],
+) -> tuple[list[ReasonRanking], int, int]:
+    """The reasons that raised the score, most alerts first; and the alerts skipped, of
+    which `CHECK_ERROR`. Raises `UnknownFeature` on a column with no label."""
+    shaps: dict[str, list[float]] = defaultdict(list)
+    groups: dict[str, str] = {}
+    skipped = errors = 0
+    for a in alerts:
+        explanation = explanations.get(a.alert_id)
+        if explanation is None:
+            skipped += 1
+            errors += a.flag == "CHECK_ERROR"
+            continue
+        counted: set[str] = set()
+        for r in reasons(explanation, velocity_rule_hits=a.rule_hits):
+            if r.is_rule or r.direction != "increase" or r.reason_code in counted:
+                continue
+            counted.add(r.reason_code)
+            shaps[r.reason_code].append(r.shap or 0.0)
+            groups.setdefault(r.reason_code, LABELS[r.features[0]].group)
+    names = _reason_names()
+    rows = [
+        ReasonRanking(
+            reason_code=code,
+            group=groups[code],
+            label_vi=names[code],
+            alert_count=len(values),
+            share_of_alerts_pct=_share(len(values), len(alerts)),
+            avg_positive_shap=round(fmean(values), 6),
+        )
+        for code, values in shaps.items()
+    ]
+    rows.sort(key=lambda r: (-r.alert_count, -r.avg_positive_shap, r.reason_code))
+    return rows, skipped, errors
+
+
+def get_top_flagged_rules(
+    session: Session,
+    start_date: object,
+    end_date: object,
+    calendar_mode: object = "business",
+    include_shap_reasons: object = True,
+    top_k: object = TOP_K_RULES_DEFAULT,
+) -> dict[str, Any]:
+    """The velocity rules and the SHAP reasons behind the alerts of the played days (2A)."""
+    started = time.perf_counter()
+    run = current_run(session)
+    window = _checked_window(
+        resolve_window(
+            snapshot_of(run),
+            start_date,
+            end_date,
+            calendar_mode=calendar_mode,
+            source=TOP_RULES_SOURCE,
+        ),
+        lambda: (
+            _top_k(top_k, high=TOP_K_RULES_MAX),
+            _flag(include_shap_reasons, name="include_shap_reasons"),
+        ),
+        TOP_RULES_SOURCE,
+    )
+    if isinstance(window, ToolResponse):
+        answer = window
+    else:
+        answer = rank_rules(
+            window,
+            _read(session, window, run),
+            (
+                read_explanations(session, window.clock.run_id, window.file_days)
+                if include_shap_reasons
+                else None
+            ),
+            top_k=cast(int, top_k),  # checked by _top_k
             fx=cached_fx(),
             fx_hash=_fx_hash(),
         )
