@@ -6,7 +6,10 @@ The words of the chatbot's banking glossary (`lookup_banking_term`), and nothing
 
 - **Group A** (`REPO_TERMS`): terms the repo already defines, rewritten short from their
   source (`source_ref`, file:line), with nothing added. Each takes its English name and its
-  "relevance in the app" from one line of `GLOSSARY_A_EXTRA`.
+  "relevance in the app" from one line of `GLOSSARY_A_EXTRA`. One exception, the four
+  laundering patterns, which the repo only names: định nghĩa mô tả hình dạng mẫu theo tên
+  kiểu trong dữ liệu IBM (`fan_in`, `fan_out`, `cycle`, `scatter_gather`,
+  experiment-log.md:26), do Người 1 viết, chờ duyệt.
 - **Group B** (`LEGAL_TERMS`, `LEGAL_REFS`, `GLOSSARY_B_EXTRA`): legal and business terms,
   word for word as supplied by the chatbot lead.
 """
@@ -238,7 +241,7 @@ GLOSSARY_A_EXTRA: dict[str, tuple[str, str]] = {
     ),
     "GREEN/AMBER/RED": (
         "GREEN / AMBER / RED",
-        "Kết luận của thẩm định viên với một cảnh báo: Bỏ qua tương ứng GREEN, Theo dõi tương ứng AMBER, Khoá tài khoản tương ứng RED.",
+        "Trong luồng eKYC, đây là kết luận của bộ quy tắc khi duyệt hồ sơ. Ở màn chống rửa tiền, kết luận của thẩm định viên với một cảnh báo cũng dùng ba mức này: Bỏ qua tương ứng GREEN, Theo dõi tương ứng AMBER, Khoá tài khoản tương ứng RED.",
     ),
     "HITL": (
         "Human-in-the-loop",
@@ -284,8 +287,9 @@ GLOSSARY_A_EXTRA: dict[str, tuple[str, str]] = {
         "Evaluation levels L1 / L2 / L3",
         "Các mức đánh giá của dự án; mô hình AML-1 được đánh giá ở mức L1, tức đánh giá riêng từng mô hình hoặc check.",
     ),
+    # no English name of its own: each pattern takes its IBM name (`REPO_TERMS` `term_en`)
     "kiểu rửa tiền (gom, phân tán, chuyển vòng, phân tán rồi gom…)": (
-        "<tên tiếng Anh của kiểu tương ứng trong dữ liệu IBM: fan_in, fan_out, cycle, scatter_gather, gather_scatter, stack, bipartite, random>",
+        "",
         "Các kiểu mẫu có trong dữ liệu IBM HI-Small. Luật vận tốc và đặc trưng đồ thị như RAPID_FAN_IN, RAPID_FAN_OUT, SHORT_CYCLE nhắm vào một số kiểu này.",
     ),
     "nút quyết định HITL (Bỏ qua/Theo dõi/Khoá tài khoản)": (
@@ -401,7 +405,7 @@ REPO_TERMS: list[RepoTerm] = [
     {
         "term_id": "tap_chon_nguong_tap_danh_gia",
         "term": "Tập chọn ngưỡng / tập đánh giá",
-        "aliases": ["Tập chọn ngưỡng", "Tập đánh giá", "validation", "test"],
+        "aliases": ["Tập chọn ngưỡng", "Tập đánh giá", "tập validation", "tập test"],
         "definition_vi": "Ngưỡng chỉ được chọn trên tập chọn ngưỡng (validation); kết quả được báo cáo trên tập đánh giá (test), tập mà không ai dùng để chỉnh.",
         "source_ref": "docs/product/prd.md:313",
         "extra": "tập chọn ngưỡng/tập đánh giá",
@@ -447,7 +451,7 @@ REPO_TERMS: list[RepoTerm] = [
         "term_id": "kieu_gom_tien",
         "term": "Gom tiền",
         "aliases": ["fan_in", "fan-in"],
-        "definition_vi": "Một kiểu rửa tiền trải qua nhiều tài khoản mà mô hình #12 kiểm tra trên dữ liệu IBM AML HI-Small.",
+        "definition_vi": "Nhiều tài khoản cùng chuyển tiền về một tài khoản.",
         "source_ref": _PATTERN_SOURCE,
         "extra": _PATTERNS,
         "related_rule_ids": _PATTERN_RULES,
@@ -457,7 +461,7 @@ REPO_TERMS: list[RepoTerm] = [
         "term_id": "kieu_phan_tan_tien",
         "term": "Phân tán tiền",
         "aliases": ["fan_out", "fan-out"],
-        "definition_vi": "Một kiểu rửa tiền trải qua nhiều tài khoản mà mô hình #12 kiểm tra trên dữ liệu IBM AML HI-Small.",
+        "definition_vi": "Một tài khoản chuyển tiền tới nhiều tài khoản khác.",
         "source_ref": _PATTERN_SOURCE,
         "extra": _PATTERNS,
         "related_rule_ids": _PATTERN_RULES,
@@ -467,7 +471,7 @@ REPO_TERMS: list[RepoTerm] = [
         "term_id": "kieu_chuyen_vong",
         "term": "Chuyển vòng",
         "aliases": ["cycle"],
-        "definition_vi": "Một kiểu rửa tiền trải qua nhiều tài khoản mà mô hình #12 kiểm tra trên dữ liệu IBM AML HI-Small.",
+        "definition_vi": "Tiền đi qua một chuỗi tài khoản rồi quay về tài khoản ban đầu.",
         "source_ref": _PATTERN_SOURCE,
         "extra": _PATTERNS,
         "related_rule_ids": _PATTERN_RULES,
@@ -477,7 +481,7 @@ REPO_TERMS: list[RepoTerm] = [
         "term_id": "kieu_phan_tan_roi_gom",
         "term": "Phân tán rồi gom lại",
         "aliases": ["scatter_gather", "scatter-gather"],
-        "definition_vi": "Một kiểu rửa tiền trải qua nhiều tài khoản mà mô hình #12 kiểm tra trên dữ liệu IBM AML HI-Small.",
+        "definition_vi": "Tiền từ một tài khoản tách ra qua nhiều tài khoản trung gian rồi được gom lại về một tài khoản.",
         "source_ref": _PATTERN_SOURCE,
         "extra": _PATTERNS,
         "related_rule_ids": _PATTERN_RULES,

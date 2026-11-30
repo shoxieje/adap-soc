@@ -263,3 +263,41 @@ def test_a_group_a_term_relates_the_codes_its_relevance_names(term: g.RepoTerm) 
     relevance = g.GLOSSARY_A_EXTRA[term["extra"]][1]
     named = [c for c in CATALOG if re.search(rf"\b{re.escape(c)}\b", relevance)]
     assert sorted(term["related_rule_ids"]) == sorted(named)
+
+
+def test_each_laundering_pattern_has_its_own_definition() -> None:
+    patterns = [t for t in g.REPO_TERMS if "term_en" in t]
+    definitions = [t["definition_vi"] for t in patterns]
+    assert len(set(definitions)) == len(definitions) == 4
+
+
+def _strings(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for k, v in value.items() for s in (*_strings(k), *_strings(v))]
+    if isinstance(value, list | tuple):
+        return [s for v in value for s in _strings(v)]
+    return []
+
+
+def test_no_glossary_text_holds_a_placeholder() -> None:
+    data = (
+        g.LEGAL_REFS,
+        g.LEGAL_TERMS,
+        g.GLOSSARY_B_EXTRA,
+        g.GLOSSARY_A_EXTRA,
+        g.REPO_TERMS,
+    )
+    for text in _strings(data):
+        assert "<" not in text, text
+
+
+@pytest.mark.parametrize("asked", ["test", "validation"])
+def test_a_bare_test_or_validation_is_not_a_term(asked: str) -> None:
+    assert look(asked)["status"] == "not_found"
+
+
+@pytest.mark.parametrize("asked", ["tập test", "Tập validation", "tap test"])
+def test_the_split_sets_are_found_by_their_vietnamese_names(asked: str) -> None:
+    assert found(asked) == "tap_chon_nguong_tap_danh_gia"
