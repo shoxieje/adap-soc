@@ -104,26 +104,29 @@ def _decision(did: str, case_id: str, outcome: str, at: datetime) -> DecisionRow
     )
 
 
-TXNS = (
-    # A1, 7 Sep: 60 rows, US Dollar ACH, 1.005 each, so the cents round per row
-    [_txn(i, _at(D7), "1.005", "US Dollar", "ACH") for i in range(60)]
-    # A2, 7 Sep, the CHECK_ERROR alert: Euro Wire
-    + [
-        _txn(60, _at(D7), "200.50", "Euro", "Wire"),
-        _txn(61, _at(D7), "99.50", "Euro", "Wire"),
-    ]
-    # A3, 8 Sep: Yen ACH and US Dollar Wire, and one row after what the bank has seen
-    + [
-        _txn(62, _at(D8), "15000", "Yen", "ACH"),
-        _txn(63, _at(D8), "70", "US Dollar", "Wire"),
-    ]
-    + [_txn(64, _at(D9, 1), "999999", "US Dollar", "Wire")]
-    # A4, 9 Sep (not played) and the earlier run's alert
-    + [
-        _txn(65, _at(D9), "5", "US Dollar", "ACH"),
-        _txn(66, _at(D7), "7", "US Dollar", "ACH"),
-    ]
-)
+def _txns() -> list[BankTransaction]:
+    """New rows on each call: an ORM object added once stays in the session, and adding it
+    again after the cleanup deleted its row would insert nothing."""
+    return (
+        # A1, 7 Sep: 60 rows, US Dollar ACH, 1.005 each, so the cents round per row
+        [_txn(i, _at(D7), "1.005", "US Dollar", "ACH") for i in range(60)]
+        # A2, 7 Sep, the CHECK_ERROR alert: Euro Wire
+        + [
+            _txn(60, _at(D7), "200.50", "Euro", "Wire"),
+            _txn(61, _at(D7), "99.50", "Euro", "Wire"),
+        ]
+        # A3, 8 Sep: Yen ACH and US Dollar Wire, and one row after what the bank has seen
+        + [
+            _txn(62, _at(D8), "15000", "Yen", "ACH"),
+            _txn(63, _at(D8), "70", "US Dollar", "Wire"),
+        ]
+        + [_txn(64, _at(D9, 1), "999999", "US Dollar", "Wire")]
+        # A4, 9 Sep (not played) and the earlier run's alert
+        + [
+            _txn(65, _at(D9), "5", "US Dollar", "ACH"),
+            _txn(66, _at(D7), "7", "US Dollar", "ACH"),
+        ]
+    )
 
 
 @pytest.fixture
@@ -134,7 +137,7 @@ def seeded(db: Session) -> Generator[None]:
     db.connection().execute(update(BusinessClock).values(is_current=False))
     db.add(BusinessClock(run_id=OLD, offset_days=0, last_day=D9, is_current=False))
     db.add(BusinessClock(run_id=NOW, offset_days=OFFSET, last_day=D8, is_current=True))
-    db.add_all(TXNS)
+    db.add_all(_txns())
     db.add_all(
         [
             _alert(
@@ -210,6 +213,7 @@ def seeded(db: Session) -> Generator[None]:
                 .values(is_current=True)
             )
         db.commit()
+        db.expunge_all()  # the next seed starts from new objects
 
 
 def _ok(out: dict[str, Any]) -> dict[str, Any]:
@@ -260,7 +264,7 @@ def test_the_money_has_every_transaction_and_none_after_what_was_seen(
     assert Decimal(rows["Yen"].total_amount) == Decimal("15000")
     fx = cached_fx()
     usd = sum(
-        (to_usd(t.amount_paid, t.payment_currency, fx) for t in TXNS[:64]),
+        (to_usd(t.amount_paid, t.payment_currency, fx) for t in _txns()[:64]),
         Decimal("0.00"),
     )
     assert Decimal(s.flagged_volume_usd_estimate_fx_v1) == usd
