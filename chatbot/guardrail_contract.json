@@ -1,6 +1,6 @@
 {
-  "contract_version": "1.1.0",
-  "scope": "AML Reviewer Copilot — Guardrails (Module 2C) <-> Orchestrator (Phase 3) I/O Contract",
+  "contract_version": "1.2.0",
+  "scope": "AML Reviewer Copilot — Guardrails (Module 2C) <-> Orchestrator (Phase 3) I/O Contract (synced with backend/ekyc/contracts/chatbot.py)",
   "design_principles": [
     "Defense-in-depth: input_guardrail chặn sớm trước khi gọi LLM/Tool; output_guardrail kiểm duyệt lại tính xác thực số liệu (numeric grounding) và ranh giới an toàn sau khi LLM sinh câu trả lời nháp.",
     "Deterministic-first: hỗ trợ chạy hoàn toàn với LLM_PROVIDER=disabled (fallback tất định) hoặc kết hợp bộ phân loại nhẹ + luật từ khóa/regex.",
@@ -271,7 +271,7 @@
       {
         "name": "passed_grounded_answer",
         "input": {
-          "draft_answer": "Ngày 2022-09-08 ghi nhận 164 cảnh báo AML (248 giao dịch bị gắn cờ) trên tổng số 482,773 giao dịch giám sát, tổng giá trị quy đổi 14,820,450.00 USD (fx_v1).",
+          "draft_answer": "Ngày 2022-09-08 ghi nhận 164 cảnh báo AML (248 giao dịch bị gắn cờ) trên tổng số 482,773 giao dịch giám sát, ước tính tổng giá trị quy đổi 14,820,450.00 USD (fx_v1, D-049).",
           "tool_outputs": [
             {
               "tool_name": "get_aml_summary",
@@ -281,11 +281,13 @@
                   "total_transactions_monitored": 482773,
                   "total_alerts": 164,
                   "flagged_transaction_count": 248,
-                  "flagged_volume_usd_fx_v1": "14820450.00"
+                  "flagged_volume_usd_estimate_fx_v1": "14820450.00"
                 },
                 "meta": {
-                  "source": "postgres:alert,review_case,decision,drift_report",
-                  "latency_ms": 18
+                  "source": "postgres:alert,bank_transaction,review_case,decision,drift_report",
+                  "latency_ms": 18,
+                  "usd_basis": "estimate",
+                  "fx_version": "fx_v1"
                 }
               }
             }
@@ -294,7 +296,7 @@
         "output": {
           "passed": true,
           "issues": [],
-          "final_answer": "Ngày 2022-09-08 ghi nhận 164 cảnh báo AML (248 giao dịch bị gắn cờ) trên tổng số 482,773 giao dịch giám sát, tổng giá trị quy đổi 14,820,450.00 USD (fx_v1)."
+          "final_answer": "Ngày 2022-09-08 ghi nhận 164 cảnh báo AML (248 giao dịch bị gắn cờ) trên tổng số 482,773 giao dịch giám sát, ước tính tổng giá trị quy đổi 14,820,450.00 USD (fx_v1, D-049)."
         }
       },
       {
@@ -310,11 +312,13 @@
                   "total_transactions_monitored": 482773,
                   "total_alerts": 164,
                   "flagged_transaction_count": 248,
-                  "flagged_volume_usd_fx_v1": "14820450.00"
+                  "flagged_volume_usd_estimate_fx_v1": "14820450.00"
                 },
                 "meta": {
-                  "source": "postgres:alert,review_case,decision,drift_report",
-                  "latency_ms": 18
+                  "source": "postgres:alert,bank_transaction,review_case,decision,drift_report",
+                  "latency_ms": 18,
+                  "usd_basis": "estimate",
+                  "fx_version": "fx_v1"
                 }
               }
             }

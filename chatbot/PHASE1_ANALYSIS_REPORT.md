@@ -1,6 +1,6 @@
 # BÁO CÁO PHÂN TÍCH HỆ THỐNG — GIAI ĐOẠN 1: AML REVIEWER COPILOT
 
-> **Phiên bản:** `1.1.0` (đã cập nhật theo phản hồi kỹ thuật của Người 1: bổ sung 2 nhóm guardrail khóa/duyệt & kết luận tội phạm, chuẩn hóa trích dẫn pháp lý TT 27/2025/TT-NHNN & Điều 28 Luật PCRT 2022, bổ sung `jsonschema` contract test)
+> **Phiên bản:** `1.2.0` (đã cập nhật đầy đủ theo báo cáo đối chiếu mã nguồn của Người 1: đổi `claimed` → `in_review`, `reviewer_id` nullable + `ON DELETE SET NULL`, thống nhất `alert_rate_pct` = alert/txn + `flagged_txn_rate_pct`, chuyển contract & test sang Pydantic tại `backend/ekyc/contracts/chatbot.py` & `backend/tests/unit/test_chatbot_contract.py`, tuân thủ D-049 ước tính USD & join `bank_transaction`)
 > **Trạng thái:** Khóa phạm vi & Hợp đồng dữ liệu I/O (Phase 1 — Design & Contracts Only)
 > **Thư mục chuẩn của module Chatbot:** `chatbot/` (tập trung toàn bộ tài liệu kiến trúc, phân công, hợp đồng JSON, mock và contract test).
 > **Ràng buộc kiến trúc áp dụng:** 100% Tool Calling (không RAG/Vector DB/Embedding), không Free Text-to-SQL, không RBAC phức tạp (duy nhất vai trò `reviewer`), Domain-Locking tuyệt đối.
@@ -19,7 +19,7 @@ Qua rà soát trực tiếp mã nguồn tại `backend/pyproject.toml`, `fronten
 | **Agent & LLM Layer** | `langgraph>=1.0.0`, `ekyc.agent.llm.LLMClient` (`DisabledLLM`, `GeminiLLM`, `ObservedLLM`), `ekyc.agent.guardrails` (`numbers.py`, `claims.py`) | Có sẵn kiến trúc **tách lớp cứng (S-13)** qua `import-linter` trong `backend/pyproject.toml`: `ekyc.agent` không được import `app`, `ekyc.risk`, `ekyc.policy`, `ekyc.contracts.decision` — mọi tool chỉ được truyền vào qua callable (Dependency Injection) từ tầng `app/chatbot/`. |
 | **AML Engine** | XGBoost (`aml-1/r04`, 71 features: 1d window + 4 velocity rules + 9 graph + 20 3d multiday) + TreeSHAP + PSI Drift Monitor | Dữ liệu nền: IBM AML HI-Small (`5,078,345` giao dịch, **15 loại tiền tệ gốc — không dùng VND**, 7 kênh thanh toán, tỷ giá đóng băng `fx-v1.json`). |
 | **Frontend** | React `19.3.1` + TypeScript `6.0.3` + Vite `8.3.5` + Bun + TanStack Router/Query/Table + Tailwind CSS v4 + shadcn/ui (`radix-ui`) + Axios | Có sẵn chế độ `MOCK` (`VITE_MOCK_API=1`) trong `frontend/src/api/ekyc.ts` giúp Người 3 dựng UI độc lập bằng payload mock trước khi nối API thật. |
-| **Quality Gates** | `make check` (`ruff`, `mypy --strict`, `ty`, `pytest tests/unit tests/safety`, `lint-imports`, `biome`, `tsc`) + `chatbot/test_tools_contract.py` (`jsonschema`) | Mọi route `POST` mới gắn vào `api_router` bị kiểm tra bởi `tests/safety/test_idempotent_writes.py` (yêu cầu header `Idempotency-Key`). |
+| **Quality Gates** | `make check` (`ruff`, `mypy --strict`, `ty`, `pytest tests/unit tests/safety` gồm `test_chatbot_contract.py`, `lint-imports`, `biome`, `tsc`) | Mọi route `POST` mới gắn vào `api_router` bị kiểm tra bởi `tests/safety/test_idempotent_writes.py` (yêu cầu header `Idempotency-Key`). |
 
 ---
 
@@ -73,7 +73,7 @@ Lưu các dòng giao dịch từ `HI-Small_Trans.csv`. **Lưu ý bắt buộc (`
 
 ### 2.4. Các bảng hỗ trợ liên kết trực tiếp trong 2A
 - **`business_clock` (`BusinessClock`):** `run_id` (PK), `offset_days` (`int`), `last_day` (`date | null`), `is_current` (`bool`).
-- **`review_case` (`ReviewCase`):** `case_id` (PK), `kind` (`"transaction_alert"` | `"onboarding"`), `status` (`"open"` | `"claimed"` | `"decided"`), `run_id`, `alert_id`, `assigned_to`, `decision_id`, `opened_at`, `updated_at`.
+- **`review_case` (`ReviewCase`):** `case_id` (PK), `kind` (`"transaction_alert"` | `"onboarding"`), `status` (`"open"` | `"in_review"` | `"decided"` — `ekyc/contracts/case.py:8`), `run_id`, `alert_id`, `assigned_to`, `decision_id`, `opened_at`, `updated_at`.
 - **`decision` (`DecisionRow`):** `decision_id` (PK), `case_id`, `outcome` (`"GREEN"` | `"AMBER"` | `"RED"`), `decided_by` (`"policy"` | `"reviewer"`), `reviewer_id`, `reason_code`, `action` (`"approve"` [UI: Bỏ qua/`dismiss`] | `"request_documents"` [UI: Theo dõi/`watch`] | `"reject"` [UI: Khoá tài khoản/`lock`]), `policy_version`, `created_at`.
 - **`drift_report` (`DriftReportRow`):** `run_id`, `window_start`, `window_end`, `txn_count`, `alert_count`, `alert_rate`, `score_psi`, `feature_psi` (`JSONB` cho 5 đặc trưng `DRIFT_FEATURES`), `flagged` (`bool`, `PSI > 0.2`).
 - **`bank_account` (`BankAccount`):** `account_id` (PK), `owner_id` (FK `user.id`), `opened_at`. *(Không đẩy `full_name`/`email` PII sang LLM.)*
@@ -145,6 +145,6 @@ Qua phân tích `frontend/src/routes/_layout.tsx`, `frontend/src/components/Comm
 1. **Prefix đường dẫn API (`/api/v1/chat` vs `/api/chat`):** Đề xuất chuẩn hóa `/api/v1/chat` và `/api/v1/feedback` (khớp `settings.API_V1_STR` và `generate-client.sh`), hoặc gắn thêm alias `/api/chat` & `/api/feedback` trên `app.main` nếu script đánh giá ngoài gọi thẳng `/api/chat`.
 2. **Tuân thủ `Idempotency-Key` (D-039):** Cả `POST /api/chat` và `POST /api/feedback` đều khai báo `key: IdempotencyKey` + `once()` và gọi qua `sendOnce()` ở Frontend để vượt qua `tests/safety/test_idempotent_writes.py`.
 3. **Quy ước ngày truy vấn (`calendar_mode`):** Mặc định `"business"` (khớp màn hình Reviewer), hỗ trợ `"file"` cho Eval tự động.
-4. **Kiểm thử khớp Contract ở T+8h:** Cả Mock (`chatbot/mock_tools.py`) và Real Tools (`backend/app/chatbot/registry.py`) đều phải pass `chatbot/test_tools_contract.py` (`jsonschema` Draft 2020-12) trước khi ghép với Orchestrator của Người 2.
+4. **Kiểm thử khớp Contract ở T+8h:** Cả Mock (`backend/tests/fixtures/chatbot_mock_tools.py`) và Real Tools (`backend/app/chatbot/registry.py`) đều được kiểm chứng bằng Pydantic contract (`backend/ekyc/contracts/chatbot.py` + `backend/tests/unit/test_chatbot_contract.py`, chạy trực tiếp trong `make check`); test SQL + Postgres đặt trong `backend/tests/integration/test_chatbot_tools_db.py`.
 
 > Chi tiết phân công thư mục code, bảng dữ liệu, migration và mốc thời gian T+0h..T+14h cho Người 1, Người 2, Người 3 xem tại `chatbot/WORK_ALLOCATION.md`.

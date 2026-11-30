@@ -18,8 +18,9 @@ Toàn bộ tài liệu thiết kế, hợp đồng I/O, phân công, bản mock 
 | `tools_contract.json` | JSON Schema (Draft 2020-12) chuẩn LLM Function Calling cho 8 tool (5 tool 2A + 3 tool 2B) | Người 1, Người 2 |
 | `guardrail_contract.json` | Hợp đồng I/O cho `input_guardrail` và `output_guardrail` | Người 2, Người 3 |
 | `chat_api_contract.json` | Hợp đồng `POST /api/chat`, `POST /api/feedback`, bảng `chatbot_audit_logs` & 3 payload mẫu | Người 1, 2, 3 |
-| `mock_tools.py` | Bản cài đặt mock chạy được cho đủ 8 tool (`ok`, `empty`, `not_found`, `error`) | Người 2 (T+4h–T+8h) |
-| `test_tools_contract.py` | Bộ Contract Test dùng `jsonschema` — bắt buộc cả Mock và Real Tools đều pass trước khi ghép ở T+8h | Người 1, Người 2 |
+| `backend/tests/fixtures/chatbot_mock_tools.py` | Bản cài đặt mock chạy được cho đủ 8 tool (`ok`, `empty`, `not_found`, `error`) | Người 2 (T+4h–T+8h) |
+| `backend/ekyc/contracts/chatbot.py` | **Nguồn sự thật duy nhất (Pydantic v2)** cho wrapper, 8 tool, guardrail & chat API — dùng chung cho Người 1 (`app.chatbot`) và Người 2 (`ekyc.agent.copilot`) không vi phạm S-13 | Người 1, Người 2 |
+| `backend/tests/unit/test_chatbot_contract.py` | Bộ Contract Test bằng **Pydantic** chạy trực tiếp trong `make check` (không cần `jsonschema`, không cần Docker/DB) | Người 1, Người 2 |
 
 ---
 
@@ -145,51 +146,51 @@ sequenceDiagram
 ## 5. Danh Sách 8 Tool Đã Chốt & Thiết Kế Chuẩn Hóa
 
 ### 5.1. Module 2A — 5 Analytics Tools (Read-only SQL)
-1. **`get_aml_summary`**: Tổng hợp số cảnh báo `T1`, số giao dịch bị gắn cờ, tỷ lệ cảnh báo, cảnh báo `CHECK_ERROR`, tổng tiền **nguyên tệ (`Decimal`)** + quy đổi **`fx_v1` USD**, phân rã trạng thái `review_case` (`open`/`claimed`/`decided`) và quyết định `decision` (`GREEN_dismiss`/`AMBER_watch`/`RED_lock`).
-2. **`get_aml_trends`**: Chuỗi thời gian biến động theo `day | payment_format | velocity_rule | currency`, **tự tính sẵn `delta_pct`** (ngày sau vs ngày trước và toàn giai đoạn) để LLM không phải tự tính nhẩm.
+1. **`get_aml_summary`**: Tổng hợp số cảnh báo `T1`, số giao dịch bị gắn cờ, tỷ lệ cảnh báo thống nhất (`alert_rate_pct` = cảnh báo/GD khớp `drift_report.alert_rate` + `flagged_txn_rate_pct` = GD bị gắn cờ/GD), cảnh báo `CHECK_ERROR`, tổng tiền **nguyên tệ (`Decimal`, join `bank_transaction` thay vì `alert.transactions` cắt 50 dòng)** + **ước tính USD (`fx_v1`, D-049)**, trạng thái `review_case` (`open`/`in_review`/`decided`) và quyết định `decision` (`GREEN_dismiss`/`AMBER_watch`/`RED_lock`).
+2. **`get_aml_trends`**: Chuỗi thời gian biến động theo `day | payment_format | velocity_rule | currency`, tự tính sẵn `delta_pct`. Lưu ý: `group_by="velocity_rule"` đặt `flagged_transaction_count = null` vì DB chỉ lưu `velocity_rule_hits` ở mức cảnh báo.
 3. **`get_top_flagged_rules`**: Xếp hạng 4 luật tốc độ thật (`RAPID_FAN_OUT`, `RAPID_FAN_IN`, `BURST_OUT`, `PASS_THROUGH`) từ `alert.velocity_rule_hits` và top mã lý do TreeSHAP dương từ `alert.explanation`.
-4. **`get_channel_and_currency_breakdown`**: Phân rã theo 7 kênh thanh toán thật (`ACH`, `Bitcoin`, `Cash`, `Cheque`, `Credit Card`, `Reinvestment`, `Wire`), 15 loại tiền tệ gốc (không có VND), và tỷ lệ giao dịch đổi tiền (`cross_currency`).
-5. **`get_aml_drift_and_network_overview`**: Tổng hợp trôi phân phối ngày từ `drift_report` (`PSI > 0.2`) và tổng quan các cụm mạng lưới đang mở từ `aml_network` (không trả PII khách hàng).
+4. **`get_channel_and_currency_breakdown`**: Phân rã theo 7 kênh thanh toán thật (`ACH`, `Bitcoin`, `Cash`, `Cheque`, `Credit Card`, `Reinvestment`, `Wire`), 15 loại tiền tệ gốc (chân trả `payment_currency`/`amount_paid` từ `bank_transaction`, kèm ước tính USD `fx_v1` theo D-049), và tỷ lệ giao dịch đổi tiền (`cross_currency`).
+5. **`get_aml_drift_and_network_overview`**: Tổng hợp trôi phân phối ngày từ `drift_report` (`PSI > 0.2`) và tổng quan các cụm mạng lưới đang mở của phiên replay hiện tại (`open_network_summary` không lọc ngày; gọi `build_network(alerts, holders={})` để không trả PII khách hàng).
 
 ### 5.2. Module 2B — 3 Structured Knowledge Tools (Không RAG)
-6. **`list_aml_rules`**: Liệt kê danh mục quy chuẩn theo nhóm `all | policy | velocity | drift | network | model_reason`.
-7. **`get_aml_rule_detail`**: Tra cứu định nghĩa chính xác, hằng số ngưỡng từ code (`T1`, `CHECK_ERROR`, `RAPID_FAN_OUT`, `RAPID_FAN_IN`, `BURST_OUT`, `PASS_THROUGH`, `PSI_DRIFT_FLAG`, `AML_NETWORK_CLUSTER`, `SHORT_CYCLE`, `PASS_THROUGH_DAYS`, `SENT_TODAY_SHARE`, `CROSS_CURRENCY`, `PAYMENT_FORMAT`), nguồn mã và lưu ý thẩm định (`auto_locks_account: false`).
-8. **`lookup_banking_term`**: Tra cứu từ điển chuẩn hóa thuật ngữ AML/ngân hàng (`smurfing` — Điều 28 Luật PCRT 2022, `large_value_txn` & `str` — Luật PCRT 2022 & Thông tư 27/2025/TT-NHNN thay thế TT 09/2023/TT-NHNN, `layering`, `mule_account`, `treeshap`, `fx_v1`, `hitl_alert_actions`, `psi_drift`).
+6. **`list_aml_rules`**: Liệt kê danh mục quy chuẩn theo nhóm `all | policy | velocity | drift | network | model_reason` (`model_reason` chỉ gồm 25 mã SHAP phi-velocity, tách khỏi 4 luật `velocity`).
+7. **`get_aml_rule_detail`**: Tra cứu định nghĩa chính xác, hằng số ngưỡng từ code (`T1`, `CHECK_ERROR` [`role="system_flag"`], 4 luật tốc độ, `PSI_DRIFT_FLAG` & `AML_NETWORK_CLUSTER` [`[catalog_id]`], và các mã SHAP), nguồn mã và lưu ý thẩm định (`auto_locks_account: false`).
+8. **`lookup_banking_term`**: Tra cứu từ điển chuẩn hóa thuật ngữ AML/ngân hàng (`smurfing`, `large_value_txn`, `str`, `layering`, `mule_account`, `treeshap`, `fx_v1`, `hitl_alert_actions`, `psi_drift` — trích dẫn điều khoản pháp lý do Người 1 kiểm chứng link & ngày hiệu lực trước khi đưa vào 2B).
 
-### 5.3. Chuẩn Wrapper Bắt Buộc Cho Mọi Tool
+### 5.3. Chuẩn Wrapper Bắt Buộc Cho Mọi Tool (`ekyc.contracts.chatbot.ToolResponse`)
 ```json
 {
   "status": "ok | empty | not_found | error",
   "data": {},
   "meta": {
     "source": "string",
-    "latency_ms": 0
+    "latency_ms": 0,
+    "run_id": null,
+    "calendar_mode": null,
+    "fx_version": null,
+    "fx_sha256": null,
+    "usd_basis": null,
+    "available_date_range": null,
+    "note": null
   }
 }
 ```
-- `ok`: Có dữ liệu hợp lệ (bắt buộc khớp `data_schema` của tool trong `tools_contract.json`).
-- `empty`: Tham số hợp lệ nhưng DB không có bản ghi trong khoảng ngày/bộ lọc (kèm `meta.available_date_range` để Orchestrator báo trung thực).
-- `not_found`: Mã quy chuẩn hoặc thuật ngữ không tồn tại (kèm danh sách `suggestions` để tự hiệu chỉnh).
-- `error`: Sai định dạng tham số (vd `start_date > end_date`, enum không hợp lệ) hoặc lỗi nội bộ.
+- `ok`: Có dữ liệu hợp lệ (bắt buộc qua `TOOL_DATA_MODELS[name].model_validate(data)`).
+- `empty`: Tham số hợp lệ nhưng DB không có bản ghi trong khoảng ngày/bộ lọc (`data = {}`, kèm `meta.available_date_range`).
+- `not_found`: Mã quy chuẩn hoặc thuật ngữ không tồn tại (`data` chứa mã đã hỏi + `suggestions`).
+- `error`: Sai định dạng tham số (kiểm enum trước khi tra ngày) hoặc lỗi nội bộ (`data = {"error": "...", "valid_values"?: [...]}`).
+- `meta` luôn giữ đủ toàn bộ key của `ToolMeta` (giá trị `null` khi không áp dụng) để UI/Guardrail đọc an toàn.
 
 ---
 
-## 6. Cách Chạy Bộ Contract Test (`jsonschema`)
+## 6. Cách Chạy Bộ Contract Test (Pydantic — nằm trực tiếp trong `make check`)
 
-Cả bản Mock (`chatbot/mock_tools.py`) lẫn bộ Real Tools của Người 1 (`backend/app/chatbot/registry.py`) đều phải vượt qua cùng một bộ kiểm thử `chatbot/test_tools_contract.py` trước khi ghép ở mốc **T+8h**:
+Cả bản Mock (`backend/tests/fixtures/chatbot_mock_tools.py`) lẫn các hàm tổng hợp thuần / Tool 2B của Người 1 đều được kiểm chứng bằng **Pydantic** trong `backend/tests/unit/test_chatbot_contract.py` (không cần `jsonschema`, không cần Docker):
 
 ```bash
-# 1. Chạy contract test trên Mock Tools (mặc định)
-cd backend
-uv run --with jsonschema pytest ../chatbot/test_tools_contract.py -v
+# Chạy unit contract test (nằm trong make check)
+cd backend && uv run pytest tests/unit/test_chatbot_contract.py -v
 
-# 2. Chạy contract test trên Real Tools (tại T+8h, sau khi Người 1 hoàn thiện)
-# Truyền đường dẫn module:attribute chứa dict tool callables qua biến môi trường
-CHATBOT_TOOL_REGISTRY="app.chatbot.registry:build_test_registry" \
-  uv run --with jsonschema pytest ../chatbot/test_tools_contract.py -v
-```
-
-Ngoài ra, có thể chạy nhanh self-test độc lập của `mock_tools.py`:
-```bash
-cd backend && uv run python ../chatbot/mock_tools.py
+# Chạy toàn bộ cổng kiểm tra PR
+make check
 ```

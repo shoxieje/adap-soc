@@ -21,6 +21,7 @@ The only thing modules share. One module per object; nothing is re-exported from
 | `capture.py` | `CardCapture` | D-033: one card side as uploaded, the Lead -> M1 handoff for #1-#4 |
 | `liveness.py` | `LivenessCapture`, `LivenessFrame` | D-035: the Lead -> M1 handoff for #5-#7, #9 |
 | `thresholds.py` | `Thresholds` (schema of `policy/thresholds.yaml`) | first draft |
+| `chatbot.py` | `ToolResponse`, `ToolMeta`, 8 tool param/data models, `InputGuardrailOut`, `OutputGuardrailOut`, `ChatRequest`, `ChatResponse`, `ChatFeedbackRequest`, `ChatFeedbackResponse` | AML Reviewer Copilot Phase 1 (`chatbot/`); shared by `app.chatbot` and `ekyc.agent.copilot` under S-13 |
 
 Rules: models are frozen and reject unknown fields. They carry references, never raw images or
 full ID numbers. Every tool's input/output schema also lands here when the tool is built.
