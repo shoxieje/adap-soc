@@ -26,6 +26,11 @@ from app.chatbot.tools_knowledge import (
     list_aml_rules,
     lookup_banking_term,
 )
+from app.chatbot.tools_legal import (
+    get_legal_article,
+    list_legal_documents,
+    search_legal_articles,
+)
 from ekyc.contracts import chatbot as c
 from ekyc.contracts.case import CaseStatus
 from ekyc.risk.aml.features import PAYMENT_FORMATS
@@ -40,6 +45,9 @@ TOOLS = (
     "list_aml_rules",
     "get_aml_rule_detail",
     "lookup_banking_term",
+    "get_legal_article",
+    "search_legal_articles",
+    "list_legal_documents",
 )
 ANALYTICS = TOOLS[:5]
 
@@ -86,8 +94,9 @@ def test_export_json_schemas_gives_every_tools_params_and_data() -> None:
     assert tuple(schemas) == TOOLS
     for name, pair in schemas.items():
         assert set(pair) == {"params", "data"}, name
-        for part in pair.values():
-            assert part["type"] == "object" and part["properties"], name
+        assert pair["params"]["type"] == "object", name
+        assert "properties" in pair["params"], name  # empty for a tool with no argument
+        assert pair["data"]["type"] == "object" and pair["data"]["properties"], name
     json.dumps(schemas)  # plain JSON, ready for tools_contract.json
 
 
@@ -372,6 +381,9 @@ BUILT: dict[str, Callable[..., dict[str, Any]]] = {
     "list_aml_rules": list_aml_rules,
     "get_aml_rule_detail": get_aml_rule_detail,
     "lookup_banking_term": lookup_banking_term,
+    "get_legal_article": get_legal_article,
+    "search_legal_articles": search_legal_articles,
+    "list_legal_documents": list_legal_documents,
 }
 
 
