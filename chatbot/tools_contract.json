@@ -1,6 +1,7 @@
 {
-  "contract_version": "1.1.0",
-  "scope": "AML Reviewer Copilot — Phase 1 Tool Calling Contract (Modules 2A & 2B)",
+  "contract_version": "1.2.0",
+  "source_of_truth": "backend/ekyc/contracts/chatbot.py (Pydantic v2 — verified in make check via backend/tests/unit/test_chatbot_contract.py)",
+  "scope": "AML Reviewer Copilot — Tool Calling Contract (Modules 2A & 2B)",
   "architectural_constraints": {
     "tool_calling_only": true,
     "rag_enabled": false,
@@ -8,460 +9,1703 @@
     "free_text_to_sql_allowed": false,
     "read_only": true,
     "rbac_mode": "single_role_reviewer",
-    "money_precision_rule": "IBM AML dataset uses 15 currencies (NO VND / NO total_amount_vnd). Exact amounts per original currency as Decimal strings; cross-currency USD totals strictly via frozen fx_v1 (data/manifests/fx-v1.json). Never quote *_usd_equiv model float columns."
-  },
-  "shared_enums": {
-    "payment_formats": [
-      "ACH",
-      "Bitcoin",
-      "Cash",
-      "Cheque",
-      "Credit Card",
-      "Reinvestment",
-      "Wire"
-    ],
-    "currencies": [
-      "Australian Dollar",
-      "Bitcoin",
-      "Brazil Real",
-      "Canadian Dollar",
-      "Euro",
-      "Mexican Peso",
-      "Ruble",
-      "Rupee",
-      "Saudi Riyal",
-      "Shekel",
-      "Swiss Franc",
-      "UK Pound",
-      "US Dollar",
-      "Yen",
-      "Yuan"
-    ],
-    "velocity_rules": [
-      "RAPID_FAN_OUT",
-      "RAPID_FAN_IN",
-      "BURST_OUT",
-      "PASS_THROUGH"
-    ],
+    "money_precision_rule": "IBM AML uses 15 original currencies (never VND). Primary evidence is exact Decimal per payment_currency from bank_transaction (never alert.transactions truncated at 50 rows). Any USD figure is explicitly marked as estimate via fx_v1 (D-049) with meta.usd_basis=estimate and meta.fx_sha256.",
     "review_case_statuses": [
       "open",
-      "claimed",
+      "in_review",
       "decided"
     ],
-    "decision_outcomes": [
-      "GREEN",
-      "AMBER",
-      "RED"
-    ],
-    "rule_categories": [
-      "all",
-      "policy",
-      "velocity",
-      "drift",
-      "network",
-      "model_reason"
-    ]
+    "alert_rate_definition": "alert_rate_pct = round(alert_count / total_transactions_monitored * 100, 4) across all tools (matches drift_report.alert_rate); flagged_txn_rate_pct tracks flagged_transaction_count / total_transactions_monitored * 100.",
+    "wrapper_error_and_meta_convention": "On status=error, data contains {error, valid_values?}; on status=not_found, data carries requested key + suggestions; on status=empty, data={}. meta ALWAYS includes all keys from ToolMeta (null when N/A)."
   },
   "response_wrapper_schema": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "required": [
-      "status",
-      "data",
-      "meta"
-    ],
+    "$defs": {
+      "DateRangeMeta": {
+        "additionalProperties": false,
+        "properties": {
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_date",
+          "end_date"
+        ],
+        "title": "DateRangeMeta",
+        "type": "object"
+      },
+      "ToolMeta": {
+        "additionalProperties": false,
+        "description": "Consistent metadata block on every tool response (keys always present, null when N/A).",
+        "properties": {
+          "source": {
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "latency_ms": {
+            "minimum": 0,
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Run Id"
+          },
+          "calendar_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Calendar Mode"
+          },
+          "fx_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fx Version"
+          },
+          "fx_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fx Sha256"
+          },
+          "usd_basis": {
+            "anyOf": [
+              {
+                "const": "estimate",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Usd Basis"
+          },
+          "available_date_range": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DateRangeMeta"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          }
+        },
+        "required": [
+          "source",
+          "latency_ms"
+        ],
+        "title": "ToolMeta",
+        "type": "object"
+      }
+    },
     "additionalProperties": false,
     "properties": {
       "status": {
-        "type": "string",
         "enum": [
           "ok",
           "empty",
           "not_found",
           "error"
         ],
-        "description": "ok: có dữ liệu; empty: truy vấn hợp lệ nhưng không có bản ghi trong khoảng lọc; not_found: mã quy chuẩn/thuật ngữ không tồn tại; error: lỗi tham số hoặc lỗi kết nối nội bộ."
+        "title": "Status",
+        "type": "string"
       },
       "data": {
-        "type": "object",
-        "description": "Payload có cấu trúc riêng của từng tool. Rỗng ({}) khi status là empty/not_found/error (trừ gợi ý suggestions khi not_found)."
+        "additionalProperties": true,
+        "title": "Data",
+        "type": "object"
       },
       "meta": {
-        "type": "object",
-        "required": [
-          "source",
-          "latency_ms"
-        ],
-        "properties": {
-          "source": {
-            "type": "string",
-            "description": "Nguồn dữ liệu thực tế (tên bảng PostgreSQL hoặc module quy chuẩn trong backend/ekyc)."
-          },
-          "latency_ms": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "run_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Mã phiên replay hiện hành từ business_clock.run_id (chỉ có với Module 2A)."
-          },
-          "calendar_mode": {
-            "type": "string",
-            "enum": [
-              "business",
-              "file"
-            ]
-          },
-          "fx_version": {
-            "type": "string",
-            "description": "Phiên bản bảng tỷ giá dùng để quy đổi USD (fx_v1)."
-          },
-          "available_date_range": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "properties": {
-              "start_date": {
-                "type": "string",
-                "format": "date"
-              },
-              "end_date": {
-                "type": "string",
-                "format": "date"
-              }
-            }
-          },
-          "note": {
-            "type": "string"
-          }
-        }
+        "$ref": "#/$defs/ToolMeta"
       }
-    }
+    },
+    "required": [
+      "status",
+      "data",
+      "meta"
+    ],
+    "title": "ToolResponse",
+    "type": "object"
   },
   "tools": [
     {
       "module": "2A_analytics",
-      "read_only": true,
       "db_mapping": {
         "tables": [
           "business_clock",
           "alert",
+          "bank_transaction",
           "review_case",
           "decision",
           "drift_report"
         ],
-        "columns_used": [
-          "business_clock.run_id",
-          "business_clock.offset_days",
-          "business_clock.last_day",
-          "business_clock.is_current",
-          "alert.alert_id",
-          "alert.window_start",
-          "alert.window_end",
-          "alert.transaction_ids",
-          "alert.transactions",
-          "alert.score",
-          "alert.threshold",
-          "alert.flag",
-          "alert.model_version",
-          "review_case.case_id",
-          "review_case.kind",
-          "review_case.status",
-          "decision.outcome",
-          "decision.decided_by",
-          "drift_report.txn_count",
-          "drift_report.alert_count",
-          "drift_report.alert_rate"
-        ]
+        "notes": "Tổng tiền tính từ bank_transaction join alert.transaction_ids::bigint[] (chân trả payment_currency/amount_paid, at < seen.until). KHÔNG dùng alert.transactions vì cắt tối đa 50 dòng."
       },
+      "read_only": true,
       "llm_tool_definition": {
         "type": "function",
         "function": {
           "name": "get_aml_summary",
-          "description": "Tổng hợp số lượng cảnh báo rửa tiền (T1), số giao dịch bị gắn cờ, giá trị giao dịch theo từng loại tiền tệ gốc và quy đổi USD (fx_v1), tỷ lệ cảnh báo, trạng thái xử lý của thẩm định viên (open/claimed/decided; GREEN/AMBER/RED) và số cảnh báo lỗi CHECK_ERROR trong một ngày hoặc khoảng thời gian.",
+          "description": "Tổng hợp số lượng cảnh báo rửa tiền (T1), số giao dịch bị gắn cờ, tỷ lệ cảnh báo thống nhất (alert_rate_pct = alert/txn, flagged_txn_rate_pct = txn/txn), giá trị giao dịch nguyên tệ (Decimal, join bank_transaction) + ước tính USD (fx_v1, D-049), trạng thái HITL (open/in_review/decided; GREEN/AMBER/RED) và cảnh báo CHECK_ERROR.",
           "parameters": {
-            "type": "object",
-            "required": [
-              "start_date",
-              "end_date"
-            ],
             "additionalProperties": false,
             "properties": {
               "start_date": {
-                "type": "string",
                 "format": "date",
-                "description": "Ngày bắt đầu (YYYY-MM-DD, bao gồm)."
+                "title": "Start Date",
+                "type": "string"
               },
               "end_date": {
-                "type": "string",
                 "format": "date",
-                "description": "Ngày kết thúc (YYYY-MM-DD, bao gồm). Với truy vấn 1 ngày, đặt start_date = end_date."
+                "title": "End Date",
+                "type": "string"
               },
               "calendar_mode": {
-                "type": "string",
+                "default": "business",
                 "enum": [
                   "business",
                   "file"
                 ],
-                "default": "business",
-                "description": "business: ngày hiển thị trên giao diện (file_date + business_clock.offset_days); file: ngày gốc của dataset IBM AML."
+                "title": "Calendar Mode",
+                "type": "string"
               },
               "payment_format": {
-                "type": "string",
-                "enum": [
-                  "ACH",
-                  "Bitcoin",
-                  "Cash",
-                  "Cheque",
-                  "Credit Card",
-                  "Reinvestment",
-                  "Wire"
+                "anyOf": [
+                  {
+                    "enum": [
+                      "ACH",
+                      "Bitcoin",
+                      "Cash",
+                      "Cheque",
+                      "Credit Card",
+                      "Reinvestment",
+                      "Wire"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
                 ],
-                "description": "Tùy chọn: lọc các giao dịch bị gắn cờ theo 1 kênh thanh toán cụ thể (bank_transaction.payment_format)."
+                "default": null,
+                "title": "Payment Format"
               },
               "currency": {
-                "type": "string",
-                "description": "Tùy chọn: lọc theo tên loại tiền tệ thanh toán chuẩn trong fx-v1.json (vd: 'US Dollar', 'Euro', 'Bitcoin')."
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Currency"
               },
               "review_status": {
-                "type": "string",
+                "default": "all",
                 "enum": [
                   "all",
                   "open",
-                  "claimed",
+                  "in_review",
                   "decided"
                 ],
-                "default": "all",
-                "description": "Tùy chọn: lọc theo trạng thái hồ sơ thẩm định review_case.status."
+                "title": "Review Status",
+                "type": "string"
               }
-            }
+            },
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "title": "AmlSummaryParams",
+            "type": "object"
           }
         }
       },
       "data_schema": {
-        "type": "object",
+        "$defs": {
+          "CurrencyVolumeItem": {
+            "additionalProperties": false,
+            "description": "Exact Decimal totals per original payment currency, with optional fx_v1 USD estimate (D-049).",
+            "properties": {
+              "currency": {
+                "title": "Currency",
+                "type": "string"
+              },
+              "transaction_count": {
+                "minimum": 0,
+                "title": "Transaction Count",
+                "type": "integer"
+              },
+              "total_amount": {
+                "title": "Total Amount",
+                "type": "string"
+              },
+              "usd_estimate_fx_v1": {
+                "title": "Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "currency",
+              "transaction_count",
+              "total_amount",
+              "usd_estimate_fx_v1"
+            ],
+            "title": "CurrencyVolumeItem",
+            "type": "object"
+          },
+          "DateRangeSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "format": "date",
+                "title": "Start Date",
+                "type": "string"
+              },
+              "end_date": {
+                "format": "date",
+                "title": "End Date",
+                "type": "string"
+              },
+              "days_with_data": {
+                "minimum": 0,
+                "title": "Days With Data",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date",
+              "days_with_data"
+            ],
+            "title": "DateRangeSummary",
+            "type": "object"
+          },
+          "ReviewStatusBreakdown": {
+            "additionalProperties": false,
+            "properties": {
+              "open": {
+                "minimum": 0,
+                "title": "Open",
+                "type": "integer"
+              },
+              "in_review": {
+                "minimum": 0,
+                "title": "In Review",
+                "type": "integer"
+              },
+              "decided": {
+                "minimum": 0,
+                "title": "Decided",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "open",
+              "in_review",
+              "decided"
+            ],
+            "title": "ReviewStatusBreakdown",
+            "type": "object"
+          },
+          "ReviewerOutcomeBreakdown": {
+            "additionalProperties": false,
+            "properties": {
+              "GREEN_dismiss": {
+                "minimum": 0,
+                "title": "Green Dismiss",
+                "type": "integer"
+              },
+              "AMBER_watch": {
+                "minimum": 0,
+                "title": "Amber Watch",
+                "type": "integer"
+              },
+              "RED_lock": {
+                "minimum": 0,
+                "title": "Red Lock",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "GREEN_dismiss",
+              "AMBER_watch",
+              "RED_lock"
+            ],
+            "title": "ReviewerOutcomeBreakdown",
+            "type": "object"
+          },
+          "RiskScoreStats": {
+            "additionalProperties": false,
+            "properties": {
+              "model_version": {
+                "title": "Model Version",
+                "type": "string"
+              },
+              "active_threshold": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Active Threshold"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "max_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Max Score"
+              }
+            },
+            "required": [
+              "model_version",
+              "active_threshold",
+              "avg_score",
+              "max_score"
+            ],
+            "title": "RiskScoreStats",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "date_range": {
+            "$ref": "#/$defs/DateRangeSummary"
+          },
+          "total_transactions_monitored": {
+            "minimum": 0,
+            "title": "Total Transactions Monitored",
+            "type": "integer"
+          },
+          "total_alerts": {
+            "minimum": 0,
+            "title": "Total Alerts",
+            "type": "integer"
+          },
+          "flagged_transaction_count": {
+            "minimum": 0,
+            "title": "Flagged Transaction Count",
+            "type": "integer"
+          },
+          "alert_rate_pct": {
+            "minimum": 0.0,
+            "title": "Alert Rate Pct",
+            "type": "number"
+          },
+          "flagged_txn_rate_pct": {
+            "minimum": 0.0,
+            "title": "Flagged Txn Rate Pct",
+            "type": "number"
+          },
+          "check_error_alerts": {
+            "minimum": 0,
+            "title": "Check Error Alerts",
+            "type": "integer"
+          },
+          "unique_flagged_accounts": {
+            "minimum": 0,
+            "title": "Unique Flagged Accounts",
+            "type": "integer"
+          },
+          "risk_score_stats": {
+            "$ref": "#/$defs/RiskScoreStats"
+          },
+          "flagged_volume_usd_estimate_fx_v1": {
+            "title": "Flagged Volume Usd Estimate Fx V1",
+            "type": "string"
+          },
+          "flagged_volume_by_currency": {
+            "items": {
+              "$ref": "#/$defs/CurrencyVolumeItem"
+            },
+            "title": "Flagged Volume By Currency",
+            "type": "array"
+          },
+          "review_status_breakdown": {
+            "$ref": "#/$defs/ReviewStatusBreakdown"
+          },
+          "reviewer_outcome_breakdown": {
+            "$ref": "#/$defs/ReviewerOutcomeBreakdown"
+          }
+        },
         "required": [
           "date_range",
           "total_transactions_monitored",
           "total_alerts",
           "flagged_transaction_count",
           "alert_rate_pct",
+          "flagged_txn_rate_pct",
           "check_error_alerts",
           "unique_flagged_accounts",
           "risk_score_stats",
-          "flagged_volume_usd_fx_v1",
+          "flagged_volume_usd_estimate_fx_v1",
           "flagged_volume_by_currency",
           "review_status_breakdown",
           "reviewer_outcome_breakdown"
         ],
-        "properties": {
-          "date_range": {
-            "type": "object",
+        "title": "AmlSummaryData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "CurrencyVolumeItem": {
+            "additionalProperties": false,
+            "description": "Exact Decimal totals per original payment currency, with fx_v1 USD estimate (D-049).",
             "properties": {
-              "start_date": {
-                "type": "string",
-                "format": "date"
-              },
-              "end_date": {
-                "type": "string",
-                "format": "date"
-              },
-              "days_with_data": {
-                "type": "integer"
-              }
-            }
-          },
-          "total_transactions_monitored": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "total_alerts": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "flagged_transaction_count": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "alert_rate_pct": {
-            "type": "number",
-            "description": "Tỷ lệ cảnh báo (%) = (flagged_transaction_count hoặc alert_count / total_transactions_monitored) * 100, làm tròn 4 chữ số thập phân."
-          },
-          "check_error_alerts": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "unique_flagged_accounts": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "risk_score_stats": {
-            "type": "object",
-            "properties": {
-              "model_version": {
+              "currency": {
+                "title": "Currency",
                 "type": "string"
               },
-              "active_threshold": {
-                "type": "number"
-              },
-              "avg_score": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              },
-              "max_score": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              }
-            }
-          },
-          "flagged_volume_usd_fx_v1": {
-            "type": "string",
-            "description": "Tổng giá trị giao dịch bị gắn cờ quy đổi sang USD qua fx_v1 (chuỗi Decimal 2 chữ số thập phân)."
-          },
-          "flagged_volume_by_currency": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "currency",
-                "transaction_count",
-                "total_amount",
-                "usd_estimate_fx_v1"
-              ],
-              "properties": {
-                "currency": {
-                  "type": "string"
-                },
-                "transaction_count": {
-                  "type": "integer"
-                },
-                "total_amount": {
-                  "type": "string",
-                  "description": "Tổng tiền chính xác dạng Decimal string theo đúng loại tiền tệ gốc."
-                },
-                "usd_estimate_fx_v1": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "review_status_breakdown": {
-            "type": "object",
-            "properties": {
-              "open": {
+              "transaction_count": {
+                "minimum": 0,
+                "title": "Transaction Count",
                 "type": "integer"
               },
-              "claimed": {
+              "total_amount": {
+                "pattern": "^\\d+(?:\\.\\d+)?$",
+                "title": "Total Amount",
+                "type": "string"
+              },
+              "usd_estimate_fx_v1": {
+                "pattern": "^\\d+(?:\\.\\d+)?$",
+                "title": "Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "currency",
+              "transaction_count",
+              "total_amount",
+              "usd_estimate_fx_v1"
+            ],
+            "title": "CurrencyVolumeItem",
+            "type": "object"
+          },
+          "DateRangeSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "format": "date",
+                "title": "Start Date",
+                "type": "string"
+              },
+              "end_date": {
+                "format": "date",
+                "title": "End Date",
+                "type": "string"
+              },
+              "days_with_data": {
+                "minimum": 0,
+                "title": "Days With Data",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date",
+              "days_with_data"
+            ],
+            "title": "DateRangeSummary",
+            "type": "object"
+          },
+          "ReviewStatusBreakdown": {
+            "additionalProperties": false,
+            "properties": {
+              "open": {
+                "minimum": 0,
+                "title": "Open",
+                "type": "integer"
+              },
+              "in_review": {
+                "minimum": 0,
+                "title": "In Review",
                 "type": "integer"
               },
               "decided": {
+                "minimum": 0,
+                "title": "Decided",
                 "type": "integer"
               }
-            }
+            },
+            "required": [
+              "open",
+              "in_review",
+              "decided"
+            ],
+            "title": "ReviewStatusBreakdown",
+            "type": "object"
           },
-          "reviewer_outcome_breakdown": {
-            "type": "object",
-            "description": "Ánh xạ decision.outcome trên các hồ sơ transaction_alert đã quyết định: GREEN=dismiss (Bỏ qua), AMBER=watch (Theo dõi), RED=lock (Khóa tài khoản).",
+          "ReviewerOutcomeBreakdown": {
+            "additionalProperties": false,
             "properties": {
               "GREEN_dismiss": {
+                "minimum": 0,
+                "title": "Green Dismiss",
                 "type": "integer"
               },
               "AMBER_watch": {
+                "minimum": 0,
+                "title": "Amber Watch",
                 "type": "integer"
               },
               "RED_lock": {
+                "minimum": 0,
+                "title": "Red Lock",
                 "type": "integer"
               }
-            }
+            },
+            "required": [
+              "GREEN_dismiss",
+              "AMBER_watch",
+              "RED_lock"
+            ],
+            "title": "ReviewerOutcomeBreakdown",
+            "type": "object"
+          },
+          "RiskScoreStats": {
+            "additionalProperties": false,
+            "properties": {
+              "model_version": {
+                "title": "Model Version",
+                "type": "string"
+              },
+              "active_threshold": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Active Threshold"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "max_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Max Score"
+              }
+            },
+            "required": [
+              "model_version",
+              "active_threshold",
+              "avg_score",
+              "max_score"
+            ],
+            "title": "RiskScoreStats",
+            "type": "object"
           }
-        }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "date_range": {
+            "$ref": "#/$defs/DateRangeSummary"
+          },
+          "total_transactions_monitored": {
+            "minimum": 0,
+            "title": "Total Transactions Monitored",
+            "type": "integer"
+          },
+          "total_alerts": {
+            "minimum": 0,
+            "title": "Total Alerts",
+            "type": "integer"
+          },
+          "flagged_transaction_count": {
+            "minimum": 0,
+            "title": "Flagged Transaction Count",
+            "type": "integer"
+          },
+          "alert_rate_pct": {
+            "minimum": 0.0,
+            "title": "Alert Rate Pct",
+            "type": "number"
+          },
+          "flagged_txn_rate_pct": {
+            "minimum": 0.0,
+            "title": "Flagged Txn Rate Pct",
+            "type": "number"
+          },
+          "check_error_alerts": {
+            "minimum": 0,
+            "title": "Check Error Alerts",
+            "type": "integer"
+          },
+          "unique_flagged_accounts": {
+            "minimum": 0,
+            "title": "Unique Flagged Accounts",
+            "type": "integer"
+          },
+          "risk_score_stats": {
+            "$ref": "#/$defs/RiskScoreStats"
+          },
+          "flagged_volume_usd_estimate_fx_v1": {
+            "pattern": "^\\d+(?:\\.\\d+)?$",
+            "title": "Flagged Volume Usd Estimate Fx V1",
+            "type": "string"
+          },
+          "flagged_volume_by_currency": {
+            "items": {
+              "$ref": "#/$defs/CurrencyVolumeItem"
+            },
+            "title": "Flagged Volume By Currency",
+            "type": "array"
+          },
+          "review_status_breakdown": {
+            "$ref": "#/$defs/ReviewStatusBreakdown"
+          },
+          "reviewer_outcome_breakdown": {
+            "$ref": "#/$defs/ReviewerOutcomeBreakdown"
+          }
+        },
+        "required": [
+          "date_range",
+          "total_transactions_monitored",
+          "total_alerts",
+          "flagged_transaction_count",
+          "alert_rate_pct",
+          "flagged_txn_rate_pct",
+          "check_error_alerts",
+          "unique_flagged_accounts",
+          "risk_score_stats",
+          "flagged_volume_usd_estimate_fx_v1",
+          "flagged_volume_by_currency",
+          "review_status_breakdown",
+          "reviewer_outcome_breakdown"
+        ],
+        "title": "AmlSummaryData",
+        "type": "object"
       }
     },
     {
       "module": "2A_analytics",
-      "read_only": true,
       "db_mapping": {
         "tables": [
           "business_clock",
           "alert",
+          "bank_transaction",
           "drift_report"
         ],
-        "columns_used": [
-          "alert.window_start",
-          "alert.score",
-          "alert.velocity_rule_hits",
-          "alert.transactions",
-          "alert.flag",
-          "drift_report.window_start",
-          "drift_report.txn_count",
-          "drift_report.alert_count",
-          "drift_report.alert_rate",
-          "drift_report.score_psi",
-          "drift_report.flagged"
-        ]
+        "notes": "alert_rate_pct = alert_count / txn_count * 100 (khớp drift_report.alert_rate). group_by=velocity_rule đặt flagged_transaction_count=null."
       },
+      "read_only": true,
       "llm_tool_definition": {
         "type": "function",
         "function": {
           "name": "get_aml_trends",
-          "description": "Phân tích xu hướng biến động cảnh báo rửa tiền, giá trị giao dịch nghi vấn (USD fx_v1), tỷ lệ cảnh báo và mức độ kích hoạt quy chuẩn hoặc kênh thanh toán theo từng ngày trong khoảng thời gian. Tự tính sẵn tỷ lệ thay đổi (delta_pct) để LLM không phải tự tính toán.",
+          "description": "Phân tích xu hướng cảnh báo AML, ước tính giá trị USD (fx_v1, D-049), tỷ lệ cảnh báo và biến động theo ngày / kênh / luật tốc độ / tiền tệ. Lưu ý: group_by=velocity_rule trả flagged_transaction_count=null vì velocity_rule_hits lưu ở mức cảnh báo.",
           "parameters": {
-            "type": "object",
-            "required": [
-              "start_date",
-              "end_date"
-            ],
             "additionalProperties": false,
             "properties": {
               "start_date": {
-                "type": "string",
                 "format": "date",
-                "description": "Ngày bắt đầu (YYYY-MM-DD)."
+                "title": "Start Date",
+                "type": "string"
               },
               "end_date": {
-                "type": "string",
                 "format": "date",
-                "description": "Ngày kết thúc (YYYY-MM-DD)."
+                "title": "End Date",
+                "type": "string"
               },
               "group_by": {
-                "type": "string",
+                "default": "day",
                 "enum": [
                   "day",
                   "payment_format",
                   "velocity_rule",
                   "currency"
                 ],
-                "default": "day",
-                "description": "Chiều gom nhóm xu hướng theo ngày: tổng thể theo ngày, theo kênh thanh toán (payment_format), theo luật tốc độ (velocity_rule_hits), hoặc theo tiền tệ."
+                "title": "Group By",
+                "type": "string"
               },
               "calendar_mode": {
-                "type": "string",
+                "default": "business",
                 "enum": [
                   "business",
                   "file"
                 ],
-                "default": "business"
+                "title": "Calendar Mode",
+                "type": "string"
               },
               "rule_id": {
-                "type": "string",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "RAPID_FAN_OUT",
+                      "RAPID_FAN_IN",
+                      "BURST_OUT",
+                      "PASS_THROUGH"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Rule Id"
+              },
+              "payment_format": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "ACH",
+                      "Bitcoin",
+                      "Cash",
+                      "Cheque",
+                      "Credit Card",
+                      "Reinvestment",
+                      "Wire"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Payment Format"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "title": "AmlTrendsParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "PeriodChangeSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "first_date": {
+                "format": "date",
+                "title": "First Date",
+                "type": "string"
+              },
+              "last_date": {
+                "format": "date",
+                "title": "Last Date",
+                "type": "string"
+              },
+              "alert_count_delta": {
+                "title": "Alert Count Delta",
+                "type": "integer"
+              },
+              "alert_count_delta_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Alert Count Delta Pct"
+              },
+              "volume_usd_estimate_delta_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Volume Usd Estimate Delta Pct"
+              },
+              "trend_direction": {
+                "enum": [
+                  "increasing",
+                  "decreasing",
+                  "stable",
+                  "insufficient_points"
+                ],
+                "title": "Trend Direction",
+                "type": "string"
+              }
+            },
+            "required": [
+              "first_date",
+              "last_date",
+              "alert_count_delta",
+              "alert_count_delta_pct",
+              "volume_usd_estimate_delta_pct",
+              "trend_direction"
+            ],
+            "title": "PeriodChangeSummary",
+            "type": "object"
+          },
+          "TrendSeriesPoint": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "format": "date",
+                "title": "Date",
+                "type": "string"
+              },
+              "dimension_value": {
+                "title": "Dimension Value",
+                "type": "string"
+              },
+              "txn_count_monitored": {
+                "minimum": 0,
+                "title": "Txn Count Monitored",
+                "type": "integer"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "flagged_transaction_count": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Flagged Transaction Count"
+              },
+              "flagged_volume_usd_estimate_fx_v1": {
+                "title": "Flagged Volume Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "alert_rate_pct": {
+                "minimum": 0.0,
+                "title": "Alert Rate Pct",
+                "type": "number"
+              },
+              "flagged_txn_rate_pct": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Flagged Txn Rate Pct"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "score_psi": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Score Psi"
+              },
+              "drift_flagged": {
+                "title": "Drift Flagged",
+                "type": "boolean"
+              },
+              "alert_count_delta_pct_vs_prev_day": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Alert Count Delta Pct Vs Prev Day"
+              }
+            },
+            "required": [
+              "date",
+              "dimension_value",
+              "txn_count_monitored",
+              "alert_count",
+              "flagged_volume_usd_estimate_fx_v1",
+              "alert_rate_pct",
+              "avg_score",
+              "score_psi",
+              "drift_flagged",
+              "alert_count_delta_pct_vs_prev_day"
+            ],
+            "title": "TrendSeriesPoint",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "group_by": {
+            "enum": [
+              "day",
+              "payment_format",
+              "velocity_rule",
+              "currency"
+            ],
+            "title": "Group By",
+            "type": "string"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/$defs/TrendSeriesPoint"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "period_change_summary": {
+            "$ref": "#/$defs/PeriodChangeSummary"
+          }
+        },
+        "required": [
+          "group_by",
+          "series",
+          "period_change_summary"
+        ],
+        "title": "AmlTrendsData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "PeriodChangeSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "first_date": {
+                "format": "date",
+                "title": "First Date",
+                "type": "string"
+              },
+              "last_date": {
+                "format": "date",
+                "title": "Last Date",
+                "type": "string"
+              },
+              "alert_count_delta": {
+                "title": "Alert Count Delta",
+                "type": "integer"
+              },
+              "alert_count_delta_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Alert Count Delta Pct"
+              },
+              "volume_usd_estimate_delta_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Volume Usd Estimate Delta Pct"
+              },
+              "trend_direction": {
+                "enum": [
+                  "increasing",
+                  "decreasing",
+                  "stable",
+                  "insufficient_points"
+                ],
+                "title": "Trend Direction",
+                "type": "string"
+              }
+            },
+            "required": [
+              "first_date",
+              "last_date",
+              "alert_count_delta",
+              "alert_count_delta_pct",
+              "volume_usd_estimate_delta_pct",
+              "trend_direction"
+            ],
+            "title": "PeriodChangeSummary",
+            "type": "object"
+          },
+          "TrendSeriesPoint": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "format": "date",
+                "title": "Date",
+                "type": "string"
+              },
+              "dimension_value": {
+                "title": "Dimension Value",
+                "type": "string"
+              },
+              "txn_count_monitored": {
+                "minimum": 0,
+                "title": "Txn Count Monitored",
+                "type": "integer"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "flagged_transaction_count": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Flagged Transaction Count"
+              },
+              "flagged_volume_usd_estimate_fx_v1": {
+                "pattern": "^\\d+(?:\\.\\d+)?$",
+                "title": "Flagged Volume Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "alert_rate_pct": {
+                "minimum": 0.0,
+                "title": "Alert Rate Pct",
+                "type": "number"
+              },
+              "flagged_txn_rate_pct": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Flagged Txn Rate Pct"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "score_psi": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Score Psi"
+              },
+              "drift_flagged": {
+                "title": "Drift Flagged",
+                "type": "boolean"
+              },
+              "alert_count_delta_pct_vs_prev_day": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Alert Count Delta Pct Vs Prev Day"
+              }
+            },
+            "required": [
+              "date",
+              "dimension_value",
+              "txn_count_monitored",
+              "alert_count",
+              "flagged_volume_usd_estimate_fx_v1",
+              "alert_rate_pct",
+              "avg_score",
+              "score_psi",
+              "drift_flagged",
+              "alert_count_delta_pct_vs_prev_day"
+            ],
+            "title": "TrendSeriesPoint",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "group_by": {
+            "enum": [
+              "day",
+              "payment_format",
+              "velocity_rule",
+              "currency"
+            ],
+            "title": "Group By",
+            "type": "string"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/$defs/TrendSeriesPoint"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "period_change_summary": {
+            "$ref": "#/$defs/PeriodChangeSummary"
+          }
+        },
+        "required": [
+          "group_by",
+          "series",
+          "period_change_summary"
+        ],
+        "title": "AmlTrendsData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2A_analytics",
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "alert",
+          "bank_transaction"
+        ],
+        "notes": "velocity_rule_hits từ alert; SHAP từ alert.explanation (bỏ qua CHECK_ERROR không có explanation)."
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_top_flagged_rules",
+          "description": "Xếp hạng 4 luật tốc độ (RAPID_FAN_OUT, RAPID_FAN_IN, BURST_OUT, PASS_THROUGH) và tùy chọn top mã lý do TreeSHAP dương từ alert.explanation.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "format": "date",
+                "title": "Start Date",
+                "type": "string"
+              },
+              "end_date": {
+                "format": "date",
+                "title": "End Date",
+                "type": "string"
+              },
+              "calendar_mode": {
+                "default": "business",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "title": "Calendar Mode",
+                "type": "string"
+              },
+              "include_shap_reasons": {
+                "default": true,
+                "title": "Include Shap Reasons",
+                "type": "boolean"
+              },
+              "top_k": {
+                "default": 5,
+                "maximum": 20,
+                "minimum": 1,
+                "title": "Top K",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "title": "TopFlaggedRulesParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "ShapReasonRankItem": {
+            "additionalProperties": false,
+            "properties": {
+              "reason_code": {
+                "title": "Reason Code",
+                "type": "string"
+              },
+              "group": {
+                "title": "Group",
+                "type": "string"
+              },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "share_of_alerts_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Alerts Pct",
+                "type": "number"
+              },
+              "avg_positive_shap": {
+                "title": "Avg Positive Shap",
+                "type": "number"
+              }
+            },
+            "required": [
+              "reason_code",
+              "group",
+              "label_vi",
+              "alert_count",
+              "share_of_alerts_pct",
+              "avg_positive_shap"
+            ],
+            "title": "ShapReasonRankItem",
+            "type": "object"
+          },
+          "VelocityRuleRankItem": {
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
                 "enum": [
                   "RAPID_FAN_OUT",
                   "RAPID_FAN_IN",
                   "BURST_OUT",
                   "PASS_THROUGH"
                 ],
-                "description": "Tùy chọn: chỉ theo dõi xu hướng của 1 luật tốc độ cụ thể trong alert.velocity_rule_hits."
+                "title": "Rule Id",
+                "type": "string"
               },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "share_of_alerts_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Alerts Pct",
+                "type": "number"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "alert_level_volume_usd_estimate_fx_v1": {
+                "title": "Alert Level Volume Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule_id",
+              "label_vi",
+              "alert_count",
+              "share_of_alerts_pct",
+              "avg_score",
+              "alert_level_volume_usd_estimate_fx_v1"
+            ],
+            "title": "VelocityRuleRankItem",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "total_alerts_analyzed": {
+            "minimum": 0,
+            "title": "Total Alerts Analyzed",
+            "type": "integer"
+          },
+          "velocity_rules_ranking": {
+            "items": {
+              "$ref": "#/$defs/VelocityRuleRankItem"
+            },
+            "title": "Velocity Rules Ranking",
+            "type": "array"
+          },
+          "shap_reasons_ranking": {
+            "items": {
+              "$ref": "#/$defs/ShapReasonRankItem"
+            },
+            "title": "Shap Reasons Ranking",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total_alerts_analyzed",
+          "velocity_rules_ranking",
+          "shap_reasons_ranking"
+        ],
+        "title": "TopFlaggedRulesData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "ShapReasonRankItem": {
+            "additionalProperties": false,
+            "properties": {
+              "reason_code": {
+                "title": "Reason Code",
+                "type": "string"
+              },
+              "group": {
+                "title": "Group",
+                "type": "string"
+              },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "share_of_alerts_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Alerts Pct",
+                "type": "number"
+              },
+              "avg_positive_shap": {
+                "title": "Avg Positive Shap",
+                "type": "number"
+              }
+            },
+            "required": [
+              "reason_code",
+              "group",
+              "label_vi",
+              "alert_count",
+              "share_of_alerts_pct",
+              "avg_positive_shap"
+            ],
+            "title": "ShapReasonRankItem",
+            "type": "object"
+          },
+          "VelocityRuleRankItem": {
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "enum": [
+                  "RAPID_FAN_OUT",
+                  "RAPID_FAN_IN",
+                  "BURST_OUT",
+                  "PASS_THROUGH"
+                ],
+                "title": "Rule Id",
+                "type": "string"
+              },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "share_of_alerts_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Alerts Pct",
+                "type": "number"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "alert_level_volume_usd_estimate_fx_v1": {
+                "pattern": "^\\d+(?:\\.\\d+)?$",
+                "title": "Alert Level Volume Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule_id",
+              "label_vi",
+              "alert_count",
+              "share_of_alerts_pct",
+              "avg_score",
+              "alert_level_volume_usd_estimate_fx_v1"
+            ],
+            "title": "VelocityRuleRankItem",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "total_alerts_analyzed": {
+            "minimum": 0,
+            "title": "Total Alerts Analyzed",
+            "type": "integer"
+          },
+          "velocity_rules_ranking": {
+            "items": {
+              "$ref": "#/$defs/VelocityRuleRankItem"
+            },
+            "title": "Velocity Rules Ranking",
+            "type": "array"
+          },
+          "shap_reasons_ranking": {
+            "items": {
+              "$ref": "#/$defs/ShapReasonRankItem"
+            },
+            "title": "Shap Reasons Ranking",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total_alerts_analyzed",
+          "velocity_rules_ranking",
+          "shap_reasons_ranking"
+        ],
+        "title": "TopFlaggedRulesData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2A_analytics",
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "alert",
+          "bank_transaction"
+        ],
+        "notes": "Join bank_transaction qua alert.transaction_ids::bigint[] (chân trả payment_currency, amount_paid, at < seen.until). alert_count theo kênh/tiền là số cảnh báo có >=1 giao dịch khớp (chồng lấn)."
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_channel_and_currency_breakdown",
+          "description": "Phân rã giao dịch bị gắn cờ theo 7 kênh thanh toán và 15 loại tiền tệ gốc (chân trả payment_currency/amount_paid từ bank_transaction, kèm ước tính USD fx_v1 theo D-049) và tỷ lệ giao dịch đổi tiền (cross-currency).",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "format": "date",
+                "title": "Start Date",
+                "type": "string"
+              },
+              "end_date": {
+                "format": "date",
+                "title": "End Date",
+                "type": "string"
+              },
+              "calendar_mode": {
+                "default": "business",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "title": "Calendar Mode",
+                "type": "string"
+              },
+              "breakdown_by": {
+                "default": "both",
+                "enum": [
+                  "both",
+                  "payment_format",
+                  "currency"
+                ],
+                "title": "Breakdown By",
+                "type": "string"
+              },
+              "top_k": {
+                "default": 7,
+                "maximum": 15,
+                "minimum": 1,
+                "title": "Top K",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "title": "ChannelCurrencyParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "CurrencyBreakdownItem": {
+            "additionalProperties": false,
+            "description": "Payment leg (`payment_currency`, `amount_paid`) exact Decimal + fx_v1 USD estimate.",
+            "properties": {
+              "currency": {
+                "title": "Currency",
+                "type": "string"
+              },
+              "flagged_transaction_count": {
+                "minimum": 0,
+                "title": "Flagged Transaction Count",
+                "type": "integer"
+              },
+              "total_amount_paid_exact": {
+                "title": "Total Amount Paid Exact",
+                "type": "string"
+              },
+              "usd_estimate_fx_v1": {
+                "title": "Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "share_of_usd_estimate_volume_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Usd Estimate Volume Pct",
+                "type": "number"
+              }
+            },
+            "required": [
+              "currency",
+              "flagged_transaction_count",
+              "total_amount_paid_exact",
+              "usd_estimate_fx_v1",
+              "share_of_usd_estimate_volume_pct"
+            ],
+            "title": "CurrencyBreakdownItem",
+            "type": "object"
+          },
+          "PaymentFormatBreakdownItem": {
+            "additionalProperties": false,
+            "properties": {
               "payment_format": {
-                "type": "string",
                 "enum": [
                   "ACH",
                   "Bitcoin",
@@ -471,338 +1715,77 @@
                   "Reinvestment",
                   "Wire"
                 ],
-                "description": "Tùy chọn: chỉ theo dõi xu hướng của 1 kênh thanh toán cụ thể."
-              }
-            }
-          }
-        }
-      },
-      "data_schema": {
-        "type": "object",
-        "required": [
-          "group_by",
-          "series",
-          "period_change_summary"
-        ],
-        "properties": {
-          "group_by": {
-            "type": "string"
-          },
-          "series": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "date",
-                "dimension_value",
-                "alert_count",
-                "flagged_transaction_count",
-                "flagged_volume_usd_fx_v1",
-                "alert_rate_pct"
-              ],
-              "properties": {
-                "date": {
-                  "type": "string",
-                  "format": "date"
-                },
-                "dimension_value": {
-                  "type": "string",
-                  "description": "'ALL' khi group_by='day', hoặc tên kênh/luật/tiền tệ tương ứng."
-                },
-                "txn_count_monitored": {
-                  "type": "integer"
-                },
-                "alert_count": {
-                  "type": "integer"
-                },
-                "flagged_transaction_count": {
-                  "type": "integer"
-                },
-                "flagged_volume_usd_fx_v1": {
-                  "type": "string"
-                },
-                "alert_rate_pct": {
-                  "type": "number"
-                },
-                "avg_score": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "score_psi": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "drift_flagged": {
-                  "type": "boolean"
-                },
-                "alert_count_delta_pct_vs_prev_day": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                }
-              }
-            }
-          },
-          "period_change_summary": {
-            "type": "object",
-            "properties": {
-              "first_date": {
-                "type": "string",
-                "format": "date"
+                "title": "Payment Format",
+                "type": "string"
               },
-              "last_date": {
-                "type": "string",
-                "format": "date"
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
               },
-              "alert_count_delta": {
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
                 "type": "integer"
               },
-              "alert_count_delta_pct": {
-                "type": [
-                  "number",
-                  "null"
-                ]
+              "flagged_transaction_count": {
+                "minimum": 0,
+                "title": "Flagged Transaction Count",
+                "type": "integer"
               },
-              "volume_usd_delta_pct": {
-                "type": [
-                  "number",
-                  "null"
-                ]
+              "share_of_flagged_txns_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Flagged Txns Pct",
+                "type": "number"
               },
-              "trend_direction": {
-                "type": "string",
-                "enum": [
-                  "increasing",
-                  "decreasing",
-                  "stable",
-                  "insufficient_points"
-                ]
+              "flagged_volume_usd_estimate_fx_v1": {
+                "title": "Flagged Volume Usd Estimate Fx V1",
+                "type": "string"
               }
-            }
-          }
-        }
-      }
-    },
-    {
-      "module": "2A_analytics",
-      "read_only": true,
-      "db_mapping": {
-        "tables": [
-          "business_clock",
-          "alert"
-        ],
-        "columns_used": [
-          "alert.window_start",
-          "alert.velocity_rule_hits",
-          "alert.explanation",
-          "alert.score",
-          "alert.transactions"
-        ]
-      },
-      "llm_tool_definition": {
-        "type": "function",
-        "function": {
-          "name": "get_top_flagged_rules",
-          "description": "Xếp hạng các luật tốc độ (velocity_rule_hits: RAPID_FAN_OUT, RAPID_FAN_IN, BURST_OUT, PASS_THROUGH) và tùy chọn các mã lý do TreeSHAP (reason_code như SHORT_CYCLE, PAYMENT_FORMAT, CROSS_CURRENCY, PASS_THROUGH_DAYS...) kích hoạt nhiều cảnh báo nhất trong khoảng thời gian.",
-          "parameters": {
-            "type": "object",
+            },
             "required": [
-              "start_date",
-              "end_date"
+              "payment_format",
+              "label_vi",
+              "alert_count",
+              "flagged_transaction_count",
+              "share_of_flagged_txns_pct",
+              "flagged_volume_usd_estimate_fx_v1"
             ],
-            "additionalProperties": false,
-            "properties": {
-              "start_date": {
-                "type": "string",
-                "format": "date"
-              },
-              "end_date": {
-                "type": "string",
-                "format": "date"
-              },
-              "calendar_mode": {
-                "type": "string",
-                "enum": [
-                  "business",
-                  "file"
-                ],
-                "default": "business"
-              },
-              "include_shap_reasons": {
-                "type": "boolean",
-                "default": true,
-                "description": "Nếu true, trả về thêm bảng xếp hạng các mã lý do SHAP dương (làm tăng điểm rủi ro) từ alert.explanation."
-              },
-              "top_k": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 20,
-                "default": 5
-              }
-            }
+            "title": "PaymentFormatBreakdownItem",
+            "type": "object"
           }
-        }
-      },
-      "data_schema": {
-        "type": "object",
-        "required": [
-          "total_alerts_analyzed",
-          "velocity_rules_ranking",
-          "shap_reasons_ranking"
-        ],
+        },
+        "additionalProperties": false,
         "properties": {
-          "total_alerts_analyzed": {
+          "total_flagged_transactions": {
+            "minimum": 0,
+            "title": "Total Flagged Transactions",
             "type": "integer"
           },
-          "velocity_rules_ranking": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "rule_id",
-                "label_vi",
-                "alert_count",
-                "share_of_alerts_pct",
-                "avg_score",
-                "flagged_volume_usd_fx_v1"
-              ],
-              "properties": {
-                "rule_id": {
-                  "type": "string"
-                },
-                "label_vi": {
-                  "type": "string"
-                },
-                "alert_count": {
-                  "type": "integer"
-                },
-                "share_of_alerts_pct": {
-                  "type": "number"
-                },
-                "avg_score": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "flagged_volume_usd_fx_v1": {
-                  "type": "string"
-                }
-              }
-            }
+          "cross_currency_transactions": {
+            "minimum": 0,
+            "title": "Cross Currency Transactions",
+            "type": "integer"
           },
-          "shap_reasons_ranking": {
-            "type": "array",
+          "cross_currency_share_pct": {
+            "minimum": 0.0,
+            "title": "Cross Currency Share Pct",
+            "type": "number"
+          },
+          "by_payment_format": {
             "items": {
-              "type": "object",
-              "required": [
-                "reason_code",
-                "group",
-                "label_vi",
-                "alert_count",
-                "share_of_alerts_pct",
-                "avg_positive_shap"
-              ],
-              "properties": {
-                "reason_code": {
-                  "type": "string"
-                },
-                "group": {
-                  "type": "string"
-                },
-                "label_vi": {
-                  "type": "string"
-                },
-                "alert_count": {
-                  "type": "integer"
-                },
-                "share_of_alerts_pct": {
-                  "type": "number"
-                },
-                "avg_positive_shap": {
-                  "type": "number"
-                }
-              }
-            }
+              "$ref": "#/$defs/PaymentFormatBreakdownItem"
+            },
+            "title": "By Payment Format",
+            "type": "array"
+          },
+          "by_currency": {
+            "items": {
+              "$ref": "#/$defs/CurrencyBreakdownItem"
+            },
+            "title": "By Currency",
+            "type": "array"
           }
-        }
-      }
-    },
-    {
-      "module": "2A_analytics",
-      "read_only": true,
-      "db_mapping": {
-        "tables": [
-          "business_clock",
-          "alert",
-          "bank_transaction"
-        ],
-        "columns_used": [
-          "alert.window_start",
-          "alert.transactions",
-          "bank_transaction.payment_format",
-          "bank_transaction.payment_currency",
-          "bank_transaction.receiving_currency",
-          "bank_transaction.amount_paid",
-          "bank_transaction.amount_received",
-          "bank_transaction.at"
-        ]
-      },
-      "llm_tool_definition": {
-        "type": "function",
-        "function": {
-          "name": "get_channel_and_currency_breakdown",
-          "description": "Phân rã các giao dịch bị gắn cờ AML theo 7 kênh thanh toán (ACH, Bitcoin, Cash, Cheque, Credit Card, Reinvestment, Wire), 15 loại tiền tệ gốc (giữ số Decimal chính xác theo từng loại tiền + quy đổi fx_v1 USD) và tỷ lệ giao dịch đổi tiền tệ (cross-currency).",
-          "parameters": {
-            "type": "object",
-            "required": [
-              "start_date",
-              "end_date"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "start_date": {
-                "type": "string",
-                "format": "date"
-              },
-              "end_date": {
-                "type": "string",
-                "format": "date"
-              },
-              "calendar_mode": {
-                "type": "string",
-                "enum": [
-                  "business",
-                  "file"
-                ],
-                "default": "business"
-              },
-              "breakdown_by": {
-                "type": "string",
-                "enum": [
-                  "both",
-                  "payment_format",
-                  "currency"
-                ],
-                "default": "both"
-              },
-              "top_k": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 15,
-                "default": 7
-              }
-            }
-          }
-        }
-      },
-      "data_schema": {
-        "type": "object",
+        },
         "required": [
           "total_flagged_transactions",
           "cross_currency_transactions",
@@ -810,86 +1793,148 @@
           "by_payment_format",
           "by_currency"
         ],
+        "title": "ChannelCurrencyData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "CurrencyBreakdownItem": {
+            "additionalProperties": false,
+            "description": "Payment leg (`payment_currency`, `amount_paid`) exact Decimal + fx_v1 USD estimate.",
+            "properties": {
+              "currency": {
+                "title": "Currency",
+                "type": "string"
+              },
+              "flagged_transaction_count": {
+                "minimum": 0,
+                "title": "Flagged Transaction Count",
+                "type": "integer"
+              },
+              "total_amount_paid_exact": {
+                "pattern": "^\\d+(?:\\.\\d+)?$",
+                "title": "Total Amount Paid Exact",
+                "type": "string"
+              },
+              "usd_estimate_fx_v1": {
+                "pattern": "^\\d+(?:\\.\\d+)?$",
+                "title": "Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "share_of_usd_estimate_volume_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Usd Estimate Volume Pct",
+                "type": "number"
+              }
+            },
+            "required": [
+              "currency",
+              "flagged_transaction_count",
+              "total_amount_paid_exact",
+              "usd_estimate_fx_v1",
+              "share_of_usd_estimate_volume_pct"
+            ],
+            "title": "CurrencyBreakdownItem",
+            "type": "object"
+          },
+          "PaymentFormatBreakdownItem": {
+            "additionalProperties": false,
+            "properties": {
+              "payment_format": {
+                "enum": [
+                  "ACH",
+                  "Bitcoin",
+                  "Cash",
+                  "Cheque",
+                  "Credit Card",
+                  "Reinvestment",
+                  "Wire"
+                ],
+                "title": "Payment Format",
+                "type": "string"
+              },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "flagged_transaction_count": {
+                "minimum": 0,
+                "title": "Flagged Transaction Count",
+                "type": "integer"
+              },
+              "share_of_flagged_txns_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Flagged Txns Pct",
+                "type": "number"
+              },
+              "flagged_volume_usd_estimate_fx_v1": {
+                "pattern": "^\\d+(?:\\.\\d+)?$",
+                "title": "Flagged Volume Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "payment_format",
+              "label_vi",
+              "alert_count",
+              "flagged_transaction_count",
+              "share_of_flagged_txns_pct",
+              "flagged_volume_usd_estimate_fx_v1"
+            ],
+            "title": "PaymentFormatBreakdownItem",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
         "properties": {
           "total_flagged_transactions": {
+            "minimum": 0,
+            "title": "Total Flagged Transactions",
             "type": "integer"
           },
           "cross_currency_transactions": {
+            "minimum": 0,
+            "title": "Cross Currency Transactions",
             "type": "integer"
           },
           "cross_currency_share_pct": {
+            "minimum": 0.0,
+            "title": "Cross Currency Share Pct",
             "type": "number"
           },
           "by_payment_format": {
-            "type": "array",
             "items": {
-              "type": "object",
-              "required": [
-                "payment_format",
-                "label_vi",
-                "alert_count",
-                "flagged_transaction_count",
-                "share_of_flagged_txns_pct",
-                "flagged_volume_usd_fx_v1"
-              ],
-              "properties": {
-                "payment_format": {
-                  "type": "string"
-                },
-                "label_vi": {
-                  "type": "string"
-                },
-                "alert_count": {
-                  "type": "integer"
-                },
-                "flagged_transaction_count": {
-                  "type": "integer"
-                },
-                "share_of_flagged_txns_pct": {
-                  "type": "number"
-                },
-                "flagged_volume_usd_fx_v1": {
-                  "type": "string"
-                }
-              }
-            }
+              "$ref": "#/$defs/PaymentFormatBreakdownItem"
+            },
+            "title": "By Payment Format",
+            "type": "array"
           },
           "by_currency": {
-            "type": "array",
             "items": {
-              "type": "object",
-              "required": [
-                "currency",
-                "flagged_transaction_count",
-                "total_amount_paid_exact",
-                "usd_estimate_fx_v1",
-                "share_of_usd_volume_pct"
-              ],
-              "properties": {
-                "currency": {
-                  "type": "string"
-                },
-                "flagged_transaction_count": {
-                  "type": "integer"
-                },
-                "total_amount_paid_exact": {
-                  "type": "string"
-                },
-                "usd_estimate_fx_v1": {
-                  "type": "string"
-                },
-                "share_of_usd_volume_pct": {
-                  "type": "number"
-                }
-              }
-            }
+              "$ref": "#/$defs/CurrencyBreakdownItem"
+            },
+            "title": "By Currency",
+            "type": "array"
           }
-        }
+        },
+        "required": [
+          "total_flagged_transactions",
+          "cross_currency_transactions",
+          "cross_currency_share_pct",
+          "by_payment_format",
+          "by_currency"
+        ],
+        "title": "ChannelCurrencyData",
+        "type": "object"
       }
     },
     {
       "module": "2A_analytics",
-      "read_only": true,
       "db_mapping": {
         "tables": [
           "business_clock",
@@ -897,194 +1942,451 @@
           "alert",
           "review_case"
         ],
-        "columns_used": [
-          "drift_report.window_start",
-          "drift_report.txn_count",
-          "drift_report.alert_count",
-          "drift_report.alert_rate",
-          "drift_report.score_psi",
-          "drift_report.feature_psi",
-          "drift_report.flagged",
-          "alert.account_id",
-          "alert.score",
-          "alert.transactions",
-          "alert.velocity_rule_hits",
-          "review_case.status"
-        ]
+        "notes": "start_date/end_date chỉ lọc drift_report; open_network_summary lấy toàn bộ cảnh báo đang mở (status != decided) của current_run, gọi build_network(alerts, holders={})."
       },
+      "read_only": true,
       "llm_tool_definition": {
         "type": "function",
         "function": {
           "name": "get_aml_drift_and_network_overview",
-          "description": "Tổng hợp tình trạng trôi phân phối mô hình AML (PSI theo ngày cho điểm rủi ro và 5 đặc trưng DRIFT_FEATURES với ngưỡng PSI > 0.2) và tổng quan các cụm mạng lưới cảnh báo đang mở (AML_NETWORK_CLUSTER, không trả về PII cá nhân).",
+          "description": "Tổng hợp báo cáo PSI drift theo ngày (PSI > 0.2) và tổng quan các cụm mạng lưới cảnh báo đang mở của phiên replay hiện tại (không lọc ngày, không trả PII khách hàng).",
           "parameters": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
               "start_date": {
-                "type": "string",
-                "format": "date",
-                "description": "Tùy chọn: lọc báo cáo drift từ ngày này. Nếu bỏ trống, lấy toàn bộ các ngày đã chạy trong phiên hiện tại."
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Start Date"
               },
               "end_date": {
-                "type": "string",
-                "format": "date",
-                "description": "Tùy chọn: lọc báo cáo drift đến ngày này."
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "End Date"
               },
               "calendar_mode": {
-                "type": "string",
+                "default": "business",
                 "enum": [
                   "business",
                   "file"
                 ],
-                "default": "business"
+                "title": "Calendar Mode",
+                "type": "string"
               },
               "top_clusters": {
-                "type": "integer",
-                "minimum": 1,
+                "default": 5,
                 "maximum": 10,
-                "default": 5
+                "minimum": 1,
+                "title": "Top Clusters",
+                "type": "integer"
               }
-            }
+            },
+            "title": "DriftNetworkParams",
+            "type": "object"
           }
         }
       },
       "data_schema": {
-        "type": "object",
-        "required": [
-          "psi_threshold",
-          "drift_days",
-          "any_drift_flagged",
-          "open_network_summary"
-        ],
-        "properties": {
-          "psi_threshold": {
-            "type": "number",
-            "const": 0.2
-          },
-          "any_drift_flagged": {
-            "type": "boolean"
-          },
-          "drift_days": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "date",
-                "txn_count",
-                "alert_count",
-                "alert_rate_pct",
-                "score_psi",
-                "feature_psi",
-                "flagged"
-              ],
-              "properties": {
-                "date": {
-                  "type": "string",
-                  "format": "date"
-                },
-                "txn_count": {
-                  "type": "integer"
-                },
-                "alert_count": {
-                  "type": "integer"
-                },
-                "alert_rate_pct": {
+        "$defs": {
+          "DriftDayItem": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "format": "date",
+                "title": "Date",
+                "type": "string"
+              },
+              "txn_count": {
+                "minimum": 0,
+                "title": "Txn Count",
+                "type": "integer"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "alert_rate_pct": {
+                "minimum": 0.0,
+                "title": "Alert Rate Pct",
+                "type": "number"
+              },
+              "score_psi": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Score Psi"
+              },
+              "feature_psi": {
+                "additionalProperties": {
                   "type": "number"
                 },
-                "score_psi": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "feature_psi": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "number"
-                  }
-                },
-                "flagged": {
-                  "type": "boolean"
-                }
+                "title": "Feature Psi",
+                "type": "object"
+              },
+              "flagged": {
+                "title": "Flagged",
+                "type": "boolean"
               }
-            }
+            },
+            "required": [
+              "date",
+              "txn_count",
+              "alert_count",
+              "alert_rate_pct",
+              "score_psi",
+              "feature_psi",
+              "flagged"
+            ],
+            "title": "DriftDayItem",
+            "type": "object"
           },
-          "open_network_summary": {
-            "type": "object",
+          "NetworkClusterItem": {
+            "additionalProperties": false,
+            "properties": {
+              "cluster_id": {
+                "title": "Cluster Id",
+                "type": "string"
+              },
+              "max_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Max Score"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "node_count": {
+                "minimum": 0,
+                "title": "Node Count",
+                "type": "integer"
+              },
+              "edge_count": {
+                "minimum": 0,
+                "title": "Edge Count",
+                "type": "integer"
+              },
+              "total_amount_usd_estimate_fx_v1": {
+                "title": "Total Amount Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "top_reason_codes": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Top Reason Codes",
+                "type": "array"
+              }
+            },
+            "required": [
+              "cluster_id",
+              "max_score",
+              "alert_count",
+              "node_count",
+              "edge_count",
+              "total_amount_usd_estimate_fx_v1",
+              "top_reason_codes"
+            ],
+            "title": "NetworkClusterItem",
+            "type": "object"
+          },
+          "OpenNetworkSummary": {
+            "additionalProperties": false,
+            "description": "Current replay run's open alerts network (not date-filtered; matches /aml/network).",
+            "properties": {
+              "open_alerts_total": {
+                "minimum": 0,
+                "title": "Open Alerts Total",
+                "type": "integer"
+              },
+              "cluster_count": {
+                "minimum": 0,
+                "title": "Cluster Count",
+                "type": "integer"
+              },
+              "multi_account_clusters": {
+                "minimum": 0,
+                "title": "Multi Account Clusters",
+                "type": "integer"
+              },
+              "hub_exclusion_threshold": {
+                "const": 10,
+                "default": 10,
+                "title": "Hub Exclusion Threshold",
+                "type": "integer"
+              },
+              "top_clusters": {
+                "items": {
+                  "$ref": "#/$defs/NetworkClusterItem"
+                },
+                "title": "Top Clusters",
+                "type": "array"
+              }
+            },
             "required": [
               "open_alerts_total",
               "cluster_count",
               "multi_account_clusters",
-              "hub_exclusion_threshold",
               "top_clusters"
             ],
+            "title": "OpenNetworkSummary",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "psi_threshold": {
+            "default": 0.2,
+            "exclusiveMinimum": 0.0,
+            "title": "Psi Threshold",
+            "type": "number"
+          },
+          "any_drift_flagged": {
+            "title": "Any Drift Flagged",
+            "type": "boolean"
+          },
+          "drift_days": {
+            "items": {
+              "$ref": "#/$defs/DriftDayItem"
+            },
+            "title": "Drift Days",
+            "type": "array"
+          },
+          "open_network_summary": {
+            "$ref": "#/$defs/OpenNetworkSummary"
+          }
+        },
+        "required": [
+          "any_drift_flagged",
+          "drift_days",
+          "open_network_summary"
+        ],
+        "title": "DriftNetworkData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "DriftDayItem": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "format": "date",
+                "title": "Date",
+                "type": "string"
+              },
+              "txn_count": {
+                "minimum": 0,
+                "title": "Txn Count",
+                "type": "integer"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "alert_rate_pct": {
+                "minimum": 0.0,
+                "title": "Alert Rate Pct",
+                "type": "number"
+              },
+              "score_psi": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Score Psi"
+              },
+              "feature_psi": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "title": "Feature Psi",
+                "type": "object"
+              },
+              "flagged": {
+                "title": "Flagged",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "date",
+              "txn_count",
+              "alert_count",
+              "alert_rate_pct",
+              "score_psi",
+              "feature_psi",
+              "flagged"
+            ],
+            "title": "DriftDayItem",
+            "type": "object"
+          },
+          "NetworkClusterItem": {
+            "additionalProperties": false,
+            "properties": {
+              "cluster_id": {
+                "title": "Cluster Id",
+                "type": "string"
+              },
+              "max_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Max Score"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "node_count": {
+                "minimum": 0,
+                "title": "Node Count",
+                "type": "integer"
+              },
+              "edge_count": {
+                "minimum": 0,
+                "title": "Edge Count",
+                "type": "integer"
+              },
+              "total_amount_usd_estimate_fx_v1": {
+                "pattern": "^\\d+(?:\\.\\d+)?$",
+                "title": "Total Amount Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "top_reason_codes": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Top Reason Codes",
+                "type": "array"
+              }
+            },
+            "required": [
+              "cluster_id",
+              "max_score",
+              "alert_count",
+              "node_count",
+              "edge_count",
+              "total_amount_usd_estimate_fx_v1",
+              "top_reason_codes"
+            ],
+            "title": "NetworkClusterItem",
+            "type": "object"
+          },
+          "OpenNetworkSummary": {
+            "additionalProperties": false,
+            "description": "Current replay run's open alerts network (not date-filtered; matches /aml/network).",
             "properties": {
               "open_alerts_total": {
+                "minimum": 0,
+                "title": "Open Alerts Total",
                 "type": "integer"
               },
               "cluster_count": {
+                "minimum": 0,
+                "title": "Cluster Count",
                 "type": "integer"
               },
               "multi_account_clusters": {
+                "minimum": 0,
+                "title": "Multi Account Clusters",
                 "type": "integer"
               },
               "hub_exclusion_threshold": {
-                "type": "integer",
-                "const": 10
+                "const": 10,
+                "default": 10,
+                "title": "Hub Exclusion Threshold",
+                "type": "integer"
               },
               "top_clusters": {
-                "type": "array",
                 "items": {
-                  "type": "object",
-                  "required": [
-                    "cluster_id",
-                    "max_score",
-                    "alert_count",
-                    "node_count",
-                    "edge_count",
-                    "total_amount_usd_fx_v1",
-                    "top_reason_codes"
-                  ],
-                  "properties": {
-                    "cluster_id": {
-                      "type": "string"
-                    },
-                    "max_score": {
-                      "type": [
-                        "number",
-                        "null"
-                      ]
-                    },
-                    "alert_count": {
-                      "type": "integer"
-                    },
-                    "node_count": {
-                      "type": "integer"
-                    },
-                    "edge_count": {
-                      "type": "integer"
-                    },
-                    "total_amount_usd_fx_v1": {
-                      "type": "string"
-                    },
-                    "top_reason_codes": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  }
-                }
+                  "$ref": "#/$defs/NetworkClusterItem"
+                },
+                "title": "Top Clusters",
+                "type": "array"
               }
-            }
+            },
+            "required": [
+              "open_alerts_total",
+              "cluster_count",
+              "multi_account_clusters",
+              "top_clusters"
+            ],
+            "title": "OpenNetworkSummary",
+            "type": "object"
           }
-        }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "psi_threshold": {
+            "default": 0.2,
+            "exclusiveMinimum": 0.0,
+            "title": "Psi Threshold",
+            "type": "number"
+          },
+          "any_drift_flagged": {
+            "title": "Any Drift Flagged",
+            "type": "boolean"
+          },
+          "drift_days": {
+            "items": {
+              "$ref": "#/$defs/DriftDayItem"
+            },
+            "title": "Drift Days",
+            "type": "array"
+          },
+          "open_network_summary": {
+            "$ref": "#/$defs/OpenNetworkSummary"
+          }
+        },
+        "required": [
+          "any_drift_flagged",
+          "drift_days",
+          "open_network_summary"
+        ],
+        "title": "DriftNetworkData",
+        "type": "object"
       }
     },
     {
       "module": "2B_knowledge_no_rag",
-      "read_only": true,
       "source_mapping": {
         "files": [
           "backend/ekyc/policy/engine.py",
@@ -1095,17 +2397,17 @@
           "backend/app/aml_network.py"
         ]
       },
+      "read_only": true,
       "llm_tool_definition": {
         "type": "function",
         "function": {
           "name": "list_aml_rules",
-          "description": "Liệt kê danh sách các quy chuẩn AML, chính sách kích hoạt (T1, CHECK_ERROR), 4 luật tốc độ (RAPID_FAN_OUT, RAPID_FAN_IN, BURST_OUT, PASS_THROUGH), luật giám sát drift (PSI_DRIFT_FLAG), luật gom cụm mạng lưới (AML_NETWORK_CLUSTER) và các mã lý do SHAP của mô hình #12 (không dùng RAG).",
+          "description": "Liệt kê danh sách quy chuẩn AML của hệ thống theo nhóm (policy, velocity, drift, network, model_reason — model_reason tách riêng 25 mã phi-velocity khỏi 4 luật velocity).",
           "parameters": {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
               "category": {
-                "type": "string",
+                "default": "all",
                 "enum": [
                   "all",
                   "policy",
@@ -1114,70 +2416,192 @@
                   "network",
                   "model_reason"
                 ],
-                "default": "all",
-                "description": "Lọc danh sách quy chuẩn theo nhóm."
+                "title": "Category",
+                "type": "string"
               }
-            }
+            },
+            "title": "ListRulesParams",
+            "type": "object"
           }
         }
       },
       "data_schema": {
-        "type": "object",
+        "$defs": {
+          "RuleListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "title": "Rule Id",
+                "type": "string"
+              },
+              "name_vi": {
+                "title": "Name Vi",
+                "type": "string"
+              },
+              "category": {
+                "enum": [
+                  "policy",
+                  "velocity",
+                  "drift",
+                  "network",
+                  "model_reason"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "alert_trigger",
+                  "system_flag",
+                  "feature_and_evidence",
+                  "monitoring_flag",
+                  "network_grouping",
+                  "shap_reason_code"
+                ],
+                "title": "Role",
+                "type": "string"
+              },
+              "threshold_summary": {
+                "title": "Threshold Summary",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule_id",
+              "name_vi",
+              "category",
+              "role",
+              "threshold_summary"
+            ],
+            "title": "RuleListItem",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "all",
+              "policy",
+              "velocity",
+              "drift",
+              "network",
+              "model_reason"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "count": {
+            "minimum": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/$defs/RuleListItem"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
         "required": [
           "category",
           "count",
           "rules"
         ],
+        "title": "ListRulesData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "RuleListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "title": "Rule Id",
+                "type": "string"
+              },
+              "name_vi": {
+                "title": "Name Vi",
+                "type": "string"
+              },
+              "category": {
+                "enum": [
+                  "policy",
+                  "velocity",
+                  "drift",
+                  "network",
+                  "model_reason"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "alert_trigger",
+                  "system_flag",
+                  "feature_and_evidence",
+                  "monitoring_flag",
+                  "network_grouping",
+                  "shap_reason_code"
+                ],
+                "title": "Role",
+                "type": "string"
+              },
+              "threshold_summary": {
+                "title": "Threshold Summary",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule_id",
+              "name_vi",
+              "category",
+              "role",
+              "threshold_summary"
+            ],
+            "title": "RuleListItem",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
         "properties": {
           "category": {
+            "enum": [
+              "all",
+              "policy",
+              "velocity",
+              "drift",
+              "network",
+              "model_reason"
+            ],
+            "title": "Category",
             "type": "string"
           },
           "count": {
+            "minimum": 0,
+            "title": "Count",
             "type": "integer"
           },
           "rules": {
-            "type": "array",
             "items": {
-              "type": "object",
-              "required": [
-                "rule_id",
-                "name_vi",
-                "category",
-                "role",
-                "threshold_summary"
-              ],
-              "properties": {
-                "rule_id": {
-                  "type": "string"
-                },
-                "name_vi": {
-                  "type": "string"
-                },
-                "category": {
-                  "type": "string"
-                },
-                "role": {
-                  "type": "string",
-                  "enum": [
-                    "alert_trigger",
-                    "feature_and_evidence",
-                    "monitoring_flag",
-                    "network_grouping",
-                    "shap_reason_code"
-                  ]
-                },
-                "threshold_summary": {
-                  "type": "string"
-                }
-              }
-            }
+              "$ref": "#/$defs/RuleListItem"
+            },
+            "title": "Rules",
+            "type": "array"
           }
-        }
+        },
+        "required": [
+          "category",
+          "count",
+          "rules"
+        ],
+        "title": "ListRulesData",
+        "type": "object"
       }
     },
     {
       "module": "2B_knowledge_no_rag",
-      "read_only": true,
       "source_mapping": {
         "files": [
           "backend/ekyc/policy/engine.py",
@@ -1190,29 +2614,87 @@
           "backend/app/aml_network.py"
         ]
       },
+      "read_only": true,
       "llm_tool_definition": {
         "type": "function",
         "function": {
           "name": "get_aml_rule_detail",
-          "description": "Tra cứu định nghĩa chính xác, hằng số ngưỡng, phạm vi áp dụng, tệp mã nguồn tham chiếu và hướng dẫn thẩm định cho 1 mã quy chuẩn AML hoặc mã lý do SHAP cụ thể (vd: T1, RAPID_FAN_OUT, RAPID_FAN_IN, BURST_OUT, PASS_THROUGH, PSI_DRIFT_FLAG, AML_NETWORK_CLUSTER, SHORT_CYCLE, PASS_THROUGH_DAYS, CROSS_CURRENCY, CHECK_ERROR).",
+          "description": "Tra cứu định nghĩa chính xác, hằng số ngưỡng từ code, nguồn mã và lưu ý thẩm định cho 1 mã quy chuẩn hoặc mã lý do SHAP (CHECK_ERROR có role=system_flag; PSI_DRIFT_FLAG & AML_NETWORK_CLUSTER ghi rõ là catalog_id).",
           "parameters": {
-            "type": "object",
-            "required": [
-              "rule_id"
-            ],
             "additionalProperties": false,
             "properties": {
               "rule_id": {
-                "type": "string",
                 "minLength": 1,
-                "description": "Mã quy chuẩn hoặc mã lý do SHAP cần tra cứu (không phân biệt hoa/thường khi đối chiếu)."
+                "title": "Rule Id",
+                "type": "string"
               }
-            }
+            },
+            "required": [
+              "rule_id"
+            ],
+            "title": "RuleDetailParams",
+            "type": "object"
           }
         }
       },
       "data_schema": {
-        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "name_vi": {
+            "title": "Name Vi",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "policy",
+              "velocity",
+              "drift",
+              "network",
+              "model_reason"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "alert_trigger",
+              "system_flag",
+              "feature_and_evidence",
+              "monitoring_flag",
+              "network_grouping",
+              "shap_reason_code"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "exact_logic": {
+            "title": "Exact Logic",
+            "type": "string"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "source_code_ref": {
+            "title": "Source Code Ref",
+            "type": "string"
+          },
+          "reviewer_guidance": {
+            "title": "Reviewer Guidance",
+            "type": "string"
+          },
+          "auto_locks_account": {
+            "const": false,
+            "default": false,
+            "title": "Auto Locks Account",
+            "type": "boolean"
+          }
+        },
         "required": [
           "rule_id",
           "name_vi",
@@ -1223,73 +2705,149 @@
           "source_code_ref",
           "reviewer_guidance"
         ],
+        "title": "RuleDetailData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "additionalProperties": false,
         "properties": {
           "rule_id": {
+            "title": "Rule Id",
             "type": "string"
           },
           "name_vi": {
+            "title": "Name Vi",
             "type": "string"
           },
           "category": {
+            "enum": [
+              "policy",
+              "velocity",
+              "drift",
+              "network",
+              "model_reason"
+            ],
+            "title": "Category",
             "type": "string"
           },
           "role": {
+            "enum": [
+              "alert_trigger",
+              "system_flag",
+              "feature_and_evidence",
+              "monitoring_flag",
+              "network_grouping",
+              "shap_reason_code"
+            ],
+            "title": "Role",
             "type": "string"
           },
           "exact_logic": {
+            "title": "Exact Logic",
             "type": "string"
           },
           "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
             "type": "object"
           },
           "source_code_ref": {
+            "title": "Source Code Ref",
             "type": "string"
           },
           "reviewer_guidance": {
-            "type": "string",
-            "description": "Các điểm chuyên viên thẩm định nên đối chiếu khi thấy mã này (tuyệt đối không chứa nội dung hướng dẫn né tránh)."
+            "title": "Reviewer Guidance",
+            "type": "string"
           },
           "auto_locks_account": {
-            "type": "boolean",
-            "const": false
+            "const": false,
+            "default": false,
+            "title": "Auto Locks Account",
+            "type": "boolean"
           }
-        }
+        },
+        "required": [
+          "rule_id",
+          "name_vi",
+          "category",
+          "role",
+          "exact_logic",
+          "parameters",
+          "source_code_ref",
+          "reviewer_guidance"
+        ],
+        "title": "RuleDetailData",
+        "type": "object"
       }
     },
     {
       "module": "2B_knowledge_no_rag",
-      "read_only": true,
       "source_mapping": {
         "files": [
-          "backend/ekyc/risk/aml/README.md",
+          "docs/product/prd.md",
           "backend/ekyc/risk/aml/labels.py",
           "backend/ekyc/risk/aml/fx.py",
           "frontend/src/components/Staff/DecisionForm.tsx"
         ]
       },
+      "read_only": true,
       "llm_tool_definition": {
         "type": "function",
         "function": {
           "name": "lookup_banking_term",
-          "description": "Tra cứu từ điển chuẩn hóa các thuật ngữ nghiệp vụ ngân hàng và phòng chống rửa tiền (AML) liên quan đến thẩm định cảnh báo: smurfing/structuring (Điều 28 Luật PCRT 2022), large_value_txn & str (Luật PCRT 2022 & TT 27/2025/TT-NHNN), layering, mule_account, treeshap, psi_drift, fx_v1, hitl_alert_actions (tra cứu khóa cấu trúc, không dùng RAG).",
+          "description": "Tra cứu từ điển chuẩn hóa thuật ngữ nghiệp vụ ngân hàng & phòng chống rửa tiền (AML) liên quan đến thẩm định cảnh báo (không dùng RAG; trích dẫn pháp lý do Người 1 kiểm chứng link & ngày hiệu lực theo văn bản hiện hành).",
           "parameters": {
-            "type": "object",
-            "required": [
-              "term"
-            ],
             "additionalProperties": false,
             "properties": {
               "term": {
-                "type": "string",
                 "minLength": 1,
-                "description": "Tên thuật ngữ hoặc mã từ khóa bằng tiếng Anh hoặc tiếng Việt (vd: 'smurfing', 'mule', 'pass-through', 'STR', 'TreeSHAP', 'fx_v1', 'lock vs watch')."
+                "title": "Term",
+                "type": "string"
               }
-            }
+            },
+            "required": [
+              "term"
+            ],
+            "title": "LookupTermParams",
+            "type": "object"
           }
         }
       },
       "data_schema": {
-        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "term_id": {
+            "title": "Term Id",
+            "type": "string"
+          },
+          "term_vi": {
+            "title": "Term Vi",
+            "type": "string"
+          },
+          "term_en": {
+            "title": "Term En",
+            "type": "string"
+          },
+          "definition_vi": {
+            "title": "Definition Vi",
+            "type": "string"
+          },
+          "relevance_in_system": {
+            "title": "Relevance In System",
+            "type": "string"
+          },
+          "related_rule_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Related Rule Ids",
+            "type": "array"
+          },
+          "standard_reference": {
+            "title": "Standard Reference",
+            "type": "string"
+          }
+        },
         "required": [
           "term_id",
           "term_vi",
@@ -1299,32 +2857,55 @@
           "related_rule_ids",
           "standard_reference"
         ],
+        "title": "LookupTermData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "additionalProperties": false,
         "properties": {
           "term_id": {
+            "title": "Term Id",
             "type": "string"
           },
           "term_vi": {
+            "title": "Term Vi",
             "type": "string"
           },
           "term_en": {
+            "title": "Term En",
             "type": "string"
           },
           "definition_vi": {
+            "title": "Definition Vi",
             "type": "string"
           },
           "relevance_in_system": {
+            "title": "Relevance In System",
             "type": "string"
           },
           "related_rule_ids": {
-            "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "title": "Related Rule Ids",
+            "type": "array"
           },
           "standard_reference": {
+            "title": "Standard Reference",
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "term_id",
+          "term_vi",
+          "term_en",
+          "definition_vi",
+          "relevance_in_system",
+          "related_rule_ids",
+          "standard_reference"
+        ],
+        "title": "LookupTermData",
+        "type": "object"
       }
     }
   ]

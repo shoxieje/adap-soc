@@ -1,6 +1,6 @@
 {
-  "contract_version": "1.1.0",
-  "scope": "AML Reviewer Copilot — Backend <-> Frontend Reviewer UI API & Audit Log Contract",
+  "contract_version": "1.2.0",
+  "scope": "AML Reviewer Copilot — Backend <-> Frontend Reviewer UI API & Audit Log Contract (synced with backend/ekyc/contracts/chatbot.py)",
   "routing_and_platform_notes": {
     "spec_paths": [
       "POST /api/chat",
@@ -280,8 +280,8 @@
       {
         "name": "reviewer_id",
         "sql_type": "UUID",
-        "constraints": "NOT NULL, FOREIGN KEY REFERENCES \"user\"(id) ON DELETE SET NULL, INDEX",
-        "description": "ID chuyên viên thẩm định đọc từ JWT (ReviewerUser)."
+        "constraints": "NULL, FOREIGN KEY REFERENCES \"user\"(id) ON DELETE SET NULL, INDEX",
+        "description": "ID chuyên viên thẩm định đọc từ JWT (ReviewerUser). Tầng app bắt buộc truyền UUID lúc tạo mới; DB cho phép NULL để ON DELETE SET NULL khi xoá user không lỗi (đồng bộ với Trace.user_id trong app/models.py:733-735)."
       },
       {
         "name": "role",
@@ -379,9 +379,9 @@
       "response": {
         "message_id": "msg-11111111-2222-4333-8444-555555555501",
         "status": "ok",
-        "answer_markdown": "### Tổng hợp cảnh báo AML ngày 2022-09-08\n\n- **Tổng giao dịch giám sát:** 482,773 giao dịch (`aml-1/r04`, ngưỡng `T1 = 0.0529`).\n- **Số cảnh báo phát sinh:** **164** cảnh báo (**248** giao dịch bị gắn cờ, tỷ lệ `0.0514%`), trong đó có **0** cảnh báo `CHECK_ERROR`.\n- **Tổng giá trị giao dịch bị gắn cờ (quy đổi `fx_v1`):** **14,820,450.00 USD**.\n- **Trạng thái xử lý HITL:** 92 đang mở (`open`), 18 đang nhận xử lý (`claimed`), 54 đã quyết định (`decided`: 29 Bỏ qua / `GREEN`, 16 Theo dõi / `AMBER`, 9 Khóa tài khoản / `RED`).\n- **Kênh chiếm tỷ trọng cao nhất:** **ACH** (205/248 giao dịch bị gắn cờ, chiếm `82.66%`, quy đổi `11,240,120.00 USD`), tiếp theo là **Wire** (`7.66%`) và **Bitcoin** (`4.44%`).\n\n*Lưu ý: Số liệu quy đổi USD sử dụng bảng tỷ giá cố định `fx_v1`. Cảnh báo chỉ phục vụ sàng lọc; quyết định xử lý thuộc thẩm định viên.*",
+        "answer_markdown": "### Tổng hợp cảnh báo AML ngày 2022-09-08 (lịch file)\n\n- **Tổng giao dịch giám sát:** 482,773 giao dịch (`aml-1/r04`, ngưỡng `T1 = 0.0529`).\n- **Số cảnh báo phát sinh:** **164** cảnh báo (tỷ lệ cảnh báo `0.0340%`), gồm **248** giao dịch bị gắn cờ (tỷ lệ giao dịch bị gắn cờ `0.0514%`), trong đó có **0** cảnh báo `CHECK_ERROR`.\n- **Ước tính tổng giá trị giao dịch bị gắn cờ (quy đổi `fx_v1`, D-049):** **14,820,450.00 USD** *(ước tính từ 15 nguyên tệ qua `fx_v1`; xem nguyên tệ chi tiết theo từng loại tiền)*.\n- **Trạng thái xử lý HITL:** 92 đang mở (`open`), 18 đang thẩm định (`in_review`), 54 đã quyết định (`decided`: 29 Bỏ qua / `GREEN`, 16 Theo dõi / `AMBER`, 9 Khóa tài khoản / `RED`).\n- **Kênh chiếm tỷ trọng cao nhất:** **ACH** (205/248 giao dịch bị gắn cờ, chiếm `82.66%`, ước tính `11,240,120.00 USD`), tiếp theo là **Wire** (`7.66%`) và **Bitcoin** (`4.44%`).\n\n*Lưu ý: Số liệu USD là ước tính quy đổi theo bảng tỷ giá cố định `fx_v1` (D-049). Cảnh báo chỉ phục vụ sàng lọc; quyết định xử lý thuộc thẩm định viên.*",
         "structured_table": {
-          "title": "Phân bổ giao dịch bị gắn cờ theo kênh thanh toán (2022-09-08)",
+          "title": "Phân bổ giao dịch bị gắn cờ theo kênh thanh toán (2022-09-08, ước tính USD fx_v1)",
           "columns": [
             {
               "key": "payment_format",
@@ -404,8 +404,8 @@
               "align": "right"
             },
             {
-              "key": "flagged_volume_usd_fx_v1",
-              "label": "Giá trị quy đổi (USD)",
+              "key": "flagged_volume_usd_estimate_fx_v1",
+              "label": "Ước tính quy đổi (USD)",
               "align": "right"
             }
           ],
@@ -415,35 +415,35 @@
               "alert_count": 134,
               "flagged_transaction_count": 205,
               "share_of_flagged_txns_pct": "82.66%",
-              "flagged_volume_usd_fx_v1": "11,240,120.00"
+              "flagged_volume_usd_estimate_fx_v1": "11,240,120.00"
             },
             {
               "payment_format": "Wire (chuyển khoản ngân hàng)",
               "alert_count": 14,
               "flagged_transaction_count": 19,
               "share_of_flagged_txns_pct": "7.66%",
-              "flagged_volume_usd_fx_v1": "2,185,330.00"
+              "flagged_volume_usd_estimate_fx_v1": "2,185,330.00"
             },
             {
               "payment_format": "Bitcoin",
               "alert_count": 8,
               "flagged_transaction_count": 11,
               "share_of_flagged_txns_pct": "4.44%",
-              "flagged_volume_usd_fx_v1": "890,500.00"
+              "flagged_volume_usd_estimate_fx_v1": "890,500.00"
             },
             {
               "payment_format": "Cheque (séc)",
               "alert_count": 5,
               "flagged_transaction_count": 8,
               "share_of_flagged_txns_pct": "3.23%",
-              "flagged_volume_usd_fx_v1": "342,000.00"
+              "flagged_volume_usd_estimate_fx_v1": "342,000.00"
             },
             {
               "payment_format": "Credit Card (thẻ tín dụng)",
               "alert_count": 3,
               "flagged_transaction_count": 5,
               "share_of_flagged_txns_pct": "2.02%",
-              "flagged_volume_usd_fx_v1": "162,500.00"
+              "flagged_volume_usd_estimate_fx_v1": "162,500.00"
             }
           ]
         },
