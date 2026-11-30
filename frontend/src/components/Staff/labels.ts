@@ -127,6 +127,10 @@ export const OUTCOME_LABEL: Record<string, string> = {
   AMBER: "Vàng",
   RED: "Đỏ",
   error: "Lỗi",
+  retake: "Chụp lại thẻ",
+  blocked: "Bị chặn",
+  fallback: "Dùng mặc định",
+  ok: "Đạt",
 }
 
 export const ATTR_LABEL: Record<string, string> = {

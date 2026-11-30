@@ -240,6 +240,15 @@ def test_traces_list_filters_sorts_and_facets(
         {"value": "AMBER", "count": 1},
         {"value": "GREEN", "count": 1},
     ]
+    # Filtering by one name still lists every name, with the other filters applied.
+    one_name = client.get(
+        f"{API}/traces", headers=h, params={**base, "name": ["replay.day"]}
+    ).json()
+    assert [r["trace_id"] for r in one_name["items"]] == [seeded["t3"]]
+    assert one_name["facets"]["name"] == [
+        {"value": "onboarding.run", "count": 2},
+        {"value": "replay.day", "count": 1},
+    ]
 
     # q matches trace_id prefix or subject_id substring.
     by_prefix = client.get(
@@ -269,6 +278,108 @@ def test_trace_detail_and_404(
     assert llm["kind"] == "llm" and llm["model"] == "gemini-3.1-flash-lite"
     assert llm["cost_usd"] == pytest.approx(0.00055)
     assert client.get(f"{API}/traces/does-not-exist", headers=h).status_code == 404
+
+
+def test_trace_detail_caps_spans_and_preserves_root_lookup(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.api.routes import traces as traces_route
+
+    tag = uuid.uuid4().hex[:8]
+    trace_id = f"dd{tag}" + "4" * (30 - len(tag))
+    try:
+        db.add(
+            Trace(
+                trace_id=trace_id,
+                name="replay.day",
+                subject_id=f"day-{tag}",
+                started_at=T0,
+                duration_ms=500.0,
+                spans=5,
+            )
+        )
+        db.flush()
+        db.add_all(
+            [
+                TraceSpan(
+                    id=f"{tag}s0",
+                    trace_id=trace_id,
+                    parent_id=None,
+                    name="replay.day",
+                    kind="step",
+                    start_ms=0.0,
+                    duration_ms=500.0,
+                    status="ok",
+                    attrs={},
+                ),
+                TraceSpan(
+                    id=f"{tag}s1",
+                    trace_id=trace_id,
+                    parent_id=f"{tag}s0",
+                    name="agent.investigator",
+                    kind="step",
+                    start_ms=10.0,
+                    duration_ms=50.0,
+                    status="ok",
+                    attrs={},
+                ),
+                TraceSpan(
+                    id=f"{tag}s2",
+                    trace_id=trace_id,
+                    parent_id=f"{tag}s0",
+                    name="agent.investigator",
+                    kind="step",
+                    start_ms=100.0,
+                    duration_ms=50.0,
+                    status="ok",
+                    attrs={},
+                ),
+                TraceSpan(
+                    id=f"{tag}s3",
+                    trace_id=trace_id,
+                    parent_id=f"{tag}s2",
+                    name="llm.call",
+                    kind="llm",
+                    start_ms=110.0,
+                    duration_ms=20.0,
+                    status="ok",
+                    attrs={},
+                ),
+                TraceSpan(
+                    id=f"{tag}s4",
+                    trace_id=trace_id,
+                    parent_id=f"{tag}s2",
+                    name="tool.call",
+                    kind="tool",
+                    start_ms=135.0,
+                    duration_ms=10.0,
+                    status="ok",
+                    attrs={},
+                ),
+            ]
+        )
+        db.commit()
+        monkeypatch.setattr(traces_route, "MAX_DETAIL_SPANS", 2)
+        h = superuser_token_headers
+        whole = client.get(f"{API}/traces/{trace_id}", headers=h)
+        assert whole.status_code == 200
+        assert whole.json()["trace"]["spans"] == 5
+        assert [s["id"] for s in whole.json()["spans"]] == [f"{tag}s0", f"{tag}s1"]
+
+        sub = client.get(
+            f"{API}/traces/{trace_id}", headers=h, params={"root": f"{tag}s2"}
+        )
+        assert sub.status_code == 200
+        assert sub.json()["trace"]["spans"] == 3
+        assert [s["id"] for s in sub.json()["spans"]] == [f"{tag}s2", f"{tag}s3"]
+    finally:
+        db.rollback()
+        db.exec(delete(TraceSpan).where(col(TraceSpan.trace_id) == trace_id))
+        db.exec(delete(Trace).where(col(Trace.trace_id) == trace_id))
+        db.commit()
 
 
 def test_trace_users_sum_priced_cost_and_count_unpriced(

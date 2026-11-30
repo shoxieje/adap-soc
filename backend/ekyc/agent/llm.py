@@ -12,7 +12,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Protocol, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from ekyc.agent.prices import cost_usd
 from ekyc.observe import observe
@@ -40,7 +40,15 @@ _PROMPT_INPUT_FIELDS = {
     "planner_system/v1": frozenset({"completed", "remaining"}),
     "reviewer_explanation/v1": frozenset({"checks"}),
     "investigator_system/v1": frozenset({"template_note", "tool_results"}),
+    "copilot_router/v1": frozenset({"category", "options"}),
+    "copilot_router/v2": frozenset({"category", "options"}),
 }
+
+
+class FunctionArguments(BaseModel):
+    """Structured output transported as a native function call by supporting adapters."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 def _contains_sensitive_field(value: object) -> bool:
@@ -145,26 +153,30 @@ class ObservedLLM:
             client=type(self.inner).__name__,
         ) as o:
             if not _input_is_allowed(prompt_id, data):
+                # an expected refusal, not a crash: raised after the span closes
                 o.note(outcome="blocked")
-                raise LLMUnavailable("LLM input blocked")
-            with _collect_usage() as used:
-                try:
-                    answer = self.inner.structured(
-                        prompt_id=prompt_id, data=data, schema=schema
+                failed = LLMUnavailable("LLM input blocked")
+            else:
+                with _collect_usage() as used:
+                    try:
+                        answer = self.inner.structured(
+                            prompt_id=prompt_id, data=data, schema=schema
+                        )
+                        o.note(outcome="ok")
+                    except LLMUnavailable as e:  # expected: the caller falls back
+                        o.note(outcome="fallback")
+                        failed = e
+                for u in used:  # one provider call per structured call
+                    o.note(
+                        **{
+                            "gen_ai.request.model": u.model,
+                            "gen_ai.usage.input_tokens": u.input_tokens,
+                            "gen_ai.usage.output_tokens": u.output_tokens,
+                            "cost_usd": cost_usd(
+                                u.model, u.input_tokens, u.output_tokens
+                            ),
+                        }
                     )
-                    o.note(outcome="ok")
-                except LLMUnavailable as e:  # expected: the caller falls back
-                    o.note(outcome="fallback")
-                    failed = e
-            for u in used:  # one provider call per structured call
-                o.note(
-                    **{
-                        "gen_ai.request.model": u.model,
-                        "gen_ai.usage.input_tokens": u.input_tokens,
-                        "gen_ai.usage.output_tokens": u.output_tokens,
-                        "cost_usd": cost_usd(u.model, u.input_tokens, u.output_tokens),
-                    }
-                )
         if failed is not None:
             raise failed
         return answer

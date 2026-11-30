@@ -1949,7 +1949,7 @@
         "type": "function",
         "function": {
           "name": "get_aml_drift_and_network_overview",
-          "description": "Tổng hợp báo cáo PSI drift theo ngày (PSI > 0.2) và tổng quan các cụm mạng lưới cảnh báo đang mở của phiên replay hiện tại (không lọc ngày, không trả PII khách hàng).",
+          "description": "Đọc PSI drift đã quan sát theo ngày và các cụm cảnh báo đang mở của phiên replay hiện tại. Tra định nghĩa hoặc ngưỡng của mã AML_NETWORK_CLUSTER bằng get_aml_rule_detail.",
           "parameters": {
             "additionalProperties": false,
             "properties": {
@@ -2402,7 +2402,7 @@
         "type": "function",
         "function": {
           "name": "list_aml_rules",
-          "description": "Liệt kê danh sách quy chuẩn AML của hệ thống theo nhóm (policy, velocity, drift, network, model_reason — model_reason tách riêng 25 mã phi-velocity khỏi 4 luật velocity).",
+          "description": "Liệt kê quy chuẩn AML theo nhóm policy, velocity, drift, network hoặc model_reason. Dùng get_aml_rule_detail khi người dùng hỏi một mã cụ thể.",
           "parameters": {
             "additionalProperties": false,
             "properties": {
@@ -2619,7 +2619,7 @@
         "type": "function",
         "function": {
           "name": "get_aml_rule_detail",
-          "description": "Tra cứu định nghĩa chính xác, hằng số ngưỡng từ code, nguồn mã và lưu ý thẩm định cho 1 mã quy chuẩn hoặc mã lý do SHAP (CHECK_ERROR có role=system_flag; PSI_DRIFT_FLAG & AML_NETWORK_CLUSTER ghi rõ là catalog_id).",
+          "description": "Tra cứu chính xác một mã quy chuẩn AML hoặc mã lý do SHAP. Chỉ dùng dữ liệu của status ok. Khi tool trả not_found, báo không có dữ liệu về mã đó.",
           "parameters": {
             "additionalProperties": false,
             "properties": {

@@ -1008,7 +1008,7 @@ def _wrap(
         "status": status,
         "data": data,
         "meta": {
-            "source": source,
+            "source": f"mock:{source}",
             "latency_ms": latency_ms,
             "run_id": run_id,
             "calendar_mode": calendar_mode,

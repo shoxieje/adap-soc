@@ -3,7 +3,7 @@
 Validates:
 1. All 8 tool contracts in `ekyc.contracts.chatbot` (`TOOL_PARAM_MODELS`, `TOOL_DATA_MODELS`,
    `ToolResponse`, `ToolMeta` consistent keys, `DecimalStr`, `_OrderedDateRange`, `model_json_schema()`).
-2. `backend/tests/fixtures/chatbot_mock_tools.py` (and any registry passed to
+2. `backend/app/chatbot/mock_tools.py` (and any registry passed to
    `assert_registry_conforms`) for `ok`, `empty`, `not_found`, and `error` paths, including
    `calendar_mode` (`file` vs `business`), unified `alert_rate_pct` (= alert/txn), `in_review`
    status (no `claimed`), D-049 USD estimate metadata (`usd_basis="estimate"`, `fx_sha256`), and
@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from app.chatbot.mock_tools import MOCK_BUSINESS_DATES, MOCK_TOOL_REGISTRY
 from ekyc.contracts.chatbot import (
     ALLOWED_CATEGORIES,
     BLOCKED_CATEGORIES,
@@ -39,7 +40,6 @@ from ekyc.contracts.chatbot import (
     ToolMeta,
     validate_tool_output,
 )
-from tests.fixtures.chatbot_mock_tools import MOCK_BUSINESS_DATES, MOCK_TOOL_REGISTRY
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CHATBOT_DIR = REPO_ROOT / "chatbot"

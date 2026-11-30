@@ -245,7 +245,15 @@ function TracePanel({
         </p>
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-base font-semibold">{spanLabel(t.name)}</h2>
-          {isOutcome(t.outcome) && <OutcomeBadge outcome={t.outcome} />}
+          {isOutcome(t.outcome) ? (
+            <OutcomeBadge outcome={t.outcome} />
+          ) : (
+            t.outcome && (
+              <span className="text-xs text-muted-foreground">
+                {OUTCOME_LABEL[t.outcome] ?? t.outcome}
+              </span>
+            )
+          )}
           <span className="text-xs text-muted-foreground">
             <SubjectLink
               name={t.name}
@@ -269,6 +277,10 @@ function TracePanel({
 
       {detail.isPending ? (
         <Skeleton className="h-48" />
+      ) : detail.isError ? (
+        <p className="text-sm text-muted-foreground">
+          Không tải được chi tiết lượt chạy.
+        </p>
       ) : (
         <>
           <AgentLoop
@@ -277,11 +289,25 @@ function TracePanel({
             llmMs={t.llm_ms}
           />
 
-          <Section title="Các bước chạy" note={ms(t.duration_ms)}>
+          <Section
+            title="Các bước chạy"
+            note={
+              t.spans > spans.length
+                ? `${ms(t.duration_ms)} · hiện ${spans.length.toLocaleString("vi-VN")} / ${t.spans.toLocaleString("vi-VN")} bước`
+                : ms(t.duration_ms)
+            }
+          >
             <Trace spans={spans} selectedId={picked} onSelect={setPicked} />
           </Section>
 
-          <Section title="Chi tiết bước" note={`${spans.length} bước`}>
+          <Section
+            title="Chi tiết bước"
+            note={
+              t.spans > spans.length
+                ? `${spans.length.toLocaleString("vi-VN")} / ${t.spans.toLocaleString("vi-VN")} bước`
+                : `${spans.length.toLocaleString("vi-VN")} bước`
+            }
+          >
             <div className="divide-y rounded-md border text-xs">
               {spans.map((s) => (
                 <SpanItem

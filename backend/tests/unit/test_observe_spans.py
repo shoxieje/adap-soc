@@ -109,3 +109,18 @@ def test_onboarding_run_nests_planner_steps_and_checks_under_root() -> None:
     llm_calls = [r for r in records if r.name == "llm.call"]
     assert len(llm_calls) == len(planner_ids)
     assert {r.parent_id for r in llm_calls} == planner_ids
+
+
+def test_a_blocked_llm_input_is_a_flag_span_not_an_error() -> None:
+    records: list[SpanRecord] = []
+    with (
+        collecting_spans(records.append),
+        pytest.raises(LLMUnavailable, match="LLM input blocked"),
+    ):
+        ObservedLLM(DisabledLLM()).structured(
+            prompt_id="planner_system/v1",
+            data={"full_name": "x"},
+            schema=PlannerAction,
+        )
+    assert [(r.name, r.status) for r in records] == [("llm.call", "flag")]
+    assert records[0].fields["outcome"] == "blocked"
