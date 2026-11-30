@@ -13,6 +13,13 @@ import pytest
 from pydantic import BaseModel
 
 from app.chatbot import rule_texts
+from app.chatbot.tools_analytics import (
+    get_aml_drift_and_network_overview,
+    get_aml_summary,
+    get_aml_trends,
+    get_channel_and_currency_breakdown,
+    get_top_flagged_rules,
+)
 from app.chatbot.tools_knowledge import (
     get_aml_rule_detail,
     glossary,
@@ -357,6 +364,11 @@ def test_every_rule_in_the_list_says_it_locks_nothing() -> None:
 # ---- the params match the tools -------------------------------------------------------
 
 BUILT: dict[str, Callable[..., dict[str, Any]]] = {
+    "get_aml_summary": get_aml_summary,
+    "get_aml_trends": get_aml_trends,
+    "get_channel_and_currency_breakdown": get_channel_and_currency_breakdown,
+    "get_top_flagged_rules": get_top_flagged_rules,
+    "get_aml_drift_and_network_overview": get_aml_drift_and_network_overview,
     "list_aml_rules": list_aml_rules,
     "get_aml_rule_detail": get_aml_rule_detail,
     "lookup_banking_term": lookup_banking_term,
@@ -365,8 +377,22 @@ BUILT: dict[str, Callable[..., dict[str, Any]]] = {
 
 @pytest.mark.parametrize("name", sorted(BUILT))
 def test_a_tools_arguments_are_its_params_model(name: str) -> None:
-    params = set(inspect.signature(BUILT[name]).parameters)
+    """A 2A tool also takes the `session` it reads with: the caller's, not the model's."""
+    params = set(inspect.signature(BUILT[name]).parameters) - {"session"}
     assert params == set(c.TOOL_MODELS[name][0].model_fields), name
+
+
+@pytest.mark.parametrize("name", sorted(BUILT))
+def test_a_tools_defaults_are_its_params_models(name: str) -> None:
+    model = c.TOOL_MODELS[name][0]
+    for param in inspect.signature(BUILT[name]).parameters.values():
+        if param.name == "session":
+            continue
+        field = model.model_fields[param.name]
+        if field.is_required():
+            assert param.default is inspect.Parameter.empty, (name, param.name)
+        else:
+            assert param.default == field.default, (name, param.name)
 
 
 @pytest.mark.parametrize(
