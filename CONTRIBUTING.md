@@ -34,6 +34,8 @@ hook config of that tool in this repo (`.claude/`, `.cursor/`, `.codex/`, `.gemi
 the course server and moves it to `.ai-log/archive/`. A failed send keeps the log for the next
 push and never blocks the push.
 
+- **Codex CLI.** Open `/hooks` in the repo and review and trust the `UserPromptSubmit` and `Stop`
+  hooks before using automatic logging. Review them again if their definitions change.
 - **Your key.** Create your own key at <https://phoenix.note.transformerlabs.ai/api-keys> and set
   `AI_LOG_API_KEY` in `.env`. The key decides whose team a log counts for; the placeholder counts
   for nobody.

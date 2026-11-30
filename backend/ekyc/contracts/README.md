@@ -10,7 +10,7 @@ The only thing modules share. One module per object; nothing is re-exported from
 | Module | Models | Source |
 |---|---|---|
 | `check.py` | `CheckResult`, `CheckInput` | architecture §5 (CheckInput is a first draft) |
-| `decision.py` | `Decision`, `RuleHit` | architecture §5. Kept out of `ekyc.agent` by the import boundary |
+| `decision.py` | `Decision`, `RuleHit` | architecture §5. `Decision.label` is the short deterministic reviewer-facing reason for its colour. Kept out of `ekyc.agent` by the import boundary |
 | `planner.py` | `PlannerAction` | architecture §5 |
 | `applicant.py` | `ApplicantProfile`, `Attempt`, `SessionSummary` | data.md §3, first draft |
 | `case.py` | `Case` | first draft: open -> in_review -> decided |

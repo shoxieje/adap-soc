@@ -21,7 +21,6 @@ import { requireApp } from "@/lib/role"
 import {
   CHECKS,
   type CheckResult,
-  FLAG_LABEL,
   findMockCase,
 } from "@/mocks/ekyc"
 
@@ -99,11 +98,7 @@ function CaseView() {
               <span>
                 ID ending <span className="font-mono">{maskedId}</span>
               </span>
-              {decision.flags.length > 0 && (
-                <span>
-                  {decision.flags.map((f) => FLAG_LABEL[f]).join(", ")}
-                </span>
-              )}
+              <span>{decision.label}</span>
               <span>Policy {decision.policy_version}</span>
             </span>
           }

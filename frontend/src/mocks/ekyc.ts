@@ -44,6 +44,7 @@ export interface RuleHit {
 export interface Decision {
   case_id: string
   outcome: Outcome
+  label: string // short deterministic reason for the colour, reviewer-only
   decided_by: "policy" | "reviewer"
   rule_trace: RuleHit[]
   flags: Flag[] // one per reason, RED reasons first; empty exactly when GREEN
@@ -97,6 +98,21 @@ export const FLAG_LABEL: Record<Flag, string> = {
   CHECK_MISSING: "Check missing",
 }
 
+const DECISION_LABEL: Record<Flag, string> = {
+  BLACKLISTED: "Trùng khớp danh sách đen",
+  DUPLICATE_IDENTITY: "Khuôn mặt trùng với hồ sơ khác",
+  FORGED_DOCUMENT: "Nghi ngờ giấy tờ giả hoặc chụp lại",
+  ID_RULE_VIOLATION: "Thông tin giấy tờ không hợp lệ",
+  FACE_MISMATCH: "Khuôn mặt không khớp hoặc chưa đủ tin cậy",
+  SPOOF_SUSPECTED: "Nghi ngờ giả mạo khuôn mặt",
+  DEEPFAKE_SUSPECTED: "Nghi ngờ ảnh khuôn mặt tổng hợp",
+  SUSPICIOUS_ATTEMPTS: "Số lần thử có dấu hiệu bất thường",
+  RETRY_EXHAUSTED: "Ảnh giấy tờ chưa đạt chất lượng",
+  OCR_UNCERTAIN: "Thông tin OCR chưa đủ tin cậy",
+  CHECK_ERROR: "Không thể hoàn tất một bước kiểm tra",
+  CHECK_MISSING: "Thiếu kết quả kiểm tra bắt buộc",
+}
+
 const POLICY_VERSION = "v1-draft+mock"
 
 // [score, direction, threshold, grey_zone] of a passing result per check. Made-up numbers.
@@ -146,6 +162,7 @@ function mockCase(
   explanation: string,
 ): MockCase {
   const caseId = `case-${String(n).padStart(4, "0")}`
+  const finalHit = trace.find((hit) => hit.effect === outcome && hit.flag)
   return {
     case: {
       case_id: caseId,
@@ -160,6 +177,10 @@ function mockCase(
     decision: {
       case_id: caseId,
       outcome,
+      label:
+        finalHit?.flag !== null && finalHit?.flag !== undefined
+          ? DECISION_LABEL[finalHit.flag]
+          : "Tất cả kiểm tra đều đạt",
       decided_by: "policy",
       rule_trace: trace,
       // as policy/engine.py orders them: RED hits first, one flag per reason

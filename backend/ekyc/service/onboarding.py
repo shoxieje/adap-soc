@@ -25,7 +25,6 @@ from ekyc.contracts.thresholds import CheckThreshold, Thresholds
 from ekyc.observe import observe
 from ekyc.policy.engine import POLICY_CODE_VERSION, RetakeRequest, evaluate
 from ekyc.policy.thresholds import load_thresholds, thresholds_fingerprint
-from ekyc.trace import trace_scope
 
 log = logging.getLogger("ekyc.checks")
 
@@ -113,64 +112,74 @@ def run_onboarding(
     `face_index` is where #9 searches and enrols faces (`app.face_index.SqlFaceIndex`);
     without one #9 returns `error`. `checkpointer` keeps the graph state per case (the case id
     is the thread): `PostgresSaver` with `onboarding_checkpoint_serializer()`."""
-    th = thresholds if thresholds is not None else load_thresholds()
-    observed_llm = ObservedLLM(llm if llm is not None else DisabledLLM())
-    attempts = AttemptPattern(
-        count_attempts, th.retry_budgets.attempts_per_id_number_24h
-    )
-    checks: dict[str, Check] = {**ONBOARDING_CHECKS, attempts.name: attempts}
+    with observe("onboarding.run", case_id=case_id) as o:
+        with o.timer.stage("prepare"):
+            th = thresholds if thresholds is not None else load_thresholds()
+            observed_llm = ObservedLLM(llm if llm is not None else DisabledLLM())
+            attempts = AttemptPattern(
+                count_attempts, th.retry_budgets.attempts_per_id_number_24h
+            )
+            checks: dict[str, Check] = {**ONBOARDING_CHECKS, attempts.name: attempts}
 
-    @cache
-    def fields() -> Mapping[str, str]:
-        return read_card_fields() if read_card_fields is not None else {}
+        @cache
+        def fields() -> Mapping[str, str]:
+            return read_card_fields() if read_card_fields is not None else {}
 
-    def run_one(name: str, subject_id: str) -> CheckResult:
-        check_fields = (
-            dict(fields())
-            if name in {"cccd_rules", "blacklist"}
-            else {"id_number": fields().get("id_number", "")}
-            if name in {attempts.name, "duplicate_face"}
-            else {}
-        )
-        return run_check(
-            checks[name],
-            CheckInput(
-                subject_id=subject_id,
-                as_of=as_of,
-                refs=dict(refs or {}),
-                fields=check_fields,
-            ),
-            th.checks[name],
-            recorder=recorder,
-        )
+        def run_one(name: str, subject_id: str) -> CheckResult:
+            check_fields = (
+                dict(fields())
+                if name in {"cccd_rules", "blacklist"}
+                else {"id_number": fields().get("id_number", "")}
+                if name in {attempts.name, "duplicate_face"}
+                else {}
+            )
+            return run_check(
+                checks[name],
+                CheckInput(
+                    subject_id=subject_id,
+                    as_of=as_of,
+                    refs=dict(refs or {}),
+                    fields=check_fields,
+                ),
+                th.checks[name],
+                recorder=recorder,
+            )
 
-    graph = build_onboarding_graph(
-        check_order=list(checks),
-        prerequisites={
-            "cccd_rules": {"ocr"},
-            "blacklist": {"ocr"},
-            "duplicate_face": {"ocr"},
-            attempts.name: checks.keys() - {attempts.name},
-        },
-        run_check=run_one,
-        llm=observed_llm,
-        checkpointer=checkpointer,
-    )
-    with (
-        trace_scope(),
-        face_index_scope(face_index),
-        card_field_sink_scope(card_field_sink),
-    ):
-        final = graph.invoke(
-            {"case_id": case_id, "results": [], "next_action": None},
-            config={"recursion_limit": 100, "configurable": {"thread_id": case_id}},
+        graph = build_onboarding_graph(
+            check_order=list(checks),
+            prerequisites={
+                "cccd_rules": {"ocr"},
+                "blacklist": {"ocr"},
+                "duplicate_face": {"ocr"},
+                attempts.name: checks.keys() - {attempts.name},
+            },
+            run_check=run_one,
+            llm=observed_llm,
+            checkpointer=checkpointer,
         )
-    version = f"{POLICY_CODE_VERSION}+{thresholds_fingerprint(th)[:12]}"
-    result = evaluate(
-        case_id,
-        final["results"],
-        th,
-        card_retakes=card_retakes,
-        policy_version=version,
-    )
-    return result
+        with (
+            face_index_scope(face_index),
+            card_field_sink_scope(card_field_sink),
+            o.timer.stage("agent"),
+        ):
+            final = graph.invoke(
+                {"case_id": case_id, "results": [], "next_action": None},
+                config={
+                    "recursion_limit": 100,
+                    "configurable": {"thread_id": case_id},
+                },
+            )
+        with o.timer.stage("policy"):
+            version = f"{POLICY_CODE_VERSION}+{thresholds_fingerprint(th)[:12]}"
+            result = evaluate(
+                case_id,
+                final["results"],
+                th,
+                card_retakes=card_retakes,
+                policy_version=version,
+            )
+        o.note(
+            checks=len(final["results"]),
+            outcome=result.outcome if isinstance(result, Decision) else "RETAKE",
+        )
+        return result

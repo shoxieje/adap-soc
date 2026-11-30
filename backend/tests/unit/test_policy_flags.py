@@ -11,7 +11,9 @@ from ekyc.policy.thresholds import load_thresholds
 THRESHOLDS = load_thresholds()
 
 
-def result(check: str, status: CheckStatus) -> CheckResult:
+def result(
+    check: str, status: CheckStatus, *, reasons: list[str] | None = None
+) -> CheckResult:
     cfg = THRESHOLDS.checks[check]
     return CheckResult(
         check=check,
@@ -20,7 +22,7 @@ def result(check: str, status: CheckStatus) -> CheckResult:
         threshold=cfg.threshold,
         grey_zone=cfg.grey_zone,
         status=status,
-        reasons=[],
+        reasons=list(reasons or []),
         evidence={},
         model_version="test",
         latency_ms=0,
@@ -39,6 +41,18 @@ def decide(**statuses: CheckStatus) -> Decision:
 def test_all_pass_is_green_with_no_flags() -> None:
     d = decide()
     assert (d.outcome, d.flags) == ("GREEN", [])
+    assert d.label == "Tất cả kiểm tra đều đạt"
+
+
+def test_amber_label_says_the_document_image_is_blurred() -> None:
+    results = {c: result(c, "pass") for c in THRESHOLDS.required_checks}
+    results["quality_gate"] = result("quality_gate", "fail", reasons=["CARD_BLURRED"])
+
+    d = evaluate("case", list(results.values()), THRESHOLDS, card_retakes=0)
+
+    assert isinstance(d, Decision)
+    assert (d.outcome, d.label) == ("AMBER", "Ảnh giấy tờ bị mờ")
+    assert d.model_dump(mode="json")["label"] == "Ảnh giấy tờ bị mờ"
 
 
 def test_blacklist_hit_is_red_and_flagged_blacklisted() -> None:
@@ -64,6 +78,7 @@ def test_grey_face_match_is_amber_and_flagged_face_mismatch() -> None:
 def test_red_flags_come_before_amber_flags() -> None:
     d = decide(attempt_pattern="fail", forgery="hard_fail")
     assert (d.outcome, d.flags) == ("RED", ["FORGED_DOCUMENT", "SUSPICIOUS_ATTEMPTS"])
+    assert d.label == "Nghi ngờ giấy tờ giả hoặc chụp lại"
 
 
 def test_a_check_error_is_flagged_check_error() -> None:

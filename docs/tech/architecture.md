@@ -87,6 +87,7 @@ class CheckResult(BaseModel):
 class Decision(BaseModel):     # produced ONLY by policy/ or a reviewer
     case_id: str
     outcome: Literal["GREEN", "AMBER", "RED"]
+    label: str                 # short deterministic reason for the colour; reviewer-only
     decided_by: Literal["policy", "reviewer"]
     rule_trace: list[RuleHit]   # e.g. RuleHit(rule="R3", inputs={"face_match": 0.41}, effect="AMBER", flag="FACE_MISMATCH")
     flags: list[Flag]           # why AMBER / RED (§6.1), RED reasons first; empty exactly when GREEN
@@ -226,7 +227,7 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
 | Nightly evals | Run on the host (cron) against `main`, not on hosted CI runners: the models and datasets are too large for them |
 | Environments | `local` (compose) until W5; `prod-demo` (the host) from W5, deployed by the manual workflow. |
 | Retries | Every write is idempotent (D-039): a route that changes state takes an `Idempotency-Key` and runs through `app.api.idempotency.once()`; the browser sends it through `sendOnce()`, which retries a lost answer with the same key. A retry replays the first answer and never does the work twice. `tests/safety/test_idempotent_writes.py` fails on a write route without the key |
-| Onboarding latency | Every check run is a `checkrun` row (`ekyc.service.onboarding.run_check`) with `latency_ms`, per-stage `timings_ms`, `cold_start` and a `trace_id` shared by one onboarding run, plus one JSON log line (`ekyc.checks`, no field values); p50 / p95 per check and stage come from that table, warm runs only; end-to-end target **TBD** in W5 |
+| Onboarding latency | Every check run is a `checkrun` row (`ekyc.service.onboarding.run_check`) with `latency_ms`, per-stage `timings_ms`, `cold_start` and a `trace_id` shared by one onboarding run, plus one JSON log line (`ekyc.checks`, no field values). The same trace has one `onboarding.run` JSON event with end-to-end `latency_ms` and `prepare` / `agent` / `policy` stage times; `planner.step` and `llm.call` events isolate planner and provider latency. p50 / p95 per check and stage come from warm runs only; end-to-end target **TBD** in W5 |
 | Background jobs | Procrastinate on the same Postgres (D-046): the api enqueues, a worker runs. `worker-monitor` plays the AML replay one business day per job (`app/jobs.py`, `app/replay.py`); the api never loads a model. `worker-checks` runs a submitted onboarding session (`POST /onboarding/sessions`): checks #1-#10 through the graph, policy, the decision, a review case when AMBER or RED, and the audit event (`app/onboarding.py`), one job per case at a time. It commits that outcome before calling the reviewer explainer with no database transaction open, then saves the summary in a second short transaction. A job that starts before the api's commit finds no session and is retried. (`POST /admin/clock/advance` opens Procrastinate's connector outside the SQLAlchemy session, which is safe because `advance_to()` is idempotent on Postgres; shared-connection transactional enqueue is a post-MVP follow-up) |
 | Batch mode | `eval/run_batch.py` calls the **same service layer** as the API (no UI), with LLM-response caching and fixed seeds |
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |

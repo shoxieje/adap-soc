@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { requireApp } from "@/lib/role"
-import { FLAG_LABEL, MOCK_CASES, type Outcome } from "@/mocks/ekyc"
+import { MOCK_CASES, type Outcome } from "@/mocks/ekyc"
 
 export const Route = createFileRoute("/_layout/dashboard/")({
   component: Dashboard,
@@ -79,8 +79,7 @@ function Dashboard() {
                     <OutcomeBadge outcome={c.decision.outcome} />
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {c.decision.flags.map((f) => FLAG_LABEL[f]).join(", ") ||
-                      "None"}
+                    {c.decision.label}
                   </TableCell>
                   <TableCell className="font-mono text-muted-foreground">
                     {c.maskedId}

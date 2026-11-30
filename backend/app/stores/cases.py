@@ -160,7 +160,9 @@ class SqlDecisionStore:
         did = decision_id or f"dec-{uuid.uuid4().hex[:16]}"
         if self.session.get(DecisionRow, did) is not None:
             raise ValueError(f"decision {did!r} already recorded")
-        payload = decision.model_dump(mode="json")
+        # `Decision.label` is derived from the stored trace and flags, so it is part of API
+        # output but does not need a duplicated database column.
+        payload = decision.model_dump(mode="json", exclude_computed_fields=True)
         row = DecisionRow(decision_id=did, trace_id=trace_id, **payload)
         self.session.add(row)
         self.session.flush()

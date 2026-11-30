@@ -7,7 +7,7 @@ contracts in backend/pyproject.toml keep this module out of `ekyc.agent`, `ekyc.
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 Outcome = Literal["GREEN", "AMBER", "RED"]
 ReviewerAction = Literal["approve", "reject", "request_documents"]
@@ -35,6 +35,30 @@ Flag = Literal[
     "CHECK_ERROR",  # a check could not produce a result
     "CHECK_MISSING",  # a required check never ran
 ]
+
+# Reviewer-facing Vietnamese copy. These labels are deterministic presentation of policy
+# evidence; they are never shown to the applicant and never come from an LLM.
+_REASON_LABELS: dict[str, str] = {
+    "CARD_BLURRED": "Ảnh giấy tờ bị mờ",
+    "GLARE_DETECTED": "Ảnh giấy tờ bị lóa",
+    "CARD_CROPPED": "Giấy tờ nằm ngoài khung hình",
+    "CARD_NOT_FOUND": "Không phát hiện giấy tờ trong ảnh",
+    "EXPIRED_DOCUMENT": "Giấy tờ đã hết hạn",
+}
+_FLAG_LABELS: dict[Flag, str] = {
+    "BLACKLISTED": "Trùng khớp danh sách đen",
+    "DUPLICATE_IDENTITY": "Khuôn mặt trùng với hồ sơ khác",
+    "FORGED_DOCUMENT": "Nghi ngờ giấy tờ giả hoặc chụp lại",
+    "ID_RULE_VIOLATION": "Thông tin giấy tờ không hợp lệ",
+    "FACE_MISMATCH": "Khuôn mặt không khớp hoặc chưa đủ tin cậy",
+    "SPOOF_SUSPECTED": "Nghi ngờ giả mạo khuôn mặt",
+    "DEEPFAKE_SUSPECTED": "Nghi ngờ ảnh khuôn mặt tổng hợp",
+    "SUSPICIOUS_ATTEMPTS": "Số lần thử có dấu hiệu bất thường",
+    "RETRY_EXHAUSTED": "Ảnh giấy tờ chưa đạt chất lượng",
+    "OCR_UNCERTAIN": "Thông tin OCR chưa đủ tin cậy",
+    "CHECK_ERROR": "Không thể hoàn tất một bước kiểm tra",
+    "CHECK_MISSING": "Thiếu kết quả kiểm tra bắt buộc",
+}
 
 
 class RuleHit(BaseModel):
@@ -64,6 +88,31 @@ class Decision(BaseModel):
     reviewer_id: str | None = None
     reason_code: str | None = None
     action: ReviewerAction | None = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def label(self) -> str:
+        """Short deterministic reason for the outcome, for reviewer lists and reports."""
+        if self.outcome == "GREEN" and self.decided_by == "policy":
+            return "Tất cả kiểm tra đều đạt"
+
+        # Only a hit with the final colour explains that colour. For example, an AMBER
+        # warning accompanying a RED hit must not become the headline reason for RED.
+        final_hits = [hit for hit in self.rule_trace if hit.effect == self.outcome]
+        for hit in final_hits:
+            reasons = hit.inputs.get("reasons")
+            if isinstance(reasons, str):
+                for reason in reasons.split(","):
+                    if label := _REASON_LABELS.get(reason):
+                        return label
+        for hit in final_hits:
+            if hit.flag is not None:
+                return _FLAG_LABELS[hit.flag]
+        if self.flags:
+            return _FLAG_LABELS[self.flags[0]]
+        if self.reason_code:
+            return self.reason_code.replace("_", " ").strip().capitalize()
+        return "Quyết định của thẩm định viên"
 
     @model_validator(mode="after")
     def _validate_decision_invariants(self) -> Decision:

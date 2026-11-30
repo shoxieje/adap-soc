@@ -229,3 +229,19 @@ def test_an_onboarding_run_logs_its_llm_calls_in_the_run_trace(
     lines = [json.loads(r.getMessage()) for r in caplog.records]
     calls = [line for line in lines if line["event"] == "llm.call"]
     assert calls and {c["trace_id"] for c in calls} == {rec.rows[0].trace_id}
+
+
+def test_an_onboarding_run_logs_workflow_and_agent_latency(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rec = FakeRecorder()
+    with caplog.at_level(logging.INFO, logger="ekyc"):
+        run_onboarding("case-4", as_of=date(2026, 11, 21), card_retakes=0, recorder=rec)
+    lines = [json.loads(r.getMessage()) for r in caplog.records]
+    (workflow,) = [line for line in lines if line["event"] == "onboarding.run"]
+    assert workflow["case_id"] == "case-4"
+    assert workflow["checks"] == 10
+    assert workflow["outcome"] == "AMBER"
+    assert workflow["trace_id"] == rec.rows[0].trace_id
+    assert workflow["latency_ms"] >= 0
+    assert {"agent", "policy"} <= workflow["timings_ms"].keys()

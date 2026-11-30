@@ -76,9 +76,15 @@ def _flag(r: CheckResult) -> Flag:
 
 
 def _hit(rule: str, r: CheckResult, effect: Outcome) -> RuleHit:
+    inputs: dict[str, float | int | str | bool | None] = {
+        r.check: r.score,
+        "status": r.status,
+    }
+    if r.reasons:
+        inputs["reasons"] = ",".join(r.reasons)
     return RuleHit(
         rule=rule,
-        inputs={r.check: r.score, "status": r.status},
+        inputs=inputs,
         effect=effect,
         flag=_flag(r),
     )

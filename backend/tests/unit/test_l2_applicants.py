@@ -1,5 +1,6 @@
 """The reproducible v1.0 onboarding input has all 500 labelled synthetic cases."""
 
+import csv
 import json
 import subprocess
 import sys
@@ -56,6 +57,9 @@ def test_runner_writes_a_honest_markdown_report(tmp_path: Path) -> None:
         cwd=root / "backend",
     )
     report = (output / "report.md").read_text(encoding="utf-8")
+    with (output / "ledger.csv").open(encoding="utf-8", newline="") as file:
+        ledger = list(csv.DictReader(file))
     assert "**1 synthetic applicants**" in report
     assert "Audit chain: verified (1 events)" in report
     assert "not the strict final L2" in report
+    assert ledger[0]["label"]
