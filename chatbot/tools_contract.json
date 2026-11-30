@@ -2443,15 +2443,24 @@
                 "type": "integer"
               },
               "total_amount_usd_estimate_fx_v1": {
-                "description": "Ước tính USD theo bảng tỷ giá cố định fx_v1 (D-049), chuỗi Decimal 2 chữ số",
+                "description": "Ước tính USD theo bảng tỷ giá cố định fx_v1 (D-049), chuỗi Decimal 2 chữ số; xấp xỉ: từ alert.transactions (tối đa 50 giao dịch mỗi cảnh báo) qua app.aml_network, cộng bằng số thực",
                 "title": "Total Amount Usd Estimate Fx V1",
                 "type": "string"
               },
               "top_reason_codes": {
+                "description": "Tối đa 3 lý do phổ biến nhất trong cụm (luật velocity và lý do mô hình).",
                 "items": {
                   "type": "string"
                 },
                 "title": "Top Reason Codes",
+                "type": "array"
+              },
+              "top_reason_names_vi": {
+                "description": "Tên tiếng Việt của top_reason_codes theo catalog list_aml_rules, cùng thứ tự.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Top Reason Names Vi",
                 "type": "array"
               }
             },
@@ -2462,7 +2471,8 @@
               "node_count",
               "edge_count",
               "total_amount_usd_estimate_fx_v1",
-              "top_reason_codes"
+              "top_reason_codes",
+              "top_reason_names_vi"
             ],
             "title": "ClusterSummary",
             "type": "object"
@@ -3118,6 +3128,19 @@
               "status_note": {
                 "title": "Status Note",
                 "type": "string"
+              },
+              "article_ref": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Mã nội bộ của điều/khoản trong CSDL luật (get_legal_article); null khi trích cả văn bản, một nhóm điều, hoặc điều đó chưa có trong CSDL.",
+                "title": "Article Ref"
               }
             },
             "required": [
@@ -3186,6 +3209,785 @@
           "legal_refs"
         ],
         "title": "GlossaryEntry",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2C_legal_texts",
+      "source_mapping": {
+        "files": [
+          "backend/app/chatbot/tools_legal.py",
+          "backend/scripts/legal/ingest_legal_texts.py",
+          "data/manifests/legal-corpus-v1.json"
+        ]
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_legal_article",
+          "description": "Lấy nguyên văn một Điều, khoản hoặc điểm của văn bản pháp luật về phòng, chống rửa tiền trong CSDL luật, theo mã nội bộ (ví dụ LPCRT_2022/D28, LPCRT_2022/D28/K2), kèm số hiệu văn bản, link bản gốc chính thức và ngày hiệu lực. Mã sai: not_found kèm suggested_refs.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "ref": {
+                "description": "Mã nội bộ, ví dụ LPCRT_2022/D28 (Điều 28) hoặc LPCRT_2022/D28/K2.",
+                "maxLength": 64,
+                "minLength": 1,
+                "title": "Ref",
+                "type": "string"
+              }
+            },
+            "required": [
+              "ref"
+            ],
+            "title": "LegalArticleParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "additionalProperties": false,
+        "description": "One article, clause or point, word for word, with its document and validity.",
+        "properties": {
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "doc_number": {
+            "title": "Doc Number",
+            "type": "string"
+          },
+          "document_title": {
+            "title": "Document Title",
+            "type": "string"
+          },
+          "article": {
+            "title": "Article",
+            "type": "string"
+          },
+          "clause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clause"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point"
+          },
+          "heading": {
+            "description": "Tên của Điều.",
+            "title": "Heading",
+            "type": "string"
+          },
+          "text": {
+            "description": "Nguyên văn, không tóm tắt.",
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "description": "Bản gốc chính thức của văn bản.",
+            "title": "Url",
+            "type": "string"
+          },
+          "version_label": {
+            "title": "Version Label",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "parts": {
+            "description": "ref của các khoản/điểm ngay bên dưới.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ref",
+          "doc_id",
+          "doc_number",
+          "document_title",
+          "article",
+          "clause",
+          "point",
+          "heading",
+          "text",
+          "url",
+          "version_label",
+          "effective_from",
+          "effective_to",
+          "parts"
+        ],
+        "title": "LegalArticleData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "additionalProperties": false,
+        "description": "One article, clause or point, word for word, with its document and validity.",
+        "properties": {
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "doc_number": {
+            "title": "Doc Number",
+            "type": "string"
+          },
+          "document_title": {
+            "title": "Document Title",
+            "type": "string"
+          },
+          "article": {
+            "title": "Article",
+            "type": "string"
+          },
+          "clause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clause"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point"
+          },
+          "heading": {
+            "description": "Tên của Điều.",
+            "title": "Heading",
+            "type": "string"
+          },
+          "text": {
+            "description": "Nguyên văn, không tóm tắt.",
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "description": "Bản gốc chính thức của văn bản.",
+            "title": "Url",
+            "type": "string"
+          },
+          "version_label": {
+            "title": "Version Label",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "parts": {
+            "description": "ref của các khoản/điểm ngay bên dưới.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ref",
+          "doc_id",
+          "doc_number",
+          "document_title",
+          "article",
+          "clause",
+          "point",
+          "heading",
+          "text",
+          "url",
+          "version_label",
+          "effective_from",
+          "effective_to",
+          "parts"
+        ],
+        "title": "LegalArticleData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2C_legal_texts",
+      "source_mapping": {
+        "files": [
+          "backend/app/chatbot/tools_legal.py",
+          "backend/scripts/legal/ingest_legal_texts.py",
+          "data/manifests/legal-corpus-v1.json"
+        ]
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "search_legal_articles",
+          "description": "Tìm điều khoản pháp luật theo cụm từ (không phân biệt hoa thường, dấu): qua thuật ngữ trong từ điển nghiệp vụ, cả cụm từ trong nguyên văn, rồi mọi từ. Trả nguyên văn và mã nội bộ; có thể lọc theo doc_id và giới hạn số kết quả.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "query": {
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Query",
+                "type": "string"
+              },
+              "doc_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Chỉ tìm trong văn bản này.",
+                "title": "Doc Id"
+              },
+              "limit": {
+                "default": 5,
+                "maximum": 20,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "title": "SearchLegalParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "LegalHit": {
+            "additionalProperties": false,
+            "properties": {
+              "ref": {
+                "title": "Ref",
+                "type": "string"
+              },
+              "doc_id": {
+                "title": "Doc Id",
+                "type": "string"
+              },
+              "doc_number": {
+                "title": "Doc Number",
+                "type": "string"
+              },
+              "heading": {
+                "title": "Heading",
+                "type": "string"
+              },
+              "text": {
+                "description": "Nguyên văn của điều/khoản/điểm khớp.",
+                "title": "Text",
+                "type": "string"
+              },
+              "effective_from": {
+                "format": "date",
+                "title": "Effective From",
+                "type": "string"
+              },
+              "matched_by": {
+                "description": "glossary: thuật ngữ trong từ điển trích điều này; phrase: cả cụm từ có trong nguyên văn; all_words: mọi từ có trong nguyên văn (không dấu).",
+                "enum": [
+                  "glossary",
+                  "phrase",
+                  "all_words"
+                ],
+                "title": "Matched By",
+                "type": "string"
+              },
+              "glossary_term_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Glossary Term Id"
+              }
+            },
+            "required": [
+              "ref",
+              "doc_id",
+              "doc_number",
+              "heading",
+              "text",
+              "effective_from",
+              "matched_by",
+              "glossary_term_id"
+            ],
+            "title": "LegalHit",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "doc_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Id"
+          },
+          "total_matches": {
+            "description": "Trước khi cắt theo limit.",
+            "minimum": 0,
+            "title": "Total Matches",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/LegalHit"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "doc_id",
+          "total_matches",
+          "results"
+        ],
+        "title": "SearchLegalData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "LegalHit": {
+            "additionalProperties": false,
+            "properties": {
+              "ref": {
+                "title": "Ref",
+                "type": "string"
+              },
+              "doc_id": {
+                "title": "Doc Id",
+                "type": "string"
+              },
+              "doc_number": {
+                "title": "Doc Number",
+                "type": "string"
+              },
+              "heading": {
+                "title": "Heading",
+                "type": "string"
+              },
+              "text": {
+                "description": "Nguyên văn của điều/khoản/điểm khớp.",
+                "title": "Text",
+                "type": "string"
+              },
+              "effective_from": {
+                "format": "date",
+                "title": "Effective From",
+                "type": "string"
+              },
+              "matched_by": {
+                "description": "glossary: thuật ngữ trong từ điển trích điều này; phrase: cả cụm từ có trong nguyên văn; all_words: mọi từ có trong nguyên văn (không dấu).",
+                "enum": [
+                  "glossary",
+                  "phrase",
+                  "all_words"
+                ],
+                "title": "Matched By",
+                "type": "string"
+              },
+              "glossary_term_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Glossary Term Id"
+              }
+            },
+            "required": [
+              "ref",
+              "doc_id",
+              "doc_number",
+              "heading",
+              "text",
+              "effective_from",
+              "matched_by",
+              "glossary_term_id"
+            ],
+            "title": "LegalHit",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "doc_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Id"
+          },
+          "total_matches": {
+            "description": "Trước khi cắt theo limit.",
+            "minimum": 0,
+            "title": "Total Matches",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/LegalHit"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "doc_id",
+          "total_matches",
+          "results"
+        ],
+        "title": "SearchLegalData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2C_legal_texts",
+      "source_mapping": {
+        "files": [
+          "backend/app/chatbot/tools_legal.py",
+          "backend/scripts/legal/ingest_legal_texts.py",
+          "data/manifests/legal-corpus-v1.json"
+        ]
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "list_legal_documents",
+          "description": "Liệt kê các văn bản pháp luật có trong CSDL luật (số hiệu, cơ quan ban hành, ngày ban hành, hiệu lực, link bản gốc) và các Điều đã nạp của mỗi văn bản.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {},
+            "title": "ListLegalParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "LegalDocumentOut": {
+            "additionalProperties": false,
+            "properties": {
+              "doc_id": {
+                "title": "Doc Id",
+                "type": "string"
+              },
+              "doc_number": {
+                "title": "Doc Number",
+                "type": "string"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "issuer": {
+                "title": "Issuer",
+                "type": "string"
+              },
+              "issued": {
+                "format": "date",
+                "title": "Issued",
+                "type": "string"
+              },
+              "effective_from": {
+                "format": "date",
+                "title": "Effective From",
+                "type": "string"
+              },
+              "status_note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status Note"
+              },
+              "amended_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Amended By"
+              },
+              "replaced": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Replaced"
+              },
+              "url": {
+                "title": "Url",
+                "type": "string"
+              },
+              "article_refs": {
+                "description": "Các Điều của văn bản có trong CSDL.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Article Refs",
+                "type": "array"
+              }
+            },
+            "required": [
+              "doc_id",
+              "doc_number",
+              "title",
+              "issuer",
+              "issued",
+              "effective_from",
+              "status_note",
+              "amended_by",
+              "replaced",
+              "url",
+              "article_refs"
+            ],
+            "title": "LegalDocumentOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "minimum": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/$defs/LegalDocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "documents"
+        ],
+        "title": "ListLegalData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "LegalDocumentOut": {
+            "additionalProperties": false,
+            "properties": {
+              "doc_id": {
+                "title": "Doc Id",
+                "type": "string"
+              },
+              "doc_number": {
+                "title": "Doc Number",
+                "type": "string"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "issuer": {
+                "title": "Issuer",
+                "type": "string"
+              },
+              "issued": {
+                "format": "date",
+                "title": "Issued",
+                "type": "string"
+              },
+              "effective_from": {
+                "format": "date",
+                "title": "Effective From",
+                "type": "string"
+              },
+              "status_note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status Note"
+              },
+              "amended_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Amended By"
+              },
+              "replaced": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Replaced"
+              },
+              "url": {
+                "title": "Url",
+                "type": "string"
+              },
+              "article_refs": {
+                "description": "Các Điều của văn bản có trong CSDL.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Article Refs",
+                "type": "array"
+              }
+            },
+            "required": [
+              "doc_id",
+              "doc_number",
+              "title",
+              "issuer",
+              "issued",
+              "effective_from",
+              "status_note",
+              "amended_by",
+              "replaced",
+              "url",
+              "article_refs"
+            ],
+            "title": "LegalDocumentOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "minimum": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/$defs/LegalDocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "documents"
+        ],
+        "title": "ListLegalData",
         "type": "object"
       }
     }

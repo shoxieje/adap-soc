@@ -1,11 +1,11 @@
 """The copilot's tools as the chat route injects them, and the replay days it may ask for.
 
 `build_tool_registry(session)` gives every tool of the contract (`TOOL_MODELS`) under its
-contract name, bound to the request's session: the five 2A tools read with it, the three 2B
-tools need none. The orchestrator calls a tool with its params model's fields only
+contract name, bound to the request's session: the five 2A tools and the three 2C (legal)
+tools read with it, the three 2B tools need none. The orchestrator calls a tool with its params model's fields only
 (`ekyc/agent/copilot/orchestrator.py`, `_dispatch`).
 
-Each 2A call runs in a savepoint (`session.begin_nested()`). A tool only reads, but a database
+Each 2A or 2C call runs in a savepoint (`session.begin_nested()`). A tool only reads, but a database
 error inside it would leave the request's transaction aborted, and the route's `once()` could
 not commit; the savepoint's rollback keeps it usable. A 2B tool reads no table, so it takes no
 savepoint. Any exception of any tool is logged and becomes the answer `_dispatch` gives for a
@@ -38,6 +38,11 @@ from app.chatbot.tools_knowledge import (
     list_aml_rules,
     lookup_banking_term,
 )
+from app.chatbot.tools_legal import (
+    get_legal_article,
+    list_legal_documents,
+    search_legal_articles,
+)
 from ekyc.contracts.chatbot import CalendarMode, ToolMeta, ToolResponse
 
 log = logging.getLogger(__name__)
@@ -51,6 +56,11 @@ ANALYTICS_TOOLS: Final[dict[str, Tool]] = {
     "get_top_flagged_rules": get_top_flagged_rules,
     "get_channel_and_currency_breakdown": get_channel_and_currency_breakdown,
     "get_aml_drift_and_network_overview": get_aml_drift_and_network_overview,
+}
+LEGAL_TOOLS: Final[dict[str, Tool]] = {
+    "get_legal_article": get_legal_article,
+    "search_legal_articles": search_legal_articles,
+    "list_legal_documents": list_legal_documents,
 }
 KNOWLEDGE_TOOLS: Final[dict[str, Tool]] = {
     "list_aml_rules": list_aml_rules,
@@ -90,11 +100,11 @@ def _bound(session: Session, tool: Tool) -> Tool:
 
 
 def build_tool_registry(session: Session) -> dict[str, Tool]:
-    """Every contract tool by name; a 2A tool reads with `session`, in a savepoint."""
+    """Every contract tool by name; a 2A or 2C tool reads with `session`, in a savepoint."""
     return {
         **{
             name: _guarded(name, _bound(session, tool), lambda: session.begin_nested())
-            for name, tool in ANALYTICS_TOOLS.items()
+            for name, tool in {**ANALYTICS_TOOLS, **LEGAL_TOOLS}.items()
         },
         **{
             name: _guarded(name, tool, nullcontext)

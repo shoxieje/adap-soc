@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session
 
-from app.chatbot import _common, tools_analytics, tools_knowledge
+from app.chatbot import _common, tools_analytics, tools_knowledge, tools_legal
 from app.chatbot import registry as r
 from app.models import BusinessClock
 from ekyc.contracts.chatbot import TOOL_MODELS, RefusalData, ToolResponse
@@ -24,6 +24,7 @@ ANALYTICS = (
     "get_channel_and_currency_breakdown",
     "get_aml_drift_and_network_overview",
 )
+LEGAL = ("get_legal_article", "search_legal_articles", "list_legal_documents")
 
 
 class FakeSession:
@@ -50,7 +51,7 @@ def _session() -> tuple[FakeSession, Session]:
 def test_the_registry_has_every_tool_of_the_contract() -> None:
     _, session = _session()
     assert set(r.build_tool_registry(session)) == set(TOOL_MODELS)
-    assert len(r.build_tool_registry(session)) == 8
+    assert len(r.build_tool_registry(session)) == 11
 
 
 @pytest.mark.parametrize("name", ANALYTICS)
@@ -89,6 +90,25 @@ def test_a_knowledge_tool_needs_no_session() -> None:
 def test_the_analytics_tools_are_the_real_ones() -> None:
     for name in ANALYTICS:
         assert r.ANALYTICS_TOOLS[name] is getattr(tools_analytics, name)
+    for name in LEGAL:
+        assert r.LEGAL_TOOLS[name] is getattr(tools_legal, name)
+
+
+@pytest.mark.parametrize("name", LEGAL)
+def test_a_legal_tool_gets_the_session_in_a_savepoint(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake, session = _session()
+    seen: list[Any] = []
+
+    def tool(s: Session, **kwargs: Any) -> dict[str, Any]:
+        seen.append((s, kwargs))
+        return {"status": "ok"}
+
+    monkeypatch.setitem(r.LEGAL_TOOLS, name, tool)
+    assert r.build_tool_registry(session)[name](ref="x") == {"status": "ok"}
+    assert seen == [(session, {"ref": "x"})]
+    assert fake.savepoints == ["released"]
 
 
 @pytest.mark.parametrize(

@@ -23,6 +23,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
+from app.chatbot import tools_legal
+
 Status = Literal["ok", "empty", "not_found", "error"]
 
 MOCK_RUN_ID = "run_20220910_demo"
@@ -2051,6 +2053,30 @@ def lookup_banking_term(term: str) -> dict[str, Any]:
     )
 
 
+# ==============================================================================
+# MODULE 2C: LEGAL TEXTS (the checked-in legal corpus, no database)
+# ==============================================================================
+
+
+def get_legal_article(ref: str) -> dict[str, Any]:
+    """Mock 2C: one article, clause or point word for word, from the legal corpus file."""
+    return tools_legal.article(tools_legal.corpus_library(), ref).as_dict()
+
+
+def search_legal_articles(
+    query: str, doc_id: str | None = None, limit: int = 5
+) -> dict[str, Any]:
+    """Mock 2C: the rows of the legal corpus file matching `query`."""
+    return tools_legal.search(
+        tools_legal.corpus_library(), query, doc_id, limit
+    ).as_dict()
+
+
+def list_legal_documents() -> dict[str, Any]:
+    """Mock 2C: the legal texts of the corpus file."""
+    return tools_legal.documents(tools_legal.corpus_library()).as_dict()
+
+
 MOCK_TOOL_REGISTRY: dict[str, Callable[..., dict[str, Any]]] = {
     "get_aml_summary": get_aml_summary,
     "get_aml_trends": get_aml_trends,
@@ -2060,6 +2086,9 @@ MOCK_TOOL_REGISTRY: dict[str, Callable[..., dict[str, Any]]] = {
     "list_aml_rules": list_aml_rules,
     "get_aml_rule_detail": get_aml_rule_detail,
     "lookup_banking_term": lookup_banking_term,
+    "get_legal_article": get_legal_article,
+    "search_legal_articles": search_legal_articles,
+    "list_legal_documents": list_legal_documents,
 }
 
 
