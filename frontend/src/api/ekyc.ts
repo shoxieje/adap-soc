@@ -14,6 +14,10 @@ import type {
   AmlAlert,
   AmlNetwork,
   CardField,
+  ChatFeedbackRequest,
+  ChatFeedbackResponse,
+  ChatRequest,
+  ChatResponse,
   LogEntry,
   ModelInfo,
   MyApplication,
@@ -287,3 +291,13 @@ export const advanceReplayClock = async () =>
         job_id: 0,
       }
     : real.advanceReplayClock()
+
+// ------------------------------------------------------------------ AML Reviewer Copilot
+
+/** Send a question to AML Reviewer Copilot (idempotent write via sendOnce, D-039). */
+export const sendChatMessage = (body: ChatRequest) =>
+  write<ChatResponse>("post", "/api/v1/chat", body)
+
+/** Record thumbs-up / thumbs-down feedback for a Copilot response (D-039). */
+export const sendChatFeedback = (body: ChatFeedbackRequest) =>
+  write<ChatFeedbackResponse>("post", "/api/v1/feedback", body)
