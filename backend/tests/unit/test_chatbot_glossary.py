@@ -434,3 +434,11 @@ def test_every_article_ref_is_in_the_legal_corpus() -> None:
     refs = {r.ref for r in load_corpus().articles}
     cited = [r.article_ref for e in ENTRIES for r in e.legal_refs if r.article_ref]
     assert cited and set(cited) <= refs
+
+
+def test_every_legal_link_is_the_official_source_of_the_legal_database() -> None:
+    """The glossary links a document where the legal corpus (and so `legal_document`) was
+    read from: the official file, not a page about it."""
+    official = {d.doc_number: d.url for d in load_corpus().documents}
+    for key, ref in g.LEGAL_REFS.items():
+        assert ref["url"] == official[ref["doc_number"]], key
