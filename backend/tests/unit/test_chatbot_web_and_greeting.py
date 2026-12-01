@@ -5,7 +5,8 @@ from datetime import date
 import pytest
 
 from app.api.routes.chat import routing_catalog
-from app.chatbot import mock_tools, tools_web
+from app.chatbot import mock_tools, rules_page, tools_web
+from app.chatbot.tools_knowledge import list_aml_rules
 from ekyc.agent.copilot.guardrails import input_guardrail, is_greeting_or_help
 from ekyc.agent.copilot.orchestrator import converse
 from ekyc.agent.llm import DisabledLLM
@@ -126,3 +127,13 @@ def test_search_banking_web_formats_hits_and_handles_empty(
     )
     empty = tools_web.search_banking_web("cách chuyển khoản ngân hàng")
     assert empty["status"] == "empty"
+
+
+def test_aml_rules_html_page_has_anchor_for_every_system_rule() -> None:
+    page = rules_page.render_aml_rules_html()
+    assert "<!DOCTYPE html>" in page
+    assert "Danh mục Quy chuẩn & Luật AML hệ thống" in page
+    for row in list_aml_rules("all")["data"]["rules"]:
+        rule_id = row["rule_id"]
+        assert f'id="{rule_id}"' in page
+        assert f'href="#{rule_id}"' in page

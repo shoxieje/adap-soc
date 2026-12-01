@@ -12,6 +12,7 @@ import {
   parseInlineTokens,
   parseMarkdownBlocks,
   resetCopilotSessionId,
+  resolveCitationHref,
   type StorageLike,
   THINKING_STAGES,
 } from "./copilotState"
@@ -104,7 +105,7 @@ describe("safe Markdown parser", () => {
 })
 
 describe("agent thinking stages and tool metadata", () => {
-  test("describes all 11 AML & legal tools with Vietnamese title and purpose", () => {
+  test("describes all 12 AML, legal & web tools with Vietnamese title and purpose", () => {
     const tools = [
       "get_aml_summary",
       "get_aml_trends",
@@ -117,6 +118,7 @@ describe("agent thinking stages and tool metadata", () => {
       "get_legal_article",
       "search_legal_articles",
       "list_legal_documents",
+      "search_banking_web",
     ]
     for (const name of tools) {
       const info = describeCopilotTool(name)
@@ -130,7 +132,7 @@ describe("agent thinking stages and tool metadata", () => {
     expect(unknown.category).toBe("other")
   })
 
-  test("maps tool statuses, duration formatting, and pipeline stages", () => {
+  test("maps tool statuses, duration formatting, pipeline stages, and citation deep-links", () => {
     expect(describeToolStatus("ok")).toEqual({ label: "Hoàn tất", tone: "ok" })
     expect(describeToolStatus("empty").tone).toBe("empty")
     expect(describeToolStatus("not_found").tone).toBe("not_found")
@@ -140,6 +142,47 @@ describe("agent thinking stages and tool metadata", () => {
     expect(formatDuration(245)).toBe("245 ms")
     expect(formatDuration(1450)).toBe("1,5s")
 
-    expect(THINKING_STAGES.length).toBe(4)
+    expect(THINKING_STAGES.length).toBe(3)
+
+    expect(
+      resolveCitationHref(
+        {
+          source_type: "aml_rule",
+          source_id: "PASS_THROUGH",
+          reference: "code:ekyc.risk.aml.rules",
+        },
+        "http://localhost:8000",
+      ),
+    ).toBe("http://localhost:8000/aml-rules#PASS_THROUGH")
+
+    expect(
+      resolveCitationHref(
+        {
+          source_type: "aml_rule",
+          source_id: "list_aml_rules[0]",
+          reference: "code:ekyc.risk.aml.rules",
+        },
+        "",
+      ),
+    ).toBe("/aml-rules")
+
+    expect(
+      resolveCitationHref({
+        source_type: "legal_document",
+        source_id: "LPCRT_2022/D28",
+        reference:
+          "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
+      }),
+    ).toBe(
+      "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
+    )
+
+    expect(
+      resolveCitationHref({
+        source_type: "db_analytics",
+        source_id: "get_aml_summary[0]",
+        reference: "db:alert",
+      }),
+    ).toBeNull()
   })
 })

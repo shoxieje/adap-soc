@@ -12,13 +12,13 @@ import {
   Database,
   FileSearch,
   Flame,
+  Globe,
   Info,
   ListChecks,
   Loader2,
   PieChart,
   Plus,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
@@ -59,6 +59,7 @@ import {
   parseInlineTokens,
   parseMarkdownBlocks,
   resetCopilotSessionId,
+  resolveCitationHref,
   THINKING_STAGES,
 } from "./copilotState"
 
@@ -138,6 +139,8 @@ function ToolIcon({
     case "list_legal_documents":
     case "lookup_banking_term":
       return <BookOpen className={className} />
+    case "search_banking_web":
+      return <Globe className={className} />
     default:
       return <Wrench className={className} />
   }
@@ -404,16 +407,14 @@ function AgentActivityDisclosure({
   const toolCount = response.tools_called.length
   const totalMs =
     response.latency_ms > 0 ? response.latency_ms : (elapsedMs ?? 0)
-  const isRefused = response.status === "refused"
-  const isError = response.status === "error"
 
-  const summaryLabel = isRefused
-    ? `Guardrail đã chặn${totalMs > 0 ? ` trong ${formatDuration(totalMs)}` : ""} · 0 công cụ`
-    : isError && toolCount === 0
-      ? "Không thể hoàn tất truy vấn"
-      : `Đã suy nghĩ${totalMs > 0 ? ` trong ${formatDuration(totalMs)}` : ""}${
-          toolCount > 0 ? ` · ${toolCount} công cụ` : ""
-        }`
+  if (response.status === "refused" || toolCount === 0) {
+    return null
+  }
+
+  const summaryLabel = `Đã gọi ${toolCount} công cụ${
+    totalMs > 0 ? ` · ${formatDuration(totalMs)}` : ""
+  }`
 
   return (
     <div className="mb-2">
@@ -428,13 +429,9 @@ function AgentActivityDisclosure({
             : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
         )}
       >
-        {isRefused ? (
-          <ShieldAlert className="size-3.5 shrink-0 text-destructive" />
-        ) : (
-          <ShieldCheck className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-        )}
+        <Wrench className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate font-medium">{summaryLabel}</span>
-        {toolCount > 0 && !expanded && (
+        {!expanded && (
           <span className="hidden items-center gap-1 sm:inline-flex">
             {response.tools_called.slice(0, 3).map((tc, idx) => (
               <span
@@ -462,38 +459,6 @@ function AgentActivityDisclosure({
       {expanded && (
         <div className="mt-2 ml-2.5 border-l border-border/80 pl-3.5">
           <div className="flex flex-col gap-2 py-1">
-            {/* Step 1: Input Guardrail */}
-            <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 px-2.5 py-2">
-              {isRefused ? (
-                <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-              ) : (
-                <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-medium text-foreground">
-                    Guardrail đầu vào (2C)
-                  </span>
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
-                      isRefused
-                        ? "bg-destructive/15 text-destructive"
-                        : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-                    )}
-                  >
-                    {isRefused ? "Đã chặn" : "Hợp lệ"}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
-                  {isRefused
-                    ? "Yêu cầu nằm ngoài phạm vi chỉ đọc AML (D-008) hoặc vi phạm chính sách an toàn nên bị từ chối trước khi gọi công cụ."
-                    : "Xác thực câu hỏi thuộc phạm vi nghiệp vụ AML, không chứa prompt injection hay thông tin định danh nhạy cảm (PII)."}
-                </p>
-              </div>
-            </div>
-
-            {/* Step 2..N: Each Tool Called with Human-Readable Purpose */}
             {response.tools_called.map((tc, idx) => {
               const info = describeCopilotTool(tc.name)
               const st = describeToolStatus(tc.status)
@@ -539,9 +504,9 @@ function AgentActivityDisclosure({
                         </span>
                         <span className="text-[10px] text-muted-foreground">
                           {info.category === "knowledge"
-                            ? "Công cụ kiến thức 2B (đọc mã nguồn)"
+                            ? "Công cụ kiến thức"
                             : info.category === "analytics"
-                              ? "Công cụ phân tích 2A (chỉ đọc)"
+                              ? "Công cụ phân tích (chỉ đọc)"
                               : "Công cụ hệ thống"}
                         </span>
                       </div>
@@ -550,34 +515,6 @@ function AgentActivityDisclosure({
                 </div>
               )
             })}
-
-            {/* Final Step: Output Guardrail */}
-            {!isRefused && (
-              <div className="flex items-start gap-2.5 rounded-lg bg-muted/30 px-2.5 py-2">
-                {response.status === "ok" ? (
-                  <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-medium text-foreground">
-                      Kiểm duyệt đầu ra & đối chiếu nguồn
-                    </span>
-                    <span className="text-[10.5px] text-muted-foreground">
-                      {response.citations.length} nguồn
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
-                    {response.status === "ok"
-                      ? "Toàn bộ số liệu và nội dung đã được đối chiếu khớp với dữ liệu trả về từ công cụ (0% bịa số · chỉ đọc D-008)."
-                      : response.status === "empty"
-                        ? "Công cụ không ghi nhận dữ liệu khớp bộ lọc hoặc mã tra cứu; hệ thống không tự suy diễn."
-                        : "Đã xảy ra lỗi khi truy vấn hoặc xác thực phản hồi."}
-                  </p>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -609,40 +546,49 @@ function SourcesDisclosure({ citations }: { citations: ChatCitation[] }) {
 
       {open && (
         <div className="mt-2 flex flex-col gap-1.5">
-          {citations.map((c, idx) => (
-            <div
-              key={`${c.source_id}-${idx}`}
-              className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-muted/25 px-3 py-2 text-[11.5px]"
-            >
-              <span className="mt-0.5 text-muted-foreground">
-                <CitationIcon type={c.source_type} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="font-medium text-foreground">
-                  {c.label}{" "}
-                  <span className="font-mono text-[10px] text-muted-foreground">
-                    [{c.source_id}]
-                  </span>
-                </div>
-                <div className="truncate font-mono text-[10.5px] text-muted-foreground">
-                  {(c.source_type === "banking_glossary" ||
-                    c.source_type === "legal_document") &&
-                  c.reference.startsWith("https://") ? (
-                    <a
-                      className="underline hover:text-foreground"
-                      href={c.reference}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {c.reference}
-                    </a>
-                  ) : (
-                    c.reference
-                  )}
+          {citations.map((c, idx) => {
+            const href = resolveCitationHref(
+              c,
+              import.meta.env.VITE_API_URL ?? "",
+            )
+            return (
+              <div
+                key={`${c.source_id}-${idx}`}
+                className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-muted/25 px-3 py-2 text-[11.5px]"
+              >
+                <span className="mt-0.5 text-muted-foreground">
+                  <CitationIcon type={c.source_type} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-foreground">
+                    {c.label}{" "}
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      [{c.source_id}]
+                    </span>
+                  </div>
+                  <div className="truncate font-mono text-[10.5px] text-muted-foreground">
+                    {href ? (
+                      <a
+                        className="inline-flex items-center gap-1 underline hover:text-foreground"
+                        href={href}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <span>
+                          {c.source_type === "aml_rule"
+                            ? `Xem quy chuẩn trên trang luật hệ thống (${href.includes("#") ? `#${c.source_id}` : "/aml-rules"})`
+                            : c.reference}
+                        </span>
+                        <ArrowUpRight className="size-3 shrink-0" />
+                      </a>
+                    ) : (
+                      c.reference
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>
@@ -1041,7 +987,6 @@ export function MiniChatbot() {
 
                   const res = turn.response
                   const status = res?.status ?? "ok"
-                  const isRefused = status === "refused"
                   const isError = status === "error"
 
                   return (
@@ -1049,16 +994,12 @@ export function MiniChatbot() {
                       <div
                         className={cn(
                           "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border shadow-xs",
-                          isRefused || isError
+                          isError
                             ? "border-destructive/40 bg-destructive/10 text-destructive"
                             : "border-border/80 bg-background text-foreground",
                         )}
                       >
-                        {isRefused ? (
-                          <ShieldAlert className="size-3.5" />
-                        ) : (
-                          <Sparkles className="size-3.5" />
-                        )}
+                        <Sparkles className="size-3.5" />
                       </div>
 
                       <div className="min-w-0 flex-1">
@@ -1071,8 +1012,6 @@ export function MiniChatbot() {
 
                         <div
                           className={cn(
-                            isRefused &&
-                              "rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-2.5",
                             status === "empty" &&
                               "rounded-xl border border-border/80 bg-muted/25 px-3.5 py-2.5",
                           )}

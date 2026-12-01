@@ -260,30 +260,51 @@ export interface ThinkingStage {
   detail: string
 }
 
+/** Resolve a clickable URL for a citation, including deep-links to `/aml-rules#<rule_id>`. */
+export function resolveCitationHref(
+  citation: {
+    source_type: string
+    source_id: string
+    reference: string
+  },
+  apiBase = "",
+): string | null {
+  if (citation.source_type === "aml_rule") {
+    const base = `${apiBase.replace(/\/+$/, "")}/aml-rules`
+    const ruleId = citation.source_id.trim()
+    if (ruleId && !ruleId.includes("[") && !ruleId.includes(" ")) {
+      return `${base}#${encodeURIComponent(ruleId)}`
+    }
+    return base
+  }
+  if (
+    (citation.source_type === "banking_glossary" ||
+      citation.source_type === "legal_document") &&
+    citation.reference.startsWith("https://")
+  ) {
+    return citation.reference
+  }
+  return null
+}
+
 /** Honest pipeline stages displayed inside the live Thinking disclosure while waiting for HTTP response. */
 export const THINKING_STAGES: readonly ThinkingStage[] = [
   {
-    id: "guardrail-in",
-    title: "Kiểm tra Guardrail đầu vào",
-    detail:
-      "Xác thực phạm vi AML, chống tiêm lệnh (prompt injection) và lọc thông tin nhạy cảm (PII).",
-  },
-  {
     id: "router",
-    title: "Lập kế hoạch & chọn công cụ chỉ đọc",
+    title: "Phân tích yêu cầu & chọn công cụ",
     detail:
-      "Phân tích ý định câu hỏi, khoảng thời gian và chọn các công cụ 2A/2B phù hợp.",
+      "Xác định ý định câu hỏi, khoảng thời gian và các công cụ tra cứu phù hợp.",
   },
   {
     id: "tools",
-    title: "Thực thi công cụ & truy vấn dữ liệu AML",
+    title: "Thực thi công cụ tra cứu dữ liệu",
     detail:
-      "Đọc số liệu xác định, quy chuẩn ngưỡng thật từ mã nguồn và từ điển nghiệp vụ.",
+      "Đọc số liệu xác định, quy chuẩn ngưỡng từ mã nguồn, kho luật và từ điển nghiệp vụ.",
   },
   {
-    id: "guardrail-out",
-    title: "Kiểm duyệt đầu ra & đối chiếu nguồn",
+    id: "present",
+    title: "Tổng hợp câu trả lời & nguồn trích dẫn",
     detail:
-      "Xác minh mọi con số, bảng dữ liệu và nguồn trích dẫn khớp 100% kết quả công cụ.",
+      "Tạo bản tóm tắt, bảng dữ liệu và liên kết nguồn tham chiếu trực tiếp.",
   },
 ]
