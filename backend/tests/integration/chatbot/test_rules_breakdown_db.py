@@ -231,7 +231,9 @@ def test_the_breakdown_reads_every_transaction_and_none_after_what_was_seen(
             )
         )["data"]
     )
-    assert d.total_flagged_transactions == 65  # cardinality: 60 + 2 + 3
+    # the rows read, the same the amounts add up: 61 ACH + 2 Wire + 1 Cash, not the row after
+    # `until` (`cardinality(transaction_ids)` would say 65)
+    assert d.total_flagged_transactions == 64
     assert d.cross_currency_transactions == 1
     formats = {r.payment_format: r for r in d.by_payment_format}
     assert set(formats) == {"ACH", "Wire", "Cash"}  # no Bitcoin: 9 Sep and the old run
