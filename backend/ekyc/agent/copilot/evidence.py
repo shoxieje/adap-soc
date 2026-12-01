@@ -109,6 +109,10 @@ _TOOL_FIELDS = {
         documents.[].status_note documents.[].amended_by documents.[].replaced
         documents.[].url documents.[].article_refs.[]
     """,
+    "search_banking_web": """
+        query total_results results.[].title results.[].snippet results.[].url
+        results.[].source_domain
+    """,
 }
 _PII_FIELD = re.compile(
     r"\b(?:is[_ -]laundering|ground[_ -]truth|full[_ -]name|"

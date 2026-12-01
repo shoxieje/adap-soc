@@ -31,6 +31,7 @@ from app.chatbot.tools_legal import (
     list_legal_documents,
     search_legal_articles,
 )
+from app.chatbot.tools_web import search_banking_web
 from ekyc.contracts import chatbot as c
 from ekyc.contracts.case import CaseStatus
 from ekyc.risk.aml.features import PAYMENT_FORMATS
@@ -48,6 +49,7 @@ TOOLS = (
     "get_legal_article",
     "search_legal_articles",
     "list_legal_documents",
+    "search_banking_web",
 )
 ANALYTICS = TOOLS[:5]
 
@@ -384,6 +386,7 @@ BUILT: dict[str, Callable[..., dict[str, Any]]] = {
     "get_legal_article": get_legal_article,
     "search_legal_articles": search_legal_articles,
     "list_legal_documents": list_legal_documents,
+    "search_banking_web": search_banking_web,
 }
 
 

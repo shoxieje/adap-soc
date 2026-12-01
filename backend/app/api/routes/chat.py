@@ -27,6 +27,7 @@ from app.chatbot.tools_knowledge import (
     list_aml_rules,
     lookup_banking_term,
 )
+from app.chatbot.tools_web import search_banking_web
 from app.llm import configured_llm
 from app.stores.audit import SqlAuditLog
 from ekyc.agent.copilot.router import RoutingCatalog
@@ -46,6 +47,7 @@ _TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "list_aml_rules": list_aml_rules,
     "get_aml_rule_detail": get_aml_rule_detail,
     "lookup_banking_term": lookup_banking_term,
+    "search_banking_web": search_banking_web,
 }
 
 

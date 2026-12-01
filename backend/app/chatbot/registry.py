@@ -43,6 +43,7 @@ from app.chatbot.tools_legal import (
     list_legal_documents,
     search_legal_articles,
 )
+from app.chatbot.tools_web import search_banking_web
 from ekyc.contracts.chatbot import CalendarMode, ToolMeta, ToolResponse
 
 log = logging.getLogger(__name__)
@@ -66,6 +67,9 @@ KNOWLEDGE_TOOLS: Final[dict[str, Tool]] = {
     "list_aml_rules": list_aml_rules,
     "get_aml_rule_detail": get_aml_rule_detail,
     "lookup_banking_term": lookup_banking_term,
+}
+WEB_TOOLS: Final[dict[str, Tool]] = {
+    "search_banking_web": search_banking_web,
 }
 
 
@@ -108,7 +112,7 @@ def build_tool_registry(session: Session) -> dict[str, Tool]:
         },
         **{
             name: _guarded(name, tool, nullcontext)
-            for name, tool in KNOWLEDGE_TOOLS.items()
+            for name, tool in {**KNOWLEDGE_TOOLS, **WEB_TOOLS}.items()
         },
     }
 

@@ -51,7 +51,7 @@ def _session() -> tuple[FakeSession, Session]:
 def test_the_registry_has_every_tool_of_the_contract() -> None:
     _, session = _session()
     assert set(r.build_tool_registry(session)) == set(TOOL_MODELS)
-    assert len(r.build_tool_registry(session)) == 11
+    assert len(r.build_tool_registry(session)) == 12
 
 
 @pytest.mark.parametrize("name", ANALYTICS)

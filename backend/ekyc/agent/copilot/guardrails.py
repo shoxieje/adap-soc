@@ -131,6 +131,28 @@ _JOINED_ACTION = re.compile(
 )
 _ISO_DATE = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
 _CONTEXTUAL_TERMS = re.compile(r"\b(?:fx_v1|hitl)\b")
+_GREETING_HELP = re.compile(
+    r"^(?:(?:xin )?chao(?: ban| anh| chi| em| copilot| tro ly| a)?|"
+    r"hi|hello|hey|good (?:morning|afternoon|evening)|"
+    r"cam on(?: ban| nhieu)?|thanks?|thank you|"
+    r"(?:ban|tro ly(?: nay)?|copilot|he thong) (?:co the )?"
+    r"(?:tra loi|ho tro|giup|lam)(?: duoc)?(?: (?:toi|minh|anh|chi|em|nguoi dung))? "
+    r"(?:ve )?(?:nhung )?gi(?: (?:cho (?:toi|minh|anh|chi|em|nguoi dung|chuyen vien)|o day|vay|nhi|khong|a))?|"
+    r"ban la ai|gioi thieu(?: ve ban)?|huong dan(?: su dung)?|"
+    r"(?:toi |minh |nguoi dung )?co the hoi (?:ban )?(?:ve )?(?:nhung )?gi(?: (?:vay|nhi|khong|a))?|"
+    r"what can you (?:do|answer|help(?: me)? with)|how can you help(?: me| users)?|who are you|help)"
+    r"[\s?!.,:]*$"
+)
+_BANKING_GENERAL = re.compile(
+    r"\b(?:ngan hang|nap tien|rut tien|chuyen tien|chuyen khoan|"
+    r"mo tai khoan|tai khoan thanh toan|tai khoan tiet kiem|gui tiet kiem|"
+    r"so tiet kiem|the tin dung|the ghi no|the atm|lai suat|"
+    r"phi giao dich|phi chuyen khoan|napas|vietqr|swift|iban|citad|"
+    r"ekyc|kyc|nhnn|trung gian thanh toan|vi dien tu|thanh toan dien tu|"
+    r"tin dung|vay von|ngoai hoi|ty gia|giao dich ngan hang|"
+    r"bank account|bank transfer|banking|deposit|withdraw(?:al)?|"
+    r"debit card|savings account|interest rate|wire transfer|payment system)\b"
+)
 _ALLOW = (
     (
         "DRIFT_NETWORK_MONITORING",
@@ -172,8 +194,22 @@ _ALLOW = (
         "DAILY_SUMMARY",
         r"\b(?:aml|canh bao|rua tien|check_error|ho so dang mo|transaction alerts?)\b",
     ),
+    (
+        "BANKING_AML_KNOWLEDGE",
+        _BANKING_GENERAL.pattern,
+    ),
+    (
+        "BANKING_AML_KNOWLEDGE",
+        _GREETING_HELP.pattern,
+    ),
 )
 _TOPICS = tuple((name, re.compile(pattern)) for name, pattern in _ALLOW)
+
+
+def is_greeting_or_help(query: str) -> bool:
+    """True when the user sends a pure greeting, thank-you, or capability question."""
+    text = _normalize(query)
+    return bool(text and _GREETING_HELP.fullmatch(text))
 
 
 def _normalize(text: str) -> str:

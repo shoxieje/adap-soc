@@ -3990,6 +3990,86 @@
         "title": "ListLegalData",
         "type": "object"
       }
+    },
+    {
+      "group": "2D_web_banking_search",
+      "owner": "Lead / M2 / M3",
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "search_banking_web",
+          "description": "Tra cứu thông tin nghiệp vụ ngân hàng và tài chính công khai trên Internet khi kho dữ liệu nội bộ chưa có.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "query": {
+                "maxLength": 200,
+                "minLength": 2,
+                "title": "Query",
+                "type": "string"
+              },
+              "limit": {
+                "default": 3,
+                "maximum": 5,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "title": "WebSearchParams",
+            "type": "object"
+          }
+        }
+      },
+      "response_data_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "total_results": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "snippet": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "source_domain": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "snippet",
+                "url",
+                "source_domain"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "total_results",
+          "results"
+        ],
+        "title": "WebSearchData",
+        "type": "object"
+      }
     }
   ]
 }

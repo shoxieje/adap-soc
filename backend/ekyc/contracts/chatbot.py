@@ -694,6 +694,31 @@ class ListLegalData(_Model):
     documents: list[LegalDocumentOut]
 
 
+# ---- 2D params & data: search_banking_web ----------------------------------------------
+
+
+class WebSearchParams(_Model):
+    query: str = Field(
+        min_length=2,
+        max_length=200,
+        description="Câu hỏi hoặc từ khóa nghiệp vụ ngân hàng/AML cần tra cứu trên Internet.",
+    )
+    limit: int = Field(default=3, ge=1, le=5)
+
+
+class WebSearchHit(_Model):
+    title: str
+    snippet: str
+    url: str
+    source_domain: str
+
+
+class WebSearchData(_Model):
+    query: str
+    total_results: int = Field(ge=0)
+    results: list[WebSearchHit]
+
+
 # ---- every tool ------------------------------------------------------------------------
 
 TOOL_MODELS: Final[dict[str, tuple[type[BaseModel], type[BaseModel]]]] = {
@@ -708,6 +733,7 @@ TOOL_MODELS: Final[dict[str, tuple[type[BaseModel], type[BaseModel]]]] = {
     "get_legal_article": (LegalArticleParams, LegalArticleData),
     "search_legal_articles": (SearchLegalParams, SearchLegalData),
     "list_legal_documents": (ListLegalParams, ListLegalData),
+    "search_banking_web": (WebSearchParams, WebSearchData),
 }
 
 

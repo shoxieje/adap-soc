@@ -128,6 +128,7 @@ _TOOL_DESCRIPTIONS = {
     "list_aml_rules": "List documented rule categories. For an explicit rule code, use rule detail.",
     "get_aml_rule_detail": "Look up one exact rule code. A missing code yields not_found.",
     "lookup_banking_term": "Look up an AML term or reviewer workflow in the curated glossary.",
+    "search_banking_web": "Search public Internet sources for general banking or AML information not stored locally.",
 }
 
 
@@ -218,6 +219,8 @@ def plan_tools(
     dates: list[date],
     last_day: date,
     catalog: RoutingCatalog,
+    *,
+    raw_query: str | None = None,
 ) -> ToolPlan:
     end = max(dates, default=last_day)
     start = min(dates, default=end)
@@ -335,9 +338,16 @@ def plan_tools(
         and not rule_detail
         and not rank_spike_day
     ):
-        calls.append(
-            ToolCall("lookup_banking_term", {"term": _glossary_keyword(text, catalog)})
-        )
+        if find_glossary_term(text, catalog) is not None or _EXPLAIN.search(text):
+            calls.append(
+                ToolCall(
+                    "lookup_banking_term", {"term": _glossary_keyword(text, catalog)}
+                )
+            )
+        else:
+            web_query = (raw_query or text).strip()[:200]
+            if len(web_query) >= 2:
+                calls.append(ToolCall("search_banking_web", {"query": web_query}))
     if not calls:
         calls.append(ToolCall("list_aml_rules", {}))
     return ToolPlan(

@@ -25,6 +25,7 @@ _LABELS = {
     "list_aml_rules": "Danh mục quy chuẩn AML",
     "get_aml_rule_detail": "Chi tiết quy chuẩn AML",
     "lookup_banking_term": "Từ điển nghiệp vụ AML",
+    "search_banking_web": "Tra cứu thông tin ngân hàng trên Internet",
 }
 _TABLES = {
     "trend_counts": (
@@ -251,12 +252,56 @@ def _summarize(name: str, facts: dict[str, str]) -> tuple[str, str]:
                 )
             ),
         )
+    if name == "search_banking_web":
+        first_snippet = facts.get("results[0].snippet")
+        if first_snippet:
+            first_domain = facts.get("results[0].source_domain")
+            lead_prefix = (
+                f"Theo nguồn tra cứu Internet ({first_domain}), "
+                if first_domain
+                else "Theo nguồn tra cứu Internet, "
+            )
+            lead = f"{lead_prefix}{_first_sentence(first_snippet)}"
+            second_snippet = facts.get("results[1].snippet")
+            if second_snippet:
+                second_domain = facts.get("results[1].source_domain")
+                detail_prefix = (
+                    f"Nguồn {second_domain} bổ sung: "
+                    if second_domain
+                    else "Thông tin bổ sung: "
+                )
+                detail = f"{detail_prefix}{_first_sentence(second_snippet)}"
+            else:
+                detail = "Xem chi tiết bài viết gốc trong mục nguồn trích dẫn."
+            return lead, detail
+        return (_LABELS[name] + ".", "Xem nguồn trích dẫn để đọc thêm.")
     return (
         _first_sentence(facts.get("definition_vi", _LABELS[name])),
         _first_sentence(
             facts.get("relevance_in_system", "Xem nguồn trích dẫn để đọc thêm")
         ),
     )
+
+
+def _web_citations(facts: dict[str, str]) -> list[ChatCitation]:
+    citations = []
+    for path, url in facts.items():
+        if not (path.startswith("results[") and path.endswith(".url")):
+            continue
+        if urlsplit(url).scheme != "https" or not urlsplit(url).netloc:
+            continue
+        row = path.removesuffix(".url")
+        title = facts.get(f"{row}.title", row)
+        domain = facts.get(f"{row}.source_domain", urlsplit(url).netloc)
+        citations.append(
+            ChatCitation(
+                source_type="banking_glossary",
+                source_id=domain,
+                label=f"{title} ({domain})",
+                reference=url,
+            )
+        )
+    return citations
 
 
 def _legal_citations(facts: dict[str, str]) -> list[ChatCitation]:
@@ -308,7 +353,7 @@ def present(
         if call.name in {"get_aml_rule_detail", "list_aml_rules"}:
             source_type = "aml_rule"
             source_id = facts.get("rule_id", source_id)
-        elif call.name == "lookup_banking_term":
+        elif call.name in {"lookup_banking_term", "search_banking_web"}:
             source_type = "banking_glossary"
             source_id = facts.get("term_id", source_id)
         citations.append(
@@ -322,6 +367,8 @@ def present(
         )
         if call.name == "lookup_banking_term":
             citations.extend(_legal_citations(facts))
+        elif call.name == "search_banking_web":
+            citations.extend(_web_citations(facts))
     if not summaries:
         return "", table, citations
     headline, detail = summaries[0]

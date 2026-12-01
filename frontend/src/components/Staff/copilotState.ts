@@ -213,6 +213,12 @@ const TOOL_CATALOG: Record<string, ToolDescriptor> = {
       "Hiển thị danh mục các văn bản luật, nghị định, thông tư PCRT hiện có trong cơ sở dữ liệu kèm tình trạng hiệu lực và nguồn gốc.",
     category: "knowledge",
   },
+  search_banking_web: {
+    title: "Tra cứu kiến thức ngân hàng trên Internet",
+    purpose:
+      "Tìm kiếm thông tin nghiệp vụ ngân hàng và tài chính công khai từ Internet khi kho dữ liệu nội bộ chưa có.",
+    category: "knowledge",
+  },
 }
 
 /** Human-readable Vietnamese title and purpose explaining what each AML tool does. */

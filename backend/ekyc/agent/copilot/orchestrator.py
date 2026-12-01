@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from ekyc.agent.copilot.guardrails import (
     evidence_lines,
     input_guardrail,
+    is_greeting_or_help,
     output_guardrail,
 )
 from ekyc.agent.copilot.presentation import CopilotSummary, present
@@ -34,6 +35,15 @@ from ekyc.contracts.chatbot_api import (
 
 ToolRegistry = Mapping[str, Callable[..., dict[str, Any]]]
 _MAX_CALLS = 6
+_GREETING_ANSWER = (
+    "Xin chào! Tôi là **AML Reviewer Copilot**, trợ lý hỗ trợ thẩm định AML và tra cứu nghiệp vụ ngân hàng.\n\n"
+    "Tôi có thể giúp anh/chị:\n"
+    "- **Thống kê & xu hướng cảnh báo AML:** tóm tắt cảnh báo theo ngày, biến động xu hướng, top quy chuẩn kích hoạt, phân bổ theo kênh thanh toán và tiền tệ.\n"
+    "- **Giám sát mô hình & mạng lưới:** kiểm tra trôi mô hình (PSI) và các cụm mạng lưới cảnh báo đang mở.\n"
+    "- **Quy chuẩn & pháp lý PCRT:** giải thích các luật tốc độ (`RAPID_FAN_OUT`, `PASS_THROUGH`, `BURST_OUT`...), quy trình thẩm định (D-008: Lock/Watch/Dismiss) và thuật ngữ AML.\n"
+    "- **Tra cứu kiến thức ngân hàng:** giải đáp các nghiệp vụ ngân hàng phổ biến (nạp/chuyển tiền, mở tài khoản, Napas/SWIFT/eKYC...) và tự động tra cứu nguồn Internet công khai khi kho nội bộ chưa có.\n\n"
+    'Anh/chị có thể thử hỏi: *"Liệt kê danh mục quy chuẩn AML"*, *"Smurfing là gì?"*, hoặc *"Cách nạp tiền và chuyển tiền liên ngân hàng"*.'
+)
 
 
 def _dispatch(call: ToolCall, tools: ToolRegistry) -> ToolResponse:
@@ -115,8 +125,25 @@ def converse(
             latency_ms=int((perf_counter() - started) * 1000),
         ), previous
 
+    if not invalid_date and guard["allowed"] and is_greeting_or_help(request.query):
+        return ChatResponse(
+            message_id=message_id,
+            status="ok",
+            answer_markdown=_GREETING_ANSWER,
+            structured_table=None,
+            citations=[],
+            tools_called=[],
+            latency_ms=int((perf_counter() - started) * 1000),
+        ), previous
+
     plan = plan_tools(
-        text, guard["category"], calendar, dates, last_days[calendar], catalog
+        text,
+        guard["category"],
+        calendar,
+        dates,
+        last_days[calendar],
+        catalog,
+        raw_query=request.query.strip(),
     )
     outputs: list[dict[str, object]] = []
     sources: list[str] = []
@@ -135,18 +162,32 @@ def converse(
             )
         )
         if call.name == "lookup_banking_term" and result.status == "not_found":
+            queued_local = False
             if result.data.get("suggested_tool") == "get_aml_rule_detail":
-                plan.calls.extend(
+                suggested_rules = [
                     ToolCall("get_aml_rule_detail", {"rule_id": code})
                     for code in (result.data.get("suggested_rule_ids") or [])
                     if code in catalog.rule_ids
-                )
+                ]
+                plan.calls.extend(suggested_rules)
+                queued_local = queued_local or bool(suggested_rules)
             term_ids = result.data.get("suggested_term_ids") or []
-            plan.calls.extend(
+            suggested_terms = [
                 ToolCall("lookup_banking_term", {"term": catalog.term_names[term_id]})
                 for term_id in term_ids
                 if term_id in catalog.term_names
-            )
+            ]
+            plan.calls.extend(suggested_terms)
+            queued_local = queued_local or bool(suggested_terms)
+            web_query = request.query.strip()[:200]
+            if (
+                not queued_local
+                and "search_banking_web" in tools
+                and len(web_query) >= 2
+                and not any(prev.name == "search_banking_web" for prev in calls)
+                and not any(nxt.name == "search_banking_web" for nxt in plan.calls)
+            ):
+                plan.calls.append(ToolCall("search_banking_web", {"query": web_query}))
         if result.status != "ok":
             continue
         if call.name == "get_aml_trends" and plan.rank_spike_day:
