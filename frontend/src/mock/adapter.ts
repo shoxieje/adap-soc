@@ -993,7 +993,7 @@ const routes: [string, string, Handler][] = [
   [
     "POST",
     "/api/v1/chat",
-    (r) => {
+    async (r) => {
       needStaff(r)
       const body = r.body as { session_id?: string; query?: string } | null
       const sessionId = body?.session_id?.trim()
@@ -1001,6 +1001,7 @@ const routes: [string, string, Handler][] = [
       if (!sessionId || !query) {
         return fail(422, "session_id and query are required")
       }
+      await new Promise((resolve) => setTimeout(resolve, 650))
       return mockChatAnswer({
         session_id: sessionId,
         query,

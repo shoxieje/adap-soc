@@ -4,12 +4,16 @@ import { describe, expect, test } from "bun:test"
 import {
   COPILOT_SESSION_KEY,
   clearCopilotSession,
+  describeCopilotTool,
+  describeToolStatus,
+  formatDuration,
   formatTableCell,
   getOrCreateCopilotSessionId,
   parseInlineTokens,
   parseMarkdownBlocks,
   resetCopilotSessionId,
   type StorageLike,
+  THINKING_STAGES,
 } from "./copilotState"
 
 function memoryStorage(): StorageLike {
@@ -96,5 +100,43 @@ describe("safe Markdown parser", () => {
     expect(formatTableCell(true)).toBe("Có")
     expect(formatTableCell(false)).toBe("Không")
     expect(formatTableCell("11,240,120.00")).toBe("11,240,120.00")
+  })
+})
+
+describe("agent thinking stages and tool metadata", () => {
+  test("describes all 8 AML tools with Vietnamese title and purpose", () => {
+    const tools = [
+      "get_aml_summary",
+      "get_aml_trends",
+      "get_top_flagged_rules",
+      "get_channel_and_currency_breakdown",
+      "get_aml_drift_and_network_overview",
+      "list_aml_rules",
+      "get_aml_rule_detail",
+      "lookup_banking_term",
+    ]
+    for (const name of tools) {
+      const info = describeCopilotTool(name)
+      expect(info.title).not.toBe(name)
+      expect(info.purpose.length).toBeGreaterThan(20)
+      expect(["analytics", "knowledge"]).toContain(info.category)
+    }
+
+    const unknown = describeCopilotTool("custom_future_tool")
+    expect(unknown.title).toBe("custom_future_tool")
+    expect(unknown.category).toBe("other")
+  })
+
+  test("maps tool statuses, duration formatting, and pipeline stages", () => {
+    expect(describeToolStatus("ok")).toEqual({ label: "Hoàn tất", tone: "ok" })
+    expect(describeToolStatus("empty").tone).toBe("empty")
+    expect(describeToolStatus("not_found").tone).toBe("not_found")
+    expect(describeToolStatus("error").tone).toBe("error")
+
+    expect(formatDuration(0)).toBe("0 ms")
+    expect(formatDuration(245)).toBe("245 ms")
+    expect(formatDuration(1450)).toBe("1,5s")
+
+    expect(THINKING_STAGES.length).toBe(4)
   })
 })

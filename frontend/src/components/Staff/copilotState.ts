@@ -137,3 +137,129 @@ export function formatTableCell(
   if (typeof value === "number") return value.toLocaleString("vi-VN")
   return String(value)
 }
+
+export type ToolCategory = "analytics" | "knowledge" | "other"
+
+export interface ToolDescriptor {
+  title: string
+  purpose: string
+  category: ToolCategory
+}
+
+const TOOL_CATALOG: Record<string, ToolDescriptor> = {
+  get_aml_summary: {
+    title: "Tổng hợp cảnh báo & khối lượng AML",
+    purpose:
+      "Đọc tổng số giao dịch giám sát, số cảnh báo, tỷ lệ cảnh báo, tổng tiền nguyên tệ kèm ước tính USD (fx_v1) và tiến độ thẩm định HITL.",
+    category: "analytics",
+  },
+  get_aml_trends: {
+    title: "Phân tích xu hướng theo thời gian",
+    purpose:
+      "So sánh chuỗi biến động số cảnh báo, mức tăng/giảm so với ngày trước theo ngày, kênh thanh toán, luật tốc độ hoặc loại tiền tệ.",
+    category: "analytics",
+  },
+  get_top_flagged_rules: {
+    title: "Xếp hạng quy chuẩn & lý do nổi bật",
+    purpose:
+      "Thống kê các luật tốc độ và mã lý do SHAP xuất hiện nhiều nhất cùng điểm rủi ro trung bình trong khoảng ngày yêu cầu.",
+    category: "analytics",
+  },
+  get_channel_and_currency_breakdown: {
+    title: "Phân bổ kênh thanh toán & nguyên tệ",
+    purpose:
+      "Phân rã giao dịch bị gắn cờ theo 7 kênh thanh toán (ACH, Wire, Bitcoin...) và 15 nguyên tệ kèm tỷ trọng giao dịch xuyên tiền tệ.",
+    category: "analytics",
+  },
+  get_aml_drift_and_network_overview: {
+    title: "Giám sát trôi mô hình (PSI) & cụm mạng lưới",
+    purpose:
+      "Kiểm tra chỉ số trôi phân phối mô hình (PSI > 0.2) theo ngày và tổng quan các cụm tài khoản đang có cảnh báo mở.",
+    category: "analytics",
+  },
+  list_aml_rules: {
+    title: "Liệt kê danh mục quy chuẩn AML",
+    purpose:
+      "Đọc danh mục 33 quy chuẩn AML thật trong mã nguồn theo nhóm (policy, velocity, drift, network, model_reason).",
+    category: "knowledge",
+  },
+  get_aml_rule_detail: {
+    title: "Tra cứu chi tiết quy chuẩn & ngưỡng",
+    purpose:
+      "Đọc công thức, ngưỡng kích hoạt thực tế từ mã nguồn hệ thống và hướng dẫn thẩm định viên (không tự khóa tài khoản).",
+    category: "knowledge",
+  },
+  lookup_banking_term: {
+    title: "Tra cứu từ điển nghiệp vụ & pháp lý AML",
+    purpose:
+      "Tra cứu định nghĩa thuật ngữ ngân hàng/AML chuẩn hóa, liên hệ trong hệ thống và trích dẫn văn bản pháp lý liên quan.",
+    category: "knowledge",
+  },
+}
+
+/** Human-readable Vietnamese title and purpose explaining what each AML tool does. */
+export function describeCopilotTool(name: string): ToolDescriptor {
+  return (
+    TOOL_CATALOG[name] ?? {
+      title: name,
+      purpose: "Truy vấn dữ liệu chỉ đọc từ công cụ AML đã cấp phép.",
+      category: "other",
+    }
+  )
+}
+
+export interface ToolStatusMeta {
+  label: string
+  tone: "ok" | "empty" | "not_found" | "error"
+}
+
+export function describeToolStatus(
+  status: "ok" | "empty" | "not_found" | "error",
+): ToolStatusMeta {
+  if (status === "ok") return { label: "Hoàn tất", tone: "ok" }
+  if (status === "empty") return { label: "Không có dữ liệu", tone: "empty" }
+  if (status === "not_found")
+    return { label: "Không tìm thấy", tone: "not_found" }
+  return { label: "Lỗi công cụ", tone: "error" }
+}
+
+/** Format latency concisely in ms (<1s) or Vietnamese decimal seconds (>=1s). */
+export function formatDuration(ms: number): string {
+  const safe = Math.max(0, Math.round(ms))
+  if (safe < 1000) return `${safe} ms`
+  return `${(Math.round(safe / 100) / 10).toFixed(1).replace(".", ",")}s`
+}
+
+export interface ThinkingStage {
+  id: string
+  title: string
+  detail: string
+}
+
+/** Honest pipeline stages displayed inside the live Thinking disclosure while waiting for HTTP response. */
+export const THINKING_STAGES: readonly ThinkingStage[] = [
+  {
+    id: "guardrail-in",
+    title: "Kiểm tra Guardrail đầu vào",
+    detail:
+      "Xác thực phạm vi AML, chống tiêm lệnh (prompt injection) và lọc thông tin nhạy cảm (PII).",
+  },
+  {
+    id: "router",
+    title: "Lập kế hoạch & chọn công cụ chỉ đọc",
+    detail:
+      "Phân tích ý định câu hỏi, khoảng thời gian và chọn các công cụ 2A/2B phù hợp.",
+  },
+  {
+    id: "tools",
+    title: "Thực thi công cụ & truy vấn dữ liệu AML",
+    detail:
+      "Đọc số liệu xác định, quy chuẩn ngưỡng thật từ mã nguồn và từ điển nghiệp vụ.",
+  },
+  {
+    id: "guardrail-out",
+    title: "Kiểm duyệt đầu ra & đối chiếu nguồn",
+    detail:
+      "Xác minh mọi con số, bảng dữ liệu và nguồn trích dẫn khớp 100% kết quả công cụ.",
+  },
+]
