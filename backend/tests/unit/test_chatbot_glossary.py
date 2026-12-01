@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from app.chatbot import glossary_texts as g
+from app.chatbot.legal_corpus import load_corpus
 from app.chatbot.tools_knowledge import (
     fold,
     glossary,
@@ -364,7 +365,10 @@ def test_an_article_inside_a_range_or_a_clause_is_found(
 
 
 def test_an_article_with_a_letter_is_found() -> None:
-    assert _hints("Điều 33a")["suggested_term_ids"] == ["giao_dich_dang_ngo"]
+    assert _hints("Điều 33a")["suggested_term_ids"] == [
+        "giao_dich_dang_ngo",
+        "chia_nho_giao_dich",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -409,3 +413,54 @@ def test_the_decision_buttons_name_their_backend_actions() -> None:
 @pytest.mark.parametrize("asked", ["approve", "request_documents", "reject"])
 def test_the_backend_actions_find_the_buttons(asked: str) -> None:
     assert found(asked) == "nut_quyet_dinh_hitl"
+
+
+@pytest.mark.parametrize(
+    ("term_id", "article_refs"),
+    [
+        (
+            "chia_nho_giao_dich",
+            ["LPCRT_2022/D28/K2", "LPCRT_2022/D29/K3", "LPCRT_2022/D33a/K1"],
+        ),
+        ("giao_dich_gia_tri_lon", ["LPCRT_2022/D25/K2", None]),  # QĐ 11 as a whole
+        (
+            "giao_dich_dang_ngo",
+            ["LPCRT_2022/D26", None, "TT27_2025/D7"],
+        ),  # 27–33a: a group
+        ("chuyen_tien_dien_tu_phai_bao_cao", ["TT27_2025/D9"]),
+    ],
+)
+def test_a_cited_article_names_its_ref_in_the_legal_corpus(
+    term_id: str, article_refs: list[str | None]
+) -> None:
+    assert [r.article_ref for r in BY_ID[term_id].legal_refs] == article_refs
+
+
+def test_every_article_ref_is_in_the_legal_corpus() -> None:
+    refs = {r.ref for r in load_corpus().articles}
+    cited = [r.article_ref for e in ENTRIES for r in e.legal_refs if r.article_ref]
+    assert cited and set(cited) <= refs
+
+
+def test_every_legal_link_is_the_official_source_of_the_legal_database() -> None:
+    """The glossary links a document where the legal corpus (and so `legal_document`) was
+    read from: the official file, not a page about it."""
+    official = {d.doc_number: d.url for d in load_corpus().documents}
+    for key, ref in g.LEGAL_REFS.items():
+        assert ref["url"] == official[ref["doc_number"]], key
+
+
+def test_structuring_cites_the_three_clauses_in_their_sectors() -> None:
+    """D28/K2 (banking) first, then D29/K3 (payment intermediaries) and D33a/K1 (crypto)."""
+    rows = {r.ref: r for r in load_corpus().articles}
+    entry = BY_ID["chia_nho_giao_dich"]
+    refs = [r.article_ref for r in entry.legal_refs]
+    assert refs == ["LPCRT_2022/D28/K2", "LPCRT_2022/D29/K3", "LPCRT_2022/D33a/K1"]
+    assert [rows[str(ref)].heading for ref in refs] == [
+        "Dấu hiệu đáng ngờ trong lĩnh vực ngân hàng",
+        "Dấu hiệu đáng ngờ trong lĩnh vực trung gian thanh toán",
+        "Dấu hiệu đáng ngờ trong lĩnh vực tài sản mã hóa",
+    ]
+    assert rows["LPCRT_2022/D33a/K1"].text.startswith("Chia nhỏ giao dịch")
+    assert entry.related_rule_ids == ["RAPID_FAN_OUT", "RAPID_FAN_IN", "BURST_OUT"]
+    assert set(entry.related_rule_ids) <= set(CATALOG)

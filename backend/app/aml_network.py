@@ -7,7 +7,8 @@ resolution graph tools such as Neo4j's AML examples and Quantexa use. A counterp
 than `HUB` alert accounts touch (a payroll, a large merchant) joins nobody: it stays a node in
 each cluster that touches it, but it is no evidence that those accounts belong together.
 
-Pure: the route reads the rows and the holders, this module only arranges them.
+`open_network_alerts` reads a run's open alerts; the rest is pure. The holders' names are the
+route's to read (`app/api/routes/network.py`): a caller that must not show them passes none.
 """
 
 from collections import Counter, defaultdict
@@ -17,8 +18,10 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from pydantic import BaseModel
+from sqlmodel import Session, col, select
 
 from app.bank import to_usd
+from app.models import AlertRow, BusinessClock, ReviewCase
 from ekyc.risk.aml.labels import LABELS
 
 HUB = 10
@@ -82,6 +85,41 @@ class Cluster(BaseModel):
 class AmlNetwork(BaseModel):
     alerts: int
     clusters: list[Cluster]  # strongest first, then largest
+
+
+def _features(explanation: dict[str, Any] | None) -> dict[str, float]:
+    total: dict[str, float] = defaultdict(float)
+    for item in (explanation or {}).get("items", []):
+        for c in item.get("contributions", []):
+            total[c["feature"]] += float(c["shap"])
+    return dict(total)
+
+
+def open_network_alerts(session: Session, run: BusinessClock) -> list[NetworkAlert]:
+    """The alerts of `run` whose review case is not decided (an alert with no case is not in)."""
+    rows = session.exec(
+        select(ReviewCase, AlertRow)
+        .join(
+            AlertRow,
+            (col(AlertRow.run_id) == col(ReviewCase.run_id))
+            & (col(AlertRow.alert_id) == col(ReviewCase.alert_id)),
+        )
+        .where(ReviewCase.run_id == run.run_id, ReviewCase.status != "decided")
+    ).all()
+    return [
+        NetworkAlert(
+            case_id=c.case_id,
+            account_id=a.account_id,
+            score=a.score,
+            threshold=a.threshold,
+            opened_at=a.opened_at,
+            rules=list(a.velocity_rule_hits or []),
+            features=_features(a.explanation),
+            trace_id=a.trace_id,
+            transactions=list(a.transactions or []),
+        )
+        for c, a in rows
+    ]
 
 
 def _amount(t: dict[str, Any]) -> Decimal:

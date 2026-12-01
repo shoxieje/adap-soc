@@ -71,7 +71,7 @@ LEGAL_REFS: dict[str, LegalRef] = {
         "issued": "2025-09-15",
         "effective_from": "2025-11-01",
         "status_note": "Thay thế Thông tư 09/2023/TT-NHNN; giai đoạn chuyển tiếp đến hết 31/12/2025.",
-        "url": "https://www.sbv.gov.vn/en/web/sbv_portal/w/ng-c3-a2n-h-c3-a0ng-nh-c3-a0-n-c6-b0-e1-bb-9bc-vi-e1-bb-87t-nam-ban-h-c3-a0nh-th-c3-b4ng-t-c6-b0-s-e1-bb-91-27/2025/tt-nhnn-h-c6-b0-e1-bb-9bng-d-e1-ba-abn-th-e1-bb-b1c-hi-e1-bb-87n-m-e1-bb-99t-s-e1-bb-91-c4-91i-e1-bb-81u-c-e1-bb-a7a-lu-e1-ba-adt-ph-c3-b-1",
+        "url": "https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/9/46268/59074-1-20251413-141427-2025-tt-nhnn.pdf",
     },
     "QD_11_2023": {
         "doc_number": "11/2023/QĐ-TTg",
@@ -79,7 +79,7 @@ LEGAL_REFS: dict[str, LegalRef] = {
         "issued": "2023-04-27",
         "effective_from": "2023-12-01",
         "status_note": "Thay thế Quyết định 20/2013/QĐ-TTg; ban hành theo khoản 2 Điều 25 Luật Phòng, chống rửa tiền.",
-        "url": "https://pbgdpl.cantho.gov.vn/chinh-phu-quy-dinh-muc-giao-dich-co-gia-tri-lon-phai-bao-cao",
+        "url": "https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2023/4/39262/44602-1-2023693-69411-2023-qd-ttg.pdf",
     },
 }
 
@@ -118,9 +118,13 @@ LEGAL_TERMS: list[LegalTerm] = [
         "term_id": "chia_nho_giao_dich",
         "term": "Chia nhỏ giao dịch",
         "aliases": ["smurfing", "structuring"],
-        "definition_vi": "Cách chia một khoản tiền lớn thành nhiều giao dịch nhỏ, chuyển qua nhiều tài khoản, hoặc thực hiện nhiều giao dịch có giá trị gần mức phải báo cáo. Luật Phòng, chống rửa tiền liệt kê các biểu hiện này trong nhóm dấu hiệu đáng ngờ của lĩnh vực ngân hàng.",
-        "legal": [("LPCRT_2022", "Điều 28")],
-        "related_rule_ids": ["RAPID_FAN_OUT", "BURST_OUT"],
+        "definition_vi": 'Cách chia một khoản tiền lớn thành nhiều giao dịch nhỏ, chuyển qua nhiều tài khoản hoặc ví, hoặc thực hiện nhiều giao dịch có giá trị gần mức phải báo cáo. Luật Phòng, chống rửa tiền nêu các biểu hiện này trong dấu hiệu đáng ngờ của lĩnh vực ngân hàng (Điều 28 khoản 2) và trung gian thanh toán (Điều 29 khoản 3); với tài sản mã hoá, Điều 33a khoản 1 dùng đúng cụm "chia nhỏ giao dịch".',
+        "legal": [
+            ("LPCRT_2022", "Điều 28 khoản 2"),
+            ("LPCRT_2022", "Điều 29 khoản 3"),
+            ("LPCRT_2022", "Điều 33a khoản 1"),
+        ],
+        "related_rule_ids": ["RAPID_FAN_OUT", "RAPID_FAN_IN", "BURST_OUT"],
     },
     {
         "term_id": "phan_lop",
@@ -192,7 +196,7 @@ GLOSSARY_B_EXTRA: dict[str, TermExtra] = {
     },
     "chia_nho_giao_dich": {
         "term_en": "Smurfing / structuring",
-        "relevance_in_system": "Luật vận tốc RAPID_FAN_OUT và BURST_OUT bắt một số biểu hiện gần với chia nhỏ giao dịch trong cùng một giờ. Đây là tín hiệu tương ứng với dấu hiệu trong luật, không phải việc áp dụng trực tiếp điều luật.",
+        "relevance_in_system": "Luật vận tốc RAPID_FAN_OUT, RAPID_FAN_IN và BURST_OUT bắt một số biểu hiện gần với chia nhỏ giao dịch trong cùng một giờ: tiền đi tới hoặc dồn về từ nhiều tài khoản, nhiều giao dịch gửi liên tiếp. Đây là tín hiệu tương ứng với dấu hiệu trong luật, không phải việc áp dụng trực tiếp điều luật.",
     },
     "phan_lop": {
         "term_en": "Layering",

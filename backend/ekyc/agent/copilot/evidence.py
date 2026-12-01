@@ -91,7 +91,23 @@ _TOOL_FIELDS = {
     "lookup_banking_term": """
         term_id term_vi term_en definition_vi relevance_in_system related_rule_ids.[]
         standard_reference legal_refs.[].doc_number legal_refs.[].title legal_refs.[].article
-        legal_refs.[].effective_from legal_refs.[].url
+        legal_refs.[].issued legal_refs.[].effective_from legal_refs.[].url
+        legal_refs.[].status_note legal_refs.[].article_ref
+    """,
+    "get_legal_article": """
+        ref doc_id doc_number document_title article clause point heading text url
+        version_label effective_from effective_to parts.[]
+    """,
+    "search_legal_articles": """
+        query doc_id total_matches results.[].ref results.[].doc_id results.[].doc_number
+        results.[].heading results.[].text results.[].effective_from results.[].matched_by
+        results.[].glossary_term_id
+    """,
+    "list_legal_documents": """
+        count documents.[].doc_id documents.[].doc_number documents.[].title
+        documents.[].issuer documents.[].issued documents.[].effective_from
+        documents.[].status_note documents.[].amended_by documents.[].replaced
+        documents.[].url documents.[].article_refs.[]
     """,
 }
 _PII_FIELD = re.compile(

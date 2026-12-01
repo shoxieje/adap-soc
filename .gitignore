@@ -10,6 +10,7 @@ data/raw/
 data/generated/
 data/weights/
 data/store/
+data/legal/raw/
 *.pt
 *.pth
 *.ckpt

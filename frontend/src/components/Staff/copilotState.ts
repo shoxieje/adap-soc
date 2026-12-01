@@ -195,6 +195,24 @@ const TOOL_CATALOG: Record<string, ToolDescriptor> = {
       "Tra cứu định nghĩa thuật ngữ ngân hàng/AML chuẩn hóa, liên hệ trong hệ thống và trích dẫn văn bản pháp lý liên quan.",
     category: "knowledge",
   },
+  get_legal_article: {
+    title: "Đọc nguyên văn điều khoản pháp lý",
+    purpose:
+      "Truy xuất nguyên văn điều, khoản hoặc điểm của văn bản pháp luật phòng chống rửa tiền Việt Nam cùng hiệu lực áp dụng.",
+    category: "knowledge",
+  },
+  search_legal_articles: {
+    title: "Tìm kiếm điều khoản trong kho luật AML",
+    purpose:
+      "Tìm các điều, khoản phù hợp theo từ khóa hoặc cụm từ trong kho văn bản pháp quy PCRT (Luật 14/2022/QH15, Nghị định, Thông tư).",
+    category: "knowledge",
+  },
+  list_legal_documents: {
+    title: "Liệt kê văn bản pháp lý PCRT trong CSDL",
+    purpose:
+      "Hiển thị danh mục các văn bản luật, nghị định, thông tư PCRT hiện có trong cơ sở dữ liệu kèm tình trạng hiệu lực và nguồn gốc.",
+    category: "knowledge",
+  },
 }
 
 /** Human-readable Vietnamese title and purpose explaining what each AML tool does. */

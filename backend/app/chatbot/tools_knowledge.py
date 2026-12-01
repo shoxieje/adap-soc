@@ -48,6 +48,7 @@ from app.chatbot._common import (
     elapsed_ms,
     refusal,
 )
+from app.chatbot.legal_corpus import cited_ref, load_corpus
 from ekyc.contracts.chatbot import (
     CATEGORIES,
     Category,
@@ -330,10 +331,24 @@ def fold(text: str) -> str:
     return " ".join(text.split())
 
 
+def _article_ref(doc: str, article: str) -> str | None:
+    """The legal corpus's ref of the cited article or clause, when the corpus has it (the
+    database holds the corpus: `legal_corpus.seed_legal_corpus`)."""
+    corpus = load_corpus()
+    ids = {d.doc_number: d.doc_id for d in corpus.documents}
+    doc_id = ids.get(glossary_texts.LEGAL_REFS[doc]["doc_number"])
+    ref = None if doc_id is None else cited_ref(doc_id, article)
+    return ref if ref in {a.ref for a in corpus.articles} else None
+
+
 def _legal_term(term: glossary_texts.LegalTerm) -> GlossaryTerm:
     extra = glossary_texts.GLOSSARY_B_EXTRA[term["term_id"]]
     refs = [
-        LegalRefOut(article=article, **glossary_texts.LEGAL_REFS[doc])
+        LegalRefOut(
+            article=article,
+            article_ref=_article_ref(doc, article),
+            **glossary_texts.LEGAL_REFS[doc],
+        )
         for doc, article in term["legal"]
     ]
     reference = (

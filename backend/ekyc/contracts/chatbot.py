@@ -34,6 +34,12 @@ The decisions, on top of the JSON contract:
    (`RefusalData`); a glossary `not_found` may also point at the rule tool or at the terms
    citing the article or document asked for.
 10. `role` has `error_flag`: `CHECK_ERROR` is the flag of an alert #12 could not score.
+11. The network's money is the network screen's (`app.aml_network`): each alert's stored
+    `transactions` (at most 50), added as floats, so it is approximate, unlike decision 5.
+    A cluster's reasons carry their names from the rule catalog (`list_aml_rules`).
+12. The legal tools (2C) read `legal_document` / `legal_article`, the official texts word
+    for word. A row's `ref` is ours: `<doc_id>/D<article>[/K<clause>[/P<point>]]`. A
+    glossary `legal_refs` item names that `ref` in `article_ref` when the corpus has it.
 """
 
 from datetime import date
@@ -89,6 +95,8 @@ TOP_K_BREAKDOWN_DEFAULT: Final = 7
 TOP_K_BREAKDOWN_MAX: Final = 15
 TOP_CLUSTERS_DEFAULT: Final = 5
 TOP_CLUSTERS_MAX: Final = 10
+LEGAL_SEARCH_LIMIT_DEFAULT: Final = 5
+LEGAL_SEARCH_LIMIT_MAX: Final = 20
 
 _RATE_HELP: Final = (
     "làm tròn {digits} chữ số thập phân; bằng 0.0 khi total_transactions_monitored = 0"
@@ -173,8 +181,9 @@ class ToolResponse(_Model):
 
 
 class RefusalData(_Model):
-    """The `data` of an `error` or a `not_found` (decision 9). The three hints come only
-    from `lookup_banking_term`; they are null when there is nothing to suggest."""
+    """The `data` of an `error` or a `not_found` (decision 9). The tool and term hints come
+    only from `lookup_banking_term`, `suggested_refs` only from the legal tools; each is null
+    when there is nothing to suggest."""
 
     error: str = Field(description="Vì sao không có kết quả.")
     valid_values: list[str] | None = Field(
@@ -190,6 +199,10 @@ class RefusalData(_Model):
     suggested_term_ids: list[str] | None = Field(
         default=None,
         description="Thuật ngữ có legal_refs trích đúng điều hoặc văn bản được hỏi.",
+    )
+    suggested_refs: list[str] | None = Field(
+        default=None,
+        description="Mã điều khoản (ref) có trong CSDL gần nhất với ref hoặc câu được hỏi.",
     )
 
 
@@ -486,8 +499,17 @@ class ClusterSummary(_Model):
     alert_count: int = Field(ge=0)
     node_count: int = Field(ge=0)
     edge_count: int = Field(ge=0)
-    total_amount_usd_estimate_fx_v1: str = Field(description=_USD_HELP)
-    top_reason_codes: list[str]
+    total_amount_usd_estimate_fx_v1: str = Field(
+        description=f"{_USD_HELP}; xấp xỉ: từ alert.transactions (tối đa 50 giao dịch mỗi "
+        "cảnh báo) qua app.aml_network, cộng bằng số thực"
+    )
+    top_reason_codes: list[str] = Field(
+        description="Tối đa 3 lý do phổ biến nhất trong cụm (luật velocity và lý do mô hình)."
+    )
+    top_reason_names_vi: list[str] = Field(
+        description="Tên tiếng Việt của top_reason_codes theo catalog list_aml_rules, "
+        "cùng thứ tự."
+    )
 
 
 class NetworkSummary(_Model):
@@ -569,6 +591,11 @@ class LegalRefOut(_Model):
     effective_from: str
     url: str
     status_note: str
+    article_ref: str | None = Field(
+        default=None,
+        description="Mã nội bộ của điều/khoản trong CSDL luật (get_legal_article); null "
+        "khi trích cả văn bản, một nhóm điều, hoặc điều đó chưa có trong CSDL.",
+    )
 
 
 class GlossaryEntry(_Model):
@@ -585,6 +612,88 @@ class GlossaryEntry(_Model):
     legal_refs: list[LegalRefOut]
 
 
+# ---- 2C: the legal texts ---------------------------------------------------------------
+
+
+class LegalArticleParams(_Model):
+    ref: str = Field(
+        min_length=1,
+        max_length=64,
+        description="Mã nội bộ, ví dụ LPCRT_2022/D28 (Điều 28) hoặc LPCRT_2022/D28/K2.",
+    )
+
+
+class LegalArticleData(_Model):
+    """One article, clause or point, word for word, with its document and validity."""
+
+    ref: str
+    doc_id: str
+    doc_number: str
+    document_title: str
+    article: str
+    clause: str | None
+    point: str | None
+    heading: str = Field(description="Tên của Điều.")
+    text: str = Field(description="Nguyên văn, không tóm tắt.")
+    url: str = Field(description="Bản gốc chính thức của văn bản.")
+    version_label: str
+    effective_from: date
+    effective_to: date | None
+    parts: list[str] = Field(description="ref của các khoản/điểm ngay bên dưới.")
+
+
+class SearchLegalParams(_Model):
+    query: str = Field(min_length=1, max_length=200)
+    doc_id: str | None = Field(default=None, description="Chỉ tìm trong văn bản này.")
+    limit: int = Field(
+        default=LEGAL_SEARCH_LIMIT_DEFAULT, ge=1, le=LEGAL_SEARCH_LIMIT_MAX
+    )
+
+
+class LegalHit(_Model):
+    ref: str
+    doc_id: str
+    doc_number: str
+    heading: str
+    text: str = Field(description="Nguyên văn của điều/khoản/điểm khớp.")
+    effective_from: date
+    matched_by: Literal["glossary", "phrase", "all_words"] = Field(
+        description="glossary: thuật ngữ trong từ điển trích điều này; phrase: cả cụm từ "
+        "có trong nguyên văn; all_words: mọi từ có trong nguyên văn (không dấu)."
+    )
+    glossary_term_id: str | None
+
+
+class SearchLegalData(_Model):
+    query: str
+    doc_id: str | None
+    total_matches: int = Field(ge=0, description="Trước khi cắt theo limit.")
+    results: list[LegalHit]
+
+
+class ListLegalParams(_Model):
+    pass
+
+
+class LegalDocumentOut(_Model):
+    doc_id: str
+    doc_number: str
+    title: str
+    issuer: str
+    issued: date
+    effective_from: date
+    status_note: str | None
+    amended_by: str | None
+    replaced: str | None
+    url: str
+    article_refs: list[str] = Field(description="Các Điều của văn bản có trong CSDL.")
+
+
+class ListLegalData(_Model):
+    count: int = Field(ge=0)
+    documents: list[LegalDocumentOut]
+
+
 # ---- every tool ------------------------------------------------------------------------
 
 TOOL_MODELS: Final[dict[str, tuple[type[BaseModel], type[BaseModel]]]] = {
@@ -596,6 +705,9 @@ TOOL_MODELS: Final[dict[str, tuple[type[BaseModel], type[BaseModel]]]] = {
     "list_aml_rules": (ListRulesParams, ListRulesData),
     "get_aml_rule_detail": (RuleDetailParams, RuleDetail),
     "lookup_banking_term": (LookupTermParams, GlossaryEntry),
+    "get_legal_article": (LegalArticleParams, LegalArticleData),
+    "search_legal_articles": (SearchLegalParams, SearchLegalData),
+    "list_legal_documents": (ListLegalParams, ListLegalData),
 }
 
 

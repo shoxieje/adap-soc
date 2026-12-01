@@ -104,7 +104,7 @@ describe("safe Markdown parser", () => {
 })
 
 describe("agent thinking stages and tool metadata", () => {
-  test("describes all 8 AML tools with Vietnamese title and purpose", () => {
+  test("describes all 11 AML & legal tools with Vietnamese title and purpose", () => {
     const tools = [
       "get_aml_summary",
       "get_aml_trends",
@@ -114,6 +114,9 @@ describe("agent thinking stages and tool metadata", () => {
       "list_aml_rules",
       "get_aml_rule_detail",
       "lookup_banking_term",
+      "get_legal_article",
+      "search_legal_articles",
+      "list_legal_documents",
     ]
     for (const name of tools) {
       const info = describeCopilotTool(name)
