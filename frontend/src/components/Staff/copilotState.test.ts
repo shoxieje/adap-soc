@@ -2,61 +2,14 @@
 import { describe, expect, test } from "bun:test"
 
 import {
-  COPILOT_SESSION_KEY,
-  clearCopilotSession,
   describeCopilotTool,
   describeToolStatus,
   formatDuration,
   formatTableCell,
-  getOrCreateCopilotSessionId,
   parseInlineTokens,
   parseMarkdownBlocks,
-  resetCopilotSessionId,
   resolveCitationHref,
-  type StorageLike,
-  THINKING_STAGES,
 } from "./copilotState"
-
-function memoryStorage(): StorageLike {
-  const map = new Map<string, string>()
-  return {
-    getItem: (k) => map.get(k) ?? null,
-    setItem: (k, v) => {
-      map.set(k, v)
-    },
-    removeItem: (k) => {
-      map.delete(k)
-    },
-  }
-}
-
-describe("copilot session_id lifecycle", () => {
-  test("creates and persists one session_id across reads", () => {
-    const store = memoryStorage()
-    let counter = 0
-    const makeId = () => `sess-${++counter}`
-
-    const first = getOrCreateCopilotSessionId(store, makeId)
-    const second = getOrCreateCopilotSessionId(store, makeId)
-    expect(first).toBe("sess-1")
-    expect(second).toBe("sess-1")
-    expect(store.getItem(COPILOT_SESSION_KEY)).toBe("sess-1")
-  })
-
-  test("reset rotates session_id and clear removes it", () => {
-    const store = memoryStorage()
-    let counter = 0
-    const makeId = () => `sess-${++counter}`
-
-    getOrCreateCopilotSessionId(store, makeId)
-    const rotated = resetCopilotSessionId(store, makeId)
-    expect(rotated).toBe("sess-2")
-    expect(store.getItem(COPILOT_SESSION_KEY)).toBe("sess-2")
-
-    clearCopilotSession(store)
-    expect(store.getItem(COPILOT_SESSION_KEY)).toBeNull()
-  })
-})
 
 describe("safe Markdown parser", () => {
   test("parses headings, lists, and paragraphs", () => {
@@ -118,7 +71,6 @@ describe("agent thinking stages and tool metadata", () => {
       "get_legal_article",
       "search_legal_articles",
       "list_legal_documents",
-      "search_banking_web",
     ]
     for (const name of tools) {
       const info = describeCopilotTool(name)
@@ -132,7 +84,7 @@ describe("agent thinking stages and tool metadata", () => {
     expect(unknown.category).toBe("other")
   })
 
-  test("maps tool statuses, duration formatting, pipeline stages, and citation deep-links", () => {
+  test("maps tool statuses, duration formatting and citation links", () => {
     expect(describeToolStatus("ok")).toEqual({ label: "Hoàn tất", tone: "ok" })
     expect(describeToolStatus("empty").tone).toBe("empty")
     expect(describeToolStatus("not_found").tone).toBe("not_found")
@@ -142,29 +94,21 @@ describe("agent thinking stages and tool metadata", () => {
     expect(formatDuration(245)).toBe("245 ms")
     expect(formatDuration(1450)).toBe("1,5s")
 
-    expect(THINKING_STAGES.length).toBe(3)
+    expect(
+      resolveCitationHref({
+        source_type: "aml_rule",
+        source_id: "PASS_THROUGH",
+        reference: "code:ekyc.risk.aml.rules",
+      }),
+    ).toBe("/rules#PASS_THROUGH")
 
     expect(
-      resolveCitationHref(
-        {
-          source_type: "aml_rule",
-          source_id: "PASS_THROUGH",
-          reference: "code:ekyc.risk.aml.rules",
-        },
-        "http://localhost:8000",
-      ),
-    ).toBe("http://localhost:8000/aml-rules#PASS_THROUGH")
-
-    expect(
-      resolveCitationHref(
-        {
-          source_type: "aml_rule",
-          source_id: "list_aml_rules[0]",
-          reference: "code:ekyc.risk.aml.rules",
-        },
-        "",
-      ),
-    ).toBe("/aml-rules")
+      resolveCitationHref({
+        source_type: "aml_rule",
+        source_id: "list_aml_rules[0]",
+        reference: "code:ekyc.risk.aml.rules",
+      }),
+    ).toBe("/rules")
 
     expect(
       resolveCitationHref({

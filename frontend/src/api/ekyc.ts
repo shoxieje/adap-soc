@@ -2,7 +2,14 @@
 // yet. They go through the same axios instance, so the base URL, the token and, in mock mode,
 // the mock adapter apply to them exactly as to the generated services.
 
-import type { PipelineStatus } from "@/client"
+import type {
+  AmlRules,
+  ChatFeedbackRequest,
+  ChatFeedbackResponse,
+  ChatRequest,
+  ChatResponse,
+  PipelineStatus,
+} from "@/client"
 import { client } from "@/client/client.gen"
 import { type IdempotencyHeaders, sendOnce } from "@/lib/idempotent"
 import { MOCK } from "@/lib/role"
@@ -14,10 +21,6 @@ import type {
   AmlAlert,
   AmlNetwork,
   CardField,
-  ChatFeedbackRequest,
-  ChatFeedbackResponse,
-  ChatRequest,
-  ChatResponse,
   LogEntry,
   ModelInfo,
   MyApplication,
@@ -292,12 +295,15 @@ export const advanceReplayClock = async () =>
       }
     : real.advanceReplayClock()
 
-// ------------------------------------------------------------------ AML Reviewer Copilot
+// ------------------------------------------------------------------ reviewer copilot
 
-/** Send a question to AML Reviewer Copilot (idempotent write via sendOnce, D-039). */
+/** Every AML rule code as the copilot explains it (the rules page a rule citation opens). */
+export const getAmlRules = () => get<AmlRules>("/api/v1/aml-rules")
+
+/** Send a question to the reviewer copilot (idempotent write via sendOnce, D-039). */
 export const sendChatMessage = (body: ChatRequest) =>
   write<ChatResponse>("post", "/api/v1/chat", body)
 
-/** Record thumbs-up / thumbs-down feedback for a Copilot response (D-039). */
+/** Record thumbs-up / thumbs-down feedback on a copilot answer (D-039). */
 export const sendChatFeedback = (body: ChatFeedbackRequest) =>
   write<ChatFeedbackResponse>("post", "/api/v1/feedback", body)

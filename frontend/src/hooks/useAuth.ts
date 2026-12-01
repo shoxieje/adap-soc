@@ -9,7 +9,6 @@ import {
   UsersService,
 } from "@/client"
 import { forgetAutoplay } from "@/components/Onboarding/autoplay"
-import { clearCopilotSession } from "@/components/Staff/copilotState"
 import { belongsHere, TOKEN, WRONG_APP_MESSAGE } from "@/lib/role"
 import { handleError } from "@/utils"
 import useCustomToast from "./useCustomToast"
@@ -70,7 +69,6 @@ const useAuth = () => {
   const logout = () => {
     localStorage.removeItem(TOKEN)
     forgetAutoplay()
-    clearCopilotSession()
     queryClient.clear()
     navigate({ to: "/login" })
   }

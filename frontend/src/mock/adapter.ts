@@ -22,7 +22,7 @@ import type {
   TraceQuery,
   Transaction,
 } from "@/api/types"
-import { mockChatAnswer, mockChatFeedback } from "./copilot"
+import { mockAmlRules, mockChatAnswer, mockChatFeedback } from "./copilot"
 import { specimen } from "./specimen"
 import {
   buildOverview,
@@ -989,6 +989,14 @@ const routes: [string, string, Handler][] = [
       recall: 0.542,
       false_alarm_rate: 0.001,
     }),
+  ],
+  [
+    "GET",
+    "/api/v1/aml-rules",
+    (r) => {
+      needStaff(r)
+      return mockAmlRules()
+    },
   ],
   [
     "POST",

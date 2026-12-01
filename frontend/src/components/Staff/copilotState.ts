@@ -1,47 +1,5 @@
-// Pure helpers for AML Reviewer Copilot: session_id storage, safe Markdown parsing,
-// and structured table cell formatting. Kept separate from React so bun test verifies them.
-
-export const COPILOT_SESSION_KEY = "aml_copilot_session_id"
-
-export interface StorageLike {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
-}
-
-function defaultStorage(): StorageLike | null {
-  try {
-    return typeof sessionStorage !== "undefined" ? sessionStorage : null
-  } catch {
-    return null
-  }
-}
-
-export function getOrCreateCopilotSessionId(
-  storage: StorageLike | null = defaultStorage(),
-  makeId: () => string = () => crypto.randomUUID(),
-): string {
-  const existing = storage?.getItem(COPILOT_SESSION_KEY)?.trim()
-  if (existing) return existing
-  const created = makeId()
-  storage?.setItem(COPILOT_SESSION_KEY, created)
-  return created
-}
-
-export function resetCopilotSessionId(
-  storage: StorageLike | null = defaultStorage(),
-  makeId: () => string = () => crypto.randomUUID(),
-): string {
-  const created = makeId()
-  storage?.setItem(COPILOT_SESSION_KEY, created)
-  return created
-}
-
-export function clearCopilotSession(
-  storage: StorageLike | null = defaultStorage(),
-): void {
-  storage?.removeItem(COPILOT_SESSION_KEY)
-}
+// Pure helpers for the reviewer copilot: safe Markdown parsing, table cells, tool labels and
+// citation links. Kept apart from React so bun test checks them.
 
 export type InlineToken =
   | { kind: "text"; value: string }
@@ -208,15 +166,9 @@ const TOOL_CATALOG: Record<string, ToolDescriptor> = {
     category: "knowledge",
   },
   list_legal_documents: {
-    title: "Liệt kê văn bản pháp lý PCRT trong CSDL",
+    title: "Liệt kê văn bản pháp lý PCRT",
     purpose:
-      "Hiển thị danh mục các văn bản luật, nghị định, thông tư PCRT hiện có trong cơ sở dữ liệu kèm tình trạng hiệu lực và nguồn gốc.",
-    category: "knowledge",
-  },
-  search_banking_web: {
-    title: "Tra cứu kiến thức ngân hàng trên Internet",
-    purpose:
-      "Tìm kiếm thông tin nghiệp vụ ngân hàng và tài chính công khai từ Internet khi kho dữ liệu nội bộ chưa có.",
+      "Hiển thị danh mục các văn bản luật, nghị định, thông tư PCRT trong kho luật kèm tình trạng hiệu lực và nguồn gốc.",
     category: "knowledge",
   },
 }
@@ -254,28 +206,18 @@ export function formatDuration(ms: number): string {
   return `${(Math.round(safe / 100) / 10).toFixed(1).replace(".", ",")}s`
 }
 
-export interface ThinkingStage {
-  id: string
-  title: string
-  detail: string
-}
-
-/** Resolve a clickable URL for a citation, including deep-links to `/aml-rules#<rule_id>`. */
-export function resolveCitationHref(
-  citation: {
-    source_type: string
-    source_id: string
-    reference: string
-  },
-  apiBase = "",
-): string | null {
+/** A citation's link: a rule opens its section of the staff rules page (`/rules#<rule_id>`),
+ * a glossary or legal source its official `https://` address; anything else has none. */
+export function resolveCitationHref(citation: {
+  source_type: string
+  source_id: string
+  reference: string
+}): string | null {
   if (citation.source_type === "aml_rule") {
-    const base = `${apiBase.replace(/\/+$/, "")}/aml-rules`
     const ruleId = citation.source_id.trim()
-    if (ruleId && !ruleId.includes("[") && !ruleId.includes(" ")) {
-      return `${base}#${encodeURIComponent(ruleId)}`
-    }
-    return base
+    return /^[A-Za-z0-9_]+$/.test(ruleId)
+      ? `/rules#${encodeURIComponent(ruleId)}`
+      : "/rules"
   }
   if (
     (citation.source_type === "banking_glossary" ||
@@ -286,25 +228,3 @@ export function resolveCitationHref(
   }
   return null
 }
-
-/** Honest pipeline stages displayed inside the live Thinking disclosure while waiting for HTTP response. */
-export const THINKING_STAGES: readonly ThinkingStage[] = [
-  {
-    id: "router",
-    title: "Phân tích yêu cầu & chọn công cụ",
-    detail:
-      "Xác định ý định câu hỏi, khoảng thời gian và các công cụ tra cứu phù hợp.",
-  },
-  {
-    id: "tools",
-    title: "Thực thi công cụ tra cứu dữ liệu",
-    detail:
-      "Đọc số liệu xác định, quy chuẩn ngưỡng từ mã nguồn, kho luật và từ điển nghiệp vụ.",
-  },
-  {
-    id: "present",
-    title: "Tổng hợp câu trả lời & nguồn trích dẫn",
-    detail:
-      "Tạo bản tóm tắt, bảng dữ liệu và liên kết nguồn tham chiếu trực tiếp.",
-  },
-]

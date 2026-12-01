@@ -1,13 +1,13 @@
-// Mock AML Reviewer Copilot backend for VITE_MOCK_API=1 UI development.
-// Mirrors the exact response shapes & sample payloads locked in chatbot/chat_api_contract.json
-// and the Standard Refusal Templates in chatbot/domain_taxonomy.md.
+// The reviewer copilot in mock mode (VITE_MOCK_API=1): fixed answers in the shapes of the
+// generated client's ChatResponse and ChatFeedbackResponse.
 
 import type {
+  AmlRules,
   ChatFeedbackRequest,
   ChatFeedbackResponse,
   ChatRequest,
   ChatResponse,
-} from "@/api/types"
+} from "@/client"
 
 const mockFeedbackStore = new Map<
   string,
@@ -147,21 +147,21 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
         ],
         rows: [
           {
-            cluster_id: "70/100428660",
+            cluster_id: "•••••••••660",
             max_score: "0.9891",
             alert_count: 6,
             total_amount_usd_estimate_fx_v1: "3,420,800.00",
             top_reason_codes: "PASS_THROUGH, RAPID_FAN_OUT, SHORT_CYCLE",
           },
           {
-            cluster_id: "12/800912441",
+            cluster_id: "•••••••••441",
             max_score: "0.9612",
             alert_count: 4,
             total_amount_usd_estimate_fx_v1: "1,985,400.00",
             top_reason_codes: "RAPID_FAN_IN, PASS_THROUGH_DAYS",
           },
           {
-            cluster_id: "20/331049210",
+            cluster_id: "•••••••••210",
             max_score: "0.9145",
             alert_count: 3,
             total_amount_usd_estimate_fx_v1: "1,240,500.00",
@@ -288,4 +288,38 @@ export function mockChatFeedback(
     comment: req.comment ?? null,
   })
   return { saved: true, message_id: req.message_id }
+}
+
+/** Two rules, in the shape of `GET /api/v1/aml-rules`. */
+export function mockAmlRules(): AmlRules {
+  return {
+    rules: [
+      {
+        rule_id: "PASS_THROUGH",
+        name_vi: "Trung chuyển nhanh",
+        category: "velocity",
+        role: "alert_trigger",
+        exact_logic:
+          "Tài khoản nhận tiền rồi chuyển đi phần lớn số tiền đó trong cùng khung giờ.",
+        parameters: { window_hours: 1, min_share: 0.8 },
+        source_code_ref: "ekyc/risk/aml/rules.py",
+        reviewer_guidance:
+          "Xem các giao dịch vào và ra trong khung giờ; luật không tự khoá tài khoản.",
+        auto_locks_account: false,
+      },
+      {
+        rule_id: "RAPID_FAN_OUT",
+        name_vi: "Tán tiền nhanh",
+        category: "velocity",
+        role: "alert_trigger",
+        exact_logic:
+          "Trong một khung giờ, tài khoản gửi chuyển tiền đến từ 5 tài khoản khác nhau trở lên.",
+        parameters: { window_hours: 1, min_counterparties: 5 },
+        source_code_ref: "ekyc/risk/aml/rules.py",
+        reviewer_guidance:
+          "Xem các tài khoản nhận có liên quan với nhau không; luật không tự khoá tài khoản.",
+        auto_locks_account: false,
+      },
+    ],
+  }
 }

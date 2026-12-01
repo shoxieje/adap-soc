@@ -25,6 +25,7 @@ import { Route as LayoutModelRouteImport } from './routes/_layout/model'
 import { Route as LayoutNetworkRouteImport } from './routes/_layout/network'
 import { Route as LayoutOverviewRouteImport } from './routes/_layout/overview'
 import { Route as LayoutPipelineRouteImport } from './routes/_layout/pipeline'
+import { Route as LayoutRulesRouteImport } from './routes/_layout/rules'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutTransactionsRouteImport } from './routes/_layout/transactions'
 import { Route as LayoutUsersRouteImport } from './routes/_layout/users'
@@ -111,6 +112,11 @@ const LayoutPipelineRoute = LayoutPipelineRouteImport.update({
   path: '/pipeline',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutRulesRoute = LayoutRulesRouteImport.update({
+  id: '/rules',
+  path: '/rules',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -159,6 +165,7 @@ export interface FileRoutesByFullPath {
   '/network': typeof LayoutNetworkRoute
   '/overview': typeof LayoutOverviewRoute
   '/pipeline': typeof LayoutPipelineRoute
+  '/rules': typeof LayoutRulesRoute
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
@@ -180,6 +187,7 @@ export interface FileRoutesByTo {
   '/network': typeof LayoutNetworkRoute
   '/overview': typeof LayoutOverviewRoute
   '/pipeline': typeof LayoutPipelineRoute
+  '/rules': typeof LayoutRulesRoute
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
@@ -205,6 +213,7 @@ export interface FileRoutesById {
   '/_layout/network': typeof LayoutNetworkRoute
   '/_layout/overview': typeof LayoutOverviewRoute
   '/_layout/pipeline': typeof LayoutPipelineRoute
+  '/_layout/rules': typeof LayoutRulesRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/transactions': typeof LayoutTransactionsRoute
   '/_layout/users': typeof LayoutUsersRoute
@@ -231,6 +240,7 @@ export interface FileRouteTypes {
     | '/network'
     | '/overview'
     | '/pipeline'
+    | '/rules'
     | '/settings'
     | '/transactions'
     | '/users'
@@ -252,6 +262,7 @@ export interface FileRouteTypes {
     | '/network'
     | '/overview'
     | '/pipeline'
+    | '/rules'
     | '/settings'
     | '/transactions'
     | '/users'
@@ -276,6 +287,7 @@ export interface FileRouteTypes {
     | '/_layout/network'
     | '/_layout/overview'
     | '/_layout/pipeline'
+    | '/_layout/rules'
     | '/_layout/settings'
     | '/_layout/transactions'
     | '/_layout/users'
@@ -408,6 +420,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutPipelineRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/rules': {
+      id: '/_layout/rules'
+      path: '/rules'
+      fullPath: '/rules'
+      preLoaderRoute: typeof LayoutRulesRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/settings': {
       id: '/_layout/settings'
       path: '/settings'
@@ -477,6 +496,7 @@ interface LayoutRouteChildren {
   LayoutNetworkRoute: typeof LayoutNetworkRoute
   LayoutOverviewRoute: typeof LayoutOverviewRoute
   LayoutPipelineRoute: typeof LayoutPipelineRoute
+  LayoutRulesRoute: typeof LayoutRulesRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutTransactionsRoute: typeof LayoutTransactionsRoute
   LayoutUsersRoute: typeof LayoutUsersRoute
@@ -494,6 +514,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutNetworkRoute: LayoutNetworkRoute,
   LayoutOverviewRoute: LayoutOverviewRoute,
   LayoutPipelineRoute: LayoutPipelineRoute,
+  LayoutRulesRoute: LayoutRulesRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutTransactionsRoute: LayoutTransactionsRoute,
   LayoutUsersRoute: LayoutUsersRoute,
