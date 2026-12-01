@@ -59,6 +59,12 @@ def test_chat_route_keeps_reviewer_sessions_separate(
     monkeypatch.setattr(chat, "once", once)
     monkeypatch.setattr(chat, "record_chat", lambda *_args: None)
     monkeypatch.setattr(chat, "snapshot_from_session", lambda _session: None)
+    audit_rows: list[dict[str, object]] = []
+
+    def save_turn(_session: Session, **fields: object) -> None:
+        audit_rows.append(fields)
+
+    monkeypatch.setattr(chat, "save_audit_log", save_turn)
     client = TestClient(app)
 
     def ask(
@@ -79,6 +85,11 @@ def test_chat_route_keeps_reviewer_sessions_separate(
     assert ask("Giải thích luật đó").json()["status"] == "refused"
     reviewer.role = Role.applicant
     assert ask("Tóm tắt AML").status_code == 403
+    assert len(audit_rows) == 4
+    assert audit_rows[0]["guardrail_allowed"] is True
+    assert audit_rows[0]["output_guardrail_passed"] is True
+    assert audit_rows[2]["guardrail_category"] == "BLOCKED_OFF_TOPIC"
+    assert audit_rows[2]["tools_called"] == []
 
 
 def test_feedback_is_idempotent_and_reviewer_only(
@@ -126,6 +137,20 @@ def test_feedback_is_idempotent_and_reviewer_only(
     monkeypatch.setattr(chat, "once", once)
     monkeypatch.setattr(chat, "SqlAuditLog", Audit)
     message_id = str(uuid4())
+    comments: list[str | None] = []
+
+    def save(
+        _session: Session, mid: str, owner_id: UUID, _rating: str, comment: str | None
+    ) -> str:
+        if mid != message_id:
+            return "not_found"
+        if owner_id != reviewer_id:
+            return "forbidden"
+        comments.append(comment)
+        return "saved"
+
+    reviewer_id = reviewer.id
+    monkeypatch.setattr(chat, "save_feedback", save)
     body = {
         "message_id": message_id,
         "rating": "up",
@@ -148,11 +173,28 @@ def test_feedback_is_idempotent_and_reviewer_only(
             ).status_code
             == 422
         )
+        assert (
+            client.post(
+                "/api/v1/feedback",
+                json={**body, "message_id": str(uuid4())},
+                headers={"Idempotency-Key": "unknown"},
+            ).status_code
+            == 404
+        )
+        reviewer.id = uuid4()
+        assert (
+            client.post(
+                "/api/v1/feedback", json=body, headers={"Idempotency-Key": "foreign"}
+            ).status_code
+            == 403
+        )
+        reviewer.id = reviewer_id
         reviewer.role = Role.applicant
         assert (
             client.post("/api/v1/feedback", json=body, headers=headers).status_code
             == 403
         )
+    assert comments == ["person@example.invalid"]
     assert events == [
         {
             "actor": f"user:{reviewer.id}",
@@ -271,3 +313,32 @@ def test_latest_replay_days_follow_the_current_clock(
         first_file_day,
     )
     assert calendar == "business"
+
+
+def test_feedback_returns_conflict_on_database_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from psycopg.errors import LockNotAvailable
+    from sqlalchemy.exc import OperationalError
+
+    app = FastAPI()
+    app.include_router(api_router, prefix="/api/v1")
+    reviewer = User(
+        email="lock@example.invalid", role=Role.reviewer, hashed_password="unused"
+    )
+    app.dependency_overrides[get_current_user] = lambda: reviewer
+    with Session() as session:
+        app.dependency_overrides[get_db] = lambda: session
+
+        def locked(*_args: object, **_kwargs: object) -> None:
+            raise OperationalError(None, None, LockNotAvailable())
+
+        monkeypatch.setattr(chat, "once", locked)
+        with TestClient(app, raise_server_exceptions=False) as client:
+            response = client.post(
+                "/api/v1/feedback",
+                json={"message_id": str(uuid4()), "rating": "up"},
+                headers={"Idempotency-Key": "locked"},
+            )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "IDEMPOTENCY_IN_PROGRESS"

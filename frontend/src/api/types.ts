@@ -410,7 +410,11 @@ export interface ChatStructuredTable {
 }
 
 export interface ChatCitation {
-  source_type: "db_analytics" | "aml_rule" | "banking_glossary"
+  source_type:
+    | "db_analytics"
+    | "aml_rule"
+    | "banking_glossary"
+    | "legal_document"
   source_id: string
   label: string
   reference: string

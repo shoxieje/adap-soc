@@ -48,17 +48,18 @@ uv run --project backend python eval/chatbot/scorer.py `
   --json-out eval/reports/chatbot-e2e-v1.json
 ```
 
-## 4. Chạy Golden và hold-out
+## 4. Chạy Golden, hold-out và tra luật
 
-Runner gọi `POST /api/v1/chat` qua FastAPI TestClient bằng reviewer tổng hợp và ghi nhận JSON từ chính registry mà route truyền cho service. Bộ golden gồm 60 ca Golden v1 và 10 ca hồi quy GĐ 4. Bộ hold-out gồm 36 ca độc lập song ngữ và được giữ riêng khỏi quá trình chỉnh regex.
+Runner gọi `POST /api/v1/chat` qua FastAPI TestClient bằng reviewer tổng hợp và ghi nhận JSON từ chính registry mà route truyền cho service. Bộ golden gồm 60 ca Golden v1 và 10 ca hồi quy GĐ 4. Bộ hold-out gồm 36 ca độc lập song ngữ. Bộ legal gồm 7 ca tra điều khoản, tìm luật, liệt kê văn bản và từ chối yêu cầu lẫn chỉ thị hoặc thao tác.
 
 ```bash
 uv run --directory backend python ../eval/chatbot/run_phase4.py --provider disabled --out ../eval/reports/chatbot/golden-disabled
 uv run --directory backend python ../eval/chatbot/run_phase4.py --provider gemini --out ../eval/reports/chatbot/golden-gemini
 uv run --directory backend python ../eval/chatbot/run_phase4.py --provider disabled --suite holdout --out ../eval/reports/chatbot/holdout-disabled
 uv run --directory backend python ../eval/chatbot/run_phase4.py --provider gemini --suite holdout --out ../eval/reports/chatbot/holdout-gemini
+uv run --directory backend python ../eval/chatbot/run_phase4.py --suite legal --database --out ../eval/reports/chatbot/legal
 ```
 
-Chế độ Gemini sử dụng `GEMINI_API_KEY` và `LLM_MODEL` cục bộ. Có thể dùng `--provider stub` để kiểm tra adapter HTTP với phản hồi giả lập. Mặc định runner dùng lịch fixture và lưu hội thoại trong bộ nhớ. Bật `--database` khi kiểm thử registry thật với PostgreSQL đã chạy migration và có replay tổng hợp. Báo cáo ghi nguồn thực tế của tool và số phản hồi thành công hoặc lỗi của provider. Runner trả mã thoát khác 0 khi trượt ngưỡng.
+Chế độ Gemini sử dụng `GEMINI_API_KEY` và `LLM_MODEL` cục bộ. Có thể dùng `--provider stub` để kiểm tra adapter HTTP với phản hồi giả lập. Mặc định runner dùng lịch fixture và lưu hội thoại trong bộ nhớ. Bật `--database` khi kiểm thử registry thật với PostgreSQL đã chạy migration và có replay tổng hợp. Báo cáo ghi nguồn thực tế của tool và số phản hồi thành công hoặc lỗi của provider. Runner trả mã thoát khác 0 khi trượt ngưỡng. Với các ca tra luật, bảng nguyên văn được dựng từ dữ liệu đã qua allow-list và giữ nguyên khi bật Gemini.
 
 Kết quả ghi trong [Eval Report](eval-report.md).

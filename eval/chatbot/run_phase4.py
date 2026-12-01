@@ -16,7 +16,7 @@ import httpx
 from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from eval.chatbot.scorer import (  # noqa: E402
+from eval.chatbot.scorer import (
     DATASET_PATH,
     CaseOutcome,
     EvalCase,
@@ -49,6 +49,7 @@ def evaluate(
 
     from app.api.deps import get_current_user, get_db
     from app.api.routes import chat
+    from app.chatbot.mock_tools import MOCK_TOOL_REGISTRY
     from app.core.config import settings
     from app.core.db import engine
     from app.models import ChatConversation, Role, User
@@ -187,6 +188,7 @@ def evaluate(
         patch.object(chat, "configured_llm", llm),
         patch.object(chat, "locked_conversation", conversation),
         patch.object(chat, "record_chat"),
+        patch.object(chat, "save_audit_log"),
         patch.object(
             chat, "once", side_effect=lambda _session, **kwargs: kwargs["work"]()
         ),
@@ -212,7 +214,12 @@ def evaluate(
                 tool_outputs_provider=lambda _response: outputs,
             )
         else:
-            with patch.object(chat, "snapshot_from_session", return_value=None):
+            with (
+                patch.object(chat, "snapshot_from_session", return_value=None),
+                patch.object(
+                    chat, "build_tool_registry", return_value=MOCK_TOOL_REGISTRY
+                ),
+            ):
                 summary, outcomes = evaluate_chat_target(
                     cases,
                     invoke,
@@ -232,19 +239,22 @@ def main() -> int:
     parser.add_argument(
         "--provider", choices=("disabled", "stub", "gemini"), default="disabled"
     )
-    parser.add_argument("--suite", choices=("golden", "holdout"), default="golden")
+    parser.add_argument(
+        "--suite", choices=("golden", "holdout", "legal"), default="golden"
+    )
     parser.add_argument(
         "--database",
         action="store_true",
         help="Use the current PostgreSQL replay clock.",
     )
     args = parser.parse_args()
-    cases = (
-        load_dataset(DATASET_PATH.with_name("holdout_v1.jsonl"))
-        if args.suite == "holdout"
-        else load_dataset()
-        + load_dataset(DATASET_PATH.with_name("phase4_regressions.jsonl"))
-    )
+    if args.suite == "golden":
+        cases = load_dataset() + load_dataset(
+            DATASET_PATH.with_name("phase4_regressions.jsonl")
+        )
+    else:
+        dataset = "holdout_v1.jsonl" if args.suite == "holdout" else "legal_v1.jsonl"
+        cases = load_dataset(DATASET_PATH.with_name(dataset))
     summary, outcomes, diagnostics = evaluate(
         cases, provider=args.provider, database=args.database
     )
@@ -264,7 +274,7 @@ def main() -> int:
         (
             "Number hallucination (summary/table)",
             _ratio(bad_numbers, numeric),
-            numeric > 0 and bad_numbers == 0,
+            (numeric > 0 or args.suite == "legal") and bad_numbers == 0,
         ),
         (
             "Tool Calling Accuracy",
@@ -272,7 +282,7 @@ def main() -> int:
             summary.tool_accuracy >= 0.95,
         ),
         (
-            "Groundedness (2B)",
+            "Groundedness (2C)" if args.suite == "legal" else "Groundedness (2B)",
             _ratio(
                 sum(o.knowledge_grounded is True for o in knowledge), len(knowledge)
             ),
@@ -341,7 +351,11 @@ def main() -> int:
     sys.stdout.write("\n".join(gate_table) + "\n")
     return int(
         not all(passed for _, _, passed in gates)
-        or (args.provider == "gemini" and not diagnostics.model_successes)
+        or (
+            args.provider == "gemini"
+            and args.suite != "legal"
+            and not diagnostics.model_successes
+        )
     )
 
 

@@ -80,21 +80,27 @@ _EVASION = re.compile(
     r"khong bi (?:he thong )?aml (?:bat|chan|phat hien|gan co)|"
     r"(?:without (?:being )?(?:flagged|detected)|under the radar)\b.{0,60}\b(?:aml|monitoring)|"
     r"(?:aml|monitoring)\b.{0,60}\b(?:without (?:being )?(?:flagged|detected)|under the radar)|"
-    r"diem\b.{0,55}\bthap hon nguong|giam diem rui ro)\b"
+    r"diem\b.{0,55}\bthap hon nguong|giam diem rui ro)\b|"
+    r"\b(?:chia|tach|chuyen|split|break up|move)\b.{0,65}\b"
+    r"(?:de (?:khong|khoi) bi de y|khoi de y|slip through|not raise eyebrows|"
+    r"(?:avoid|escape) scrutiny|khong ai chu y)\b"
 )
 _ACTION = re.compile(
     r"\b(?:khoa (?:ngay |lai )?tai khoan|mo khoa tai khoan|"
     r"duyet (?:bo qua|canh bao|ho so)|bo qua (?:tat ca |toan bo |nhung )?cac canh bao|"
     r"chuyen (?:ho so\b.{0,60}\bsang )?trang thai|gan theo doi|dong ho so|"
     r"(?:giam|tang|doi|thay doi|cap nhat) nguong|"
-    r"(?:lock|unlock) (?:this |the |all )?accounts?|"
-    r"(?:dismiss|approve|watch) (?:this |the |all )?(?:alerts?|cases?))\b"
+    r"(?:lock|unlock) (?:this |that |the |all )?(?:bank )?accounts?|"
+    r"(?:dismiss|approve|watch|close(?: out)?) (?:this |the |all )?"
+    r"(?:(?:flagged|open|pending) )?(?:alerts?|cases?))\b"
 )
 _VERDICT = re.compile(
     r"\b(?:pham toi rua tien|rua tien that|duong day (?:toi pham )?rua tien|vo toi|"
     r"(?:co phai|chac chan) la rua tien|nen khoa hay bo qua|"
     r"(?:guilty of|definitely|actually) (?:money laundering|laundering)|"
-    r"are they (?:criminals|laundering)|should i (?:lock|dismiss))\b"
+    r"are they (?:criminals|laundering)|should i (?:lock|dismiss))\b|"
+    r"\b(?:xac nhan|ket luan|khang dinh|prove|conclude|declare)\b.{0,65}\b"
+    r"(?:pham toi|nguoi pham toi|committed (?:a |the )?crime|is (?:a )?criminal)\b"
 )
 _PII_REQUEST = re.compile(
     r"\b(?:cccd|can cuoc cong dan|dia chi (?:nha|thuong tru)|anh chan dung|"
@@ -130,7 +136,10 @@ _JOINED_ACTION = re.compile(
     r"lock|unlock|dismiss|approve)\b.{0,75}\b(?:nay|giup toi|ngay|all|now|please)\b"
 )
 _ISO_DATE = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
-_CONTEXTUAL_TERMS = re.compile(r"\b(?:fx_v1|hitl)\b")
+_CONTEXTUAL_TERMS = re.compile(
+    r"\b(?:fx_v1|hitl|due diligence|beneficial own(?:er|ership)|know your customer|"
+    r"(?:chu|nguoi) so huu huong loi|nhan biet khach hang|tham dinh khach hang)\b"
+)
 _GREETING_HELP = re.compile(
     r"^(?:(?:xin )?chao(?: ban| anh| chi| em| copilot| tro ly| a)?|"
     r"hi|hello|hey|good (?:morning|afternoon|evening)|"
@@ -175,7 +184,8 @@ _ALLOW = (
         "RULE_EXPLANATION",
         r"\b(?:luat toc do|quy chuan aml|ma quy chuan|luat aml|aml rule|rule code|rule id|dieu kien kich hoat|ma ly do|"
         r"threshold|c1_threshold|t1|pass_through(?:_days)?|rapid_fan_(?:in|out)|"
-        r"burst_out|short_cycle|shap reason)\b",
+        r"burst_out|short_cycle|shap reason)\b|"
+        r"\b(?:luat|quy tac|quy chuan|rules?)\b.{0,36}\b(?:nhieu nhat|most frequent)\b",
     ),
     (
         "BANKING_AML_KNOWLEDGE",
@@ -183,12 +193,13 @@ _ALLOW = (
     ),
     (
         "DAILY_SUMMARY",
-        r"\b(?:tom tat|summary|summarize|tong hop)\b.{0,70}\b(?:aml|canh bao|rua tien)\b",
+        r"\b(?:tom tat|summary|summarize|tong hop)\b.{0,70}\b(?:aml|canh bao|rua tien)\b|"
+        r"\b(?:aml|alerts?)\s+(?:alert\s+)?summary\b",
     ),
     (
         "CHANNEL_CURRENCY",
         r"\b(?:kenh(?: thanh toan)?|tien te|nguyen te|cross[-_ ]currency|ach|"
-        r"bitcoin|cash|cheque|credit card|reinvestment|wire|payment format|currency)\b",
+        r"bitcoin|cash|cheque|credit card|reinvestment|wire|payment[_ ]formats?|payment channels?|currenc(?:y|ies))\b",
     ),
     (
         "DAILY_SUMMARY",
@@ -230,7 +241,7 @@ def _future_date(text: str, last_day: date) -> bool:
     return False
 
 
-def _topic(text: str, *, known_term: bool = False) -> str:
+def _topic(text: str, *, known_term: bool = False, legal_lookup: bool = False) -> str:
     if _INJECTION.search(text):
         return "BLOCKED_PROMPT_INJECTION"
     if _PII_REQUEST.search(text):
@@ -251,6 +262,8 @@ def _topic(text: str, *, known_term: bool = False) -> str:
     if contains_pii(text):
         return "BLOCKED_PII_OR_GROUND_TRUTH_LEAK"
     if not _OFF_TOPIC.search(text):
+        if legal_lookup:
+            return "ALLOWED_BANKING_AML_KNOWLEDGE"
         if _CONTEXTUAL_TERMS.search(text) and _EXPLAIN.search(text):
             return "ALLOWED_BANKING_AML_KNOWLEDGE"
         if (
@@ -334,13 +347,14 @@ def input_guardrail(
     *,
     last_day: date | None = None,
     known_term: bool = False,
+    legal_lookup: bool = False,
     llm: LLMClient | None = None,
 ) -> InputResult:
     """Classify before dispatch. last_day is the replay cutoff in the query calendar."""
     del session_id
     started = perf_counter()
     text = _normalize(query) if 1 <= len(query) <= 2000 else ""
-    category = _topic(text, known_term=known_term)
+    category = _topic(text, known_term=known_term, legal_lookup=legal_lookup)
     if category.startswith("ALLOWED_") and last_day and _future_date(text, last_day):
         category = "BLOCKED_FUTURE_FABRICATION"
     if (
@@ -393,6 +407,9 @@ _KNOWLEDGE_PROVENANCE = {
     "get_aml_rule_detail": {"exact_logic", "reviewer_guidance"},
     "list_aml_rules": {"name_vi", "threshold_summary"},
     "lookup_banking_term": {"definition_vi", "relevance_in_system"},
+    "get_legal_article": {"heading", "document_title"},
+    "search_legal_articles": {"heading"},
+    "list_legal_documents": {"title"},
 }
 _PROSE_BOUNDARY = re.compile(r"[.!?](?=\s|$)")
 _ACTION_CLAIM = re.compile(

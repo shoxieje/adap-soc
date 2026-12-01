@@ -1,7 +1,7 @@
 """Render only facts present in the guardrail projection."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from html import unescape
 from typing import Literal
 from urllib.parse import urlsplit
@@ -25,6 +25,9 @@ _LABELS = {
     "list_aml_rules": "Danh mục quy chuẩn AML",
     "get_aml_rule_detail": "Chi tiết quy chuẩn AML",
     "lookup_banking_term": "Từ điển nghiệp vụ AML",
+    "get_legal_article": "Nguyên văn điều khoản",
+    "search_legal_articles": "Điều khoản tìm được",
+    "list_legal_documents": "Danh mục văn bản pháp lý",
     "search_banking_web": "Tra cứu thông tin ngân hàng trên Internet",
 }
 _TABLES = {
@@ -87,7 +90,8 @@ _TABLES = {
     "network_clusters": (
         "open_network_summary.top_clusters",
         {
-            "cluster_id": "Mã cụm",
+            "cluster_id": "Mã cụm đã che",
+            "top_reason_names_vi": "Lý do nổi bật",
             "alert_count": "Cảnh báo",
             "node_count": "Số nút",
             "edge_count": "Số cạnh",
@@ -95,10 +99,47 @@ _TABLES = {
             "total_amount_usd_estimate_fx_v1": "USD ước tính (fx_v1)",
         },
     ),
+    "get_legal_article": (
+        "",
+        {
+            "ref": "Điều khoản",
+            "doc_number": "Số hiệu",
+            "effective_from": "Hiệu lực từ",
+            "heading": "Tiêu đề",
+            "text": "Nguyên văn",
+        },
+    ),
+    "search_legal_articles": (
+        "results",
+        {
+            "ref": "Điều khoản",
+            "doc_number": "Số hiệu",
+            "effective_from": "Hiệu lực từ",
+            "heading": "Tiêu đề",
+            "text": "Nguyên văn",
+        },
+    ),
+    "list_legal_documents": (
+        "documents",
+        {
+            "doc_number": "Số hiệu",
+            "title": "Văn bản",
+            "issuer": "Cơ quan ban hành",
+            "issued": "Ngày ban hành",
+            "effective_from": "Hiệu lực từ",
+            "status_note": "Tình trạng",
+        },
+    ),
 }
 
 
-def _table(name: str, facts: dict[str, str]) -> ChatStructuredTable | None:
+def _table(
+    name: str,
+    facts: dict[str, str],
+    verbatim: Mapping[str, str],
+    *,
+    prefer_network: bool,
+) -> ChatStructuredTable | None:
     table_name = name
     if name == "get_aml_trends":
         table_name = (
@@ -113,14 +154,29 @@ def _table(name: str, facts: dict[str, str]) -> ChatStructuredTable | None:
         table_name = "currency_breakdown"
     elif name == "get_aml_drift_and_network_overview":
         table_name = (
-            "drift_days" if "drift_days[0].date" in facts else "network_clusters"
+            "network_clusters"
+            if "open_network_summary.top_clusters[0].cluster_id" in facts
+            and prefer_network
+            or "drift_days[0].date" not in facts
+            else "drift_days"
         )
     if table_name not in _TABLES:
         return None
     collection, labels = _TABLES[table_name]
     rows: dict[str, dict[str, str | int | float | bool | None]] = {}
     for path, value in facts.items():
+        value = verbatim.get(path, value)
+        if not collection and path in labels:
+            rows.setdefault("", {})[path] = value
+            continue
         row, _, field = path.rpartition(".")
+        if field.startswith("top_reason_names_vi[") and row.startswith(
+            f"{collection}["
+        ):
+            cells = rows.setdefault(row, {})
+            current = cells.get("top_reason_names_vi")
+            cells["top_reason_names_vi"] = f"{current} · {value}" if current else value
+            continue
         if row.startswith(f"{collection}[") and row.endswith("]") and field in labels:
             rows.setdefault(row, {})[field] = value
     if not rows:
@@ -243,6 +299,25 @@ def _summarize(name: str, facts: dict[str, str]) -> tuple[str, str]:
             ],
             [],
         )
+    if name == "get_legal_article":
+        heading = facts.get("heading") or facts.get("document_title") or _LABELS[name]
+        return (
+            _first_sentence(heading),
+            "Bảng bên dưới ghi nguyên văn điều khoản và ngày hiệu lực.",
+        )
+    if name == "search_legal_articles":
+        title = facts.get("results[0].heading", _LABELS[name])
+        return (
+            f"Điều khoản khớp đầu tiên là {title.rstrip('.')}.",
+            "Bảng bên dưới ghi nguyên văn và số hiệu của các kết quả.",
+        )
+    if name == "list_legal_documents":
+        title = facts.get("documents[0].title", _LABELS[name])
+        count = metric("count", "Danh mục có số văn bản là")
+        return (
+            f"{count}, gồm {title.rstrip('.')}." if count else _first_sentence(title),
+            "Bảng bên dưới ghi ngày ban hành và ngày hiệu lực.",
+        )
     if name == "get_aml_rule_detail":
         return (
             _first_sentence(facts.get("exact_logic", _LABELS[name])),
@@ -304,23 +379,69 @@ def _web_citations(facts: dict[str, str]) -> list[ChatCitation]:
     return citations
 
 
-def _legal_citations(facts: dict[str, str]) -> list[ChatCitation]:
+def _official_source(url: str) -> bool:
+    try:
+        target = urlsplit(url)
+    except ValueError:
+        return False
+    return target.scheme == "https" and target.netloc in {
+        "datafiles.chinhphu.vn",
+        "congbaocdn.chinhphu.vn",
+    }
+
+
+def _legal_citations(
+    name: str, facts: dict[str, str], official_urls: Mapping[str, str]
+) -> list[ChatCitation]:
+    prefixes = {
+        "lookup_banking_term": "legal_refs",
+        "list_legal_documents": "documents",
+        "search_legal_articles": "results",
+    }
+    if name == "get_legal_article":
+        rows = [""]
+    elif name in prefixes:
+        prefix = prefixes[name]
+        rows = list(
+            dict.fromkeys(
+                path.partition(".")[0] + "."
+                for path in facts
+                if path.startswith(prefix + "[")
+            )
+        )
+    else:
+        return []
     citations = []
-    for path, url in facts.items():
-        if not (path.startswith("legal_refs[") and path.endswith(".url")):
+    for row in rows:
+        url = facts.get(row + "url") or official_urls.get(
+            facts.get(row + "doc_id", ""), ""
+        )
+        if not _official_source(url):
             continue
-        if urlsplit(url).scheme != "https" or not urlsplit(url).netloc:
-            continue
-        row = path.removesuffix(".url")
+        source_id = next(
+            (
+                facts[row + field]
+                for field in ("ref", "article_ref", "doc_number")
+                if row + field in facts
+            ),
+            name,
+        )
         label = " · ".join(
-            facts[key]
-            for field in ("title", "article", "effective_from")
-            if (key := f"{row}.{field}") in facts
+            facts[row + field]
+            for field in (
+                "doc_number",
+                "title",
+                "document_title",
+                "heading",
+                "article",
+                "effective_from",
+            )
+            if row + field in facts
         )
         citations.append(
             ChatCitation(
-                source_type="banking_glossary",
-                source_id=facts.get(f"{row}.doc_number", row),
+                source_type="legal_document",
+                source_id=source_id,
                 label=label,
                 reference=url,
             )
@@ -329,9 +450,16 @@ def _legal_citations(facts: dict[str, str]) -> list[ChatCitation]:
 
 
 def present(
-    lines: list[str], calls: Sequence[ChatToolCall], sources: list[str]
+    lines: list[str],
+    calls: Sequence[ChatToolCall],
+    sources: list[str],
+    *,
+    official_urls: Mapping[str, str] | None = None,
+    verbatim: Mapping[str, str] | None = None,
+    prefer_network: bool = False,
 ) -> tuple[str, ChatStructuredTable | None, list[ChatCitation]]:
     table = None
+    legal_table = None
     summaries = []
     citations = []
     for index, call in enumerate(calls):
@@ -343,7 +471,30 @@ def present(
         facts = {
             path: unescape(value).replace(r"\_", "_") for path, value in facts.items()
         }
-        table = table or _table(call.name, facts)
+        excerpts = {
+            path: verbatim[f"{call.name}[{index}].{path}"]
+            for path in facts
+            if verbatim and f"{call.name}[{index}].{path}" in verbatim
+        }
+        current_table = _table(
+            call.name, facts, excerpts, prefer_network=prefer_network
+        )
+        legal_sources = _legal_citations(call.name, facts, official_urls or {})
+        if legal_sources and call.name != "lookup_banking_term":
+            citations.extend(legal_sources)
+            if (
+                current_table
+                and legal_table
+                and current_table.columns == legal_table.columns
+            ):
+                legal_table = legal_table.model_copy(
+                    update={"rows": [*legal_table.rows, *current_table.rows][:50]}
+                )
+            elif current_table and not legal_table:
+                legal_table = current_table
+            summaries.append(_summarize(call.name, facts))
+            continue
+        table = table or current_table
         summaries.append(_summarize(call.name, facts))
         source_type: Literal["db_analytics", "aml_rule", "banking_glossary"] = (
             "db_analytics"
@@ -365,10 +516,10 @@ def present(
                 reference=call.name if contains_pii(source) else source,
             )
         )
-        if call.name == "lookup_banking_term":
-            citations.extend(_legal_citations(facts))
-        elif call.name == "search_banking_web":
+        citations.extend(legal_sources)
+        if call.name == "search_banking_web":
             citations.extend(_web_citations(facts))
+    table = legal_table or table
     if not summaries:
         return "", table, citations
     headline, detail = summaries[0]

@@ -139,7 +139,9 @@ class ChatStructuredTable(_Frozen):
 
 
 class ChatCitation(_Frozen):
-    source_type: Literal["db_analytics", "aml_rule", "banking_glossary"]
+    source_type: Literal[
+        "db_analytics", "aml_rule", "banking_glossary", "legal_document"
+    ]
     source_id: str
     label: str
     reference: str

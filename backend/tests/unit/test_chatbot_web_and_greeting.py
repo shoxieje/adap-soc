@@ -31,7 +31,7 @@ def test_greeting_and_help_pass_guardrail_and_return_ok(query: str) -> None:
     assert guard["allowed"] is True
     assert is_greeting_or_help(query) is True
 
-    reply, _ = converse(
+    reply, _, _ = converse(
         ChatRequest(session_id="greet-1", query=query),
         llm=DisabledLLM(),
         tools=mock_tools.MOCK_TOOL_REGISTRY,
@@ -51,7 +51,7 @@ def test_general_banking_question_routes_to_web_search_with_clickable_citations(
     assert guard["allowed"] is True
     assert guard["category"] == "ALLOWED_BANKING_AML_KNOWLEDGE"
 
-    reply, _ = converse(
+    reply, _, _ = converse(
         ChatRequest(session_id="bank-1", query=query),
         llm=DisabledLLM(),
         tools=mock_tools.MOCK_TOOL_REGISTRY,
@@ -65,7 +65,7 @@ def test_general_banking_question_routes_to_web_search_with_clickable_citations(
 
 def test_unknown_banking_term_falls_back_from_glossary_to_web_search() -> None:
     query = "Giải thích quy trình chuyển khoản Napas 24/7 là gì"
-    reply, _ = converse(
+    reply, _, _ = converse(
         ChatRequest(session_id="bank-2", query=query),
         llm=DisabledLLM(),
         tools=mock_tools.MOCK_TOOL_REGISTRY,

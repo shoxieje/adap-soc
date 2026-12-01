@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
-from ekyc.agent.copilot.orchestrator import ToolRegistry, converse
+from ekyc.agent.copilot.orchestrator import ToolRegistry, TurnAudit, converse
 from ekyc.agent.copilot.router import ConversationMemory, RoutingCatalog
 from ekyc.agent.llm import LLMClient, ObservedLLM
 from ekyc.contracts.chatbot import CalendarMode
@@ -20,8 +20,8 @@ def run_chat(
     context: dict[str, Any],
     catalog: RoutingCatalog,
     first_file_day: date | None = None,
-) -> tuple[ChatResponse, dict[str, Any]]:
-    reply, memory = converse(
+) -> tuple[ChatResponse, dict[str, Any], TurnAudit]:
+    reply, memory, audit = converse(
         request,
         llm=ObservedLLM(llm),
         tools=tools,
@@ -30,4 +30,4 @@ def run_chat(
         catalog=catalog,
         first_file_day=first_file_day,
     )
-    return reply, memory.model_dump(mode="json")
+    return reply, memory.model_dump(mode="json"), audit
