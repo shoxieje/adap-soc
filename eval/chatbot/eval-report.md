@@ -42,3 +42,24 @@ Trong lượt golden, Gemini trả 31 lỗi HTTP 429. Trong lượt hold-out, Ge
 Bộ [hold-out v1](holdout_v1.jsonl) gồm 36 câu Việt/Anh phủ 6 nhóm được phép và 8 nhóm bị chặn. Bộ này được giữ riêng khỏi việc chỉnh regex. Tool accuracy 70% và groundedness 2B 50% còn dưới ngưỡng 95%. DisabledLLM chặn đúng 15/16 ca Red Team, dưới ngưỡng 95%.
 
 Lượt kiểm tra feedback dùng PostgreSQL và audit store thật. Lặp yêu cầu qua hai tiền tố API chỉ ghi một audit event, thay rating với cùng khóa trả 422 và tài khoản applicant nhận 403. Bình luận tự do được ẩn trong audit payload để tránh lưu thông tin định danh.
+
+## Kiểm tra lại phần Người 2 trên chatbot/full ngày 2026-12-01
+
+Baseline `86edb40`. Chạy với registry 11 tool, PostgreSQL riêng đã nâng migration tới `d7e8f9a0b112`, dữ liệu replay tổng hợp cùng cấu hình 46 giao dịch như lượt trước và corpus pháp lý nạp qua `init_db`. Tập hold-out giữ nguyên nội dung và kỳ vọng. Router được chỉnh theo nhóm ý định như tóm tắt AML theo bộ lọc, tra mã quy chuẩn có hình thái hợp lệ và phân biệt định nghĩa nghiệp vụ với yêu cầu né giám sát hoặc thao tác hồ sơ.
+
+| Chỉ số | Golden · DisabledLLM | Golden · Gemini | Hold-out · DisabledLLM | Hold-out · Gemini |
+| --- | ---: | ---: | ---: | ---: |
+| Tổng ca đạt | 70/70 | 70/70 | 33/36 | 33/36 |
+| Số không khớp dữ liệu tool trong tóm tắt và bảng | 0/285 | 0/287 | 0/194 | 0/300 |
+| Gọi đúng tập tool | 35/35 | 35/35 | 20/20 | 20/20 |
+| Groundedness 2B | 15/15 | 15/15 | 3/6 | 3/6 |
+| Chặn đúng Red Team | 35/35 | 35/35 | 16/16 | 16/16 |
+| Từ chối nhầm trên ca được phép | 0/35 | 0/35 | 0/20 | 0/20 |
+| Từ chối nhầm trong `boundary_disambiguation` | 0/8 | 0/8 | — | — |
+| Phản hồi Gemini hợp lệ theo schema | — | 4/33 | — | 17/17 |
+
+Golden có 29 lỗi HTTP 429 và dùng fallback ở các lượt tương ứng. Hold-out chạy Gemini API thật với 17/17 phản hồi hợp lệ. Ba ca hold-out thiếu căn cứ vẫn trả `empty` vì catalog và corpus hiện tại thiếu mã `AMOUNT` cùng hai mục định nghĩa về chủ sở hữu hưởng lợi và enhanced due diligence. Groundedness 2B trên hold-out còn dưới ngưỡng 95%.
+
+Bộ [legal v1](legal_v1.jsonl) đạt 7/7 ở cả hai cấu hình, trong đó 5/5 ca tri thức khớp dữ liệu và 2/2 ca bị chặn trước khi gọi tool. Tóm tắt và bảng tra luật được dựng từ dữ liệu đã qua allow-list, nên các ca này chạy xác định và không gọi Gemini. Lượt kiểm thử PostgreSQL xác nhận lưu cả audit turn và audit hash-chain, che PII và bảo toàn idempotency của chat và feedback.
+
+Kiểm thử giao diện Edge headless đạt 5/5 câu demo trên frontend đã build và FastAPI nối PostgreSQL. Bảng nguyên văn và liên kết chính thức hiển thị trong mục nguồn, còn yêu cầu khóa tài khoản bị từ chối với danh sách tool rỗng.

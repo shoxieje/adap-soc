@@ -6,7 +6,13 @@ from decimal import Decimal
 from html import unescape
 from typing import Any
 
-KNOWLEDGE_TOOLS = {"get_aml_rule_detail", "list_aml_rules", "lookup_banking_term"}
+LEGAL_TOOLS = {"get_legal_article", "search_legal_articles", "list_legal_documents"}
+KNOWLEDGE_TOOLS = {
+    "get_aml_rule_detail",
+    "list_aml_rules",
+    "lookup_banking_term",
+    *LEGAL_TOOLS,
+}
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d+)?)(?:[Ee][+-]?\d+)?")
 _STANDALONE_NUMBER = re.compile(r"(?<![\w.-])\d+(?:[.,]\d+)?(?![\w-]|\.\d)")
 _PROSE_TOKEN = re.compile(
@@ -21,6 +27,9 @@ _SEMANTIC = {
     "get_aml_rule_detail": ("exact_logic", "reviewer_guidance"),
     "list_aml_rules": ("threshold_summary", "name_vi"),
     "lookup_banking_term": ("definition_vi", "relevance_in_system"),
+    "get_legal_article": ("heading", "text"),
+    "search_legal_articles": ("heading", "text"),
+    "list_legal_documents": ("title",),
 }
 
 
@@ -46,7 +55,13 @@ def _matches(actual: Any, expected: Any, field: str) -> bool:
             return False
         normalized = candidate.removesuffix("%") if "_pct" in field else candidate
         return _numeric(normalized) and Decimal(normalized) == Decimal(str(expected))
-    return isinstance(expected, str) and candidate == " ".join(expected.split())
+    if isinstance(expected, list):
+        return all(
+            isinstance(item, str) for item in expected
+        ) and candidate == " · ".join(expected)
+    return isinstance(expected, str) and " ".join(candidate.split()) == " ".join(
+        expected.split()
+    )
 
 
 def _leaves(value: Any, field: str = "") -> Iterator[tuple[str, Any]]:
@@ -176,22 +191,25 @@ def check_evidence(
 
     table = response.get("structured_table") or {}
     source_rows = [
-        row
+        (output["tool_name"], row)
         for output in outputs
-        if output.get("tool_name") not in KNOWLEDGE_TOOLS
-        and output.get("result", {}).get("status") == "ok"
-        for row in _rows(output["result"]["data"])
+        if output.get("result", {}).get("status") == "ok"
+        for row in (output["result"]["data"], *_rows(output["result"]["data"]))
     ]
     for index, row in enumerate(table.get("rows", [])):
         numbers = sum(_numeric(str(value).removesuffix("%")) for value in row.values())
         numeric_total += numbers
-        if not any(
-            all(
+        matches = {
+            name
+            for name, source in source_rows
+            if all(
                 _matches(value, source.get(field), field)
                 for field, value in row.items()
             )
-            for source in source_rows
-        ):
+        }
+        if "text" in row or "title" in row:
+            knowledge_seen.update(matches & LEGAL_TOOLS)
+        if not matches:
             evidence_errors.append(f"table.row[{index}]")
             if numbers:
                 numeric_errors.extend([f"table.row[{index}]"] * numbers)

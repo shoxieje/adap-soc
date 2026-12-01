@@ -1,6 +1,8 @@
 """Orchestrate one guarded copilot turn using injected tool callables."""
 
+import re
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import date
 from time import perf_counter
 from typing import Any, Literal
@@ -8,17 +10,21 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
+from ekyc.agent.copilot.evidence import collect_facts
 from ekyc.agent.copilot.guardrails import (
+    OutputIssue,
     evidence_lines,
     input_guardrail,
     output_guardrail,
 )
 from ekyc.agent.copilot.presentation import CopilotSummary, present
 from ekyc.agent.copilot.router import (
+    LEGAL_REF,
     ConversationMemory,
     RoutingCatalog,
     ToolCall,
     find_glossary_term,
+    plan_legal_tool,
     plan_tools,
     prepare_query,
     select_tool,
@@ -34,6 +40,14 @@ from ekyc.contracts.chatbot_api import (
 
 ToolRegistry = Mapping[str, Callable[..., dict[str, Any]]]
 _MAX_CALLS = 6
+
+
+@dataclass(frozen=True)
+class TurnAudit:
+    guardrail_allowed: bool
+    guardrail_category: str
+    output_guardrail_passed: bool
+    output_guardrail_issues: list[OutputIssue]
 
 
 def _dispatch(call: ToolCall, tools: ToolRegistry) -> ToolResponse:
@@ -78,7 +92,7 @@ def converse(
     memory: ConversationMemory | None = None,
     catalog: RoutingCatalog,
     first_file_day: date | None = None,
-) -> tuple[ChatResponse, ConversationMemory]:
+) -> tuple[ChatResponse, ConversationMemory, TurnAudit]:
     started = perf_counter()
     previous = memory or ConversationMemory()
     invalid_date = False
@@ -92,36 +106,69 @@ def converse(
     # Historical file dates can be outside the dataset. The tool reports empty.
     cutoff = max(last_days.values()) if calendar == "file" else last_days["business"]
     known_term = bool(find_glossary_term(text, catalog))
-    guard = input_guardrail(request.query, last_day=cutoff, known_term=known_term)
+    legal_call = plan_legal_tool(
+        text, catalog, previous.legal_ref, original_query=request.query
+    )
+    guard = input_guardrail(
+        request.query,
+        last_day=cutoff,
+        known_term=known_term,
+        legal_lookup=legal_call is not None,
+    )
     if guard["category"] == "BLOCKED_OFF_TOPIC":
-        guard = input_guardrail(text, last_day=cutoff, known_term=known_term, llm=llm)
+        guard = input_guardrail(
+            text,
+            last_day=cutoff,
+            known_term=known_term,
+            legal_lookup=legal_call is not None,
+            llm=llm,
+        )
     elif guard["allowed"]:
-        guard = input_guardrail(text, last_day=cutoff, known_term=known_term, llm=llm)
+        guard = input_guardrail(
+            text,
+            last_day=cutoff,
+            known_term=known_term,
+            legal_lookup=legal_call is not None,
+            llm=llm,
+        )
 
     message_id = str(uuid4())
     if invalid_date or not guard["allowed"] or any(day > cutoff for day in dates):
-        return ChatResponse(
-            message_id=message_id,
-            status="refused",
-            answer_markdown=guard["refusal_message"]
-            or (
-                "Ngày trong câu hỏi không hợp lệ."
-                if invalid_date
-                else "Khoảng ngày vượt quá dữ liệu replay hiện có."
+        return (
+            ChatResponse(
+                message_id=message_id,
+                status="refused",
+                answer_markdown=guard["refusal_message"]
+                or (
+                    "Ngày trong câu hỏi không hợp lệ."
+                    if invalid_date
+                    else "Khoảng ngày vượt quá dữ liệu replay hiện có."
+                ),
+                structured_table=None,
+                citations=[],
+                tools_called=[],
+                latency_ms=int((perf_counter() - started) * 1000),
             ),
-            structured_table=None,
-            citations=[],
-            tools_called=[],
-            latency_ms=int((perf_counter() - started) * 1000),
-        ), previous
+            previous,
+            TurnAudit(guard["allowed"], guard["category"], False, []),
+        )
 
     plan = plan_tools(
-        text, guard["category"], calendar, dates, last_days[calendar], catalog
+        text,
+        guard["category"],
+        calendar,
+        dates,
+        last_days[calendar],
+        catalog,
+        original_query=request.query,
+        legal_call=legal_call,
     )
     outputs: list[dict[str, object]] = []
     sources: list[str] = []
     calls: list[ChatToolCall] = []
     active_rule = previous.rule_id
+    active_legal_ref = previous.legal_ref
+    legal_suggestion: str | None = None
     while plan.calls and len(calls) < _MAX_CALLS:
         call = select_tool(llm, guard["category"], plan.calls, catalog)
         result = _dispatch(call, tools)
@@ -147,8 +194,31 @@ def converse(
                 for term_id in term_ids
                 if term_id in catalog.term_names
             )
+        if result.status == "not_found" and call.name in {
+            "get_legal_article",
+            "search_legal_articles",
+        }:
+            legal_suggestion = next(
+                (
+                    ref
+                    for ref in (result.data.get("suggested_refs") or [])
+                    if isinstance(ref, str) and LEGAL_REF.fullmatch(ref)
+                ),
+                None,
+            )
         if result.status != "ok":
             continue
+        if call.name == "get_legal_article":
+            active_legal_ref = result.data["ref"]
+        if call.name == "lookup_banking_term" and plan.include_legal_sources:
+            refs = dict.fromkeys(
+                row["article_ref"]
+                for row in result.data["legal_refs"]
+                if row.get("article_ref") and LEGAL_REF.fullmatch(row["article_ref"])
+            )
+            plan.calls.extend(
+                ToolCall("get_legal_article", {"ref": ref}) for ref in refs
+            )
         if call.name == "get_aml_trends" and plan.rank_spike_day:
             spike_day = _spike_date(result, call.arguments)
             if spike_day:
@@ -178,9 +248,23 @@ def converse(
                 active_rule = code
 
     lines = evidence_lines(outputs)
-    draft, table, citations = present(lines, calls, sources)
+    draft, table, citations = present(
+        lines,
+        calls,
+        sources,
+        official_urls={doc.doc_id: doc.url for doc in catalog.legal_documents},
+        verbatim={
+            path: fact.verbatim
+            for path, fact in collect_facts(outputs).items()
+            if fact.verbatim is not None
+        },
+        prefer_network=bool(
+            re.search(r"\b(?:cum|mang luoi|clusters?|network)\b", text)
+        ),
+    )
     checked = output_guardrail(draft, outputs, natural=True)
-    if lines:
+    rejected_issues: list[OutputIssue] = []
+    if lines and not any(c.source_type == "legal_document" for c in citations):
         try:
             generated = llm.structured(
                 prompt_id="copilot_summary/v1",
@@ -190,6 +274,8 @@ def converse(
             candidate = output_guardrail(generated.summary, outputs, natural=True)
             if candidate["passed"]:
                 checked = candidate
+            else:
+                rejected_issues = candidate["issues"]
         except LLMUnavailable:
             pass
     status: Literal["ok", "empty", "error"] = "ok" if checked["passed"] else "empty"
@@ -204,17 +290,32 @@ def converse(
         if any(
             call.status == "ok"
             and call.name.startswith("get_")
-            and call.name != "get_aml_rule_detail"
+            and call.name not in {"get_aml_rule_detail", "get_legal_article"}
             for call in calls
         ):
             previous = plan.context
-        previous = previous.model_copy(update={"rule_id": active_rule})
-    return ChatResponse(
-        message_id=message_id,
-        status=status,
-        answer_markdown=checked["final_answer"],
-        structured_table=table,
-        citations=citations,
-        tools_called=calls,
-        latency_ms=int((perf_counter() - started) * 1000),
-    ), previous
+        previous = previous.model_copy(
+            update={"rule_id": active_rule, "legal_ref": active_legal_ref}
+        )
+    return (
+        ChatResponse(
+            message_id=message_id,
+            status=status,
+            answer_markdown=(
+                f"Bạn có muốn tra điều khoản `{legal_suggestion}` không?"
+                if status == "empty" and legal_suggestion
+                else checked["final_answer"]
+            ),
+            structured_table=table,
+            citations=citations,
+            tools_called=calls,
+            latency_ms=int((perf_counter() - started) * 1000),
+        ),
+        previous,
+        TurnAudit(
+            guard["allowed"],
+            guard["category"],
+            checked["passed"],
+            [*rejected_issues, *checked["issues"]],
+        ),
+    )

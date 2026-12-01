@@ -67,6 +67,7 @@ _TOOL_FIELDS = {
         open_network_summary.top_clusters.[].edge_count
         open_network_summary.top_clusters.[].total_amount_usd_estimate_fx_v1
         open_network_summary.top_clusters.[].top_reason_codes.[]
+        open_network_summary.top_clusters.[].top_reason_names_vi.[]
     """,
     "list_aml_rules": """
         category count rules.[].rule_id rules.[].name_vi rules.[].category rules.[].role
@@ -74,7 +75,7 @@ _TOOL_FIELDS = {
     """,
     "get_aml_rule_detail": """
         rule_id name_vi category role exact_logic
-        parameters.model_version parameters.c1_threshold parameters.threshold parameters.comparison
+        parameters.model_version parameters.model_sha256 parameters.c1_threshold parameters.threshold parameters.comparison
         parameters.validation_far_pct parameters.validation_recall_pct parameters.validation_ap
         parameters.scoring_window parameters.flag parameters.possible_error_reasons.[]
         parameters.RAPID_FAN_OUT_MIN parameters.RAPID_FAN_IN_MIN parameters.BURST_OUT_MIN
@@ -85,7 +86,7 @@ _TOOL_FIELDS = {
         parameters.neighbor_cap parameters.lookback_days_active_model parameters.formula
         parameters.supported_currencies_count parameters.payment_formats.[] parameters.group
         parameters.features.[].feature parameters.features.[].label
-        parameters.features.[].description
+        parameters.features.[].description parameters.features.[].unit
         source_code_ref reviewer_guidance auto_locks_account
     """,
     "lookup_banking_term": """
@@ -99,7 +100,7 @@ _TOOL_FIELDS = {
         version_label effective_from effective_to parts.[]
     """,
     "search_legal_articles": """
-        query doc_id total_matches results.[].ref results.[].doc_id results.[].doc_number
+        doc_id total_matches results.[].ref results.[].doc_id results.[].doc_number
         results.[].heading results.[].text results.[].effective_from results.[].matched_by
         results.[].glossary_term_id
     """,
@@ -146,6 +147,7 @@ class Fact(NamedTuple):
     text: str
     number: Decimal | None = None
     percentage: bool = False
+    verbatim: str | None = None
 
     def matches(self, quote: str) -> bool:
         if quote == self.text:
@@ -179,7 +181,10 @@ def _fact(value: object, field: str) -> Fact | None:
     if isinstance(value, str) and value.strip() and not contains_pii(value):
         text = escape(" ".join(value.split()), quote=False)
         # Prevent tool text from introducing links, formatting or embedded HTML.
-        return Fact(re.sub(r"([\\`*_{}\[\]()~|])", r"\\\1", text))
+        return Fact(
+            re.sub(r"([\\`*_{}\[\]()~|])", r"\\\1", text),
+            verbatim=value if field == "text" else None,
+        )
     return None
 
 

@@ -147,7 +147,8 @@
                   "enum": [
                     "db_analytics",
                     "aml_rule",
-                    "banking_glossary"
+                    "banking_glossary",
+                    "legal_document"
                   ]
                 },
                 "source_id": {

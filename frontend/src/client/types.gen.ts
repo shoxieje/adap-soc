@@ -605,7 +605,7 @@ export type ChatCitation = {
     /**
      * Source Type
      */
-    source_type: 'db_analytics' | 'aml_rule' | 'banking_glossary';
+    source_type: 'db_analytics' | 'aml_rule' | 'banking_glossary' | 'legal_document';
     /**
      * Source Id
      */

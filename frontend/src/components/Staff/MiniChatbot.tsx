@@ -133,6 +133,9 @@ function ToolIcon({
       return <ListChecks className={className} />
     case "get_aml_rule_detail":
       return <FileSearch className={className} />
+    case "get_legal_article":
+    case "search_legal_articles":
+    case "list_legal_documents":
     case "lookup_banking_term":
       return <BookOpen className={className} />
     default:
@@ -264,6 +267,8 @@ function StructuredTableCard({ table }: { table: ChatStructuredTable }) {
                     className={cn(
                       "px-3 py-2 text-[12px]",
                       col.align === "right" && "text-right tabular-nums",
+                      col.key === "text" &&
+                        "min-w-64 max-w-prose align-top whitespace-pre-wrap",
                     )}
                   >
                     {formatTableCell(row[col.key])}
@@ -620,7 +625,8 @@ function SourcesDisclosure({ citations }: { citations: ChatCitation[] }) {
                   </span>
                 </div>
                 <div className="truncate font-mono text-[10.5px] text-muted-foreground">
-                  {c.source_type === "banking_glossary" &&
+                  {(c.source_type === "banking_glossary" ||
+                    c.source_type === "legal_document") &&
                   c.reference.startsWith("https://") ? (
                     <a
                       className="underline hover:text-foreground"
