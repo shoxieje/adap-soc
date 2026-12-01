@@ -13,8 +13,8 @@ then the nearest refs by spelling (`difflib`), three at most.
 **Search** is deterministic, on text folded as the glossary folds it (case and diacritics
 dropped, `đ` as `d`), in three tiers, each in a fixed order:
 1. `glossary`: a glossary term whose name or alias is the query, holds it, or is held in it
-   (whole words) and cites an article the library has: "chia nhỏ" gives Điều 28 through
-   "Chia nhỏ giao dịch";
+   (whole words) and cites an article the library has: "chia nhỏ" gives the three clauses
+   "Chia nhỏ giao dịch" cites, D28/K2, D29/K3 and D33a/K1, in that order;
 2. `phrase`: the rows holding the whole query (an article's heading counts for the article);
 3. `all_words`: only when the two above find nothing, the rows holding every word.
 A row is left out when one of its clauses or points also matched (the most specific wins).

@@ -88,17 +88,16 @@ def test_a_ref_that_is_not_text_is_an_error(ref: object) -> None:
 # ---- search_legal_articles --------------------------------------------------------------
 
 
-def test_chia_nho_finds_article_28_through_the_glossary_and_33a_by_its_words() -> None:
+def test_chia_nho_finds_the_three_cited_clauses_through_the_glossary() -> None:
+    """The glossary tier comes first and a ref is given once, so D33a/K1, which also holds
+    the words, keeps the glossary label (the tool's ranking rule)."""
     d = SearchLegalData.model_validate(_ok(t.search(LIB, "chia nhỏ", None, 5)))
-    first = d.results[0]
-    assert (first.ref, first.matched_by, first.glossary_term_id) == (
-        "LPCRT_2022/D28",
-        "glossary",
-        "chia_nho_giao_dich",
-    )
-    assert ("LPCRT_2022/D33a/K1", "phrase") in {
-        (h.ref, h.matched_by) for h in d.results
-    }
+    assert [(h.ref, h.matched_by, h.glossary_term_id) for h in d.results] == [
+        ("LPCRT_2022/D28/K2", "glossary", "chia_nho_giao_dich"),
+        ("LPCRT_2022/D29/K3", "glossary", "chia_nho_giao_dich"),
+        ("LPCRT_2022/D33a/K1", "glossary", "chia_nho_giao_dich"),
+    ]
+    assert d.results[2].text.startswith("Chia nhỏ giao dịch")
 
 
 def test_the_search_ignores_case_and_accents() -> None:

@@ -118,9 +118,13 @@ LEGAL_TERMS: list[LegalTerm] = [
         "term_id": "chia_nho_giao_dich",
         "term": "Chia nhỏ giao dịch",
         "aliases": ["smurfing", "structuring"],
-        "definition_vi": "Cách chia một khoản tiền lớn thành nhiều giao dịch nhỏ, chuyển qua nhiều tài khoản, hoặc thực hiện nhiều giao dịch có giá trị gần mức phải báo cáo. Luật Phòng, chống rửa tiền liệt kê các biểu hiện này trong nhóm dấu hiệu đáng ngờ của lĩnh vực ngân hàng.",
-        "legal": [("LPCRT_2022", "Điều 28")],
-        "related_rule_ids": ["RAPID_FAN_OUT", "BURST_OUT"],
+        "definition_vi": 'Cách chia một khoản tiền lớn thành nhiều giao dịch nhỏ, chuyển qua nhiều tài khoản hoặc ví, hoặc thực hiện nhiều giao dịch có giá trị gần mức phải báo cáo. Luật Phòng, chống rửa tiền nêu các biểu hiện này trong dấu hiệu đáng ngờ của lĩnh vực ngân hàng (Điều 28 khoản 2) và trung gian thanh toán (Điều 29 khoản 3); với tài sản mã hoá, Điều 33a khoản 1 dùng đúng cụm "chia nhỏ giao dịch".',
+        "legal": [
+            ("LPCRT_2022", "Điều 28 khoản 2"),
+            ("LPCRT_2022", "Điều 29 khoản 3"),
+            ("LPCRT_2022", "Điều 33a khoản 1"),
+        ],
+        "related_rule_ids": ["RAPID_FAN_OUT", "RAPID_FAN_IN", "BURST_OUT"],
     },
     {
         "term_id": "phan_lop",
@@ -192,7 +196,7 @@ GLOSSARY_B_EXTRA: dict[str, TermExtra] = {
     },
     "chia_nho_giao_dich": {
         "term_en": "Smurfing / structuring",
-        "relevance_in_system": "Luật vận tốc RAPID_FAN_OUT và BURST_OUT bắt một số biểu hiện gần với chia nhỏ giao dịch trong cùng một giờ. Đây là tín hiệu tương ứng với dấu hiệu trong luật, không phải việc áp dụng trực tiếp điều luật.",
+        "relevance_in_system": "Luật vận tốc RAPID_FAN_OUT, RAPID_FAN_IN và BURST_OUT bắt một số biểu hiện gần với chia nhỏ giao dịch trong cùng một giờ: tiền đi tới hoặc dồn về từ nhiều tài khoản, nhiều giao dịch gửi liên tiếp. Đây là tín hiệu tương ứng với dấu hiệu trong luật, không phải việc áp dụng trực tiếp điều luật.",
     },
     "phan_lop": {
         "term_en": "Layering",

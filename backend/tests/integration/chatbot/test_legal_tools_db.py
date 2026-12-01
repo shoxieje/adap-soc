@@ -46,11 +46,11 @@ def test_article_28_word_for_word(db: Session) -> None:
     assert len(d.parts) == 14
 
 
-def test_chia_nho_finds_article_28(db: Session) -> None:
+def test_chia_nho_finds_article_28_clause_2_first(db: Session) -> None:
     d = SearchLegalData.model_validate(
         _valid("search_legal_articles", search_legal_articles(db, query="chia nhỏ"))
     )
-    assert d.results[0].ref == "LPCRT_2022/D28"
+    assert d.results[0].ref == "LPCRT_2022/D28/K2"
 
 
 def test_a_wrong_ref_is_not_found_with_the_nearest(db: Session) -> None:

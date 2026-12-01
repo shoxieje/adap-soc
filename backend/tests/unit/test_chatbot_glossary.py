@@ -365,7 +365,10 @@ def test_an_article_inside_a_range_or_a_clause_is_found(
 
 
 def test_an_article_with_a_letter_is_found() -> None:
-    assert _hints("Điều 33a")["suggested_term_ids"] == ["giao_dich_dang_ngo"]
+    assert _hints("Điều 33a")["suggested_term_ids"] == [
+        "giao_dich_dang_ngo",
+        "chia_nho_giao_dich",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -415,7 +418,10 @@ def test_the_backend_actions_find_the_buttons(asked: str) -> None:
 @pytest.mark.parametrize(
     ("term_id", "article_refs"),
     [
-        ("chia_nho_giao_dich", ["LPCRT_2022/D28"]),
+        (
+            "chia_nho_giao_dich",
+            ["LPCRT_2022/D28/K2", "LPCRT_2022/D29/K3", "LPCRT_2022/D33a/K1"],
+        ),
         ("giao_dich_gia_tri_lon", ["LPCRT_2022/D25/K2", None]),  # QĐ 11 as a whole
         (
             "giao_dich_dang_ngo",
@@ -442,3 +448,19 @@ def test_every_legal_link_is_the_official_source_of_the_legal_database() -> None
     official = {d.doc_number: d.url for d in load_corpus().documents}
     for key, ref in g.LEGAL_REFS.items():
         assert ref["url"] == official[ref["doc_number"]], key
+
+
+def test_structuring_cites_the_three_clauses_in_their_sectors() -> None:
+    """D28/K2 (banking) first, then D29/K3 (payment intermediaries) and D33a/K1 (crypto)."""
+    rows = {r.ref: r for r in load_corpus().articles}
+    entry = BY_ID["chia_nho_giao_dich"]
+    refs = [r.article_ref for r in entry.legal_refs]
+    assert refs == ["LPCRT_2022/D28/K2", "LPCRT_2022/D29/K3", "LPCRT_2022/D33a/K1"]
+    assert [rows[str(ref)].heading for ref in refs] == [
+        "Dấu hiệu đáng ngờ trong lĩnh vực ngân hàng",
+        "Dấu hiệu đáng ngờ trong lĩnh vực trung gian thanh toán",
+        "Dấu hiệu đáng ngờ trong lĩnh vực tài sản mã hóa",
+    ]
+    assert rows["LPCRT_2022/D33a/K1"].text.startswith("Chia nhỏ giao dịch")
+    assert entry.related_rule_ids == ["RAPID_FAN_OUT", "RAPID_FAN_IN", "BURST_OUT"]
+    assert set(entry.related_rule_ids) <= set(CATALOG)
