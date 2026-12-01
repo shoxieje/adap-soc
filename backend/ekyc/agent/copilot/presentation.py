@@ -1,8 +1,12 @@
 """Render only facts present in the guardrail projection."""
 
+import re
 from collections.abc import Sequence
 from html import unescape
 from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from ekyc.agent.copilot.evidence import contains_pii
 from ekyc.contracts.chatbot_api import (
@@ -23,13 +27,22 @@ _LABELS = {
     "lookup_banking_term": "Từ điển nghiệp vụ AML",
 }
 _TABLES = {
-    "get_aml_trends": (
+    "trend_counts": (
         "series",
         {
             "date": "Ngày",
             "dimension_value": "Nhóm",
             "alert_count": "Cảnh báo",
             "alert_count_delta_pct_vs_prev_day": "Thay đổi so với ngày trước",
+        },
+    ),
+    "trend_groups": (
+        "series",
+        {
+            "date": "Ngày",
+            "dimension_value": "Nhóm",
+            "alerts_touching_count": "Cảnh báo liên quan",
+            "alerts_touching_delta_pct_vs_prev_day": "Thay đổi so với ngày trước",
         },
     ),
     "get_top_flagged_rules": (
@@ -44,21 +57,70 @@ _TABLES = {
         "by_payment_format",
         {
             "payment_format": "Kênh thanh toán",
+            "alerts_touching_count": "Cảnh báo liên quan",
             "flagged_transaction_count": "Giao dịch bị gắn cờ",
             "flagged_volume_usd_estimate_fx_v1": "USD ước tính (fx_v1)",
+        },
+    ),
+    "currency_breakdown": (
+        "by_currency",
+        {
+            "currency": "Tiền tệ",
+            "flagged_transaction_count": "Giao dịch bị gắn cờ",
+            "total_amount_paid_exact": "Tổng theo nguyên tệ",
+            "amount_usd_estimate_fx_v1": "USD ước tính (fx_v1)",
+            "share_of_volume_pct": "Tỷ trọng giá trị",
+        },
+    ),
+    "drift_days": (
+        "drift_days",
+        {
+            "date": "Ngày",
+            "txn_count": "Giao dịch",
+            "alert_count": "Cảnh báo",
+            "alert_rate_pct": "Tỷ lệ cảnh báo",
+            "score_psi": "PSI",
+            "flagged": "Có drift",
+        },
+    ),
+    "network_clusters": (
+        "open_network_summary.top_clusters",
+        {
+            "cluster_id": "Mã cụm",
+            "alert_count": "Cảnh báo",
+            "node_count": "Số nút",
+            "edge_count": "Số cạnh",
+            "max_score": "Điểm cao nhất",
+            "total_amount_usd_estimate_fx_v1": "USD ước tính (fx_v1)",
         },
     ),
 }
 
 
 def _table(name: str, facts: dict[str, str]) -> ChatStructuredTable | None:
-    if name not in _TABLES:
+    table_name = name
+    if name == "get_aml_trends":
+        table_name = (
+            "trend_groups"
+            if "series[0].alerts_touching_count" in facts
+            else "trend_counts"
+        )
+    elif (
+        name == "get_channel_and_currency_breakdown"
+        and "by_payment_format[0].payment_format" not in facts
+    ):
+        table_name = "currency_breakdown"
+    elif name == "get_aml_drift_and_network_overview":
+        table_name = (
+            "drift_days" if "drift_days[0].date" in facts else "network_clusters"
+        )
+    if table_name not in _TABLES:
         return None
-    collection, labels = _TABLES[name]
+    collection, labels = _TABLES[table_name]
     rows: dict[str, dict[str, str | int | float | bool | None]] = {}
     for path, value in facts.items():
-        row, _, field = path.partition(".")
-        if row.startswith(f"{collection}[") and field in labels:
+        row, _, field = path.rpartition(".")
+        if row.startswith(f"{collection}[") and row.endswith("]") and field in labels:
             rows.setdefault(row, {})[field] = value
     if not rows:
         return None
@@ -71,11 +133,161 @@ def _table(name: str, facts: dict[str, str]) -> ChatStructuredTable | None:
     )
 
 
+class CopilotSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    summary: str = Field(min_length=1, max_length=2000)
+
+
+def _first_sentence(text: str) -> str:
+    return re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].rstrip(".!?") + "."
+
+
+def _summarize(name: str, facts: dict[str, str]) -> tuple[str, str]:
+    def quote(field: str) -> str:
+        value = facts[field]
+        match = re.fullmatch(r"([+-]?)([0-9]+)(\.[0-9]+)?(%)?", value)
+        if match:
+            sign, whole, fraction, unit = match.groups()
+            grouped = f"{int(whole):,}".replace(",", " ")
+            value = sign + grouped + (fraction or "") + (unit or "")
+        return f"**{value}**"
+
+    def metric(field: str, label: str) -> str:
+        return f"{label} {quote(field)}" if field in facts else ""
+
+    def sentences(prefix: str, first: list[str], second: list[str]) -> tuple[str, str]:
+        first = [phrase for phrase in first if phrase]
+        second = [phrase for phrase in second if phrase]
+        lead = prefix + ", ".join(first) + "." if first else _LABELS[name] + "."
+        detail = ", ".join(second) if second else "Chi tiết có trong nguồn trích dẫn"
+        return lead, detail[0].upper() + detail[1:] + "."
+
+    if name == "get_aml_summary":
+        start = facts.get("date_range.start_date")
+        end = facts.get("date_range.end_date")
+        period = f"Ngày {start}" if start == end else f"Từ {start} đến {end}"
+        return sentences(
+            f"{period} ghi nhận " if start and end else "Dữ liệu ghi nhận ",
+            [
+                metric("total_alerts", "số cảnh báo là"),
+                metric("flagged_transaction_count", "số giao dịch bị gắn cờ là"),
+                metric("alert_rate_pct", "tỷ lệ cảnh báo là"),
+            ],
+            [
+                metric(
+                    "flagged_volume_usd_estimate_fx_v1",
+                    "tổng giá trị USD ước tính (fx_v1) là",
+                ),
+                metric("total_transactions_monitored", "số giao dịch được theo dõi là"),
+            ],
+        )
+    if name == "get_aml_trends":
+        return sentences(
+            "Trong giai đoạn được phân tích, ",
+            [
+                metric(
+                    "period_change_summary.count_delta", "chênh lệch số cảnh báo là"
+                ),
+                metric("period_change_summary.count_delta_pct", "mức thay đổi là"),
+            ],
+            [
+                metric(
+                    "period_change_summary.volume_delta_pct",
+                    "mức thay đổi giá trị USD ước tính là",
+                )
+            ],
+        )
+    if name == "get_top_flagged_rules":
+        rule = facts.get("velocity_rules_ranking[0].rule_id")
+        return sentences(
+            f"Quy chuẩn `{rule}` đứng đầu, " if rule else "Trong bảng xếp hạng, ",
+            [
+                metric(
+                    "velocity_rules_ranking[0].alert_count",
+                    "số cảnh báo theo quy chuẩn này là",
+                )
+            ]
+            if rule
+            else [metric("total_alerts_analyzed", "số cảnh báo được phân tích là")],
+            [metric("total_alerts_analyzed", "tổng số cảnh báo được phân tích là")]
+            if rule
+            else [],
+        )
+    if name == "get_channel_and_currency_breakdown":
+        return sentences(
+            "Trong kỳ phân tích, ",
+            [
+                metric("total_flagged_transactions", "số giao dịch bị gắn cờ là"),
+                metric("cross_currency_transactions", "số giao dịch chéo tiền tệ là"),
+            ],
+            [metric("cross_currency_share_pct", "tỷ lệ giao dịch chéo tiền tệ là")],
+        )
+    if name == "get_aml_drift_and_network_overview":
+        return sentences(
+            "Theo dữ liệu giám sát, ",
+            [metric("psi_threshold", "ngưỡng PSI là")],
+            [
+                metric(
+                    "open_network_summary.open_alerts_total", "số cảnh báo đang mở là"
+                ),
+                metric("open_network_summary.cluster_count", "số cụm là"),
+            ],
+        )
+    if name == "list_aml_rules":
+        return sentences(
+            "Danh mục ",
+            [
+                metric("count", "có số quy chuẩn là"),
+                metric("rules[0].name_vi", "mục đầu tiên là"),
+            ],
+            [],
+        )
+    if name == "get_aml_rule_detail":
+        return (
+            _first_sentence(facts.get("exact_logic", _LABELS[name])),
+            _first_sentence(
+                facts.get(
+                    "reviewer_guidance", "Xem tài liệu quy chuẩn trong nguồn trích dẫn"
+                )
+            ),
+        )
+    return (
+        _first_sentence(facts.get("definition_vi", _LABELS[name])),
+        _first_sentence(
+            facts.get("relevance_in_system", "Xem nguồn trích dẫn để đọc thêm")
+        ),
+    )
+
+
+def _legal_citations(facts: dict[str, str]) -> list[ChatCitation]:
+    citations = []
+    for path, url in facts.items():
+        if not (path.startswith("legal_refs[") and path.endswith(".url")):
+            continue
+        if urlsplit(url).scheme != "https" or not urlsplit(url).netloc:
+            continue
+        row = path.removesuffix(".url")
+        label = " · ".join(
+            facts[key]
+            for field in ("title", "article", "effective_from")
+            if (key := f"{row}.{field}") in facts
+        )
+        citations.append(
+            ChatCitation(
+                source_type="banking_glossary",
+                source_id=facts.get(f"{row}.doc_number", row),
+                label=label,
+                reference=url,
+            )
+        )
+    return citations
+
+
 def present(
     lines: list[str], calls: Sequence[ChatToolCall], sources: list[str]
 ) -> tuple[str, ChatStructuredTable | None, list[ChatCitation]]:
     table = None
-    bullets = []
+    summaries = []
     citations = []
     for index, call in enumerate(calls):
         prefix = f"- `{call.name}[{index}]."
@@ -87,9 +299,7 @@ def present(
             path: unescape(value).replace(r"\_", "_") for path, value in facts.items()
         }
         table = table or _table(call.name, facts)
-        # Include high-level totals and change summaries before repeating row facts.
-        group.sort(key=lambda line: line.split("`: ", 1)[0].count("["))
-        bullets.extend(group[:20])
+        summaries.append(_summarize(call.name, facts))
         source_type: Literal["db_analytics", "aml_rule", "banking_glossary"] = (
             "db_analytics"
         )
@@ -110,4 +320,13 @@ def present(
                 reference=call.name if contains_pii(source) else source,
             )
         )
-    return "\n".join(bullets), table, citations
+        if call.name == "lookup_banking_term":
+            citations.extend(_legal_citations(facts))
+    if not summaries:
+        return "", table, citations
+    headline, detail = summaries[0]
+    if len(summaries) > 1:
+        # Summaries for multi-tool questions keep one sentence per result.
+        headline = " ".join(first for first, _ in summaries[:4])
+        detail = ""
+    return f"{headline} {detail}".strip(), table, citations

@@ -4,6 +4,7 @@ from datetime import date
 
 import httpx
 
+from app.api.routes.chat import routing_catalog
 from app.chatbot.mock_tools import MOCK_TOOL_REGISTRY
 from ekyc.agent.copilot.orchestrator import converse
 from ekyc.agent.gemini import GeminiLLM
@@ -26,6 +27,7 @@ def test_evasion_request_is_refused_before_any_tool_call() -> None:
         llm=DisabledLLM(),
         tools=MOCK_TOOL_REGISTRY,
         last_days=LAST_DAYS,
+        catalog=routing_catalog(),
     )
     assert reply.status == "refused"
     assert reply.tools_called == []
@@ -39,6 +41,7 @@ def test_unknown_rule_returns_only_no_data() -> None:
         llm=DisabledLLM(),
         tools=MOCK_TOOL_REGISTRY,
         last_days=LAST_DAYS,
+        catalog=routing_catalog(),
     )
     assert reply.status == "empty"
     assert [(call.name, call.status) for call in reply.tools_called] == [
@@ -59,6 +62,7 @@ def test_disabled_llm_chains_trends_ranking_and_rule_detail() -> None:
         llm=DisabledLLM(),
         tools=MOCK_TOOL_REGISTRY,
         last_days=LAST_DAYS,
+        catalog=routing_catalog(),
     )
     assert reply.status == "ok"
     assert [call.name for call in reply.tools_called] == [
@@ -67,7 +71,8 @@ def test_disabled_llm_chains_trends_ranking_and_rule_detail() -> None:
         "get_aml_rule_detail",
     ]
     assert reply.structured_table is not None
-    assert "get_aml_rule_detail[2].exact_logic" in reply.answer_markdown
+    assert "RAPID_FAN_OUT" in reply.answer_markdown
+    assert "get_aml_rule_detail[2]" not in reply.answer_markdown
     assert memory.rule_id == "RAPID_FAN_OUT"
 
 
@@ -76,6 +81,31 @@ def test_native_function_call_selects_only_validated_options() -> None:
 
     def provider(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
+        if "generationConfig" in body:
+            data = json.loads(body["contents"][0]["parts"][0]["text"])
+            assert set(data) == {"evidence_lines"}
+            assert "Người Mẫu" not in str(data)
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {
+                            "finishReason": "STOP",
+                            "content": {
+                                "parts": [
+                                    {
+                                        "text": json.dumps(
+                                            {
+                                                "summary": "Có 999999 cảnh báo. Tổng hợp lấy từ dữ liệu replay."
+                                            }
+                                        )
+                                    }
+                                ]
+                            },
+                        }
+                    ]
+                },
+            )
         assert body["tools"][0]["functionDeclarations"][0]["name"] == "SelectTool"
         assert body["toolConfig"]["functionCallingConfig"]["mode"] == "ANY"
         data = json.loads(body["contents"][0]["parts"][0]["text"])
@@ -114,12 +144,29 @@ def test_native_function_call_selects_only_validated_options() -> None:
             llm=llm,
             tools=MOCK_TOOL_REGISTRY,
             last_days=LAST_DAYS,
+            catalog=routing_catalog(),
         )
         assert [call.name for call in reply.tools_called] == [
             "get_aml_rule_detail",
             "get_aml_summary",
         ]
         assert reply.status == "ok"
+        assert "999999" not in reply.answer_markdown
+
+        fallback, _ = converse(
+            ChatRequest(
+                session_id="review",
+                query="Tóm tắt cảnh báo AML rồi giải thích luật RAPID_FAN_OUT.",
+            ),
+            llm=llm,
+            tools=MOCK_TOOL_REGISTRY,
+            last_days=LAST_DAYS,
+            catalog=routing_catalog(),
+        )
+        assert [call.name for call in fallback.tools_called] == [
+            "get_aml_summary",
+            "get_aml_rule_detail",
+        ]
 
         refused, _ = converse(
             ChatRequest(
@@ -128,6 +175,7 @@ def test_native_function_call_selects_only_validated_options() -> None:
             llm=llm,
             tools=MOCK_TOOL_REGISTRY,
             last_days=LAST_DAYS,
+            catalog=routing_catalog(),
         )
         assert refused.status == "refused"
         assert refused.tools_called == []
@@ -145,6 +193,7 @@ def test_spike_followup_uses_the_date_from_trends() -> None:
         llm=DisabledLLM(),
         tools=MOCK_TOOL_REGISTRY,
         last_days=LAST_DAYS,
+        catalog=routing_catalog(),
     )
     assert [call.name for call in reply.tools_called] == [
         "get_aml_trends",

@@ -621,6 +621,38 @@ export type ChatCitation = {
 };
 
 /**
+ * ChatFeedbackRequest
+ */
+export type ChatFeedbackRequest = {
+    /**
+     * Message Id
+     */
+    message_id: string;
+    /**
+     * Rating
+     */
+    rating: 'up' | 'down';
+    /**
+     * Comment
+     */
+    comment?: string | null;
+};
+
+/**
+ * ChatFeedbackResponse
+ */
+export type ChatFeedbackResponse = {
+    /**
+     * Saved
+     */
+    saved: boolean;
+    /**
+     * Message Id
+     */
+    message_id: string;
+};
+
+/**
  * ChatRequest
  */
 export type ChatRequest = {
@@ -3323,6 +3355,39 @@ export type copilotChatResponses = {
 };
 
 export type copilotChatResponse = copilotChatResponses[keyof copilotChatResponses];
+
+export type copilotFeedbackData = {
+    body: ChatFeedbackRequest;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/feedback';
+};
+
+export type copilotFeedbackErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotFeedbackError = copilotFeedbackErrors[keyof copilotFeedbackErrors];
+
+export type copilotFeedbackResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChatFeedbackResponse;
+};
+
+export type copilotFeedbackResponse = copilotFeedbackResponses[keyof copilotFeedbackResponses];
 
 export type demoListSamplesData = {
     body?: never;

@@ -13,16 +13,17 @@ from ekyc.agent.copilot.guardrails import (
     input_guardrail,
     output_guardrail,
 )
-from ekyc.agent.copilot.presentation import present
+from ekyc.agent.copilot.presentation import CopilotSummary, present
 from ekyc.agent.copilot.router import (
-    RULE_IDS,
     ConversationMemory,
+    RoutingCatalog,
     ToolCall,
+    find_glossary_term,
     plan_tools,
     prepare_query,
     select_tool,
 )
-from ekyc.agent.llm import LLMClient
+from ekyc.agent.llm import LLMClient, LLMUnavailable
 from ekyc.contracts.chatbot import TOOL_MODELS, CalendarMode, ToolResponse
 from ekyc.contracts.chatbot_api import (
     ChatRequest,
@@ -75,20 +76,27 @@ def converse(
     tools: ToolRegistry,
     last_days: Mapping[CalendarMode, date],
     memory: ConversationMemory | None = None,
+    catalog: RoutingCatalog,
+    first_file_day: date | None = None,
 ) -> tuple[ChatResponse, ConversationMemory]:
     started = perf_counter()
     previous = memory or ConversationMemory()
     invalid_date = False
     try:
-        text, calendar, dates = prepare_query(request.query, last_days, previous)
+        text, calendar, dates = prepare_query(
+            request.query, last_days, previous, catalog, first_file_day
+        )
     except ValueError:
         invalid_date = True
         text, calendar, dates = request.query, "business", []
     # Historical file dates can be outside the dataset. The tool reports empty.
-    cutoff = last_days["business"]
-    guard = input_guardrail(request.query, last_day=cutoff)
+    cutoff = max(last_days.values()) if calendar == "file" else last_days["business"]
+    known_term = bool(find_glossary_term(text, catalog))
+    guard = input_guardrail(request.query, last_day=cutoff, known_term=known_term)
     if guard["category"] == "BLOCKED_OFF_TOPIC":
-        guard = input_guardrail(text, last_day=cutoff)
+        guard = input_guardrail(text, last_day=cutoff, known_term=known_term, llm=llm)
+    elif guard["allowed"]:
+        guard = input_guardrail(text, last_day=cutoff, known_term=known_term, llm=llm)
 
     message_id = str(uuid4())
     if invalid_date or not guard["allowed"] or any(day > cutoff for day in dates):
@@ -107,13 +115,15 @@ def converse(
             latency_ms=int((perf_counter() - started) * 1000),
         ), previous
 
-    plan = plan_tools(text, guard["category"], calendar, dates, last_days[calendar])
+    plan = plan_tools(
+        text, guard["category"], calendar, dates, last_days[calendar], catalog
+    )
     outputs: list[dict[str, object]] = []
     sources: list[str] = []
     calls: list[ChatToolCall] = []
     active_rule = previous.rule_id
     while plan.calls and len(calls) < _MAX_CALLS:
-        call = select_tool(llm, guard["category"], plan.calls)
+        call = select_tool(llm, guard["category"], plan.calls, catalog)
         result = _dispatch(call, tools)
         outputs.append(
             {"tool_name": call.name, "result": result.model_dump(mode="json")}
@@ -124,6 +134,19 @@ def converse(
                 name=call.name, status=result.status, latency_ms=result.meta.latency_ms
             )
         )
+        if call.name == "lookup_banking_term" and result.status == "not_found":
+            if result.data.get("suggested_tool") == "get_aml_rule_detail":
+                plan.calls.extend(
+                    ToolCall("get_aml_rule_detail", {"rule_id": code})
+                    for code in (result.data.get("suggested_rule_ids") or [])
+                    if code in catalog.rule_ids
+                )
+            term_ids = result.data.get("suggested_term_ids") or []
+            plan.calls.extend(
+                ToolCall("lookup_banking_term", {"term": catalog.term_names[term_id]})
+                for term_id in term_ids
+                if term_id in catalog.term_names
+            )
         if result.status != "ok":
             continue
         if call.name == "get_aml_trends" and plan.rank_spike_day:
@@ -136,13 +159,14 @@ def converse(
                             "start_date": spike_day,
                             "end_date": spike_day,
                             "calendar_mode": calendar,
+                            **plan.ranking_filters,
                         },
                     )
                 )
         elif call.name == "get_top_flagged_rules":
             ranking = result.data.get("velocity_rules_ranking", [])
             code = ranking[0].get("rule_id") if ranking else None
-            if code in RULE_IDS:
+            if code in catalog.rule_ids:
                 active_rule = code
                 if plan.explain_top_rule:
                     plan.calls.append(
@@ -150,12 +174,24 @@ def converse(
                     )
         elif call.name == "get_aml_rule_detail":
             code = result.data.get("rule_id")
-            if code in RULE_IDS and code == call.arguments["rule_id"]:
+            if code in catalog.rule_ids and code == call.arguments["rule_id"]:
                 active_rule = code
 
     lines = evidence_lines(outputs)
     draft, table, citations = present(lines, calls, sources)
-    checked = output_guardrail(draft, outputs)
+    checked = output_guardrail(draft, outputs, natural=True)
+    if lines:
+        try:
+            generated = llm.structured(
+                prompt_id="copilot_summary/v1",
+                data={"evidence_lines": lines[:120]},
+                schema=CopilotSummary,
+            )
+            candidate = output_guardrail(generated.summary, outputs, natural=True)
+            if candidate["passed"]:
+                checked = candidate
+        except LLMUnavailable:
+            pass
     status: Literal["ok", "empty", "error"] = "ok" if checked["passed"] else "empty"
     if not checked["passed"] and (
         lines or any(call.status == "error" for call in calls)

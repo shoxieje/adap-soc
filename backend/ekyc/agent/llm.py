@@ -41,6 +41,8 @@ _PROMPT_INPUT_FIELDS = {
     "reviewer_explanation/v1": frozenset({"checks"}),
     "investigator_system/v1": frozenset({"template_note", "tool_results"}),
     "copilot_router/v1": frozenset({"category", "options"}),
+    "copilot_input_guardrail/v1": frozenset({"query", "regex_category"}),
+    "copilot_summary/v1": frozenset({"evidence_lines"}),
     "copilot_router/v2": frozenset({"category", "options"}),
 }
 

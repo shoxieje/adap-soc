@@ -10,31 +10,29 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ekyc.agent.copilot.guardrails import _normalize
 from ekyc.agent.llm import FunctionArguments, LLMClient, LLMUnavailable
-from ekyc.contracts.chatbot import CalendarMode, PaymentFormat, VelocityRule
+from ekyc.contracts.chatbot import (
+    TOP_K_BREAKDOWN_MAX,
+    TOP_K_RULES_MAX,
+    CalendarMode,
+    PaymentFormat,
+    VelocityRule,
+)
 
-RULE_IDS = (
-    *get_args(VelocityRule),
-    "T1",
-    "CHECK_ERROR",
-    "PSI_DRIFT_FLAG",
-    "AML_NETWORK_CLUSTER",
-    "SHORT_CYCLE",
-    "PASS_THROUGH_DAYS",
-    "SENT_TODAY_SHARE",
-    "CROSS_CURRENCY",
-    "PAYMENT_FORMAT",
+_LEGAL_REFERENCE = re.compile(
+    r"\b(?:dieu|article)\s+\d{1,3}[a-z]?\b|"
+    r"\b\d{1,3}/\d{4}/(?:tt[-–]nhnn|nd[-–]cp|qh\d{1,2})\b"
 )
-_TERMS = (
-    (r"smurfing|structuring|chia nho giao dich", "smurfing"),
-    (r"large value transaction|giao dich gia tri lon", "large_value_txn"),
-    (r"layering", "layering"),
-    (r"mule(?: account)?|tai khoan trung gian", "mule_account"),
-    (r"str|bao cao giao dich dang ngo", "str"),
-    (r"treeshap", "treeshap"),
-    (r"fx_v1", "fx_v1"),
-    (r"hitl|watch|lock|dismiss|d-008", "hitl_alert_actions"),
-    (r"psi|drift", "psi_drift"),
+_CHANNEL = re.compile(
+    r"\b(?:kenh(?: thanh toan)?|payment[_ ]channels?|payment[_ ]formats?)\b"
 )
+_CURRENCY = re.compile(r"\b(?:tien te|nguyen te|currenc(?:y|ies))\b")
+_REVIEW_STATUS = {
+    "open": r"open|dang mo|chua xu ly",
+    "in_review": r"in[_ ]review|dang tham dinh",
+    "decided": r"decided|da quyet dinh",
+}
+_TOP_K = re.compile(r"\btop\s+([0-9]+)\b(?![.,][0-9])")
+
 _DATES = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _RANK = re.compile(r"\b(?:nhieu nhat|noi bat nhat|top|most frequent|leading)\b")
 _TREND = re.compile(
@@ -57,6 +55,40 @@ _RULE_FOLLOWUP = re.compile(
 )
 
 
+@dataclass(frozen=True)
+class RoutingCatalog:
+    rule_ids: tuple[str, ...]
+    glossary_aliases: tuple[str, ...]
+    term_names: Mapping[str, str]
+    currencies: tuple[str, ...]
+
+
+def _mentioned(text: str, phrase: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(_normalize(phrase))}(?!\w)", text))
+
+
+def find_glossary_term(text: str, catalog: RoutingCatalog) -> str | None:
+    if reference := _LEGAL_REFERENCE.search(text):
+        return reference[0]
+    return next(
+        (alias for alias in catalog.glossary_aliases if _mentioned(text, alias)), None
+    )
+
+
+def _glossary_keyword(text: str, catalog: RoutingCatalog) -> str:
+    if term := find_glossary_term(text, catalog):
+        return term
+    keyword = re.sub(
+        r"^(?:hay )?(?:giai thich|dinh nghia|what is|what does|explain|define)\s+",
+        "",
+        text,
+    )
+    keyword = re.split(
+        r"\s+(?:la gi|co nghia gi|noi gi|mean|trong aml)\b", keyword, maxsplit=1
+    )[0]
+    return keyword.strip(" ?!.,:") or text
+
+
 class ConversationMemory(BaseModel):
     model_config = ConfigDict(extra="forbid")
     calendar_mode: CalendarMode = "business"
@@ -76,6 +108,7 @@ class ToolPlan:
     context: ConversationMemory
     rank_spike_day: bool
     explain_top_rule: bool
+    ranking_filters: dict[str, int]
 
 
 class SelectTool(FunctionArguments):
@@ -98,7 +131,11 @@ _TOOL_DESCRIPTIONS = {
 }
 
 
-def select_tool(llm: LLMClient, category: str, pending: list[ToolCall]) -> ToolCall:
+def select_tool(
+    llm: LLMClient, category: str, pending: list[ToolCall], catalog: RoutingCatalog
+) -> ToolCall:
+    if len(pending) == 1:
+        return pending.pop()
     try:
         choice = llm.structured(
             prompt_id="copilot_router/v2",
@@ -109,8 +146,11 @@ def select_tool(llm: LLMClient, category: str, pending: list[ToolCall]) -> ToolC
                         "name": call.name,
                         "description": _TOOL_DESCRIPTIONS[call.name],
                         "arguments": {}
-                        if call.name == "get_aml_rule_detail"
-                        and call.arguments["rule_id"] not in RULE_IDS
+                        if call.name == "lookup_banking_term"
+                        or (
+                            call.name == "get_aml_rule_detail"
+                            and call.arguments["rule_id"] not in catalog.rule_ids
+                        )
                         else call.arguments,
                     }
                     for call in pending
@@ -126,23 +166,41 @@ def select_tool(llm: LLMClient, category: str, pending: list[ToolCall]) -> ToolC
 
 
 def prepare_query(
-    query: str, last_days: Mapping[CalendarMode, date], memory: ConversationMemory
+    query: str,
+    last_days: Mapping[CalendarMode, date],
+    memory: ConversationMemory,
+    catalog: RoutingCatalog,
+    first_file_day: date | None = None,
 ) -> tuple[str, CalendarMode, list[date]]:
     text = _normalize(query)
     dates = []
     for value in _DATES.findall(text):
         dates.append(date.fromisoformat(value))
     calendar: CalendarMode = "business"
-    if re.search(r"\b(?:lich file|file calendar|file dates?)\b", text) or (
-        dates
-        and min(dates).year == last_days["file"].year
-        and last_days["file"].year != last_days["business"].year
-    ):
+    file_last = last_days["file"]
+    business_last = last_days["business"]
+    use_file = re.search(r"\b(?:lich file|file calendar|file dates?)\b", text)
+    use_business = re.search(
+        r"\b(?:lich nghiep vu|business calendar|business dates?)\b", text
+    )
+    if use_file:
         calendar = "file"
+    elif dates and not use_business:
+        first, last = min(dates), max(dates)
+        in_source_year = first.year == file_last.year != business_last.year
+        file_window_only = False
+        if first_file_day:
+            business_first = first_file_day + (business_last - file_last)
+            file_window_only = (
+                first_file_day <= first <= last <= file_last
+                and not business_first <= first <= last <= business_last
+            )
+        if in_source_year or file_window_only:
+            calendar = "file"
     if (
         _RULE_FOLLOWUP.fullmatch(text.rstrip("?.!"))
         and memory.rule_id is not None
-        and memory.rule_id in RULE_IDS
+        and memory.rule_id in catalog.rule_ids
     ):
         text = f"giai thich luat aml {memory.rule_id.lower()}"
         calendar = memory.calendar_mode
@@ -154,7 +212,12 @@ def prepare_query(
 
 
 def plan_tools(
-    text: str, category: str, calendar: CalendarMode, dates: list[date], last_day: date
+    text: str,
+    category: str,
+    calendar: CalendarMode,
+    dates: list[date],
+    last_day: date,
+    catalog: RoutingCatalog,
 ) -> ToolPlan:
     end = max(dates, default=last_day)
     start = min(dates, default=end)
@@ -172,9 +235,7 @@ def plan_tools(
         "start_date": start.isoformat(),
         "end_date": end.isoformat(),
     }
-    rule_ids = [code for code in RULE_IDS if re.search(rf"\b{code.lower()}\b", text)][
-        :2
-    ]
+    rule_ids = [code for code in catalog.rule_ids if _mentioned(text, code)][:2]
     explicit_rule = _EXPLICIT_RULE.search(text)
     if explicit_rule and explicit_rule[1].upper() not in rule_ids:
         rule_ids.append(explicit_rule[1].upper())
@@ -187,29 +248,78 @@ def plan_tools(
     rank_spike_day = (
         bool(_SPIKE.search(text)) and mentions_rule and explain and not rule_ids
     )
+    top_k = _TOP_K.search(text)
+    requested_top = int(top_k[1]) if top_k else 0
+    ranking_filters = (
+        {"top_k": min(requested_top, TOP_K_RULES_MAX)} if requested_top else {}
+    )
+    channel = bool(_CHANNEL.search(text))
+    currency_group = bool(_CURRENCY.search(text))
+    bitcoin_channel = bool(
+        re.search(
+            r"\b(?:kenh|via|through|(?:payment[_ ])?(?:channel|format)) bitcoin\b|"
+            r"\bbitcoin (?:channel|payment format)\b",
+            text,
+        )
+    )
+    bitcoin_currency = bool(
+        re.search(
+            r"\b(?:tien te|nguyen te|bang|in|currency) bitcoin\b|"
+            r"\bbitcoin (?:currency|la tien te)\b",
+            text,
+        )
+    )
     calls: list[ToolCall] = []
     if trend and (not ranking or _TREND.search(text) or rank_spike_day):
         arguments = {**params}
         if rule_ids and rule_ids[0] in get_args(VelocityRule):
             arguments.update(group_by="velocity_rule", rule_id=rule_ids[0])
-        elif re.search(r"\b(?:kenh|payment format)\b", text):
+        elif channel:
             arguments["group_by"] = "payment_format"
-        elif re.search(r"\b(?:tien te|currency)\b", text):
+        elif currency_group:
             arguments["group_by"] = "currency"
         calls.append(ToolCall("get_aml_trends", arguments))
     if ranking and not rank_spike_day:
-        calls.append(ToolCall("get_top_flagged_rules", params))
+        calls.append(ToolCall("get_top_flagged_rules", {**params, **ranking_filters}))
     if (
         category == "ALLOWED_DAILY_SUMMARY" and not trend and not ranking
     ) or _SUMMARY.search(text):
         summary = {**params}
         for payment in get_args(PaymentFormat):
-            if re.search(rf"\b{payment.lower()}\b", text):
+            if payment == "Bitcoin" and not bitcoin_channel:
+                continue
+            if _mentioned(text, payment):
                 summary["payment_format"] = payment
                 break
+        statuses = [
+            status
+            for status, pattern in _REVIEW_STATUS.items()
+            if re.search(rf"\b(?:{pattern})\b", text)
+        ]
+        currencies = [
+            currency
+            for currency in catalog.currencies
+            if _mentioned(text, currency)
+            and (currency != "Bitcoin" or bitcoin_currency)
+        ]
+        if len(statuses) == 1:
+            summary["review_status"] = statuses[0]
+        if len(currencies) == 1:
+            summary["currency"] = currencies[0]
         calls.append(ToolCall("get_aml_summary", summary))
     if category == "ALLOWED_CHANNEL_CURRENCY":
-        calls.append(ToolCall("get_channel_and_currency_breakdown", params))
+        breakdown: dict[str, Any] = {**params}
+        if channel or currency_group:
+            breakdown["breakdown_by"] = (
+                "both"
+                if channel and currency_group
+                else "payment_format"
+                if channel
+                else "currency"
+            )
+        if requested_top:
+            breakdown["top_k"] = min(requested_top, TOP_K_BREAKDOWN_MAX)
+        calls.append(ToolCall("get_channel_and_currency_breakdown", breakdown))
     if (
         category == "ALLOWED_DRIFT_NETWORK_MONITORING"
         and not ranking
@@ -220,13 +330,14 @@ def plan_tools(
         calls.extend(
             ToolCall("get_aml_rule_detail", {"rule_id": code}) for code in rule_ids
         )
-    if category == "ALLOWED_BANKING_AML_KNOWLEDGE" or explain:
-        term = next(
-            (key for pattern, key in _TERMS if re.search(rf"\b(?:{pattern})\b", text)),
-            None,
+    if (
+        category == "ALLOWED_BANKING_AML_KNOWLEDGE"
+        and not rule_detail
+        and not rank_spike_day
+    ):
+        calls.append(
+            ToolCall("lookup_banking_term", {"term": _glossary_keyword(text, catalog)})
         )
-        if term:
-            calls.append(ToolCall("lookup_banking_term", {"term": term}))
     if not calls:
         calls.append(ToolCall("list_aml_rules", {}))
     return ToolPlan(
@@ -235,5 +346,6 @@ def plan_tools(
             calendar_mode=calendar, start_date=start, end_date=end
         ),
         rank_spike_day=rank_spike_day,
+        ranking_filters=ranking_filters,
         explain_top_rule=(ranking and explain and not rule_ids) or rank_spike_day,
     )

@@ -1,7 +1,7 @@
 """Independently check the copilot's field citations against captured tool JSON."""
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
 from html import unescape
 from typing import Any
@@ -9,6 +9,11 @@ from typing import Any
 KNOWLEDGE_TOOLS = {"get_aml_rule_detail", "list_aml_rules", "lookup_banking_term"}
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d+)?)(?:[Ee][+-]?\d+)?")
 _STANDALONE_NUMBER = re.compile(r"(?<![\w.-])\d+(?:[.,]\d+)?(?![\w-]|\.\d)")
+_PROSE_TOKEN = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[+-]?(?:[0-9]{1,3}(?:[ ,][0-9]{3})+\.[0-9]+|"
+    r"[0-9]{1,3}(?:[ .][0-9]{3})+,[0-9]+|[0-9]{1,3}(?: [0-9]{3})+|"
+    r"[0-9]+(?:[.,][0-9]+)?)(?:[eE][+-]?[0-9]+)?(?: ?%)?"
+)
 _CITATION = re.compile(r"- `(\w+)\[(\d+)\]\.([\w.\[\]]+)`: (.+)")
 _TOKENS = re.compile(r"(\w+)|\[(\d+)\]")
 _ESCAPED = re.compile(r"\\([\\`*_{}\[\]()~|])")
@@ -44,6 +49,82 @@ def _matches(actual: Any, expected: Any, field: str) -> bool:
     return isinstance(expected, str) and candidate == " ".join(expected.split())
 
 
+def _leaves(value: Any, field: str = "") -> Iterator[tuple[str, Any]]:
+    if isinstance(value, Mapping):
+        for key, child in value.items():
+            yield from _leaves(child, key)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _leaves(child, field)
+    else:
+        yield field, value
+
+
+def _rows(value: Any) -> Iterator[Mapping[str, Any]]:
+    if isinstance(value, Mapping):
+        for child in value.values():
+            yield from _rows(child)
+    elif isinstance(value, list):
+        for row in value:
+            if isinstance(row, Mapping):
+                yield row
+
+
+def _plain(text: str) -> str:
+    return unescape(_ESCAPED.sub(r"\1", text.replace("**", "").replace("`", "")))
+
+
+def _prose_evidence(
+    answer: str, outputs: Sequence[Mapping[str, Any]]
+) -> tuple[int, list[str], set[str]]:
+    remaining = _plain(answer)
+    candidates: set[tuple[Decimal, bool]] = set()
+    literals, knowledge = set(), set()
+    for output in outputs:
+        name = output.get("tool_name")
+        result = output.get("result", {})
+        if result.get("status") != "ok":
+            continue
+        for field, value in _leaves(result.get("data", {})):
+            if _numeric(value):
+                candidates.add((Decimal(str(value)), "_pct" in field))
+            elif isinstance(value, str) and value.strip():
+                text = " ".join(value.split())
+                excerpts = [text, *re.split(r"(?<=[.!?])\s+", text)]
+                for excerpt in excerpts:
+                    excerpt = excerpt.rstrip(".!?")
+                    if any(char.isdecimal() for char in excerpt):
+                        literals.add(excerpt)
+                    if (
+                        name in _SEMANTIC
+                        and field in _SEMANTIC[name]
+                        and excerpt in remaining
+                    ):
+                        knowledge.add(name)
+            if field.endswith("_usd_estimate_fx_v1"):
+                literals.add("fx_v1")
+    for literal in sorted(literals, key=len, reverse=True):
+        remaining = re.sub(rf"(?<!\w){re.escape(literal)}(?!\w)", "", remaining)
+    tokens = _PROSE_TOKEN.findall(remaining.replace("\u00a0", " "))
+    errors = []
+    for token in tokens:
+        value = token.removesuffix("%").strip().replace(" ", "")
+        if "," in value and "." in value:
+            decimal_separator = "," if value.rindex(",") > value.rindex(".") else "."
+            grouping_separator = "." if decimal_separator == "," else ","
+            value = value.replace(grouping_separator, "").replace(
+                decimal_separator, "."
+            )
+        else:
+            value = value.replace(",", ".")
+        if (
+            not _numeric(value)
+            or (Decimal(value), token.endswith("%")) not in candidates
+        ):
+            errors.append(token)
+    return len(tokens), errors, knowledge
+
+
 def check_evidence(
     response: Mapping[str, Any], outputs: Sequence[Mapping[str, Any]]
 ) -> tuple[int, list[str], list[str], set[str]]:
@@ -56,7 +137,15 @@ def check_evidence(
     numeric_errors = []
     evidence_errors = []
     knowledge_seen = set()
-    for line in str(response.get("answer_markdown", "")).splitlines():
+    answer = str(response.get("answer_markdown", ""))
+    lines = answer.splitlines()
+    if lines and not any(_CITATION.fullmatch(line) for line in lines):
+        numeric_total, numeric_errors, knowledge_seen = _prose_evidence(answer, outputs)
+        lines = []
+        if not response.get("citations"):
+            evidence_errors.append("missing_source_citations")
+
+    for line in lines:
         match = _CITATION.fullmatch(line)
         if not match:
             evidence_errors.append("unattributed_answer_line")
@@ -91,10 +180,7 @@ def check_evidence(
         for output in outputs
         if output.get("tool_name") not in KNOWLEDGE_TOOLS
         and output.get("result", {}).get("status") == "ok"
-        for collection in output["result"]["data"].values()
-        if isinstance(collection, list)
-        for row in collection
-        if isinstance(row, Mapping)
+        for row in _rows(output["result"]["data"])
     ]
     for index, row in enumerate(table.get("rows", [])):
         numbers = sum(_numeric(str(value).removesuffix("%")) for value in row.values())

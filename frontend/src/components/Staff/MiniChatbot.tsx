@@ -620,7 +620,19 @@ function SourcesDisclosure({ citations }: { citations: ChatCitation[] }) {
                   </span>
                 </div>
                 <div className="truncate font-mono text-[10.5px] text-muted-foreground">
-                  {c.reference}
+                  {c.source_type === "banking_glossary" &&
+                  c.reference.startsWith("https://") ? (
+                    <a
+                      className="underline hover:text-foreground"
+                      href={c.reference}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {c.reference}
+                    </a>
+                  ) : (
+                    c.reference
+                  )}
                 </div>
               </div>
             </div>
