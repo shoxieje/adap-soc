@@ -1,18 +1,18 @@
-"""The chatbot's audit rows and feedback: chatbot_audit_logs (audit_log_schema)."""
+"""One row per answered copilot turn, and the reviewer's feedback on it: chat_turn."""
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "d7e8f9a0b112"
-down_revision = "c6d7e8f9a011"
+down_revision = "b4c5d6e7f809"
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
     op.create_table(
-        "chatbot_audit_logs",
+        "chat_turn",
         sa.Column("message_id", sa.String(64), primary_key=True),
         sa.Column("session_id", sa.String(64), nullable=False),
         sa.Column(
@@ -24,7 +24,6 @@ def upgrade() -> None:
         sa.Column(
             "role", sa.String(16), nullable=False, server_default=sa.text("'reviewer'")
         ),
-        sa.Column("query", sa.Text(), nullable=False),
         sa.Column("guardrail_allowed", sa.Boolean(), nullable=False),
         sa.Column("guardrail_category", sa.String(64), nullable=False),
         sa.Column("response_status", sa.String(16), nullable=False),
@@ -45,7 +44,7 @@ def upgrade() -> None:
         ),
         sa.Column("answer_markdown", sa.Text(), nullable=False),
         sa.Column("latency_ms", sa.Integer(), nullable=False),
-        sa.Column("trace_id", sa.String(32), nullable=True),
+        sa.Column("trace_id", sa.String(32), nullable=False),
         sa.Column(
             "pii_redacted", sa.Boolean(), nullable=False, server_default=sa.text("false")
         ),
@@ -58,23 +57,23 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("now()"),
         ),
-        sa.CheckConstraint("role = 'reviewer'", name="ck_chatbot_audit_logs_role"),
+        sa.CheckConstraint("role = 'reviewer'", name="ck_chat_turn_role"),
         sa.CheckConstraint(
             "response_status IN ('ok', 'empty', 'refused', 'error')",
-            name="ck_chatbot_audit_logs_response_status",
+            name="ck_chat_turn_response_status",
         ),
         sa.CheckConstraint(
             "feedback_rating IN ('up', 'down')",
-            name="ck_chatbot_audit_logs_feedback_rating",
+            name="ck_chat_turn_feedback_rating",
         ),
     )
     for column in ("session_id", "reviewer_id", "guardrail_category", "created_at"):
         op.create_index(
-            f"ix_chatbot_audit_logs_{column}", "chatbot_audit_logs", [column]
+            f"ix_chat_turn_{column}", "chat_turn", [column]
         )
 
 
 def downgrade() -> None:
     for column in ("session_id", "reviewer_id", "guardrail_category", "created_at"):
-        op.drop_index(f"ix_chatbot_audit_logs_{column}", table_name="chatbot_audit_logs")
-    op.drop_table("chatbot_audit_logs")
+        op.drop_index(f"ix_chat_turn_{column}", table_name="chat_turn")
+    op.drop_table("chat_turn")

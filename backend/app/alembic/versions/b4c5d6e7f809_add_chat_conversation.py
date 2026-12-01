@@ -19,6 +19,7 @@ def upgrade() -> None:
         ),
         sa.Column("session_id", sa.String(64), primary_key=True),
         sa.Column("context", JSONB, nullable=False),
+        sa.Column("turns", sa.Integer(), nullable=False, server_default=sa.text("0")),
     )
 
 

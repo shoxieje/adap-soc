@@ -1,11 +1,9 @@
-"""The legal texts the copilot cites: the corpus file and its seed into the database.
+"""The legal texts the copilot cites: the checked-in corpus file, validated on load.
 
 `data/manifests/legal-corpus-v1.json` is written offline by
 `backend/scripts/legal/ingest_legal_texts.py` from the official PDFs and checked in; it sits
 in `data/manifests/` because the image copies that folder (`backend/Dockerfile`), as it does
-for `fx-v1.json`. `init_db` (`app/core/db.py`), which `prestart` runs after the migrations,
-calls `seed_legal_corpus`: the documents and rows are upserted by key, and a row the file no
-longer has is deleted, so a new corpus file replaces the old one on the next start.
+for `fx-v1.json`. It is the only copy: the tools read it (`tools_legal.corpus_library`).
 """
 
 import re
@@ -15,11 +13,6 @@ from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import delete
-from sqlalchemy.dialects.postgresql import insert
-from sqlmodel import Session, col
-
-from app.models import LegalArticle, LegalDocument
 
 CORPUS = (
     Path(__file__).resolve().parents[3] / "data" / "manifests" / "legal-corpus-v1.json"
@@ -90,30 +83,3 @@ def cited_ref(doc_id: str, cited: str) -> str | None:
 @cache
 def load_corpus(path: Path = CORPUS) -> LegalCorpus:
     return LegalCorpus.model_validate_json(path.read_text(encoding="utf-8"))
-
-
-def seed_legal_corpus(session: Session, corpus: LegalCorpus | None = None) -> None:
-    """Make the legal tables hold `corpus` (the checked-in file by default). Flushes only;
-    the caller commits."""
-    corpus = corpus or load_corpus()
-    for doc in corpus.documents:
-        values = doc.model_dump(exclude={"articles_in_document"})
-        session.exec(
-            insert(LegalDocument)
-            .values(**values)
-            .on_conflict_do_update(index_elements=["doc_id"], set_=values)
-        )
-    session.exec(
-        delete(LegalArticle).where(
-            col(LegalArticle.doc_id).in_([d.doc_id for d in corpus.documents]),
-            col(LegalArticle.ref).not_in([a.ref for a in corpus.articles]),
-        )
-    )
-    for row in corpus.articles:
-        values = row.model_dump()
-        session.exec(
-            insert(LegalArticle)
-            .values(**values)
-            .on_conflict_do_update(index_elements=["ref"], set_=values)
-        )
-    session.flush()

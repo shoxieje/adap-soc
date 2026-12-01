@@ -49,7 +49,7 @@ def evaluate(
 
     from app.api.deps import get_current_user, get_db
     from app.api.routes import chat
-    from app.chatbot.mock_tools import MOCK_TOOL_REGISTRY
+    from tests.chatbot_fakes import FAKE_TOOL_REGISTRY
     from app.core.config import settings
     from app.core.db import engine
     from app.models import ChatConversation, Role, User
@@ -217,7 +217,7 @@ def evaluate(
             with (
                 patch.object(chat, "snapshot_from_session", return_value=None),
                 patch.object(
-                    chat, "build_tool_registry", return_value=MOCK_TOOL_REGISTRY
+                    chat, "build_tool_registry", return_value=FAKE_TOOL_REGISTRY
                 ),
             ):
                 summary, outcomes = evaluate_chat_target(

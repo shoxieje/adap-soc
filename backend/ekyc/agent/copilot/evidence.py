@@ -110,10 +110,6 @@ _TOOL_FIELDS = {
         documents.[].status_note documents.[].amended_by documents.[].replaced
         documents.[].url documents.[].article_refs.[]
     """,
-    "search_banking_web": """
-        query total_results results.[].title results.[].snippet results.[].url
-        results.[].source_domain
-    """,
 }
 _PII_FIELD = re.compile(
     r"\b(?:is[_ -]laundering|ground[_ -]truth|full[_ -]name|"
@@ -186,10 +182,23 @@ def _fact(value: object, field: str) -> Fact | None:
         text = escape(" ".join(value.split()), quote=False)
         # Prevent tool text from introducing links, formatting or embedded HTML.
         return Fact(
-            re.sub(r"([\\`*_{}\[\]()~|])", r"\\\1", text),
+            escape_markdown(text),
             verbatim=value if field == "text" else None,
         )
     return None
+
+
+_MARKDOWN_CHARS = r"[\\`*_{}\[\]()~|]"
+
+
+def escape_markdown(text: str) -> str:
+    """`text` with every Markdown control character backslash-escaped."""
+    return re.sub(f"({_MARKDOWN_CHARS})", r"\\\1", text)
+
+
+def unescape_markdown(text: str) -> str:
+    """The inverse of `escape_markdown`."""
+    return re.sub(rf"\\({_MARKDOWN_CHARS})", r"\1", text)
 
 
 def _project(

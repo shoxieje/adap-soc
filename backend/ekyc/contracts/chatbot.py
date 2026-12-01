@@ -1,16 +1,13 @@
-"""The AML Reviewer Copilot's tools: every tool's arguments, its `data`, and the
-`{status, data, meta}` answer around it.
-
-The JSON contract is `chatbot/tools_contract.json` on `origin/chatbot/phase1-contracts` at
-a0c7ec3. These models are that contract with the decisions the chatbot lead fixed on
-30/11/2026; `export_json_schemas()` gives their JSON Schema back, to regenerate the file.
+"""The reviewer copilot's tools: every tool's arguments, its `data`, and the
+`{status, data, meta}` answer around it. These models are the contract; nothing else
+describes a tool's shape.
 
 Only the standard library and pydantic are imported: both `app.chatbot` (the tools) and
 `ekyc.agent` (the copilot) read this module (import-linter `contracts-leaf`). So the fixed
 lists the code owns (the velocity rules, the payment formats, the case statuses) are written
 here and a unit test holds them equal to the code's.
 
-The decisions, on top of the JSON contract:
+The decisions the models encode:
 
 1. Review status is `open | in_review | decided`, the case lifecycle (`contracts/case.py`);
    an alert with no review case counts as `open` (`coalesce(c.status, 'open')`, the
@@ -37,8 +34,8 @@ The decisions, on top of the JSON contract:
 11. The network's money is the network screen's (`app.aml_network`): each alert's stored
     `transactions` (at most 50), added as floats, so it is approximate, unlike decision 5.
     A cluster's reasons carry their names from the rule catalog (`list_aml_rules`).
-12. The legal tools (2C) read `legal_document` / `legal_article`, the official texts word
-    for word. A row's `ref` is ours: `<doc_id>/D<article>[/K<clause>[/P<point>]]`. A
+12. The legal tools (2C) read the checked-in corpus (`data/manifests/legal-corpus-v1.json`),
+    the official texts word for word. A row's `ref` is ours: `<doc_id>/D<article>[/K<clause>[/P<point>]]`. A
     glossary `legal_refs` item names that `ref` in `article_ref` when the corpus has it.
 """
 
@@ -142,7 +139,7 @@ class DateRange(_Model):
 
 
 class ToolMeta(_Model):
-    """`response_wrapper_schema.meta` (`tools_contract.json:89-142`), plus the US Dollar
+    """A tool answer's `meta`, plus the US Dollar
     basis and the `fx_v1` table hash (decision 3)."""
 
     source: str = Field(min_length=1, description="Bảng PostgreSQL hoặc module đã đọc.")
@@ -161,7 +158,7 @@ class ToolMeta(_Model):
 
 
 class ToolResponse(_Model):
-    """`response_wrapper_schema` (`tools_contract.json:65-144`)."""
+    """Every tool's answer: `{status, data, meta}`."""
 
     status: Status
     data: dict[str, Any] = Field(default_factory=dict)
@@ -539,7 +536,7 @@ class ListRulesParams(_Model):
 
 
 class RuleSummary(_Model):
-    """One item of `list_aml_rules` (`tools_contract.json:1138-1174`)."""
+    """One item of `list_aml_rules`."""
 
     rule_id: str
     name_vi: str
@@ -562,7 +559,7 @@ class RuleDetailParams(_Model):
 
 
 class RuleDetail(_Model):
-    """The data of `get_aml_rule_detail` (`tools_contract.json:1214-1257`)."""
+    """The data of `get_aml_rule_detail`."""
 
     rule_id: str
     name_vi: str
@@ -599,8 +596,7 @@ class LegalRefOut(_Model):
 
 
 class GlossaryEntry(_Model):
-    """The data of `lookup_banking_term`: the contract's seven fields
-    (`tools_contract.json:1291-1328`) and `legal_refs`, which the schema lets a tool add."""
+    """The data of `lookup_banking_term`: the contract's seven fields and `legal_refs`."""
 
     term_id: str
     term_vi: str
@@ -694,31 +690,6 @@ class ListLegalData(_Model):
     documents: list[LegalDocumentOut]
 
 
-# ---- 2D params & data: search_banking_web ----------------------------------------------
-
-
-class WebSearchParams(_Model):
-    query: str = Field(
-        min_length=2,
-        max_length=200,
-        description="Câu hỏi hoặc từ khóa nghiệp vụ ngân hàng/AML cần tra cứu trên Internet.",
-    )
-    limit: int = Field(default=3, ge=1, le=5)
-
-
-class WebSearchHit(_Model):
-    title: str
-    snippet: str
-    url: str
-    source_domain: str
-
-
-class WebSearchData(_Model):
-    query: str
-    total_results: int = Field(ge=0)
-    results: list[WebSearchHit]
-
-
 # ---- every tool ------------------------------------------------------------------------
 
 TOOL_MODELS: Final[dict[str, tuple[type[BaseModel], type[BaseModel]]]] = {
@@ -733,13 +704,4 @@ TOOL_MODELS: Final[dict[str, tuple[type[BaseModel], type[BaseModel]]]] = {
     "get_legal_article": (LegalArticleParams, LegalArticleData),
     "search_legal_articles": (SearchLegalParams, SearchLegalData),
     "list_legal_documents": (ListLegalParams, ListLegalData),
-    "search_banking_web": (WebSearchParams, WebSearchData),
 }
-
-
-def export_json_schemas() -> dict[str, dict[str, Any]]:
-    """Each tool's `params` and `data` JSON Schema, to regenerate `tools_contract.json`."""
-    return {
-        name: {"params": params.model_json_schema(), "data": data.model_json_schema()}
-        for name, (params, data) in TOOL_MODELS.items()
-    }

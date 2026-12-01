@@ -1,9 +1,9 @@
-"""Module 2C: the legal texts the copilot cites, word for word, from the database.
+"""Module 2C: the legal texts the copilot cites, word for word, from the checked-in corpus.
 
-`get_legal_article`, `search_legal_articles` and `list_legal_documents` only read
-`legal_document` and `legal_article` (seeded from the official texts, `legal_corpus.py`). A
-tool reads the whole library once per call (some 120 rows) and a pure function answers, so
-the same call on the same rows gives the same answer.
+`get_legal_article`, `search_legal_articles` and `list_legal_documents` read
+`data/manifests/legal-corpus-v1.json` (`legal_corpus.py`), loaded once per process; the file
+is written offline from the official texts and never changes at runtime. A pure function
+answers, so the same call gives the same answer.
 
 **Get.** A `ref` gives its row word for word, its document and validity, and the refs of the
 clauses or points right under it. An unknown ref is `not_found` with `suggested_refs`: the
@@ -30,13 +30,10 @@ from datetime import date
 from functools import cache
 from typing import Any, Final, Literal, NamedTuple
 
-from sqlmodel import Session, select
-
 from app.chatbot import glossary_texts
 from app.chatbot._common import ToolInputError, elapsed_ms, refusal
 from app.chatbot.legal_corpus import cited_ref, load_corpus
 from app.chatbot.tools_knowledge import fold
-from app.models import LegalArticle, LegalDocument
 from ekyc.contracts.chatbot import (
     LEGAL_SEARCH_LIMIT_DEFAULT,
     LEGAL_SEARCH_LIMIT_MAX,
@@ -49,7 +46,7 @@ from ekyc.contracts.chatbot import (
     ToolResponse,
 )
 
-SOURCE: Final = "postgres:legal_document,legal_article"
+SOURCE: Final = "corpus:legal-corpus-v1"
 QUERY_MAX: Final = 200
 SUGGESTIONS: Final = 3
 POINT_ORDER: Final = "abcdđeghiklmnopqrstuvxy"
@@ -103,18 +100,9 @@ def _library(docs: Iterable[Doc], rows: Iterable[Row]) -> Library:
     return Library(ordered, tuple(sorted(rows, key=key)))
 
 
-def read_library(session: Session) -> Library:
-    docs = session.exec(select(LegalDocument)).all()
-    rows = session.exec(select(LegalArticle)).all()
-    return _library(
-        (Doc(**d.model_dump(include=set(Doc._fields))) for d in docs),
-        (Row(**r.model_dump(include=set(Row._fields))) for r in rows),
-    )
-
-
 @cache
 def corpus_library() -> Library:
-    """The library as the checked-in corpus has it: what the seed puts in the database."""
+    """The library as the checked-in corpus has it."""
     corpus = load_corpus()
     return _library(
         (Doc(**d.model_dump(include=set(Doc._fields))) for d in corpus.documents),
@@ -322,33 +310,24 @@ def documents(lib: Library) -> ToolResponse:
 # ---- the tools --------------------------------------------------------------------------
 
 
-def get_legal_article(session: Session, ref: object) -> dict[str, Any]:
+def get_legal_article(ref: object) -> dict[str, Any]:
     """One article, clause or point of a legal text, word for word (2C)."""
     started = time.perf_counter()
-    return (
-        article(read_library(session), ref).with_latency(elapsed_ms(started)).as_dict()
-    )
+    return article(corpus_library(), ref).with_latency(elapsed_ms(started)).as_dict()
 
 
 def search_legal_articles(
-    session: Session,
     query: object,
     doc_id: object = None,
     limit: object = LEGAL_SEARCH_LIMIT_DEFAULT,
 ) -> dict[str, Any]:
     """The articles, clauses or points matching `query` (2C)."""
     started = time.perf_counter()
-    try:  # what can be refused without the library is refused before reading it
-        _query(query)
-        _limit(limit)
-    except ToolInputError as bad:
-        answer = bad.response(SOURCE)
-    else:
-        answer = search(read_library(session), query, doc_id, limit)
+    answer = search(corpus_library(), query, doc_id, limit)
     return answer.with_latency(elapsed_ms(started)).as_dict()
 
 
-def list_legal_documents(session: Session) -> dict[str, Any]:
+def list_legal_documents() -> dict[str, Any]:
     """The legal texts the library holds (2C)."""
     started = time.perf_counter()
-    return documents(read_library(session)).with_latency(elapsed_ms(started)).as_dict()
+    return documents(corpus_library()).with_latency(elapsed_ms(started)).as_dict()

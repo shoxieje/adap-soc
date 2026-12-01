@@ -1,7 +1,6 @@
 from sqlmodel import Session, create_engine, select
 
 from app import crud
-from app.chatbot.legal_corpus import seed_legal_corpus
 from app.core.config import settings
 from app.models import Role, User, UserCreate
 
@@ -33,7 +32,3 @@ def init_db(session: Session) -> None:
             is_superuser=True,
         )
         user = crud.create_user(session=session, user_create=user_in)
-
-    # the legal texts the copilot cites (data/manifests/legal-corpus-v1.json)
-    seed_legal_corpus(session)
-    session.commit()

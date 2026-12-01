@@ -25,8 +25,9 @@ _LEGAL_REFERENCE = re.compile(
 _ARTICLE = re.compile(r"\b(?:dieu|article)\s+(\d{1,3}[a-z]?)\b")
 _CLAUSE = re.compile(r"\b(?:khoan|clause|paragraph)\s+(\d{1,3})\b")
 _POINT = re.compile(r"\b(?:điểm|diem|point)\s+([a-zđ])\b", re.IGNORECASE)
+# The corpus writes the point `đ` as `dd` (`CorpusArticle.ref`, `legal_corpus.py`).
 LEGAL_REF = re.compile(
-    r"[A-Z][A-Z0-9_]+/D[0-9]+[a-z]?(?:/K[0-9]+(?:/P[a-zđ])?)?", re.IGNORECASE
+    r"[A-Z][A-Z0-9_]+/D[0-9]+[a-z]?(?:/K[0-9]+(?:/P(?:dd|[a-z]))?)?", re.IGNORECASE
 )
 _LIST_LEGAL = re.compile(
     r"\b(?:van ban phap ly|van ban phap luat|legal documents?|legal texts?)\b"
@@ -172,7 +173,8 @@ def plan_legal_tool(
         elif point and len(previous_parts) >= 3 and not article:
             ref += f"/{previous_parts[2]}"
         if point and "/K" in ref:
-            ref += f"/P{point[1].lower()}"
+            letter = point[1].lower()
+            ref += f"/P{'dd' if letter == 'đ' else letter}"
         return ToolCall("get_legal_article", {"ref": ref})
     if search := _SEARCH_LEGAL.search(text):
         remainder = re.sub(
@@ -220,7 +222,6 @@ _TOOL_DESCRIPTIONS = {
     "get_legal_article": "Read the exact text of a legal article, clause or point from the corpus.",
     "search_legal_articles": "Search the checked-in legal corpus for a topic.",
     "list_legal_documents": "List the documents in the checked-in legal corpus.",
-    "search_banking_web": "Search public Internet sources for general banking or AML information not stored locally.",
 }
 
 
@@ -463,16 +464,9 @@ def plan_tools(
         and not listing
         and not rank_spike_day
     ):
-        if find_glossary_term(text, catalog) is not None or _EXPLAIN.search(text):
-            calls.append(
-                ToolCall(
-                    "lookup_banking_term", {"term": _glossary_keyword(text, catalog)}
-                )
-            )
-        else:
-            web_query = (original_query or text).strip()[:200]
-            if len(web_query) >= 2:
-                calls.append(ToolCall("search_banking_web", {"query": web_query}))
+        calls.append(
+            ToolCall("lookup_banking_term", {"term": _glossary_keyword(text, catalog)})
+        )
     if not calls:
         calls.append(ToolCall("list_aml_rules", {}))
     return ToolPlan(

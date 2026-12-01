@@ -1,13 +1,13 @@
-"""The legal tools (2C) on the checked-in corpus, as the database holds it after the seed:
-`get_legal_article`, `search_legal_articles`, `list_legal_documents`. No database."""
+"""The legal tools (2C) on the checked-in corpus: `get_legal_article`,
+`search_legal_articles`, `list_legal_documents`. No database."""
 
 from typing import Any, cast
 
 import pytest
-from sqlmodel import Session
 
 from app.chatbot import tools_legal as t
 from app.chatbot.legal_corpus import cited_ref, load_corpus
+from app.chatbot.tools_knowledge import glossary
 from ekyc.contracts.chatbot import (
     LEGAL_SEARCH_LIMIT_MAX,
     LegalArticleData,
@@ -186,32 +186,30 @@ def test_the_documents_are_listed_oldest_first_with_their_articles() -> None:
 # ---- the tools and the cited refs -------------------------------------------------------
 
 
-class _NoSession:
-    def __getattr__(self, name: str) -> Any:
-        raise AssertionError(f"session.{name} used")
-
-
-NO_DB = cast(Session, _NoSession())
-
-
-def test_a_tool_reads_the_library_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    reads: list[Any] = []
-
-    def read(_s: Session) -> t.Library:
-        reads.append(1)
-        return LIB
-
-    monkeypatch.setattr(t, "read_library", read)
-    out = t.get_legal_article(NO_DB, ref="LPCRT_2022/D28")
+def test_the_tools_read_the_corpus() -> None:
+    out = t.get_legal_article(ref="LPCRT_2022/D28")
     assert out["status"] == "ok" and out["meta"]["source"] == t.SOURCE
-    assert t.search_legal_articles(NO_DB, query="chia nhỏ")["status"] == "ok"
-    assert t.list_legal_documents(NO_DB)["status"] == "ok"
-    assert reads == [1, 1, 1]
+    assert t.search_legal_articles(query="chia nhỏ")["status"] == "ok"
+    assert t.list_legal_documents()["status"] == "ok"
 
 
-def test_a_bad_search_reads_nothing() -> None:
-    assert t.search_legal_articles(NO_DB, query="", limit=5)["status"] == "error"
-    assert t.search_legal_articles(NO_DB, query="x", limit=0)["status"] == "error"
+def test_a_bad_search_is_refused() -> None:
+    assert t.search_legal_articles(query="", limit=5)["status"] == "error"
+    assert t.search_legal_articles(query="x", limit=0)["status"] == "error"
+
+
+def test_every_glossary_article_ref_is_in_the_corpus() -> None:
+    for entry in glossary():
+        for ref in entry.legal_refs:
+            if ref.article_ref:
+                out = t.get_legal_article(ref=ref.article_ref)
+                assert out["status"] == "ok", (entry.term_id, ref.article_ref)
+
+
+def test_a_point_d_with_stroke_is_written_dd() -> None:
+    """The corpus spells the point `đ` as `dd`; the router asks for it that way."""
+    assert "TT27_2025/D9/K3/Pdd" in ROWS
+    assert t.get_legal_article(ref="TT27_2025/D9/K3/Pdd")["status"] == "ok"
 
 
 @pytest.mark.parametrize(

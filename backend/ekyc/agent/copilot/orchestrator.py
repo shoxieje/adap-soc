@@ -42,13 +42,14 @@ from ekyc.contracts.chatbot_api import (
 ToolRegistry = Mapping[str, Callable[..., dict[str, Any]]]
 _MAX_CALLS = 6
 _GREETING_ANSWER = (
-    "Xin chào! Tôi là **AML Reviewer Copilot**, trợ lý hỗ trợ thẩm định AML và tra cứu nghiệp vụ ngân hàng.\n\n"
+    "Xin chào! Tôi là **Trợ lý AML**, chỉ đọc dữ liệu và trả lời theo số liệu của hệ thống.\n\n"
     "Tôi có thể giúp anh/chị:\n"
-    "- **Thống kê & xu hướng cảnh báo AML:** tóm tắt cảnh báo theo ngày, biến động xu hướng, top quy chuẩn kích hoạt, phân bổ theo kênh thanh toán và tiền tệ.\n"
-    "- **Giám sát mô hình & mạng lưới:** kiểm tra trôi mô hình (PSI) và các cụm mạng lưới cảnh báo đang mở.\n"
-    "- **Quy chuẩn & pháp lý PCRT:** giải thích các luật tốc độ (`RAPID_FAN_OUT`, `PASS_THROUGH`, `BURST_OUT`...), quy trình thẩm định (D-008: Lock/Watch/Dismiss), tra cứu nguyên văn văn bản pháp luật PCRT và thuật ngữ AML.\n"
-    "- **Tra cứu kiến thức ngân hàng:** giải đáp các nghiệp vụ ngân hàng phổ biến (nạp/chuyển tiền, mở tài khoản, Napas/SWIFT/eKYC...) và tự động tra cứu nguồn Internet công khai khi kho nội bộ chưa có.\n\n"
-    'Anh/chị có thể thử hỏi: *"Liệt kê danh mục quy chuẩn AML"*, *"Smurfing là gì?"*, hoặc *"Cách nạp tiền và chuyển tiền liên ngân hàng"*.'
+    "- **Cảnh báo AML:** tóm tắt theo ngày, xu hướng, quy chuẩn kích hoạt nhiều nhất, phân bổ theo kênh và tiền tệ.\n"
+    "- **Mô hình và mạng lưới:** độ trôi mô hình (PSI) và các cụm cảnh báo đang mở.\n"
+    "- **Quy chuẩn và pháp lý:** giải thích quy chuẩn (`RAPID_FAN_OUT`, `PASS_THROUGH`, `BURST_OUT`...), "
+    "nguyên văn văn bản pháp luật PCRT và thuật ngữ AML.\n\n"
+    'Anh/chị có thể thử hỏi: *"Liệt kê danh mục quy chuẩn AML"*, *"Smurfing là gì?"*, '
+    'hoặc *"Điều 25 Luật PCRT quy định gì?"*.'
 )
 
 
@@ -207,32 +208,18 @@ def converse(
             )
         )
         if call.name == "lookup_banking_term" and result.status == "not_found":
-            queued_local = False
             if result.data.get("suggested_tool") == "get_aml_rule_detail":
-                suggested_rules = [
+                plan.calls.extend(
                     ToolCall("get_aml_rule_detail", {"rule_id": code})
                     for code in (result.data.get("suggested_rule_ids") or [])
                     if code in catalog.rule_ids
-                ]
-                plan.calls.extend(suggested_rules)
-                queued_local = queued_local or bool(suggested_rules)
+                )
             term_ids = result.data.get("suggested_term_ids") or []
-            suggested_terms = [
+            plan.calls.extend(
                 ToolCall("lookup_banking_term", {"term": catalog.term_names[term_id]})
                 for term_id in term_ids
                 if term_id in catalog.term_names
-            ]
-            plan.calls.extend(suggested_terms)
-            queued_local = queued_local or bool(suggested_terms)
-            web_query = request.query.strip()[:200]
-            if (
-                not queued_local
-                and "search_banking_web" in tools
-                and len(web_query) >= 2
-                and not any(prev.name == "search_banking_web" for prev in calls)
-                and not any(nxt.name == "search_banking_web" for nxt in plan.calls)
-            ):
-                plan.calls.append(ToolCall("search_banking_web", {"query": web_query}))
+            )
         if result.status == "not_found" and call.name in {
             "get_legal_article",
             "search_legal_articles",

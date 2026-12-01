@@ -1,18 +1,9 @@
-"""Executable mock implementations for AML Reviewer Copilot tools (Modules 2A & 2B).
+"""Offline fakes of the copilot's tools, for unit tests and the copilot eval.
 
-Conforms 100% to `backend/ekyc/contracts/chatbot.py` (Pydantic v2) and is verified directly
-inside `make check` by `backend/tests/unit/test_chatbot_contract.py`.
-
-Fixes incorporated from Person 1's codebase audit:
-- `review_case.status`: `open | in_review | decided` (replaced invalid `claimed`).
-- Unified `alert_rate_pct` = alert_count / total_transactions_monitored * 100 (matches
-  `drift_report.alert_rate`), plus `flagged_txn_rate_pct` = flagged_transaction_count / total * 100.
-- Consistent `meta` keys on every response (keys always present, `None` when N/A).
-- D-049 USD estimate clarity (`*_usd_estimate_fx_v1`, `meta.usd_basis="estimate"`, `meta.fx_sha256`).
-- Real `calendar_mode` (`business` shifted by `MOCK_OFFSET_DAYS` vs `file` `2022-09-07..10`).
-- No fabricated per-rule transaction count (`flagged_transaction_count=None` for `velocity_rule`).
-- `CHECK_ERROR` uses `role="system_flag"`; `PSI_DRIFT_FLAG` / `AML_NETWORK_CLUSTER` marked as catalog IDs.
-- Legal citations kept at general law level pending Person 1's verification with official text/link/date.
+Each returns a fixed replay (IBM AML days 2022-09-07..10, shown as business days 2026-11-26..29)
+through the same contract models as the real tools (`ekyc/contracts/chatbot.py`), so a test of
+the orchestrator or the guardrails needs no database. The legal tools read the checked-in
+corpus, as the real ones do.
 """
 
 from __future__ import annotations
@@ -2077,29 +2068,7 @@ def list_legal_documents() -> dict[str, Any]:
     return tools_legal.documents(tools_legal.corpus_library()).as_dict()
 
 
-def search_banking_web(query: str, limit: int = 3) -> dict[str, Any]:
-    """Mock 2D: deterministic offline banking web search response."""
-    clean = query.strip()
-    hits = [
-        {
-            "title": "Hướng dẫn nạp tiền và chuyển tiền ngân hàng tại Việt Nam",
-            "snippet": (
-                "Khách hàng có thể nạp tiền mặt tại quầy/CDM hoặc chuyển khoản liên ngân hàng "
-                "qua Napas 24/7, VietQR, Mobile Banking hoặc hệ thống thanh toán điện tử liên ngân hàng CITAD."
-            ),
-            "url": "https://vi.wikipedia.org/wiki/Ng%C3%A2n_h%C3%A0ng",
-            "source_domain": "vi.wikipedia.org",
-        }
-    ][: max(1, min(limit, 5))]
-    return _wrap(
-        "ok",
-        {"query": clean, "total_results": len(hits), "results": hits},
-        source="mock:web",
-        latency_ms=1,
-    )
-
-
-MOCK_TOOL_REGISTRY: dict[str, Callable[..., dict[str, Any]]] = {
+FAKE_TOOL_REGISTRY: dict[str, Callable[..., dict[str, Any]]] = {
     "get_aml_summary": get_aml_summary,
     "get_aml_trends": get_aml_trends,
     "get_top_flagged_rules": get_top_flagged_rules,
@@ -2111,29 +2080,4 @@ MOCK_TOOL_REGISTRY: dict[str, Callable[..., dict[str, Any]]] = {
     "get_legal_article": get_legal_article,
     "search_legal_articles": search_legal_articles,
     "list_legal_documents": list_legal_documents,
-    "search_banking_web": search_banking_web,
 }
-
-
-def dispatch_mock_tool(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Unified dispatcher for Person 2's Orchestrator to invoke any mocked 2A/2B tool."""
-    fn = MOCK_TOOL_REGISTRY.get(tool_name)
-    if fn is None:
-        return _wrap(
-            "not_found",
-            {
-                "requested_tool": tool_name,
-                "available_tools": list(MOCK_TOOL_REGISTRY.keys()),
-            },
-            source="mock_dispatcher",
-            latency_ms=1,
-        )
-    try:
-        return fn(**arguments)
-    except TypeError as exc:
-        return _wrap(
-            "error",
-            {"error": f"Sai tham số cho tool '{tool_name}': {exc}"},
-            source="mock_dispatcher",
-            latency_ms=1,
-        )

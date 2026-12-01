@@ -1,31 +1,39 @@
-"""Reviewer chat and idempotent feedback API."""
+"""Reviewer copilot chat and feedback.
 
-from collections.abc import Iterator
-from contextlib import contextmanager
-from datetime import date
+A chat turn runs in three steps (architecture system rule 3, as `app/onboarding.py` runs a
+check): read the conversation and the replay's days and end that read; run the turn, its LLM
+and tool calls holding no lock and no transaction (each tool opens its own short session);
+then record it through `once()` (D-039) in one short transaction: the conversation's next
+context, the turn row and the `copilot.chat` audit event. A retry of a finished call answers
+from its record (`replayed`) without running the turn again. A turn that another turn of the
+same conversation overtook saves nothing and answers 409 `CONVERSATION_BUSY`; the client sends
+it again under a new key.
+"""
+
+from datetime import UTC, date, datetime
 from functools import cache
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from psycopg.errors import LockNotAvailable
-from sqlalchemy.exc import OperationalError
 from sqlmodel import Session
 
 from app.api.deps import ReviewerUser, SessionDep
-from app.api.idempotency import IdempotencyKey, once, request_hash
+from app.api.idempotency import IdempotencyKey, once, replayed, request_hash
 from app.chatbot._common import snapshot_from_session
-from app.chatbot.audit import save_audit_log, save_feedback
-from app.chatbot.memory import locked_conversation
-from app.chatbot.mock_tools import MOCK_BUSINESS_DATES, MOCK_FILE_DATES
+from app.chatbot.memory import advance_conversation, read_conversation
 from app.chatbot.registry import build_tool_registry
-from app.chatbot.tools_knowledge import glossary, list_aml_rules
+from app.chatbot.tools_knowledge import get_aml_rule_detail, glossary, list_aml_rules
 from app.chatbot.tools_legal import corpus_library
+from app.chatbot.turns import save_feedback, save_turn
+from app.core.db import engine
 from app.llm import configured_llm
 from app.stores.audit import SqlAuditLog
+from app.traces import record_trace
 from ekyc.agent.copilot.router import LegalSource, RoutingCatalog
-from ekyc.contracts.chatbot import CalendarMode
+from ekyc.contracts.chatbot import CalendarMode, RuleDetail
 from ekyc.contracts.chatbot_api import (
+    AmlRules,
     ChatFeedbackRequest,
     ChatFeedbackResponse,
     ChatRequest,
@@ -33,6 +41,7 @@ from ekyc.contracts.chatbot_api import (
 )
 from ekyc.risk.aml.fx import load_fx
 from ekyc.service.copilot import run_chat
+from ekyc.trace import trace_scope
 
 router = APIRouter(tags=["copilot"])
 
@@ -79,6 +88,8 @@ def routing_catalog() -> RoutingCatalog:
 
 
 def _replay_dates(session: Session) -> tuple[dict[CalendarMode, date], date | None]:
+    """The current run's last played day in each calendar and its first file day. With no
+    run played yet, today in both: every date the reviewer may ask about has no data."""
     clock = snapshot_from_session(session)
     if clock is not None and clock.last_day is not None:
         return (
@@ -88,13 +99,8 @@ def _replay_dates(session: Session) -> tuple[dict[CalendarMode, date], date | No
             },
             next(iter(clock.replay_days), None),
         )
-    return (
-        {
-            "business": date.fromisoformat(MOCK_BUSINESS_DATES[-1]),
-            "file": date.fromisoformat(MOCK_FILE_DATES[-1]),
-        },
-        date.fromisoformat(MOCK_FILE_DATES[0]),
-    )
+    today = datetime.now(UTC).date()
+    return {"business": today, "file": today}, None
 
 
 def record_chat(session: Session, owner_id: UUID, reply: ChatResponse) -> None:
@@ -110,16 +116,12 @@ def record_chat(session: Session, owner_id: UUID, reply: ChatResponse) -> None:
     )
 
 
-@contextmanager
-def _idempotency_lock() -> Iterator[None]:
-    try:
-        yield
-    except OperationalError as exc:
-        if isinstance(exc.orig, LockNotAvailable):
-            raise HTTPException(
-                status_code=409, detail={"code": "IDEMPOTENCY_IN_PROGRESS"}
-            ) from exc
-        raise
+class _Overtaken(Exception):
+    """Another turn of the same conversation saved after this one read it."""
+
+
+def _open_session() -> Session:
+    return Session(engine)
 
 
 @router.post("/chat")
@@ -127,26 +129,43 @@ def chat(
     session: SessionDep, reviewer: ReviewerUser, body: ChatRequest, key: IdempotencyKey
 ) -> ChatResponse:
     owner_id = reviewer.id
+    scope, request = "copilot.chat", request_hash(body.session_id, body.query)
+    stored = replayed(session, owner_id=owner_id, scope=scope, key=key, request=request)
+    if stored is not None:
+        return cast(ChatResponse, stored)
+
+    context, read_turns = read_conversation(session, owner_id, body.session_id)
+    last_days, first_file_day = _replay_dates(session)
+    session.rollback()  # end the read: the turn below holds no transaction
+    with (
+        trace_scope() as trace_id,
+        record_trace("copilot.chat", user_id=owner_id) as trace,
+        configured_llm() as llm,
+    ):
+        reply, next_context, audit = run_chat(
+            body,
+            llm=llm,
+            tools=build_tool_registry(_open_session),
+            last_days=last_days,
+            first_file_day=first_file_day,
+            context=context,
+            catalog=routing_catalog(),
+        )
+        trace.note(outcome=reply.status)
 
     def work() -> ChatResponse:
-        conversation = locked_conversation(session, owner_id, body.session_id)
-        last_days, first_file_day = _replay_dates(session)
-        tools = build_tool_registry(session)
-        with configured_llm() as llm:
-            reply, conversation.context, audit = run_chat(
-                body,
-                llm=llm,
-                tools=tools,
-                last_days=last_days,
-                first_file_day=first_file_day,
-                context=conversation.context,
-                catalog=routing_catalog(),
-            )
-        save_audit_log(
+        if not advance_conversation(
+            session,
+            owner_id,
+            body.session_id,
+            read_turns=read_turns,
+            context=next_context,
+        ):
+            raise _Overtaken
+        save_turn(
             session,
             message_id=reply.message_id,
             session_id=body.session_id,
-            query=body.query,
             guardrail_allowed=audit.guardrail_allowed,
             guardrail_category=audit.guardrail_category,
             response_status=reply.status,
@@ -156,22 +175,25 @@ def chat(
             answer_markdown=reply.answer_markdown,
             latency_ms=reply.latency_ms,
             reviewer_id=owner_id,
+            trace_id=trace_id,
         )
         record_chat(session, owner_id, reply)
         return reply
 
-    with _idempotency_lock():
-        return cast(
-            ChatResponse,
-            once(
-                session,
-                owner_id=owner_id,
-                scope="copilot.chat",
-                key=key,
-                request=request_hash(body.session_id, body.query),
-                work=work,
-            ),
+    try:
+        answer: Any = once(
+            session,
+            owner_id=owner_id,
+            scope=scope,
+            key=key,
+            request=request,
+            work=work,
         )
+    except _Overtaken as exc:
+        raise HTTPException(
+            status_code=409, detail={"code": "CONVERSATION_BUSY"}
+        ) from exc
+    return cast(ChatResponse, answer)
 
 
 @router.post("/feedback")
@@ -200,10 +222,6 @@ def feedback(
             raise HTTPException(
                 status_code=404, detail={"code": "CHAT_MESSAGE_NOT_FOUND"}
             )
-        if outcome == "forbidden":
-            raise HTTPException(
-                status_code=403, detail={"code": "CHAT_MESSAGE_FORBIDDEN"}
-            )
         SqlAuditLog(session).append(
             actor=f"user:{reviewer.id}",
             event_type="copilot.feedback",
@@ -216,15 +234,25 @@ def feedback(
         )
         return ChatFeedbackResponse(saved=True, message_id=message_id)
 
-    with _idempotency_lock():
-        return cast(
-            ChatFeedbackResponse,
-            once(
-                session,
-                owner_id=reviewer.id,
-                scope="copilot.feedback",
-                key=key,
-                request=request_hash(body.model_dump_json()),
-                work=work,
-            ),
-        )
+    return cast(
+        ChatFeedbackResponse,
+        once(
+            session,
+            owner_id=reviewer.id,
+            scope="copilot.feedback",
+            key=key,
+            request=request_hash(body.model_dump_json()),
+            work=work,
+        ),
+    )
+
+
+@router.get("/aml-rules")
+def aml_rules(_: ReviewerUser) -> AmlRules:
+    """Every rule code as the copilot explains it; a rule citation links to its section."""
+    return AmlRules(
+        rules=[
+            RuleDetail.model_validate(get_aml_rule_detail(row["rule_id"])["data"])
+            for row in list_aml_rules()["data"]["rules"]
+        ]
+    )

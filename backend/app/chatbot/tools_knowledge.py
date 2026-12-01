@@ -1,8 +1,7 @@
 """Module 2B (no RAG): the AML rule catalog and the banking glossary the chatbot reads.
 
 The tools are the contract's `list_aml_rules`, `get_aml_rule_detail` and
-`lookup_banking_term` (`chatbot/tools_contract.json:1085-1329` on
-`origin/chatbot/phase1-contracts` at a0c7ec3). The glossary's words are all in
+`lookup_banking_term` (`ekyc/contracts/chatbot.py`). The glossary's words are all in
 `glossary_texts`; see `lookup_banking_term` for how they fill the contract's fields.
 Pure: no database, no file but `ekyc/models.yaml` (read once, through `load_c1`).
 
@@ -332,8 +331,7 @@ def fold(text: str) -> str:
 
 
 def _article_ref(doc: str, article: str) -> str | None:
-    """The legal corpus's ref of the cited article or clause, when the corpus has it (the
-    database holds the corpus: `legal_corpus.seed_legal_corpus`)."""
+    """The legal corpus's ref of the cited article or clause, when the corpus has it."""
     corpus = load_corpus()
     ids = {d.doc_number: d.doc_id for d in corpus.documents}
     doc_id = ids.get(glossary_texts.LEGAL_REFS[doc]["doc_number"])

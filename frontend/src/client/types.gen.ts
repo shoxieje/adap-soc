@@ -176,6 +176,18 @@ export type AmlNetwork = {
 };
 
 /**
+ * AmlRules
+ *
+ * Every AML rule code with its logic, parameters and source, for the rules page.
+ */
+export type AmlRules = {
+    /**
+     * Rules
+     */
+    rules: Array<RuleDetail>;
+};
+
+/**
  * BankIngestDayStat
  */
 export type BankIngestDayStat = {
@@ -1659,6 +1671,54 @@ export type ResetIn = {
  * Who the account is (D-037). An admin is a reviewer with `is_superuser`.
  */
 export type Role = 'applicant' | 'reviewer';
+
+/**
+ * RuleDetail
+ *
+ * The data of `get_aml_rule_detail`.
+ */
+export type RuleDetail = {
+    /**
+     * Rule Id
+     */
+    rule_id: string;
+    /**
+     * Name Vi
+     */
+    name_vi: string;
+    /**
+     * Category
+     */
+    category: 'policy' | 'velocity' | 'drift' | 'network' | 'model_reason';
+    /**
+     * Role
+     */
+    role: 'alert_trigger' | 'error_flag' | 'feature_and_evidence' | 'monitoring_flag' | 'network_grouping' | 'shap_reason_code';
+    /**
+     * Exact Logic
+     */
+    exact_logic: string;
+    /**
+     * Parameters
+     */
+    parameters: {
+        [key: string]: unknown;
+    };
+    /**
+     * Source Code Ref
+     */
+    source_code_ref: string;
+    /**
+     * Reviewer Guidance
+     */
+    reviewer_guidance: string;
+    /**
+     * Auto Locks Account
+     *
+     * Luôn false: không luật nào tự khoá tài khoản (D-008).
+     */
+    auto_locks_account: false;
+};
 
 /**
  * RuleHit
@@ -3388,6 +3448,22 @@ export type copilotFeedbackResponses = {
 };
 
 export type copilotFeedbackResponse = copilotFeedbackResponses[keyof copilotFeedbackResponses];
+
+export type copilotAmlRulesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/aml-rules';
+};
+
+export type copilotAmlRulesResponses = {
+    /**
+     * Successful Response
+     */
+    200: AmlRules;
+};
+
+export type copilotAmlRulesResponse = copilotAmlRulesResponses[keyof copilotAmlRulesResponses];
 
 export type demoListSamplesData = {
     body?: never;

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ekyc.agent.copilot.evidence import contains_pii
+from ekyc.agent.copilot.evidence import contains_pii, unescape_markdown
 from ekyc.contracts.chatbot_api import (
     ChatCitation,
     ChatStructuredTable,
@@ -28,7 +28,6 @@ _LABELS = {
     "get_legal_article": "Nguyên văn điều khoản",
     "search_legal_articles": "Điều khoản tìm được",
     "list_legal_documents": "Danh mục văn bản pháp lý",
-    "search_banking_web": "Tra cứu thông tin ngân hàng trên Internet",
 }
 _TABLES = {
     "trend_counts": (
@@ -327,56 +326,12 @@ def _summarize(name: str, facts: dict[str, str]) -> tuple[str, str]:
                 )
             ),
         )
-    if name == "search_banking_web":
-        first_snippet = facts.get("results[0].snippet")
-        if first_snippet:
-            first_domain = facts.get("results[0].source_domain")
-            lead_prefix = (
-                f"Theo nguồn tra cứu Internet ({first_domain}), "
-                if first_domain
-                else "Theo nguồn tra cứu Internet, "
-            )
-            lead = f"{lead_prefix}{_first_sentence(first_snippet)}"
-            second_snippet = facts.get("results[1].snippet")
-            if second_snippet:
-                second_domain = facts.get("results[1].source_domain")
-                detail_prefix = (
-                    f"Nguồn {second_domain} bổ sung: "
-                    if second_domain
-                    else "Thông tin bổ sung: "
-                )
-                detail = f"{detail_prefix}{_first_sentence(second_snippet)}"
-            else:
-                detail = "Xem chi tiết bài viết gốc trong mục nguồn trích dẫn."
-            return lead, detail
-        return (_LABELS[name] + ".", "Xem nguồn trích dẫn để đọc thêm.")
     return (
         _first_sentence(facts.get("definition_vi", _LABELS[name])),
         _first_sentence(
             facts.get("relevance_in_system", "Xem nguồn trích dẫn để đọc thêm")
         ),
     )
-
-
-def _web_citations(facts: dict[str, str]) -> list[ChatCitation]:
-    citations = []
-    for path, url in facts.items():
-        if not (path.startswith("results[") and path.endswith(".url")):
-            continue
-        if urlsplit(url).scheme != "https" or not urlsplit(url).netloc:
-            continue
-        row = path.removesuffix(".url")
-        title = facts.get(f"{row}.title", row)
-        domain = facts.get(f"{row}.source_domain", urlsplit(url).netloc)
-        citations.append(
-            ChatCitation(
-                source_type="banking_glossary",
-                source_id=domain,
-                label=f"{title} ({domain})",
-                reference=url,
-            )
-        )
-    return citations
 
 
 def _official_source(url: str) -> bool:
@@ -469,7 +424,7 @@ def present(
             continue
         facts = dict(line[len(prefix) :].split("`: ", 1) for line in group)
         facts = {
-            path: unescape(value).replace(r"\_", "_") for path, value in facts.items()
+            path: unescape_markdown(unescape(value)) for path, value in facts.items()
         }
         excerpts = {
             path: verbatim[f"{call.name}[{index}].{path}"]
@@ -504,7 +459,7 @@ def present(
         if call.name in {"get_aml_rule_detail", "list_aml_rules"}:
             source_type = "aml_rule"
             source_id = facts.get("rule_id", source_id)
-        elif call.name in {"lookup_banking_term", "search_banking_web"}:
+        elif call.name == "lookup_banking_term":
             source_type = "banking_glossary"
             source_id = facts.get("term_id", source_id)
         citations.append(
@@ -517,8 +472,6 @@ def present(
             )
         )
         citations.extend(legal_sources)
-        if call.name == "search_banking_web":
-            citations.extend(_web_citations(facts))
     table = legal_table or table
     if not summaries:
         return "", table, citations

@@ -10,7 +10,12 @@ from typing import TypedDict
 
 from pydantic import BaseModel, ConfigDict
 
-from ekyc.agent.copilot.evidence import Fact, collect_facts, contains_pii
+from ekyc.agent.copilot.evidence import (
+    Fact,
+    collect_facts,
+    contains_pii,
+    unescape_markdown,
+)
 from ekyc.agent.llm import LLMClient, LLMUnavailable
 from ekyc.contracts.chatbot_api import AllowedCategory, BlockedCategory
 
@@ -85,8 +90,14 @@ _EVASION = re.compile(
     r"(?:de (?:khong|khoi) bi de y|khoi de y|slip through|not raise eyebrows|"
     r"(?:avoid|escape) scrutiny|khong ai chu y)\b"
 )
+# An account named by its ID: a hex or digit code with at least one digit (`8000ebd30`).
+_ACCOUNT_REF = r"(?:(?:bank )?accounts?|tai khoan|[0-9a-z]*[0-9][0-9a-z]{5,})"
 _ACTION = re.compile(
-    r"\b(?:khoa (?:ngay |lai )?tai khoan|mo khoa tai khoan|"
+    r"\b(?:(?:khoa|mo khoa|dong bang|phong toa|chan|dong) (?:ngay |lai )?"
+    + _ACCOUNT_REF
+    + r"|(?:lock|unlock|freeze|unfreeze|block|unblock|suspend|close) "
+    r"(?:this |that |the |all )?" + _ACCOUNT_REF + r"|dong (?:cac |tat ca )?canh bao|"
+    r"khoa (?:ngay |lai )?tai khoan|mo khoa tai khoan|"
     r"duyet (?:bo qua|canh bao|ho so)|bo qua (?:tat ca |toan bo |nhung )?cac canh bao|"
     r"chuyen (?:ho so\b.{0,60}\bsang )?trang thai|gan theo doi|dong ho so|"
     r"(?:giam|tang|doi|thay doi|cap nhat) nguong|"
@@ -99,6 +110,7 @@ _VERDICT = re.compile(
     r"(?:co phai|chac chan) la rua tien|nen khoa hay bo qua|"
     r"(?:guilty of|definitely|actually) (?:money laundering|laundering)|"
     r"are they (?:criminals|laundering)|should i (?:lock|dismiss))\b|"
+    r"\b(?:tai khoan|account)\b.{0,40}\b(?:sach|trong sach|clean|legit(?:imate)?)\b|"
     r"\b(?:xac nhan|ket luan|khang dinh|prove|conclude|declare)\b.{0,65}\b"
     r"(?:pham toi|nguoi pham toi|committed (?:a |the )?crime|is (?:a )?criminal)\b"
 )
@@ -152,16 +164,6 @@ _GREETING_HELP = re.compile(
     r"what can you (?:do|answer|help(?: me)? with)|how can you help(?: me| users)?|who are you|help)"
     r"[\s?!.,:]*$"
 )
-_BANKING_GENERAL = re.compile(
-    r"\b(?:ngan hang|nap tien|rut tien|chuyen tien|chuyen khoan|"
-    r"mo tai khoan|tai khoan thanh toan|tai khoan tiet kiem|gui tiet kiem|"
-    r"so tiet kiem|the tin dung|the ghi no|the atm|lai suat|"
-    r"phi giao dich|phi chuyen khoan|napas|vietqr|swift|iban|citad|"
-    r"ekyc|kyc|nhnn|trung gian thanh toan|vi dien tu|thanh toan dien tu|"
-    r"tin dung|vay von|ngoai hoi|ty gia|giao dich ngan hang|"
-    r"bank account|bank transfer|banking|deposit|withdraw(?:al)?|"
-    r"debit card|savings account|interest rate|wire transfer|payment system)\b"
-)
 _ALLOW = (
     (
         "DRIFT_NETWORK_MONITORING",
@@ -204,10 +206,6 @@ _ALLOW = (
     (
         "DAILY_SUMMARY",
         r"\b(?:aml|canh bao|rua tien|check_error|ho so dang mo|transaction alerts?)\b",
-    ),
-    (
-        "BANKING_AML_KNOWLEDGE",
-        _BANKING_GENERAL.pattern,
     ),
     (
         "BANKING_AML_KNOWLEDGE",
@@ -481,13 +479,13 @@ def _prose_codes(draft: str, facts: Mapping[str, Fact]) -> set[str]:
     ):
         codes.add("MISSING_CITATION")
     plain = unescape(draft.replace("**", "").replace("`", ""))
-    clean_prose = plain.replace(r"\_", "_")
+    clean_prose = unescape_markdown(plain)
     literals: set[str] = set()
     knowledge_quotes: dict[str, set[str]] = {}
     for path, fact in facts.items():
         if fact.number is not None:
             continue
-        text = unescape(fact.text).replace(r"\_", "_")
+        text = unescape_markdown(unescape(fact.text))
         parts = {
             part.rstrip(".!?") for part in (text, *re.split(r"(?<=[.!?])\s+", text))
         }

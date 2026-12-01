@@ -1,18 +1,21 @@
-"""The chatbot's audit: one row a copilot turn (`chatbot_audit_logs`) and the reviewer's
-feedback on it. The data layer only; the routes are the chatbot lead's.
+"""The copilot's turn record (`chat_turn`) and the reviewer's feedback on it. The data layer
+only; the routes are `app/api/routes/chat.py`.
 
-Both writes add and flush, never commit: the route wraps them in `once()`
+Two records, two jobs. `chat_turn` is the reviewer-facing record a rating attaches to: the
+guardrail's verdict, the tools called, the answer, the latency and the trace. The audit is
+the hash-chained `audit_event` (`SqlAuditLog`), where the route appends `copilot.chat` and
+`copilot.feedback`; nothing here writes it.
+
+The reviewer's question is not stored (D-055). The answer and the feedback comment go through
+`ekyc.agent.copilot.evidence.contains_pii`; a text it flags is stored as `REDACTED` and
+`pii_redacted` is set.
+
+Both writes add and flush, never commit: the route runs them inside `once()`
 (`app/api/idempotency.py`, D-039), which commits with the rest of the request.
 
-Personal data: the query, the answer and the feedback comment go through
-`ekyc.agent.copilot.evidence.contains_pii`, the copilot's own detector (e-mail, phone, ID or
-account numbers, name or address fields). A text it flags is stored as `REDACTED`, never as
-written, and `pii_redacted` is set. How long the rows are kept, and whether a turn also goes
-into the hash-chained `audit_event`, is the Lead's to decide.
-
-`save_feedback` answers `"saved"`, `"not_found"` (no such message) or `"forbidden"` (another
-reviewer's message, or one whose reviewer was deleted), for the route to turn into 200, 404
-or 403. A rating other than `up` or `down` is a `ValueError`.
+`save_feedback` answers `"saved"` or `"not_found"` (no such message, or one that is not this
+reviewer's: another reviewer's turn is not found, so its existence is not confirmed). A rating
+other than `up` or `down` is a `ValueError`.
 """
 
 import uuid
@@ -21,12 +24,12 @@ from typing import Any, Final, Literal
 
 from sqlmodel import Session
 
-from app.models import ChatbotAuditLog
+from app.models import ChatTurn
 from ekyc.agent.copilot.evidence import contains_pii
 
 REDACTED: Final = "[đã ẩn: phát hiện thông tin cá nhân]"
 RATINGS: Final = ("up", "down")
-FeedbackOutcome = Literal["saved", "not_found", "forbidden"]
+FeedbackOutcome = Literal["saved", "not_found"]
 
 
 def _redact(text: str) -> tuple[str, bool]:
@@ -34,12 +37,11 @@ def _redact(text: str) -> tuple[str, bool]:
     return (REDACTED, True) if contains_pii(text) else (text, False)
 
 
-def save_audit_log(
+def save_turn(
     session: Session,
     *,
     message_id: str,
     session_id: str,
-    query: str,
     guardrail_allowed: bool,
     guardrail_category: str,
     response_status: str,
@@ -49,18 +51,14 @@ def save_audit_log(
     answer_markdown: str,
     latency_ms: int,
     reviewer_id: uuid.UUID,
-    trace_id: str | None = None,
-) -> ChatbotAuditLog:
-    """Add the turn's audit row and flush it; the caller commits."""
-    if not isinstance(reviewer_id, uuid.UUID):
-        raise TypeError("reviewer_id must be the reviewer's UUID")
-    stored_query, query_hidden = _redact(query)
+    trace_id: str,
+) -> ChatTurn:
+    """Add the turn's row and flush it; the caller commits."""
     stored_answer, answer_hidden = _redact(answer_markdown)
-    row = ChatbotAuditLog(
+    row = ChatTurn(
         message_id=message_id,
         session_id=session_id,
         reviewer_id=reviewer_id,
-        query=stored_query,
         guardrail_allowed=guardrail_allowed,
         guardrail_category=guardrail_category,
         response_status=response_status,
@@ -70,7 +68,7 @@ def save_audit_log(
         answer_markdown=stored_answer,
         latency_ms=latency_ms,
         trace_id=trace_id,
-        pii_redacted=query_hidden or answer_hidden,
+        pii_redacted=answer_hidden,
     )
     session.add(row)
     session.flush()
@@ -87,11 +85,9 @@ def save_feedback(
     """Set the reviewer's rating and comment on their own turn; flush, never commit."""
     if rating not in RATINGS:
         raise ValueError(f"rating must be one of {RATINGS}: {rating!r}")
-    row = session.get(ChatbotAuditLog, message_id)
-    if row is None:
+    row = session.get(ChatTurn, message_id)
+    if row is None or row.reviewer_id != reviewer_id:
         return "not_found"
-    if row.reviewer_id != reviewer_id:
-        return "forbidden"
     hidden = False
     if comment is not None:
         comment, hidden = _redact(comment)

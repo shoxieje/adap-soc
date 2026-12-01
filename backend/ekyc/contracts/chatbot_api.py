@@ -1,11 +1,10 @@
-"""AML Reviewer Copilot guardrail and Chat API contracts (Pydantic v2, leaf package).
+"""The reviewer copilot's guardrail and HTTP API contracts (Pydantic v2, leaf package).
 
-Split from `ekyc.contracts.chatbot` (owned by M3 / Person 1 for the 8 tool contracts):
-- `ekyc.contracts.chatbot` owns `ToolResponse`, `ToolMeta`, `RefusalData`, and all 8 tool
-  params/data models (`TOOL_MODELS`, `export_json_schemas()`).
-- `ekyc.contracts.chatbot_api` owns guardrail I/O (`InputGuardrailIn`, `InputGuardrailOut`,
-  `OutputGuardrailOut`) and HTTP API models (`ChatRequest`, `ChatResponse`,
-  `ChatFeedbackRequest`, `ChatFeedbackResponse`), plus `validate_tool_output()`.
+- `ekyc.contracts.chatbot` holds the tools: `ToolResponse`, `ToolMeta`, `RefusalData` and
+  every tool's params and data models (`TOOL_MODELS`).
+- `ekyc.contracts.chatbot_api` holds the guardrails' input and output (`InputGuardrailIn`,
+  `InputGuardrailOut`, `OutputGuardrailOut`), the HTTP models (`ChatRequest`, `ChatResponse`,
+  `ChatFeedbackRequest`, `ChatFeedbackResponse`, `AmlRules`) and `validate_tool_output()`.
 
 Both live in `ekyc.contracts` (a leaf package under `import-linter` contract `contracts-leaf`)
 so `app.api.routes.chat`, `ekyc.service.copilot`, and `ekyc.agent.copilot` share them without
@@ -21,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ekyc.contracts.chatbot import (
     TOOL_MODELS,
     RefusalData,
+    RuleDetail,
     Status,
     ToolResponse,
 )
@@ -179,13 +179,19 @@ class ChatFeedbackResponse(_Frozen):
     message_id: str = Field(min_length=1)
 
 
+class AmlRules(_Frozen):
+    """Every AML rule code with its logic, parameters and source, for the rules page."""
+
+    rules: list[RuleDetail]
+
+
 def validate_tool_output(
     tool_name: str,
     payload: dict[str, Any],
     *,
     expected_status: Status | None = None,
 ) -> ToolResponse:
-    """Validate any 2A/2B tool output against `ekyc.contracts.chatbot.TOOL_MODELS`."""
+    """Validate any tool output against `ekyc.contracts.chatbot.TOOL_MODELS`."""
     if tool_name not in TOOL_MODELS:
         raise ValueError(f"Unknown chatbot tool: {tool_name}")
     _, data_model = TOOL_MODELS[tool_name]
