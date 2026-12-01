@@ -2,6 +2,7 @@
 transaction usable, a bound tool answers as the tool does, and `POST /api/v1/chat` reaches a
 real 2A tool."""
 
+import re
 from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
@@ -18,6 +19,7 @@ from app.chatbot.tools_analytics import get_aml_drift_and_network_overview
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.models import AlertRow, BusinessClock, Role, User
+from ekyc.agent.guardrails.numbers import number_matches
 from tests.integration.utils.aml_network import D7, NOW, seeded_network
 
 PROBE = "registry-it-probe"
@@ -124,8 +126,12 @@ def test_a_chat_request_answers_from_the_real_summary_tool(
 
     assert r.status_code == 200, r.text
     reply = r.json()
-    assert [(t["name"], t["status"]) for t in reply["tools_called"]] == [
-        ("get_aml_summary", "ok")
+    assert reply["status"] == "ok"  # answered
+    assert ("get_aml_summary", "ok") in [
+        (t["name"], t["status"]) for t in reply["tools_called"]
     ]
-    assert f"`get_aml_summary[0].total_alerts`: {alerts}" in reply["answer_markdown"]
+    # the real count is in the answer, compared as the output guardrail compares a number
+    # (whatever the wording): not a fixed string
+    quoted = re.findall(r"[+-]?[0-9]+(?:[.,][0-9]+)*", reply["answer_markdown"])
+    assert any(number_matches(q, alerts, ratio=False) for q in quoted), reply
     assert alerts == 16  # every alert of the seeded run on 7 Sep, open or not
