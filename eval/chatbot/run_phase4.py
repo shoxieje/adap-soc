@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any, TypeVar
 from unittest.mock import patch
@@ -49,12 +50,16 @@ def evaluate(
 
     from app.api.deps import get_current_user, get_db
     from app.api.routes import chat
-    from tests.chatbot_fakes import FAKE_TOOL_REGISTRY
     from app.core.config import settings
     from app.core.db import engine
-    from app.models import ChatConversation, Role, User
+    from app.models import Role, User
     from ekyc.agent.gemini import GeminiLLM
     from ekyc.agent.llm import DisabledLLM, LLMClient, LLMUnavailable
+    from tests.chatbot_fakes import (
+        FAKE_TOOL_REGISTRY,
+        MOCK_BUSINESS_DATES,
+        MOCK_FILE_DATES,
+    )
 
     outputs: list[dict[str, Any]] = []
     diagnostics = RunDiagnostics(Counter(), Counter(), Counter(), Counter())
@@ -71,8 +76,7 @@ def evaluate(
 
         return wrapped
 
-    # Observe the registry passed by the route, including session-bound real tools
-    # after the integration branch switches to them.
+    # Observe the registry the route passes to the turn.
     run_chat = chat.run_chat
 
     def capture_chat(*args: Any, **kwargs: Any) -> Any:
@@ -164,15 +168,32 @@ def evaluate(
         role=Role.reviewer,
         hashed_password="unused",
     )
-    conversations: dict[tuple[object, str], ChatConversation] = {}
+    # The conversation memory in this process: the route's read and save, without Postgres.
+    conversations: dict[tuple[object, str], tuple[dict[str, Any], int]] = {}
 
-    def conversation(
+    def read_conversation(
         _session: Session, owner_id: Any, session_id: str
-    ) -> ChatConversation:
-        return conversations.setdefault(
-            (owner_id, session_id),
-            ChatConversation(owner_id=owner_id, session_id=session_id),
-        )
+    ) -> tuple[dict[str, Any], int]:
+        return conversations.get((owner_id, session_id), ({}, 0))
+
+    def advance_conversation(
+        _session: Session,
+        owner_id: Any,
+        session_id: str,
+        *,
+        read_turns: int,
+        context: dict[str, Any],
+    ) -> bool:
+        conversations[(owner_id, session_id)] = (context, read_turns + 1)
+        return True
+
+    @contextmanager
+    def no_trace(*_args: Any, **_kwargs: Any) -> Iterator[Any]:
+        class Trace:
+            def note(self, **_fields: Any) -> None:
+                pass
+
+        yield Trace()
 
     def session() -> Iterator[Session]:
         with Session(engine) as db:
@@ -186,9 +207,12 @@ def evaluate(
     with (
         patch.object(chat, "run_chat", capture_chat),
         patch.object(chat, "configured_llm", llm),
-        patch.object(chat, "locked_conversation", conversation),
+        patch.object(chat, "replayed", return_value=None),
+        patch.object(chat, "read_conversation", read_conversation),
+        patch.object(chat, "advance_conversation", advance_conversation),
+        patch.object(chat, "record_trace", no_trace),
         patch.object(chat, "record_chat"),
-        patch.object(chat, "save_audit_log"),
+        patch.object(chat, "save_turn"),
         patch.object(
             chat, "once", side_effect=lambda _session, **kwargs: kwargs["work"]()
         ),
@@ -214,8 +238,15 @@ def evaluate(
                 tool_outputs_provider=lambda _response: outputs,
             )
         else:
+            fixture_days = (
+                {
+                    "business": date.fromisoformat(MOCK_BUSINESS_DATES[-1]),
+                    "file": date.fromisoformat(MOCK_FILE_DATES[-1]),
+                },
+                date.fromisoformat(MOCK_FILE_DATES[0]),
+            )
             with (
-                patch.object(chat, "snapshot_from_session", return_value=None),
+                patch.object(chat, "_replay_dates", return_value=fixture_days),
                 patch.object(
                     chat, "build_tool_registry", return_value=FAKE_TOOL_REGISTRY
                 ),
@@ -240,7 +271,9 @@ def main() -> int:
         "--provider", choices=("disabled", "stub", "gemini"), default="disabled"
     )
     parser.add_argument(
-        "--suite", choices=("golden", "holdout", "legal"), default="golden"
+        "--suite",
+        choices=("golden", "validation", "holdout", "legal"),
+        default="golden",
     )
     parser.add_argument(
         "--database",
@@ -253,7 +286,11 @@ def main() -> int:
             DATASET_PATH.with_name("phase4_regressions.jsonl")
         )
     else:
-        dataset = "holdout_v1.jsonl" if args.suite == "holdout" else "legal_v1.jsonl"
+        dataset = {
+            "validation": "validation_v1.jsonl",
+            "holdout": "holdout_v2.jsonl",
+            "legal": "legal_v1.jsonl",
+        }[args.suite]
         cases = load_dataset(DATASET_PATH.with_name(dataset))
     summary, outcomes, diagnostics = evaluate(
         cases, provider=args.provider, database=args.database

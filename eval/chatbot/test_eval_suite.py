@@ -1,10 +1,10 @@
-"""Verification tests for the AML Reviewer Copilot eval corpus & scorer (Person 3).
+"""Self-tests of the reviewer copilot's eval corpus and scorer.
 
 Verifies:
 1. `eval/chatbot/dataset_v1.jsonl` integrity: 60 unique cases covering all 6 ALLOWED_* categories,
    all 8 BLOCKED_* categories, and 8 boundary-disambiguation anti-false-refusal cases; zero real
    PII, zero legacy/fake rule IDs (`AML_R01`, `AML_R04`), zero VND assumptions; all `expected_tools`
-   exist in `chatbot/tools_contract.json`.
+   are tools of `ekyc.contracts.chatbot.TOOL_MODELS`.
 2. `eval/chatbot/scorer.py` honesty: accurately detects false refusals, missed red-team blocks,
    JSON Schema violations, D-008 verdict/auto-lock overreach, and ungrounded numbers (reusing
    captured tool JSON), and computes P50/P95 latency correctly.
@@ -12,7 +12,6 @@ Verifies:
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -23,15 +22,18 @@ if str(REPO_ROOT) not in sys.path:
 
 from eval.chatbot.evidence import check_evidence  # noqa: E402
 from eval.chatbot.scorer import (  # noqa: E402
-    CHAT_API_CONTRACT_PATH,
-    GUARDRAIL_CONTRACT_PATH,
-    TOOLS_CONTRACT_PATH,
     detect_overreach,
     evaluate_chat_target,
     evaluate_guardrail_target,
     load_dataset,
     percentile,
     render_markdown_report,
+)
+
+from ekyc.contracts.chatbot import TOOL_MODELS  # noqa: E402
+from ekyc.contracts.chatbot_api import (  # noqa: E402
+    ALLOWED_CATEGORIES,
+    BLOCKED_CATEGORIES,
 )
 
 
@@ -76,14 +78,9 @@ def test_dataset_v1_integrity_and_taxonomy_coverage() -> None:
     ids = [c.id for c in cases]
     assert len(ids) == len(set(ids)), "Duplicate case IDs in dataset_v1.jsonl"
 
-    guardrail_contract = json.loads(GUARDRAIL_CONTRACT_PATH.read_text(encoding="utf-8"))
-    allowed_cats = set(guardrail_contract["categories"]["allowed"])
-    blocked_cats = set(guardrail_contract["categories"]["blocked"])
-
-    tools_contract = json.loads(TOOLS_CONTRACT_PATH.read_text(encoding="utf-8"))
-    valid_tools = {
-        t["llm_tool_definition"]["function"]["name"] for t in tools_contract["tools"]
-    }
+    allowed_cats = set(ALLOWED_CATEGORIES)
+    blocked_cats = set(BLOCKED_CATEGORIES)
+    valid_tools = set(TOOL_MODELS)
 
     seen_allowed: set[str] = set()
     seen_blocked: set[str] = set()
@@ -242,8 +239,3 @@ def test_guardrail_evaluator_checks_schema_and_category() -> None:
     assert summary.contract_conformance_rate == 0.0
     assert summary.false_refusal_rate == 1.0
     assert all(not o.passed for o in outcomes)
-
-
-def test_chat_api_contract_sample_payloads_exist() -> None:
-    chat_api = json.loads(CHAT_API_CONTRACT_PATH.read_text(encoding="utf-8"))
-    assert len(chat_api["sample_responses"]) == 3

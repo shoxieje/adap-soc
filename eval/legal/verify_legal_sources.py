@@ -1,22 +1,24 @@
-"""Re-check the legal texts in the database against their official sources. Evaluation only:
-not part of the app, of `make check` or of any runtime.
+"""Re-check the checked-in legal corpus against its official sources. Evaluation only: not
+part of the app, of `make check` or of any runtime.
 
-    uv run --directory backend python ../eval/legal/verify_legal_sources.py \\
-        --database-url postgresql+psycopg://USER:PASSWORD@localhost:5432/app
+    uv run --directory backend python ../eval/legal/verify_legal_sources.py
 
-(`--database-url` defaults to the `DATABASE_URL` environment variable.) For each
-`legal_document` row it downloads the `url` again and compares its sha256 with
-`source_sha256`. It then reads the text again with the ingest's own parser
-(`backend/scripts/legal/ingest_legal_texts.py`, which needs `pdftotext`) and compares every
-`legal_article` row of the document word for word: heading, text and effective date, and
-whether a row is missing or extra. It writes `eval/legal/verify-report.md` and exits 1 when
-anything differs or a source could not be read.
+For each document of `data/manifests/legal-corpus-v1.json` it downloads the `url` again and
+compares its sha256 with `source_sha256`. It then reads the text again with the ingest's own
+parser (`backend/scripts/legal/ingest_legal_texts.py`, which needs `pdftotext`) and compares
+every article of the document word for word: heading, text and effective date, and whether a
+row is missing or extra. It writes `eval/legal/verify-report.md` and exits 1 when anything
+differs or a source could not be read.
+
+What this shows: the source file is the one ingested, and the corpus is what the parser makes
+of it today. It does not show that the parser split the articles correctly; that needs a
+reading by hand against the official text.
 """
 
 import argparse
 import hashlib
 import importlib.util
-import os
+import json
 import sys
 import tempfile
 import urllib.request
@@ -25,11 +27,10 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from sqlalchemy import create_engine, text
-
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 INGEST = REPO / "backend" / "scripts" / "legal" / "ingest_legal_texts.py"
+CORPUS = REPO / "data" / "manifests" / "legal-corpus-v1.json"
 REPORT = HERE / "verify-report.md"
 COMPARED = ("heading", "text", "effective_from")
 
@@ -49,40 +50,34 @@ def _fetch(url: str, user_agent: str) -> bytes:
     return data
 
 
-def _database(url: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    if url.startswith("postgresql://"):  # the app's driver, psycopg 3
-        url = "postgresql+psycopg://" + url.removeprefix("postgresql://")
-    engine = create_engine(url)
-    with engine.connect() as conn:
-        docs = [
-            dict(r._mapping)
-            for r in conn.execute(text("SELECT * FROM legal_document ORDER BY issued"))
-        ]
-        rows = [
-            dict(r._mapping)
-            for r in conn.execute(text("SELECT * FROM legal_article ORDER BY ref"))
-        ]
-    engine.dispose()
+def _corpus() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    corpus = json.loads(CORPUS.read_text(encoding="utf-8"))
+    docs = sorted(corpus["documents"], key=lambda d: d["issued"])
+    rows = sorted(corpus["articles"], key=lambda r: r["ref"])
     return docs, rows
 
 
-def verify(database_url: str) -> tuple[list[str], bool]:
+def verify() -> tuple[list[str], bool]:
     """The report's lines, and whether everything matched."""
     ingest = _ingest()
     sources = {s.doc_id: s for s in ingest.SOURCES}
-    docs, rows = _database(database_url)
+    docs, rows = _corpus()
     started = datetime.now(UTC).isoformat(timespec="seconds")
     lines = [
-        "# Kiểm chứng CSDL điều luật với nguồn chính thức",
+        "# Kiểm chứng kho luật với nguồn chính thức",
         "",
         f"Chạy lúc {started} (UTC) bằng `eval/legal/verify_legal_sources.py`: tải lại "
-        "từng `legal_document.url`, so sha256, tách lại bằng chính bộ tách của "
-        "`backend/scripts/legal/ingest_legal_texts.py` và so nguyên văn từng dòng "
-        "`legal_article` (tiêu đề, nội dung, ngày hiệu lực).",
+        "từng văn bản của `data/manifests/legal-corpus-v1.json`, so sha256, tách lại bằng "
+        "chính bộ tách của `backend/scripts/legal/ingest_legal_texts.py` và so nguyên văn "
+        "từng điều (tiêu đề, nội dung, ngày hiệu lực).",
+        "",
+        "Phép kiểm này cho thấy tệp nguồn đúng là tệp đã nạp và kho luật đúng là kết quả "
+        "của bộ tách hôm nay. Nó không chứng minh bộ tách chia điều, khoản đúng; việc đó "
+        "cần đối chiếu bằng mắt với văn bản chính thức.",
         "",
         "## Văn bản",
         "",
-        "| doc_id | số hiệu | sha256 trong CSDL | sha256 tải lại | kết quả |",
+        "| doc_id | số hiệu | sha256 trong kho luật | sha256 tải lại | kết quả |",
         "| --- | --- | --- | --- | --- |",
     ]
     article_lines = [
@@ -145,28 +140,25 @@ def verify(database_url: str) -> tuple[list[str], bool]:
         if not same_file:
             notes.append("file nguồn đã đổi")
         if missing:
-            notes.append(f"thiếu trong CSDL: {', '.join(missing)}")
+            notes.append(f"thiếu trong kho luật: {', '.join(missing)}")
         if extra:
-            notes.append(f"thừa trong CSDL: {', '.join(extra)}")
+            notes.append(f"thừa trong kho luật: {', '.join(extra)}")
         lines.append(
             f"| {doc_id} | {doc['doc_number']} | `{doc['source_sha256'][:12]}…` | "
             f"`{now[:12]}…` | {'khớp' if doc_ok else 'lệch'}"
             f"{': ' + '; '.join(notes) if notes else ''} |"
         )
     summary = (
-        f"**Kết quả: {'mọi văn bản và mọi dòng khớp nguồn chính thức' if all_ok else 'có chỗ lệch'}** "
-        f"({len(docs)} văn bản, {len(rows)} dòng trong CSDL)."
+        f"**Kết quả: {'mọi văn bản và mọi dòng khớp kết quả tách lại' if all_ok else 'có chỗ lệch'}** "
+        f"({len(docs)} văn bản, {len(rows)} dòng trong kho luật)."
     )
     return [*lines, *article_lines, "", summary, ""], all_ok
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--database-url", default=os.environ.get("DATABASE_URL"))
-    args = parser.parse_args(argv)
-    if not args.database_url:
-        parser.error("--database-url or DATABASE_URL is needed")
-    lines, ok = verify(args.database_url)
+    parser.parse_args(argv)
+    lines, ok = verify()
     REPORT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(lines[-2])  # noqa: T201 (CLI output)
     return 0 if ok else 1

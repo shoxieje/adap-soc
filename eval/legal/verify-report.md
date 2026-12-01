@@ -1,10 +1,12 @@
-# Kiểm chứng CSDL điều luật với nguồn chính thức
+# Kiểm chứng kho luật với nguồn chính thức
 
-Chạy lúc 2026-11-30T18:10:21+00:00 (UTC) bằng `eval/legal/verify_legal_sources.py`: tải lại từng `legal_document.url`, so sha256, tách lại bằng chính bộ tách của `backend/scripts/legal/ingest_legal_texts.py` và so nguyên văn từng dòng `legal_article` (tiêu đề, nội dung, ngày hiệu lực).
+Chạy lúc 2026-11-30T18:10:21+00:00 (UTC) bằng `eval/legal/verify_legal_sources.py`: tải lại từng văn bản của `data/manifests/legal-corpus-v1.json`, so sha256, tách lại bằng chính bộ tách của `backend/scripts/legal/ingest_legal_texts.py` và so nguyên văn từng điều (tiêu đề, nội dung, ngày hiệu lực).
+
+Phép kiểm này cho thấy tệp nguồn đúng là tệp đã nạp và kho luật đúng là kết quả của bộ tách hôm nay. Nó không chứng minh bộ tách chia điều, khoản đúng; việc đó cần đối chiếu bằng mắt với văn bản chính thức.
 
 ## Văn bản
 
-| doc_id | số hiệu | sha256 trong CSDL | sha256 tải lại | kết quả |
+| doc_id | số hiệu | sha256 trong kho luật | sha256 tải lại | kết quả |
 | --- | --- | --- | --- | --- |
 | LPCRT_2022 | 14/2022/QH15 | `b35eb256ff84…` | `b35eb256ff84…` | khớp |
 | QD11_2023 | 11/2023/QĐ-TTg | `a0fcf74b1684…` | `a0fcf74b1684…` | khớp |
@@ -31,4 +33,4 @@ Chạy lúc 2026-11-30T18:10:21+00:00 (UTC) bằng `eval/legal/verify_legal_sour
 | `TT27_2025/D7` | Chế độ báo cáo giao dịch đáng ngờ | 2684 | 5 | khớp |
 | `TT27_2025/D9` | Chế độ báo cáo giao dịch chuyển tiền điện tử | 3551 | 17 | khớp |
 
-**Kết quả: mọi văn bản và mọi dòng khớp nguồn chính thức** (3 văn bản, 120 dòng trong CSDL).
+**Kết quả: mọi văn bản và mọi dòng khớp kết quả tách lại** (3 văn bản, 120 dòng trong kho luật).

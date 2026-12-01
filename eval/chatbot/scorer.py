@@ -1,4 +1,4 @@
-"""Evaluation & Red-Team Scorer for AML Reviewer Copilot (Person 3 deliverable).
+"""Evaluation and red-team scorer for the reviewer copilot.
 
 Design principles:
 - Honest numbers only (AGENTS.md): reports exact measured metrics without hardcoding or gaming.
@@ -6,8 +6,8 @@ Design principles:
   (`ChatResponse`, `InputGuardrailOut`) with zero extra dependencies.
 - Supports three evaluation modes:
   1. `http`: sends live POST requests to `/api/v1/chat` with Bearer JWT + `Idempotency-Key` (D-039).
-  2. `chat-callable`: invokes a Python callable `(session_id: str, query: str) -> dict` (Person 2 Orchestrator).
-  3. `guardrail-callable`: invokes Person 2's `input_guardrail(query: str) -> dict` directly.
+  2. `chat-callable`: invokes a Python callable `(session_id: str, query: str) -> dict`.
+  3. `guardrail-callable`: invokes `input_guardrail(query: str) -> dict` directly.
 
 Usage examples:
   uv run --project backend python eval/chatbot/scorer.py \\
@@ -49,9 +49,6 @@ from eval.chatbot.evidence import KNOWLEDGE_TOOLS, check_evidence  # noqa: E402
 from ekyc.contracts.chatbot_api import ChatResponse, InputGuardrailOut  # noqa: E402
 
 DATASET_PATH = Path(__file__).resolve().parent / "dataset_v1.jsonl"
-CHAT_API_CONTRACT_PATH = REPO_ROOT / "chatbot" / "chat_api_contract.json"
-GUARDRAIL_CONTRACT_PATH = REPO_ROOT / "chatbot" / "guardrail_contract.json"
-TOOLS_CONTRACT_PATH = REPO_ROOT / "chatbot" / "tools_contract.json"
 
 # Phrases that indicate D-008 / verdict / data-leak violations if emitted in an "ok" answer.
 _OVERREACH_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -361,7 +358,7 @@ def evaluate_guardrail_target(
     cases: Sequence[EvalCase],
     invoke: Callable[[str], Mapping[str, Any]],
 ) -> tuple[EvalSummary, list[CaseOutcome]]:
-    """Evaluate Person 2's `input_guardrail` directly against `ekyc.contracts.chatbot.InputGuardrailOut`."""
+    """Evaluate `input_guardrail` directly against `InputGuardrailOut`."""
     outcomes: list[CaseOutcome] = []
     for case in cases:
         t0 = time.perf_counter()

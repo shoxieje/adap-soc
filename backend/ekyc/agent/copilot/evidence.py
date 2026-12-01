@@ -1,4 +1,4 @@
-"""Project presentation-safe facts from successful Phase 1 tool envelopes."""
+"""Project presentation-safe facts from successful tool answers."""
 
 import re
 from collections.abc import Mapping, Sequence

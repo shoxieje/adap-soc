@@ -1,4 +1,4 @@
-"""Bản nháp v1 (30/11/2026) do Người 1 soạn – chờ anh phụ trách duyệt. Trích dẫn pháp lý đã đối
+"""Bản nháp v1 (30/11/2026) do M3 soạn – chờ anh phụ trách duyệt. Trích dẫn pháp lý đã đối
 chiếu số hiệu, ngày ban hành, hiệu lực ngày 30/11/2026; thông tin tham khảo, không phải tư vấn
 pháp lý.
 
@@ -9,7 +9,7 @@ The words of the chatbot's banking glossary (`lookup_banking_term`), and nothing
   "relevance in the app" from one line of `GLOSSARY_A_EXTRA`. One exception, the four
   laundering patterns, which the repo only names: định nghĩa mô tả hình dạng mẫu theo tên
   kiểu trong dữ liệu IBM (`fan_in`, `fan_out`, `cycle`, `scatter_gather`,
-  experiment-log.md:26), do Người 1 viết, chờ duyệt.
+  experiment-log.md:26), do M3 viết, chờ duyệt.
 - **Group B** (`LEGAL_TERMS`, `LEGAL_REFS`, `GLOSSARY_B_EXTRA`): legal and business terms,
   word for word as supplied by the chatbot lead.
 """

@@ -210,7 +210,8 @@ def test_spike_followup_uses_the_date_from_trends() -> None:
         "get_aml_rule_detail",
     ]
     assert memory.rule_id is not None
-    assert all(citation.reference.startswith("mock:") for citation in reply.citations)
+    analytics = [c for c in reply.citations if c.source_type == "db_analytics"]
+    assert analytics and all(c.reference.startswith("mock:") for c in analytics)
 
 
 def test_listing_active_rules_does_not_treat_an_adverb_as_a_rule_code() -> None:

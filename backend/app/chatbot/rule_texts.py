@@ -7,7 +7,7 @@ and reason codes' names and descriptions are `ekyc.risk.aml.labels.LABELS`.
 Every number in a sentence is an imported constant, never typed: change `rules.py`, `psi.py`,
 `aml_network.py` or `models.yaml` and the sentence changes with it.
 
-Written by M3 for the chatbot (Người 1), to be reviewed by the chatbot lead: the names and
+Written by M3, to be reviewed by the chatbot lead: the names and
 logic of the four codes `LABELS` has no entry for (T1, CHECK_ERROR, PSI_DRIFT_FLAG,
 AML_NETWORK_CLUSTER), the threshold summaries, and `REVIEWER_GUIDANCE`.
 """
@@ -160,6 +160,6 @@ REVIEWER_GUIDANCE: dict[str, str] = {
     "PAYMENT_FORMAT": "Cho biết hình thức thanh toán của giao dịch, một trong những yếu tố mô hình dựa vào nhiều nhất. Đánh giá cùng các lý do khác, không kết luận chỉ dựa vào hình thức thanh toán.",
 }
 """Bản nháp v2 (30/11/2026): reason code viết trung tính vì SHAP có thể tăng hoặc giảm
-điểm; chiều tác động lấy từ reasons().direction. Do Người 1 soạn ngày 30/11/2026 – chờ anh
+điểm; chiều tác động lấy từ reasons().direction. Do M3 soạn ngày 30/11/2026 – chờ anh
 phụ trách duyệt. Chỉ gợi ý điều cần kiểm tra, không gợi ý kết luận; không chứa số (ngưỡng
 nằm ở parameters, lấy từ code)."""
