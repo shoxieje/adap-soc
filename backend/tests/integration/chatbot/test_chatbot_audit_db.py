@@ -103,6 +103,26 @@ def test_a_turn_and_its_feedback_are_stored(
     assert row.feedback_at is not None and row.pii_redacted is True
 
 
+def test_a_masked_cluster_id_is_stored_as_written(
+    db: Session, reviewers: tuple[User, User]
+) -> None:
+    owner, _ = reviewers
+    answer = "Cụm •••••••••660 có 2 cảnh báo đang mở."
+    save_audit_log(db, **_turn("it-m5", owner.id, answer_markdown=answer))
+    db.commit()
+    stored = (
+        db.connection()
+        .execute(
+            text(
+                "SELECT answer_markdown, pii_redacted FROM chatbot_audit_logs "
+                "WHERE message_id = 'it-m5'"
+            )
+        )
+        .one()
+    )
+    assert tuple(stored) == (answer, False)
+
+
 def test_personal_data_never_reaches_the_table(
     db: Session, reviewers: tuple[User, User]
 ) -> None:

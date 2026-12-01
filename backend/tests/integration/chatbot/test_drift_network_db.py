@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete
 from sqlmodel import Session, col
 
+from app.api.routes.cases import mask_id_number
 from app.chatbot.tools_analytics import get_aml_drift_and_network_overview
 from app.core.config import settings
 from app.models import DriftReportRow
@@ -82,8 +83,10 @@ def test_the_network_agrees_with_the_network_screen(
     assert net.open_alerts_total == screen["alerts"] == 3 + HUB_PAYERS
     assert net.cluster_count == len(screen["clusters"]) == 2 + HUB_PAYERS
     assert [c.cluster_id for c in net.top_clusters] == [
-        c["id"] for c in screen["clusters"][:10]
+        mask_id_number(c["id"]) for c in screen["clusters"][:10]
     ]
+    ids = [c.cluster_id for c in net.top_clusters]
+    assert len(set(ids)) == len(ids)  # no two clusters masked alike on this seed
     assert net.multi_account_clusters == 1
 
 
@@ -93,7 +96,7 @@ def test_a_decided_alert_and_an_alert_with_no_case_are_not_in_the_network(
 ) -> None:
     top = _overview(db, top_clusters=1).open_network_summary.top_clusters[0]
     # NW/D (decided) and NW/E (no case) also pay NW/X: they would have joined this cluster
-    assert (top.cluster_id, top.alert_count, top.node_count) == ("NW/A", 2, 4)
+    assert (top.cluster_id, top.alert_count, top.node_count) == ("•W/A", 2, 4)
     assert top.top_reason_codes == [
         "BURST_OUT",
         "FAN_OUT_COUNTERPARTIES",

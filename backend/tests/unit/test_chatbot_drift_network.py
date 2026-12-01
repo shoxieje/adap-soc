@@ -1,6 +1,8 @@
 """`get_aml_drift_and_network_overview`: the drift reports of the played days and the open
 alerts of the current run as a network. No database."""
 
+import json
+import re
 from datetime import date, datetime
 from typing import Any, cast
 
@@ -10,11 +12,13 @@ from sqlmodel import Session
 
 from app import aml_network
 from app.aml_network import HUB, NetworkAlert
+from app.api.routes.cases import mask_id_number
 from app.chatbot import _analytics_sql as q
 from app.chatbot import tools_analytics as t
 from app.chatbot._common import ClockSnapshot, DayWindow
 from app.chatbot.tools_knowledge import list_aml_rules
 from app.models import BusinessClock
+from ekyc.agent.copilot.evidence import contains_pii
 from ekyc.contracts.chatbot import (
     TOP_CLUSTERS_MAX,
     DriftNetworkData,
@@ -195,7 +199,7 @@ def test_the_clusters_are_the_strongest_first_and_cut_to_top_clusters() -> None:
     assert (
         top
         == {
-            "cluster_id": "A",
+            "cluster_id": "•",  # "A", masked whole: 3 characters or fewer
             "max_score": 0.9,
             "alert_count": 2,
             "node_count": 3,  # A, B, X
@@ -249,12 +253,42 @@ def test_the_network_gets_no_holder_name(monkeypatch: pytest.MonkeyPatch) -> Non
     assert seen == [{}]
 
 
-def test_the_account_ids_are_masked_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_cluster_id_is_masked_as_the_case_screen_masks_an_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Lead's decision: on, with `mask_id_number` (`app/api/routes/cases.py`), the
+    last 3 characters kept (AGENTS.md: masked ID = last 3 digits)."""
+    assert t.MASK_ACCOUNT_IDS is True
+    assert t.format_cluster_id("70/100428660") == "•••••••••660"
+    assert t.format_cluster_id("011318/800836F80") == mask_id_number("011318/800836F80")
+    monkeypatch.setattr(t, "MASK_ACCOUNT_IDS", False)
     assert t.format_cluster_id("70/100428660") == "70/100428660"
-    monkeypatch.setattr(t, "MASK_ACCOUNT_IDS", True)
-    assert t.format_cluster_id("70/100428660") == "***660"
-    [top] = overview([], SINGLE)["data"]["open_network_summary"]["top_clusters"]
-    assert top["cluster_id"] == "***C"
+
+
+REAL_LIKE = [
+    alert(
+        "c1", "70/100428660", 0.9, [("70/100428660", "12/800912441")], ("BURST_OUT",)
+    ),
+    alert("c2", "12/800912441", 0.4, [("12/800912441", "3/8000ABC12")]),
+    alert("c3", "011318/800836F80", 0.7, [("011318/800836F80", "1/800000001")]),
+]
+
+
+def test_no_tool_output_holds_an_account_id() -> None:
+    out = overview([], REAL_LIKE)
+    tops = out["data"]["open_network_summary"]["top_clusters"]
+    assert [c["cluster_id"] for c in tops] == ["•••••••••441", "•••••••••••••F80"]
+    text = json.dumps(out, ensure_ascii=False)
+    assert not re.search(r"\d{1,6}/\d{7,}", text)
+    assert contains_pii(text) is False
+
+
+def test_unmasked_ids_are_as_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(t, "MASK_ACCOUNT_IDS", False)
+    out = overview([], REAL_LIKE)
+    tops = out["data"]["open_network_summary"]["top_clusters"]
+    assert [c["cluster_id"] for c in tops] == ["12/800912441", "011318/800836F80"]
+    assert contains_pii(json.dumps(out, ensure_ascii=False)) is True
 
 
 def test_meta_says_the_network_is_not_filtered_by_date_and_is_approximate() -> None:

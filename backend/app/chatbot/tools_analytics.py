@@ -60,7 +60,8 @@ does (`app.aml_network.open_network_alerts`, `build_network`), with no holder na
 has several accounts when it has more than one alert account. Its money is the network's
 float sum over the alerts' stored `transactions`, written to the cent and called approximate
 in `meta.note`. A cluster id is an account id, passed through `format_cluster_id`
-(`MASK_ACCOUNT_IDS`, off until the Lead decides).
+(`MASK_ACCOUNT_IDS`, on by the Lead's decision): masked as the case screen masks an id,
+`mask_id_number` (`app/api/routes/cases.py`), the last 3 characters kept (AGENTS.md).
 """
 
 import time
@@ -75,6 +76,7 @@ from typing import Any, Final, cast, get_args
 from sqlmodel import Session
 
 from app.aml_network import HUB, NetworkAlert, build_network, open_network_alerts
+from app.api.routes.cases import mask_id_number
 from app.bank import seen_for
 from app.chatbot._analytics_sql import (
     AlertFact,
@@ -164,7 +166,9 @@ DRIFT_NETWORK_SOURCE: Final = (
     "postgres:business_clock,drift_report,alert,review_case; app.aml_network"
 )
 TOP_CLUSTER_REASONS: Final = 3
-MASK_ACCOUNT_IDS: Final = False  # pending the Lead's PII decision on account ids
+MASK_ACCOUNT_IDS: Final = (
+    True  # the Lead's decision: no full account id reaches the LLM
+)
 FX_VERSION: Final = "fx_v1"
 
 PAYMENT_FORMATS: Final = get_args(PaymentFormat)
@@ -1077,8 +1081,9 @@ def drift_window(
 
 
 def format_cluster_id(account_id: str) -> str:
-    """The account id a cluster is named by; its last 3 characters when ids are masked."""
-    return f"***{account_id[-3:]}" if MASK_ACCOUNT_IDS else account_id
+    """The account id a cluster is named by, masked but its last 3 characters
+    (`mask_id_number`) unless `MASK_ACCOUNT_IDS` is off."""
+    return mask_id_number(account_id) if MASK_ACCOUNT_IDS else account_id
 
 
 def _cents(amount: float) -> str:

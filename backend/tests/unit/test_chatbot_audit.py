@@ -86,6 +86,13 @@ def test_personal_data_is_hidden_not_stored(field: str, text: str) -> None:
     assert row.pii_redacted is True
 
 
+def test_a_masked_cluster_id_in_the_answer_is_kept() -> None:
+    """A cluster id as the network tool gives it (`mask_id_number`) is no personal data."""
+    _, row = _save(answer_markdown="Cụm •••••••••660 có 2 cảnh báo, điểm cao nhất 0.9.")
+    assert row.answer_markdown == "Cụm •••••••••660 có 2 cảnh báo, điểm cao nhất 0.9."
+    assert row.pii_redacted is False
+
+
 def test_the_reviewer_is_required() -> None:
     with pytest.raises(TypeError):
         a.save_audit_log(
