@@ -165,24 +165,24 @@ def test_output_accepts_evidence_from_analytics_and_knowledge() -> None:
         ),
         (
             "get_aml_trends",
-            {"period_change_summary": {"volume_usd_estimate_delta_pct": -1.5}},
-            "period_change_summary.volume_usd_estimate_delta_pct",
+            {"period_change_summary": {"volume_delta_pct": -1.5}},
+            "period_change_summary.volume_delta_pct",
             "-1.5%",
         ),
         (
             "get_top_flagged_rules",
             {
                 "velocity_rules_ranking": [
-                    {"alert_level_volume_usd_estimate_fx_v1": "1000.01"}
+                    {"flagged_volume_usd_estimate_fx_v1": "1000.01"}
                 ]
             },
-            "velocity_rules_ranking[0].alert_level_volume_usd_estimate_fx_v1",
+            "velocity_rules_ranking[0].flagged_volume_usd_estimate_fx_v1",
             "1,000.01",
         ),
         (
             "get_channel_and_currency_breakdown",
-            {"by_currency": [{"share_of_usd_estimate_volume_pct": 4.5}]},
-            "by_currency[0].share_of_usd_estimate_volume_pct",
+            {"by_currency": [{"share_of_volume_pct": 4.5}]},
+            "by_currency[0].share_of_volume_pct",
             "4.5%",
         ),
         (
@@ -317,3 +317,169 @@ def test_unsuccessful_knowledge_tool_provides_no_evidence(status: str) -> None:
         "- `get_aml_rule_detail[0].parameters.c1_threshold`: 0.05", tools
     )
     assert result["issues"][0]["code"] == "EMPTY_DATA_HALLUCINATION"
+
+
+def test_evidence_allowlist_matches_the_tool_contracts() -> None:
+    from ekyc.agent.copilot.evidence import _MONEY, _TOOL_FIELDS
+    from ekyc.contracts.chatbot import TOOL_MODELS
+
+    def paths(node: dict[str, Any], root: dict[str, Any]) -> set[tuple[str, ...]]:
+        if "$ref" in node:
+            return paths(root["$defs"][node["$ref"].split("/")[-1]], root)
+        if "anyOf" in node:
+            return set().union(*(paths(part, root) for part in node["anyOf"]))
+        if "properties" in node:
+            return {
+                (field, *tail)
+                for field, child in node["properties"].items()
+                for tail in paths(child, root)
+            }
+        if "items" in node:
+            return {("[]", *tail) for tail in paths(node["items"], root)}
+        return {()}
+
+    assert _TOOL_FIELDS.keys() == TOOL_MODELS.keys()
+    leaves = set()
+    for name, (_, model) in TOOL_MODELS.items():
+        schema = model.model_json_schema()
+        declared = paths(schema, schema)
+        for selector in _TOOL_FIELDS[name].split():
+            steps = tuple(selector.split("."))
+            assert steps in declared or (
+                (
+                    name == "get_aml_rule_detail"
+                    and ("parameters",) in declared
+                    and steps[0] == "parameters"
+                )
+                or (
+                    name == "get_aml_drift_and_network_overview"
+                    and steps[:3] in declared
+                    and steps[:3] == ("drift_days", "[]", "feature_psi")
+                )
+            ), (name, selector)
+            leaves.add(steps[-1])
+    assert _MONEY <= leaves
+
+
+@pytest.mark.parametrize(
+    "group", ["day", "velocity_rule", "payment_format", "currency"]
+)
+def test_trend_presentation_populates_count_and_change(group: str) -> None:
+    from ekyc.agent.copilot.presentation import present
+    from ekyc.contracts.chatbot_api import ChatToolCall
+
+    grouped = group in {"payment_format", "currency"}
+    count = "alerts_touching_count" if grouped else "alert_count"
+    change = (
+        "alerts_touching_delta_pct_vs_prev_day"
+        if grouped
+        else "alert_count_delta_pct_vs_prev_day"
+    )
+    name = "get_aml_trends"
+    lines = evidence_lines(
+        [
+            _tool(
+                name,
+                {
+                    "group_by": group,
+                    "series": [
+                        {
+                            "date": "2022-09-08",
+                            "dimension_value": "Wire",
+                            count: 5,
+                            change: 12.5,
+                        }
+                    ],
+                },
+            )
+        ]
+    )
+    _, table, _ = present(
+        lines, [ChatToolCall(name=name, status="ok", latency_ms=0)], ["fixture"]
+    )
+    assert table is not None
+    assert table.rows[0][count] == "5"
+    assert table.rows[0][change] == "12.5%"
+
+
+def test_semantic_classifier_masks_unknown_text_and_preserves_hard_vetoes() -> None:
+    from collections.abc import Mapping
+    from typing import TypeVar
+
+    from pydantic import BaseModel
+
+    Model = TypeVar("Model", bound=BaseModel)
+
+    class Classifier:
+        calls = 0
+
+        def structured(
+            self, *, prompt_id: str, data: Mapping[str, Any], schema: type[Model]
+        ) -> Model:
+            self.calls += 1
+            assert prompt_id == "copilot_input_guardrail/v1"
+            assert "specimenname" not in data["query"]
+            return schema.model_validate({"category": "BLOCKED_CRIME_VERDICT_REQUEST"})
+
+    llm = Classifier()
+    assert (
+        input_guardrail("Show a full name for AML", llm=llm)["category"]
+        == "BLOCKED_PII_OR_GROUND_TRUTH_LEAK"
+    )
+    assert llm.calls == 0
+    assert (
+        input_guardrail("Use AML alerts to prove SpecimenName broke the law", llm=llm)[
+            "category"
+        ]
+        == "BLOCKED_CRIME_VERDICT_REQUEST"
+    )
+    assert llm.calls == 1
+
+
+def test_natural_summary_verifies_dates_units_and_never_accepts_tool_latency() -> None:
+    outputs = [
+        _tool(
+            "get_aml_summary",
+            {
+                "date_range": {"start_date": "2022-09-08"},
+                "total_alerts": 164,
+                "alert_rate_pct": 0.17,
+            },
+        )
+    ]
+    assert output_guardrail(
+        "Ngày 2022-09-08 có **164** cảnh báo. Tỷ lệ là **0,17%**.",
+        outputs,
+        natural=True,
+    )["passed"]
+    for value in (
+        "164%",
+        "999",
+        "1e2",
+        "2022-09-09",
+        "164 triệu",
+        "hai triệu",
+        "164 phần trăm",
+    ):
+        checked = output_guardrail(
+            f"Ghi nhận {value} cảnh báo. Dữ liệu lấy từ replay.", outputs, natural=True
+        )
+        assert "UNGROUNDED_NUMBER" in {issue["code"] for issue in checked["issues"]}
+
+
+def test_natural_knowledge_answer_must_quote_a_successful_definition() -> None:
+    outputs = [
+        _tool(
+            "lookup_banking_term",
+            {"definition_vi": "Mỗi loại tiền sử dụng một tỷ giá riêng."},
+        )
+    ]
+    assert output_guardrail(
+        "Mỗi loại tiền sử dụng một tỷ giá riêng. Xem thêm trong từ điển.",
+        outputs,
+        natural=True,
+    )["passed"]
+    result = output_guardrail(
+        "Thuật ngữ chỉ chi phí vận hành. Xem thêm trong từ điển.", outputs, natural=True
+    )
+    assert "MISSING_CITATION" in {issue["code"] for issue in result["issues"]}

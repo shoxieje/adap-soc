@@ -18,7 +18,7 @@ _TOOL_FIELDS = {
         risk_score_stats.model_version risk_score_stats.active_threshold
         risk_score_stats.avg_score risk_score_stats.max_score flagged_volume_usd_estimate_fx_v1
         flagged_volume_by_currency.[].currency flagged_volume_by_currency.[].transaction_count
-        flagged_volume_by_currency.[].total_amount flagged_volume_by_currency.[].usd_estimate_fx_v1
+        flagged_volume_by_currency.[].total_amount flagged_volume_by_currency.[].amount_usd_estimate_fx_v1
         review_status_breakdown.open review_status_breakdown.in_review review_status_breakdown.decided
         reviewer_outcome_breakdown.GREEN_dismiss reviewer_outcome_breakdown.AMBER_watch
         reviewer_outcome_breakdown.RED_lock
@@ -28,16 +28,18 @@ _TOOL_FIELDS = {
         series.[].alert_count series.[].flagged_transaction_count series.[].flagged_volume_usd_estimate_fx_v1
         series.[].alert_rate_pct series.[].flagged_txn_rate_pct series.[].avg_score
         series.[].score_psi series.[].drift_flagged
+        series.[].alerts_touching_count series.[].total_amount_paid
+        series.[].alerts_touching_delta_pct_vs_prev_day
         series.[].alert_count_delta_pct_vs_prev_day period_change_summary.first_date
-        period_change_summary.last_date period_change_summary.alert_count_delta
-        period_change_summary.alert_count_delta_pct period_change_summary.volume_usd_estimate_delta_pct
+        period_change_summary.last_date period_change_summary.count_delta
+        period_change_summary.count_delta_pct period_change_summary.volume_delta_pct
         period_change_summary.trend_direction
     """,
     "get_top_flagged_rules": """
         total_alerts_analyzed velocity_rules_ranking.[].rule_id velocity_rules_ranking.[].label_vi
         velocity_rules_ranking.[].alert_count velocity_rules_ranking.[].share_of_alerts_pct
         velocity_rules_ranking.[].avg_score
-        velocity_rules_ranking.[].alert_level_volume_usd_estimate_fx_v1
+        velocity_rules_ranking.[].flagged_volume_usd_estimate_fx_v1
         shap_reasons_ranking.[].reason_code shap_reasons_ranking.[].group
         shap_reasons_ranking.[].label_vi shap_reasons_ranking.[].alert_count
         shap_reasons_ranking.[].share_of_alerts_pct shap_reasons_ranking.[].avg_positive_shap
@@ -45,12 +47,12 @@ _TOOL_FIELDS = {
     "get_channel_and_currency_breakdown": """
         total_flagged_transactions cross_currency_transactions cross_currency_share_pct
         by_payment_format.[].payment_format by_payment_format.[].label_vi
-        by_payment_format.[].alert_count by_payment_format.[].flagged_transaction_count
+        by_payment_format.[].alerts_touching_count by_payment_format.[].flagged_transaction_count
         by_payment_format.[].share_of_flagged_txns_pct
         by_payment_format.[].flagged_volume_usd_estimate_fx_v1
         by_currency.[].currency by_currency.[].flagged_transaction_count
-        by_currency.[].total_amount_paid_exact by_currency.[].usd_estimate_fx_v1
-        by_currency.[].share_of_usd_estimate_volume_pct
+        by_currency.[].total_amount_paid_exact by_currency.[].amount_usd_estimate_fx_v1
+        by_currency.[].share_of_volume_pct
     """,
     "get_aml_drift_and_network_overview": """
         psi_threshold any_drift_flagged drift_days.[].date drift_days.[].txn_count
@@ -68,7 +70,7 @@ _TOOL_FIELDS = {
     """,
     "list_aml_rules": """
         category count rules.[].rule_id rules.[].name_vi rules.[].category rules.[].role
-        rules.[].threshold_summary
+        rules.[].threshold_summary rules.[].auto_locks_account
     """,
     "get_aml_rule_detail": """
         rule_id name_vi category role exact_logic
@@ -88,7 +90,8 @@ _TOOL_FIELDS = {
     """,
     "lookup_banking_term": """
         term_id term_vi term_en definition_vi relevance_in_system related_rule_ids.[]
-        standard_reference
+        standard_reference legal_refs.[].doc_number legal_refs.[].title legal_refs.[].article
+        legal_refs.[].effective_from legal_refs.[].url
     """,
 }
 _PII_FIELD = re.compile(
@@ -110,12 +113,12 @@ _PII_VALUE = re.compile(
 _DECIMAL = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?")
 _DECIMAL_AMOUNT = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 _MONEY = {
-    "alert_level_volume_usd_estimate_fx_v1",
     "flagged_volume_usd_estimate_fx_v1",
     "total_amount_usd_estimate_fx_v1",
     "total_amount_paid_exact",
     "total_amount",
-    "usd_estimate_fx_v1",
+    "amount_usd_estimate_fx_v1",
+    "total_amount_paid",
 }
 
 

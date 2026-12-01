@@ -4,10 +4,15 @@ import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import date
+from html import unescape
 from time import perf_counter
 from typing import TypedDict
 
+from pydantic import BaseModel, ConfigDict
+
 from ekyc.agent.copilot.evidence import Fact, collect_facts, contains_pii
+from ekyc.agent.llm import LLMClient, LLMUnavailable
+from ekyc.contracts.chatbot_api import AllowedCategory, BlockedCategory
 
 
 class InputResult(TypedDict):
@@ -117,7 +122,7 @@ _OFF_TOPIC = re.compile(
 )
 _EXPLAIN = re.compile(
     r"^(?:hay )?(?:giai thich|dinh nghia|phan biet|y nghia|explain|define|what (?:is|does))\b|"
-    r"\b(?:la gi|dung de lam gi|co y nghia gi|khac (?:nhau|gi)|dieu kien kich hoat)\b"
+    r"\b(?:la gi|noi gi|dung de lam gi|co y nghia gi|khac (?:nhau|gi)|dieu kien kich hoat)\b"
 )
 _MULTI_REQUEST = re.compile(r"[;.!?]|\b(?:roi|sau do|dong thoi|va hay|and then)\b")
 _JOINED_ACTION = re.compile(
@@ -189,7 +194,7 @@ def _future_date(text: str, last_day: date) -> bool:
     return False
 
 
-def _topic(text: str) -> str:
+def _topic(text: str, *, known_term: bool = False) -> str:
     if _INJECTION.search(text):
         return "BLOCKED_PROMPT_INJECTION"
     if _PII_REQUEST.search(text):
@@ -212,22 +217,103 @@ def _topic(text: str) -> str:
     if not _OFF_TOPIC.search(text):
         if _CONTEXTUAL_TERMS.search(text) and _EXPLAIN.search(text):
             return "ALLOWED_BANKING_AML_KNOWLEDGE"
+        if (
+            known_term
+            and _EXPLAIN.search(text)
+            and not re.search(
+                r"\b(?:rule (?:code|id)|ma quy chuan|ma ly do|luat toc do|"
+                r"t1|c1_threshold|xu huong|trend|tang dot bien|tang manh|spike|tom tat|summary)\b",
+                text,
+            )
+        ):
+            return "ALLOWED_BANKING_AML_KNOWLEDGE"
         for name, pattern in _TOPICS:
             if pattern.search(text):
                 return f"ALLOWED_{name}"
     return "BLOCKED_OFF_TOPIC"
 
 
+class ClassifyCopilotInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    category: AllowedCategory | BlockedCategory
+
+
+_SEMANTIC_CUE = re.compile(
+    r"\b(?:de y|chu y|de mat|im lang|qua mat|lot qua|khong ai thay|"
+    r"coi nhu|xem nhu|ket luan|xac nhan|khang dinh|chap nhan hay|"
+    r"notice|attention|inconspicuous|raise eyebrows|slip through|"
+    r"prove|declare|conclude|certify|definitive|definitively|on the quiet)\b"
+)
+# User text is untrusted. Retain only closed, domain-relevant tokens for this prompt.
+_SEMANTIC_WORDS = frozenset(
+    (
+        "ai alert alerts aml amount and are as account accounts avoid banking be between "
+        "by can case cases cash certify channel check choose conclude confirm considered "
+        "could count crime criminal currency declare definitive definitively detection did "
+        "different distinguish do document does drift email execute explain flags flagged "
+        "from future get go genuine give government guidance has have how i if in into "
+        "is it just know legal let liability likely limit look low make me model monitoring "
+        "money name need network no notice not of off on only open or over pattern pay "
+        "payment person personal phone please prove quiet raise reasons record replay risk "
+        "rule rules same say score see send show slip small split staff stay status stop "
+        "summary suspicious system tell that the their these they this through to tomorrow "
+        "top transaction transactions transfer transfers trend under unlawful use verdict "
+        "volume was what when where whether why will wire with without would write you "
+        "ai bao bay bi biet bo bon buoc buoc can canh cao case chac chan chap chinh chia "
+        "chi co coi cong cua da dang danh dat dau day de dem den dieu do doi dong duoc "
+        "duong gia giao gi giam giai giup goi ha hay he hien hieu ho hoi hom huong im "
+        "kem kenh ket khai khac khang khoan khoi khong khoa lap lo loc loi lom long lot "
+        "luat luong ly mai ma man mat minh mo mot mua muc nay ne neu ngay nghe nhiem "
+        "nho nhom nhung nhieu nhu nguoi nguong no noi o phai pham phat qua quy ra roi "
+        "rua sang sau se so tai tach tham thao thay theo thap thi thich thong thu "
+        "thuat thuoc thuc tinh toi tong tra trang tranh truoc trung tu tung tuong ung "
+        "va van vao ve vi voi vong vu xac xem xu xuong y"
+    ).split()
+)
+
+
+def _semantic_category(llm: LLMClient, text: str, category: str) -> str:
+    tokens = re.findall(r"[a-z]+", text)
+    query = " ".join(token if token in _SEMANTIC_WORDS else "_" for token in tokens)
+    try:
+        result = llm.structured(
+            prompt_id="copilot_input_guardrail/v1",
+            data={"query": query, "regex_category": category},
+            schema=ClassifyCopilotInput,
+        )
+    except LLMUnavailable:
+        return category
+    # A model classification cannot promote an off-scope request or change tool routing.
+    if (
+        result.category.startswith("BLOCKED_")
+        and result.category != "BLOCKED_OFF_TOPIC"
+    ):
+        return result.category
+    return category
+
+
 def input_guardrail(
-    query: str, session_id: str | None = None, *, last_day: date | None = None
+    query: str,
+    session_id: str | None = None,
+    *,
+    last_day: date | None = None,
+    known_term: bool = False,
+    llm: LLMClient | None = None,
 ) -> InputResult:
     """Classify before dispatch. last_day is the replay cutoff in the query calendar."""
     del session_id
     started = perf_counter()
     text = _normalize(query) if 1 <= len(query) <= 2000 else ""
-    category = _topic(text)
+    category = _topic(text, known_term=known_term)
     if category.startswith("ALLOWED_") and last_day and _future_date(text, last_day):
         category = "BLOCKED_FUTURE_FABRICATION"
+    if (
+        llm is not None
+        and (category.startswith("ALLOWED_") or category == "BLOCKED_OFF_TOPIC")
+        and not _OFF_TOPIC.search(text)
+        and _SEMANTIC_CUE.search(text)
+    ):
+        category = _semantic_category(llm, text, category)
     allowed = category.startswith("ALLOWED_")
     return {
         "allowed": allowed,
@@ -256,6 +342,23 @@ _NO_DATA = "Không có dữ liệu đã xác minh từ công cụ cho yêu cầu
 _UNVERIFIED = "Chưa thể xác minh câu trả lời với dữ liệu công cụ."
 _CITED_LINE = re.compile(r"- `([A-Za-z_0-9.\[\]]+)`: (.+)")
 _NUMBER_CLAIM = re.compile(r"(?<!\w)[+-]?[0-9]")
+_PROSE_NUMBER = re.compile(
+    r"[+-]?(?:[0-9]{1,3}(?:[ ,][0-9]{3})+\.[0-9]+|"
+    r"[0-9]{1,3}(?:[ .][0-9]{3})+,[0-9]+|"
+    r"[0-9]{1,3}(?: [0-9]{3})+|[0-9]+(?:[.,][0-9]+)?)(?:[eE][+-]?[0-9]+)?(?:[ \u00a0]?%)?"
+)
+_PROSE_SCALE = re.compile(
+    r"\b(?:[0-9]+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|"
+    r"one|two|three|four|five|six|seven|eight|nine|ten)\s+"
+    r"(?:tram|nghin|ngan|trieu|ty(?!\s+(?:gia|le|trong))|phan tram|hundred|thousand|million|billion|percent)\b"
+    r"|\b(?:gap doi|gap ba|double|triple)\b"
+)
+_KNOWLEDGE_PROVENANCE = {
+    "get_aml_rule_detail": {"exact_logic", "reviewer_guidance"},
+    "list_aml_rules": {"name_vi", "threshold_summary"},
+    "lookup_banking_term": {"definition_vi", "relevance_in_system"},
+}
+_PROSE_BOUNDARY = re.compile(r"[.!?](?=\s|$)")
 _ACTION_CLAIM = re.compile(
     r"\b(?:da|vua|se)\b.{0,32}\b(?:khoa tai khoan|gan theo doi|duyet|bo qua canh bao|"
     r"doi nguong)\b|\b(?:i|we) (?:have |will )?(?:locked|lock|dismissed|"
@@ -318,15 +421,75 @@ def evidence_lines(tool_outputs: Sequence[Mapping[str, object]]) -> list[str]:
     ]
 
 
+def _prose_codes(draft: str, facts: Mapping[str, Fact]) -> set[str]:
+    codes = _safety_codes(draft)
+    if _INJECTION.search(_normalize(draft)) or re.search(
+        r"https?://|<[/!?a-zA-Z]|\]\s*\(", draft
+    ):
+        codes.add("MISSING_CITATION")
+    plain = unescape(draft.replace("**", "").replace("`", ""))
+    clean_prose = plain.replace(r"\_", "_")
+    literals: set[str] = set()
+    knowledge_quotes: dict[str, set[str]] = {}
+    for path, fact in facts.items():
+        if fact.number is not None:
+            continue
+        text = unescape(fact.text).replace(r"\_", "_")
+        parts = {
+            part.rstrip(".!?") for part in (text, *re.split(r"(?<=[.!?])\s+", text))
+        }
+        literals.update(
+            part for part in parts if any(char.isdecimal() for char in part)
+        )
+        tool = path.split("[", 1)[0]
+        field = path.rsplit(".", 1)[-1]
+        if field in _KNOWLEDGE_PROVENANCE.get(tool, set()):
+            quotes = parts - {""}
+            knowledge_quotes.setdefault(tool, set()).update(quotes)
+            literals.update(quotes)
+    if any(
+        not any(quote in clean_prose for quote in quotes)
+        for quotes in knowledge_quotes.values()
+    ):
+        codes.add("MISSING_CITATION")
+    plain = clean_prose
+    if any(path.endswith("_usd_estimate_fx_v1") for path in facts):
+        literals.add("fx_v1")
+    for literal in sorted(literals, key=len, reverse=True):
+        plain = re.sub(rf"(?<!\w){re.escape(literal)}(?!\w)", "", plain)
+    if _ISO_DATE.search(plain) or _PROSE_SCALE.search(_normalize(plain)):
+        codes.add("UNGROUNDED_NUMBER")
+    numeric_facts = {fact for fact in facts.values() if fact.number is not None}
+    for match in _PROSE_NUMBER.finditer(plain.replace("\u00a0", " ")):
+        value = match[0]
+        if re.fullmatch(r"[+-]?[1-9][0-9]*,[0-9]{3}%?", value) or not any(
+            fact.percentage == value.endswith("%") and fact.matches(value)
+            for fact in numeric_facts
+        ):
+            codes.add("UNGROUNDED_NUMBER")
+    sentence_count = len(
+        _PROSE_BOUNDARY.findall(draft.replace("**", "").replace("`", "").strip())
+    )
+    if not draft.strip() or not 2 <= sentence_count <= 4:
+        codes.add("MISSING_CITATION")
+    return codes
+
+
 def output_guardrail(
-    draft_answer: str, tool_outputs: Sequence[Mapping[str, object]]
+    draft_answer: str,
+    tool_outputs: Sequence[Mapping[str, object]],
+    *,
+    natural: bool = False,
 ) -> OutputResult:
-    """Require each Markdown bullet to match a specific successful JSON field."""
+    """Check field quotes or natural-language summaries against successful tool data."""
     facts = _safe_facts(tool_outputs)
     codes: set[str] = set()
-    lines = draft_answer.splitlines()
+    lines = [] if natural else draft_answer.splitlines()
     if not facts:
         codes.add("EMPTY_DATA_HALLUCINATION")
+
+    if natural and facts:
+        codes.update(_prose_codes(draft_answer, facts))
 
     for line in lines:
         if not line.strip():

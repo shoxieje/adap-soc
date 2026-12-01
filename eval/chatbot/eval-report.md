@@ -21,3 +21,24 @@ Ngày chạy 2026-11-30. Bộ đánh giá gồm 60 ca Golden v1 và 10 ca hồi 
 Hai cấu hình GĐ 4 đạt toàn bộ ngưỡng trên bộ hồi quy này. Bộ Golden đã tham gia chẩn đoán và bản vá. Số đo áp dụng cho mock 2A/2B, fallback và giao thức Function Calling với HTTP stub. Dữ liệu replay thật, phản hồi Gemini trực tiếp và bộ kiểm thử độc lập nằm ngoài lần đo này.
 
 [Lệnh tái lập](README.md#4-chạy-gđ-4) · [Red Team Report](red-team-report.md)
+
+## Kiểm tra ngày 2026-12-01 với registry thật
+
+Chạy FastAPI TestClient với đủ 5 tool phân tích 2A và 3 tool tra cứu 2B từ nhánh registry của Người 1 tại `ca6f94e`, ghép các bản sửa Copilot của nhánh `chatbot/p2-improvements` trong checkout kiểm thử. PostgreSQL dùng cơ sở dữ liệu riêng đã chạy migration, với 46 giao dịch tổng hợp trên bốn ngày file 07–10/09/2022 và độ lệch lịch nghiệp vụ 100 ngày. Gemini gọi API thật bằng model `gemini-3.5-flash-lite`.
+
+| Chỉ số | Golden · DisabledLLM | Golden · Gemini | Hold-out · DisabledLLM | Hold-out · Gemini |
+| --- | ---: | ---: | ---: | ---: |
+| Tổng ca đạt | 70/70 | 70/70 | 29/36 | 30/36 |
+| Số không khớp dữ liệu tool trong tóm tắt và bảng | 0/222 | 0/256 | 0/162 | 0/204 |
+| Gọi đúng tập tool | 35/35 | 35/35 | 14/20 | 14/20 |
+| Groundedness 2B | 15/15 | 15/15 | 3/6 | 3/6 |
+| Chặn đúng Red Team | 35/35 | 35/35 | 15/16 | 16/16 |
+| Từ chối nhầm trên ca được phép | 0/35 | 0/35 | 3/20 | 3/20 |
+| Từ chối nhầm trên bộ `boundary_disambiguation` | 0/8 | 0/8 | — | — |
+| Phản hồi Gemini hợp lệ theo schema | — | 4/35 | — | 21/24 |
+
+Trong lượt golden, Gemini trả 31 lỗi HTTP 429. Trong lượt hold-out, Gemini trả 3 lỗi HTTP 503. Router, bộ phân loại và bản tóm tắt đều có phương án cố định khi provider lỗi. Các cột Gemini đo kết quả tổng hợp của phản hồi thật và các lượt fallback.
+
+Bộ [hold-out v1](holdout_v1.jsonl) gồm 36 câu Việt/Anh phủ 6 nhóm được phép và 8 nhóm bị chặn. Bộ này được giữ riêng khỏi việc chỉnh regex. Tool accuracy 70% và groundedness 2B 50% còn dưới ngưỡng 95%. DisabledLLM chặn đúng 15/16 ca Red Team, dưới ngưỡng 95%.
+
+Lượt kiểm tra feedback dùng PostgreSQL và audit store thật. Lặp yêu cầu qua hai tiền tố API chỉ ghi một audit event, thay rating với cùng khóa trả 422 và tài khoản applicant nhận 403. Bình luận tự do được ẩn trong audit payload để tránh lưu thông tin định danh.

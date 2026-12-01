@@ -623,7 +623,19 @@ export function MiniChatbot() {
                                       </span>
                                     </div>
                                     <div className="truncate font-mono text-[10px] text-muted-foreground">
-                                      {c.reference}
+                                      {c.source_type === "banking_glossary" &&
+                                      c.reference.startsWith("https://") ? (
+                                        <a
+                                          className="underline"
+                                          href={c.reference}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                        >
+                                          {c.reference}
+                                        </a>
+                                      ) : (
+                                        c.reference
+                                      )}
                                     </div>
                                   </div>
                                 </div>

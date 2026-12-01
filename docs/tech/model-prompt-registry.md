@@ -31,6 +31,9 @@ Store the text in `backend/ekyc/agent/prompts/<name>/vN.md`. Never edit an activ
 | investigator_system | v1 | LLM-1 | Investigate an alert using read-only tools; write a note | Reword the template note only; no arithmetic, no tools, no lock / decide. The wording is kept only if its numbers, currencies and reasons equal the template's and it has no verdict or cause word; else the template stands | Implemented (M3), live eval pending |
 | copilot_router | v1 | LLM-1 (Gemini development adapter) | Choose the next approved read-only reviewer tool | Native function call selects one index from typed options. Server validates the index and uses a deterministic fallback | Verified with mocked provider responses, live eval pending |
 | copilot_router | v2 | LLM-1 (Gemini development adapter) | Use tool descriptions to distinguish observations, rule definitions and glossary entries | Server binds arguments and handles unavailable data. The model selects one index | Phase 4 API smoke passed with DisabledLLM and Gemini HTTP stub |
+| copilot_input_guardrail | v1 | LLM-1 (Gemini development adapter) | Classify ambiguous reviewer questions after deterministic checks | Closed category schema and masked domain tokens. A model cannot override a deterministic hard block or promote an off-topic query | Implemented |
+| copilot_summary | v1 | LLM-1 (Gemini development adapter) | Draft a short Vietnamese reviewer summary | Receives only projected evidence lines. Output checks cover numbers, PII and reviewer authority. Deterministic rendering on failure | Implemented |
+
 
 ## LLM cost per session (fill in after the first runs)
 Every `llm.call` log line carries `gen_ai.request.model`, `gen_ai.usage.input_tokens`,
