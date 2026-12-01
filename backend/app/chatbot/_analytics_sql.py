@@ -19,11 +19,21 @@ newest decision of its case, ordered as `ALERT_STATE_SQL` (`app/bank.py`) orders
 """
 
 from collections.abc import Sequence
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, NamedTuple
 
-from sqlalchemy import ARRAY, BigInteger, Select, and_, any_, cast, func, select
+from sqlalchemy import (
+    ARRAY,
+    BigInteger,
+    Select,
+    and_,
+    any_,
+    cast,
+    exists,
+    func,
+    select,
+)
 from sqlmodel import Session, col
 
 from app.models import (
@@ -167,6 +177,23 @@ def days_stmt(run_id: str, file_days: Sequence[date]) -> Select[Any]:
         )
         .order_by(col(DriftReportRow.window_start))
     )
+
+
+def bank_rows_stmt(file_days: Sequence[date], until: datetime) -> Select[Any]:
+    """Whether `bank_transaction` holds a row of the days, before what the bank has seen."""
+    start = datetime.combine(min(file_days), time())
+    end = min(until, datetime.combine(max(file_days), time()) + timedelta(days=1))
+    return select(
+        exists().where(
+            col(BankTransaction.at) >= start,
+            col(BankTransaction.at) < end,
+        )
+    )
+
+
+def bank_has_rows(session: Session, file_days: Sequence[date], until: datetime) -> bool:
+    """`bank_rows_stmt`: false when the demo bank was not loaded for these days."""
+    return bool(session.connection().execute(bank_rows_stmt(file_days, until)).scalar())
 
 
 def drift_stmt(run_id: str, file_days: Sequence[date]) -> Select[Any]:

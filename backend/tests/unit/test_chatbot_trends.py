@@ -370,6 +370,7 @@ def no_db(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
         return q.Facts(alerts=(alert("a", D8),), txns=(), days=DAYS)
 
     monkeypatch.setattr(t, "read_facts", read_facts)
+    monkeypatch.setattr(t, "bank_has_rows", lambda _s, _d, _u: True)  # bank loaded
     return reads
 
 

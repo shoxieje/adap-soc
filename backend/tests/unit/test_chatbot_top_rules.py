@@ -311,6 +311,7 @@ def no_db(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return EXPLANATIONS
 
     monkeypatch.setattr(t, "read_facts", read_facts)
+    monkeypatch.setattr(t, "bank_has_rows", lambda _s, _d, _u: True)  # bank loaded
     monkeypatch.setattr(t, "read_explanations", read_explanations)
     return reads
 

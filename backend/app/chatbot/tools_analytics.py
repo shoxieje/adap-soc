@@ -84,6 +84,7 @@ from app.chatbot._analytics_sql import (
     DriftFact,
     Facts,
     TxnFact,
+    bank_has_rows,
     read_drift,
     read_explanations,
     read_facts,
@@ -182,6 +183,10 @@ _OUTCOME_FIELD: Final = {
     "AMBER": "AMBER_watch",
     "RED": "RED_lock",
 }
+BANK_NOT_LOADED: Final = (
+    "Dữ liệu giao dịch ngân hàng chưa được nạp cho khoảng ngày này; số tiền, kênh thanh "
+    "toán và loại tiền chưa có."
+)
 _NETWORK_NOTE: Final = (
     "Phần mạng lưới không lọc theo ngày: mọi cảnh báo mở (hồ sơ chưa quyết định) của run "
     "hiện tại. Số tiền của cụm lấy từ alert.transactions (tối đa 50 giao dịch mỗi cảnh báo) "
@@ -411,9 +416,10 @@ def get_aml_summary(
         answer = window
     else:
         c1 = load_c1()
+        facts = _read(session, window, run)
         answer = summarize(
             window,
-            _read(session, window, run),
+            facts,
             asked=DateRange(
                 start_date=parse_iso_date(start_date, name="start_date"),
                 end_date=parse_iso_date(end_date, name="end_date"),
@@ -425,6 +431,7 @@ def get_aml_summary(
             fx_hash=_fx_hash(),
             fallback_model=(c1.run, c1.threshold),
         )
+        answer = _bank_noted(answer, session, window, run, facts)
     return answer.with_latency(elapsed_ms(started)).as_dict()
 
 
@@ -437,6 +444,30 @@ def _read(session: Session, window: DayWindow, run: BusinessClock | None) -> Fac
     return read_facts(
         session, window.clock.run_id, window.file_days, seen_for(run).until
     )
+
+
+def _bank_noted(
+    answer: ToolResponse,
+    session: Session,
+    window: DayWindow,
+    run: BusinessClock | None,
+    facts: Facts,
+) -> ToolResponse:
+    """`answer`, its `meta.note` saying the bank is not loaded when the range has alerts but
+    `bank_transaction` has no row of its days (checked only when no transaction was read).
+    The figures are not touched."""
+    if answer.status != "ok" or not facts.alerts or facts.txns:
+        return answer
+    if bank_has_rows(session, window.file_days, seen_for(run).until):
+        return answer
+    note = answer.meta.note
+    meta = ToolMeta.model_validate(
+        {
+            **answer.meta.model_dump(),
+            "note": f"{note} | {BANK_NOT_LOADED}" if note else BANK_NOT_LOADED,
+        }
+    )
+    return answer.model_copy(update={"meta": meta})
 
 
 # ---- get_aml_trends ---------------------------------------------------------------------
@@ -701,15 +732,18 @@ def get_aml_trends(
     if isinstance(window, ToolResponse):
         answer = window
     else:
+        facts = _read(session, window, run)
         answer = trend(
             window,
-            _read(session, window, run),
+            facts,
             group_by=cast(TrendGroupBy, group_by),  # one of GROUP_BYS, checked
             rule_id=_opt(rule_id),
             payment_format=_opt(payment_format),
             fx=cached_fx(),
             fx_hash=_fx_hash(),
         )
+        if group_by != "velocity_rule":  # a rule's trend has no money (decision 4)
+            answer = _bank_noted(answer, session, window, run, facts)
     return answer.with_latency(elapsed_ms(started)).as_dict()
 
 
@@ -890,9 +924,10 @@ def get_top_flagged_rules(
     if isinstance(window, ToolResponse):
         answer = window
     else:
+        facts = _read(session, window, run)
         answer = rank_rules(
             window,
-            _read(session, window, run),
+            facts,
             (
                 read_explanations(session, window.clock.run_id, window.file_days)
                 if include_shap_reasons
@@ -902,6 +937,7 @@ def get_top_flagged_rules(
             fx=cached_fx(),
             fx_hash=_fx_hash(),
         )
+        answer = _bank_noted(answer, session, window, run, facts)
     return answer.with_latency(elapsed_ms(started)).as_dict()
 
 
@@ -1026,9 +1062,10 @@ def get_channel_and_currency_breakdown(
     if isinstance(window, ToolResponse):
         answer = window
     else:
+        facts = _read(session, window, run)
         answer = breakdown(
             window,
-            _read(session, window, run),
+            facts,
             breakdown_by=cast(
                 BreakdownBy, breakdown_by
             ),  # one of BREAKDOWN_BYS, checked
@@ -1036,6 +1073,7 @@ def get_channel_and_currency_breakdown(
             fx=cached_fx(),
             fx_hash=_fx_hash(),
         )
+        answer = _bank_noted(answer, session, window, run, facts)
     return answer.with_latency(elapsed_ms(started)).as_dict()
 
 
