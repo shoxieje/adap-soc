@@ -606,7 +606,7 @@ class RuleDetailParams(_Model):
     rule_id: str = Field(min_length=1)
 
 
-ReferenceKind = Literal["law", "wikipedia", "standard"]
+ReferenceKind = Literal["wikipedia", "standard"]
 
 
 class ExternalReference(_Model):

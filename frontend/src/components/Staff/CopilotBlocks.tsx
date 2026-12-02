@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowUpRight } from "lucide-react"
-import { useId } from "react"
+import { useId, useState } from "react"
 
 import type {
   ChatGlossaryBlock,
@@ -71,26 +71,47 @@ function safeExternalUrl(raw: string | null | undefined): {
   }
 }
 
+const SM_COLS = {
+  2: "sm:grid-cols-2",
+  3: "sm:grid-cols-3",
+  4: "sm:grid-cols-4",
+}
+const SM_SPAN = {
+  1: "sm:col-span-1",
+  2: "sm:col-span-2",
+  3: "sm:col-span-3",
+  4: "sm:col-span-4",
+}
+
+/** Two columns on a phone, up to four from `sm`; the last card spans what its row leaves
+ * empty, so the grid has no blank cell. */
+function kpiGrid(count: number): { grid: string; last: string } {
+  const sm = count <= 2 ? 2 : count % 3 === 0 || count === 5 ? 3 : 4
+  const phoneSpan = count % 2 === 1 ? "col-span-2" : ""
+  const smLeft = count % sm
+  const smSpan = SM_SPAN[(smLeft === 0 ? 1 : sm - smLeft + 1) as 1 | 2 | 3 | 4]
+  return {
+    grid: cn("grid-cols-2", SM_COLS[sm as 2 | 3 | 4]),
+    last: cn(phoneSpan, phoneSpan || smLeft ? smSpan : ""),
+  }
+}
+
 function KpiBlockCard({ block, refs }: BlockProps<ChatKpiBlock>) {
-  const cols =
-    block.items.length <= 2
-      ? "grid-cols-2"
-      : block.items.length === 3 ||
-          block.items.length === 5 ||
-          block.items.length === 6
-        ? "grid-cols-2 sm:grid-cols-3"
-        : "grid-cols-2 sm:grid-cols-4"
+  const layout = kpiGrid(block.items.length)
 
   return (
     <section className="overflow-hidden rounded-md border bg-card">
       <h3 className="border-b bg-muted/35 px-4 py-2 text-xs font-medium text-muted-foreground">
         <RefText text={block.title} refs={refs} />
       </h3>
-      <div className={cn("grid -mr-px -mb-px bg-card", cols)}>
-        {block.items.map((item) => (
+      <div className={cn("grid -mr-px -mb-px bg-card", layout.grid)}>
+        {block.items.map((item, index) => (
           <div
             key={item.label}
-            className="flex flex-col justify-start gap-1 border-r border-b bg-card px-4 py-3"
+            className={cn(
+              "flex flex-col justify-start gap-1 border-r border-b bg-card px-4 py-3",
+              index === block.items.length - 1 && layout.last,
+            )}
           >
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {item.tone && item.tone !== "neutral" && (
@@ -341,8 +362,15 @@ function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
   )
 }
 
+const TABLE_PREVIEW_ROWS = 5
+
 function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
   const headingId = useId()
+  const [expanded, setExpanded] = useState(false)
+  const hidden = expanded
+    ? 0
+    : Math.max(0, block.rows.length - TABLE_PREVIEW_ROWS)
+  const rows = hidden ? block.rows.slice(0, TABLE_PREVIEW_ROWS) : block.rows
 
   return (
     <section
@@ -393,7 +421,7 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
                 </TableCell>
               </TableRow>
             ) : (
-              block.rows.map((row, rowIdx) => (
+              rows.map((row, rowIdx) => (
                 <TableRow key={rowIdx} className="hover:bg-muted/35">
                   {block.columns.map((col) => {
                     const raw = row[col.key]
@@ -442,19 +470,36 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
           </TableBody>
         </Table>
       </div>
+      {block.rows.length > TABLE_PREVIEW_ROWS && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          className="w-full border-t px-3 py-2 text-left text-xs text-muted-foreground hover:bg-muted/35 hover:text-foreground"
+        >
+          {expanded
+            ? "Thu gọn"
+            : `Xem thêm ${hidden.toLocaleString("vi-VN")} dòng`}
+        </button>
+      )}
     </section>
   )
 }
 
 function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
-  const safeRefs = (block.references ?? [])
+  const legalBasis = buildLegalMap(
+    (block.legal_refs ?? []).flatMap((ref) =>
+      ref.article_ref && ref.url
+        ? [{ ref: ref.article_ref, path: ref.article, source_url: ref.url }]
+        : [],
+    ),
+  )
+  const readMore = (block.references ?? [])
     .map((ref) => {
       const checked = safeExternalUrl(ref.url)
       return checked ? { ...ref, ...checked } : null
     })
     .filter((ref): ref is NonNullable<typeof ref> => ref !== null)
-  const lawRefs = safeRefs.filter((ref) => ref.kind === "law")
-  const readMore = safeRefs.filter((ref) => ref.kind !== "law")
 
   return (
     <section className="flex flex-col gap-3 rounded-md border bg-card p-4 text-sm">
@@ -488,30 +533,14 @@ function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
       <p className="text-xs text-muted-foreground">
         <RefText text={block.reviewer_guidance} refs={refs} />
       </p>
-      {lawRefs.length > 0 && (
+      {legalBasis.size > 0 && (
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t pt-2 text-xs">
           <span className="text-muted-foreground">Căn cứ pháp lý:</span>
-          {lawRefs.map((ref) => {
-            const legal = [...(refs.citedLegal?.values() ?? [])].find(
-              (l) => l.sourceUrl === ref.url,
-            )
-            return legal ? (
-              <span key={ref.href}>
-                <LegalRef legal={legal} />
-              </span>
-            ) : (
-              <a
-                key={ref.href}
-                href={ref.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-muted-foreground"
-              >
-                <span>{ref.title}</span>
-                <ArrowUpRight aria-hidden="true" className="size-3" />
-              </a>
-            )
-          })}
+          {[...legalBasis.values()].map((legal) => (
+            <span key={legal.ref}>
+              <LegalRef legal={legal} />
+            </span>
+          ))}
         </div>
       )}
       {readMore.length > 0 && (

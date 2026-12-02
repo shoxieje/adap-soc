@@ -80,7 +80,6 @@ function resolveMockRuleRefs(code: string): LegalRefOut[] {
 const rules = [...mockAmlRules().rules, ...extraRules].map((rule) => ({
   ...rule,
   legal_refs: resolveMockRuleRefs(rule.rule_id),
-  references: rule.references?.filter((ref) => ref.kind !== "law"),
 }))
 
 const rulesByCode = new Map(rules.map((rule) => [rule.rule_id, rule]))

@@ -97,6 +97,15 @@ class ChatKeyValue(_Frozen):
     value: str
 
 
+class ChatLegalRefItem(_Frozen):
+    doc_number: str
+    title: str
+    article: str
+    effective_from: str
+    url: str | None = None
+    article_ref: str | None = None
+
+
 class ChatRuleBlock(_Frozen):
     kind: Literal["rule"] = "rule"
     rule_id: str
@@ -108,6 +117,7 @@ class ChatRuleBlock(_Frozen):
     reviewer_guidance: str
     source_code_ref: str
     references: list[ExternalReference] = Field(default_factory=list)
+    legal_refs: list[ChatLegalRefItem] = Field(default_factory=list)
     auto_locks_account: Literal[False] = False
 
 
@@ -127,15 +137,6 @@ class ChatLegalBlock(_Frozen):
     kind: Literal["legal"] = "legal"
     title: str
     entries: list[ChatLegalEntry]
-
-
-class ChatLegalRefItem(_Frozen):
-    doc_number: str
-    title: str
-    article: str
-    effective_from: str
-    url: str | None = None
-    article_ref: str | None = None
 
 
 class ChatGlossaryBlock(_Frozen):

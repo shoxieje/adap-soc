@@ -1044,6 +1044,10 @@ export type ChatRuleBlock = {
      */
     references?: Array<ExternalReference>;
     /**
+     * Legal Refs
+     */
+    legal_refs?: Array<ChatLegalRefItem>;
+    /**
      * Auto Locks Account
      */
     auto_locks_account?: false;
@@ -1408,7 +1412,7 @@ export type ExternalReference = {
     /**
      * Kind
      */
-    kind: 'law' | 'wikipedia' | 'standard';
+    kind: 'wikipedia' | 'standard';
 };
 
 /**

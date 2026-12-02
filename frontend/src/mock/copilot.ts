@@ -6,6 +6,7 @@ import type {
   ChatCitation,
   ChatFeedbackRequest,
   ChatFeedbackResponse,
+  ChatLegalRefItem,
   ChatRequest,
   ChatResponse,
   CopilotContext,
@@ -39,6 +40,18 @@ function mockLegalCitation(node: LegalNode): ChatCitation {
     label: node.path,
     reference: `/laws/${node.doc_id}#${node.ref}`,
     source_url: node.source_url,
+  }
+}
+
+function mockLegalRefItem(node: LegalNode): ChatLegalRefItem {
+  const document = corpus.documents.find((doc) => doc.doc_id === node.doc_id)!
+  return {
+    doc_number: document.doc_number,
+    title: document.title,
+    article: node.path,
+    effective_from: node.effective_from,
+    url: node.source_url,
+    article_ref: node.ref,
   }
 }
 
@@ -427,22 +440,16 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           reviewer_guidance: "Xem các giao dịch vào và ra trong khung giờ.",
           source_code_ref: "backend/ekyc/risk/aml/rules.py",
           auto_locks_account: false,
-          references: [
-            {
-              title: passThroughProvision.path,
-              url: passThroughProvision.source_url,
-              kind: "law",
-            },
-          ],
+          legal_refs: [mockLegalRefItem(passThroughProvision)],
         },
       ],
       scope: {
         run_id: "run_20220910_demo",
-        calendar_mode: "file",
-        start_date: "2022-09-07",
-        end_date: "2022-09-10",
-        available_start_date: "2022-09-07",
-        available_end_date: "2022-09-10",
+        calendar_mode: "business",
+        start_date: "2026-11-26",
+        end_date: "2026-11-29",
+        available_start_date: "2026-11-26",
+        available_end_date: "2026-11-29",
         fx_version: "fx_v1",
         usd_basis: "estimate",
         is_mock: true,
@@ -527,12 +534,8 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           source_code_ref:
             "backend/ekyc/risk/aml/rules.py (PASS_THROUGH_TENTHS)",
           auto_locks_account: false,
+          legal_refs: [mockLegalRefItem(passThroughProvision)],
           references: [
-            {
-              title: passThroughProvision.path,
-              url: passThroughProvision.source_url,
-              kind: "law",
-            },
             {
               title: "Wikipedia: Money laundering",
               url: "https://en.wikipedia.org/wiki/Money_laundering",
@@ -963,11 +966,6 @@ export function mockAmlRules(): AmlRules {
         auto_locks_account: false,
         references: [
           {
-            title: passThroughProvision.path,
-            url: passThroughProvision.source_url,
-            kind: "law",
-          },
-          {
             title: "Wikipedia: Money laundering",
             url: "https://en.wikipedia.org/wiki/Money_laundering",
             kind: "wikipedia",
@@ -992,11 +990,6 @@ export function mockAmlRules(): AmlRules {
           "Xem các tài khoản nhận có liên quan với nhau không; luật không tự khoá tài khoản.",
         auto_locks_account: false,
         references: [
-          {
-            title: structuring.path,
-            url: structuring.source_url,
-            kind: "law",
-          },
           {
             title: "Wikipedia: Structuring (smurfing)",
             url: "https://en.wikipedia.org/wiki/Structuring",

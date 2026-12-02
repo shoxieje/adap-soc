@@ -68,7 +68,7 @@ _VALID_ROLES: frozenset[str] = frozenset(
         "shap_reason_code",
     }
 )
-_VALID_REF_KINDS: frozenset[str] = frozenset({"law", "wikipedia", "standard"})
+_VALID_REF_KINDS: frozenset[str] = frozenset({"wikipedia", "standard"})
 _TREND_DIRECTION_VI = {
     "increasing": "Tăng",
     "decreasing": "Giảm",
@@ -123,6 +123,15 @@ def _as_float(value: Any) -> float | None:
     if isinstance(value, int | float):
         return float(value)
     return None
+
+
+def _vi_number(value: Any) -> str | None:
+    """A ratio, score or percentage for a card's sub-line: at most four decimals, `,` for
+    the decimal point (0.05291630327701569 -> "0,0529")."""
+    number = _as_float(value)
+    if number is None:
+        return None
+    return f"{number:.4f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
 def _build_table(
@@ -196,35 +205,31 @@ def _summary_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
             )
 
     add_int(data.get("total_transactions_monitored"), "Giao dịch giám sát")
-    alert_rate = data.get("alert_rate_pct")
+    alert_rate = _vi_number(data.get("alert_rate_pct"))
     add_int(
         data.get("total_alerts"),
         "Số cảnh báo",
-        note=f"Tỷ lệ {alert_rate}%".replace(".", ",")
-        if alert_rate is not None
-        else None,
+        note=f"Tỷ lệ {alert_rate}%" if alert_rate is not None else None,
     )
-    txn_rate = data.get("flagged_txn_rate_pct")
+    txn_rate = _vi_number(data.get("flagged_txn_rate_pct"))
     add_int(
         data.get("flagged_transaction_count"),
         "GD bị gắn cờ",
-        note=f"Tỷ lệ {txn_rate}%".replace(".", ",") if txn_rate is not None else None,
+        note=f"Tỷ lệ {txn_rate}%" if txn_rate is not None else None,
     )
     add_int(data.get("unique_flagged_accounts"), "Tài khoản gắn cờ")
     if isinstance(usd := data.get("flagged_volume_usd_estimate_fx_v1"), str) and usd:
-        items.append(
-            ChatKpiItem(label="Giá trị ước tính", value=usd, format="usd", note="fx_v1")
-        )
+        items.append(ChatKpiItem(label="Giá trị ước tính", value=usd, format="usd"))
     risk = data.get("risk_score_stats")
     if (
         isinstance(risk, Mapping)
         and (avg := _as_float(risk.get("avg_score"))) is not None
     ):
         notes: list[str] = []
-        if risk.get("max_score") is not None:
-            notes.append(f"cao nhất {risk['max_score']}")
-        if risk.get("active_threshold") is not None:
-            notes.append(f"ngưỡng {risk['active_threshold']}")
+        if (top := _vi_number(risk.get("max_score"))) is not None:
+            notes.append(f"Cao nhất {top}")
+        if (threshold := _vi_number(risk.get("active_threshold"))) is not None:
+            notes.append(f"Ngưỡng ≥ {threshold}")
         items.append(
             ChatKpiItem(
                 label="Điểm rủi ro TB",
@@ -262,7 +267,7 @@ def _summary_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
         if (val := _as_int(raw_val)) is not None:
             hitl.append(ChatKpiItem(label=label, value=val, format="int", tone=tone))
     if hitl:
-        blocks.append(ChatKpiBlock(title="Tiến độ thẩm định (HITL)", items=hitl))
+        blocks.append(ChatKpiBlock(title="Tiến độ thẩm định", items=hitl))
 
     currency_rows = data.get("flagged_volume_by_currency") or []
     if tbl := _build_table(
@@ -272,7 +277,7 @@ def _summary_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
             ("currency", "Nguyên tệ", "text"),
             ("transaction_count", "GD gắn cờ", "int"),
             ("total_amount", "Tổng nguyên tệ", "decimal"),
-            ("amount_usd_estimate_fx_v1", "USD ước tính (fx_v1)", "usd"),
+            ("amount_usd_estimate_fx_v1", "USD ước tính", "usd"),
         ),
     ):
         blocks.append(tbl)
@@ -356,7 +361,7 @@ def _trends_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
             ("alerts_touching_count", "Cảnh báo liên quan", "int"),
             ("flagged_transaction_count", "GD gắn cờ", "int"),
             ("alert_rate_pct", "Tỷ lệ cảnh báo", "pct"),
-            ("flagged_volume_usd_estimate_fx_v1", "USD ước tính (fx_v1)", "usd"),
+            ("flagged_volume_usd_estimate_fx_v1", "USD ước tính", "usd"),
             ("score_psi", "PSI", "score"),
             ("alert_count_delta_pct_vs_prev_day", "Thay đổi vs ngày trước", "pct"),
             ("alerts_touching_delta_pct_vs_prev_day", "Thay đổi vs ngày trước", "pct"),
@@ -378,7 +383,7 @@ def _top_rules_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
             ("alert_count", "Cảnh báo", "int"),
             ("share_of_alerts_pct", "Tỷ lệ cảnh báo", "pct"),
             ("avg_score", "Điểm TB", "score"),
-            ("flagged_volume_usd_estimate_fx_v1", "USD ước tính (fx_v1)", "usd"),
+            ("flagged_volume_usd_estimate_fx_v1", "USD ước tính", "usd"),
         ),
     ):
         blocks.append(tbl)
@@ -403,20 +408,14 @@ def _breakdown_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
     if (total := _as_int(data.get("total_flagged_transactions"))) is not None:
         kpis.append(ChatKpiItem(label="Tổng GD gắn cờ", value=total, format="int"))
     if (cross := _as_int(data.get("cross_currency_transactions"))) is not None:
-        share = data.get("cross_currency_share_pct")
+        share = _vi_number(data.get("cross_currency_share_pct"))
         kpis.append(
             ChatKpiItem(
                 label="GD chéo tiền tệ",
                 value=cross,
                 format="int",
-                note=f"Tỷ trọng {share}%".replace(".", ",")
-                if share is not None
-                else None,
+                note=f"Tỷ trọng {share}%" if share is not None else None,
             )
-        )
-    if (share_f := _as_float(data.get("cross_currency_share_pct"))) is not None:
-        kpis.append(
-            ChatKpiItem(label="Tỷ lệ chéo tiền tệ", value=share_f, format="pct")
         )
     if kpis:
         blocks.append(ChatKpiBlock(title="Tổng quan kênh và tiền tệ", items=kpis))
@@ -429,7 +428,7 @@ def _breakdown_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
             ("alerts_touching_count", "Cảnh báo liên quan", "int"),
             ("flagged_transaction_count", "GD bị gắn cờ", "int"),
             ("share_of_flagged_txns_pct", "Tỷ trọng", "pct"),
-            ("flagged_volume_usd_estimate_fx_v1", "USD ước tính (fx_v1)", "usd"),
+            ("flagged_volume_usd_estimate_fx_v1", "USD ước tính", "usd"),
         ),
     ):
         blocks.append(tbl)
@@ -441,7 +440,7 @@ def _breakdown_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
             ("currency", "Nguyên tệ", "text"),
             ("flagged_transaction_count", "GD bị gắn cờ", "int"),
             ("total_amount_paid_exact", "Tổng theo nguyên tệ", "decimal"),
-            ("amount_usd_estimate_fx_v1", "USD ước tính (fx_v1)", "usd"),
+            ("amount_usd_estimate_fx_v1", "USD ước tính", "usd"),
             ("share_of_volume_pct", "Tỷ trọng giá trị", "pct"),
         ),
     ):
@@ -521,7 +520,7 @@ def _drift_network_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
             ("node_count", "Số nút", "int"),
             ("edge_count", "Số cạnh", "int"),
             ("max_score", "Điểm cao nhất", "score"),
-            ("total_amount_usd_estimate_fx_v1", "USD ước tính (fx_v1)", "usd"),
+            ("total_amount_usd_estimate_fx_v1", "USD ước tính", "usd"),
         ),
     ):
         blocks.append(cluster_tbl)
@@ -608,6 +607,7 @@ def _rule_detail_block(data: Mapping[str, Any]) -> ChatRuleBlock | None:
         reviewer_guidance=str(data.get("reviewer_guidance") or ""),
         source_code_ref=str(data.get("source_code_ref") or ""),
         references=_extract_external_refs(data.get("references")),
+        legal_refs=_legal_ref_items(data),
         auto_locks_account=False,
     )
 
@@ -652,6 +652,24 @@ def _legal_doc_table(data: Mapping[str, Any]) -> ChatTableBlock | None:
     )
 
 
+def _legal_ref_items(data: Mapping[str, Any]) -> list[ChatLegalRefItem]:
+    """The provisions a rule or term cites, from its `legal_refs`."""
+    items: list[ChatLegalRefItem] = []
+    for row in _legal_rows(data, "legal_refs"):
+        url = str(row.get("source_url") or "")
+        items.append(
+            ChatLegalRefItem(
+                doc_number=str(row.get("doc_number") or ""),
+                title=str(row.get("title") or ""),
+                article=str(row.get("path") or ""),
+                effective_from=str(row.get("effective_from") or ""),
+                url=url if _official_source(url) else None,
+                article_ref=row["ref"] if isinstance(row.get("ref"), str) else None,
+            )
+        )
+    return items
+
+
 def _glossary_block(
     data: Mapping[str, Any],
 ) -> tuple[ChatGlossaryBlock | None, list[ChatFollowup]]:
@@ -665,24 +683,12 @@ def _glossary_block(
         ChatFollowup(label=f"Quy chuẩn {rid}", query=f"Giải thích quy chuẩn {rid}")
         for rid in related_rules[:3]
     ]
-    legal_refs: list[ChatLegalRefItem] = []
-    for row in data.get("legal_refs") or []:
-        if not isinstance(row, Mapping):
-            continue
-        url = str(row.get("source_url") or "")
-        art_ref = row.get("ref") if isinstance(row.get("ref"), str) else None
-        legal_refs.append(
-            ChatLegalRefItem(
-                doc_number=str(row.get("doc_number") or ""),
-                title=str(row.get("title") or ""),
-                article=str(row.get("path") or ""),
-                effective_from=str(row.get("effective_from") or ""),
-                url=url if _official_source(url) else None,
-                article_ref=art_ref,
-            )
-        )
-        if art_ref:
-            followups.append(ChatFollowup(label=f"Đọc {art_ref}", query=art_ref))
+    legal_refs = _legal_ref_items(data)
+    followups.extend(
+        ChatFollowup(label=f"Đọc {ref.article_ref}", query=ref.article_ref)
+        for ref in legal_refs
+        if ref.article_ref
+    )
     return (
         ChatGlossaryBlock(
             term_id=term_id,
