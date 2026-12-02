@@ -10,7 +10,7 @@ and never approves, rejects or locks anything.
 | `llm.py` | The provider-neutral `LLMClient` interface (`structured` and tool-calling `step` with `ToolSpec`, `ToolRequest`, `Message`, `Step`), `ObservedLLM` (input firewall and `llm.call` spans) and `DisabledLLM`. Models (D-009): Claude Opus for the demo and the final checkpoint, Gemini for the nightly runs, each member's own choice in development; one adapter module per provider (e.g. `gemini.py`), picked by `LLM_PROVIDER` and `LLM_MODEL` |
 | `onboarding/` | LangGraph onboarding graph, planner (outputs only a `PlannerPlan` of `PlannerAction`s), explainer |
 | `investigator/` | Alert investigation with registered read-only tools |
-| `copilot/` | The reviewer copilot: question classification, tool planning, evidence-checked answers |
+| `copilot/` | The reviewer copilot: deterministic hard blocks, model-driven tool loop (`step()`), `decline` tool, shared output guardrails, typed UI blocks, bounded memory, and keyword fallback |
 | `guardrails/` | Claim-vs-status check, number provenance, output schema, tool allow-list |
 | `prompts/` | Versioned prompt texts: `prompts/<name>/vN.md`. Never edit an active version |
 
@@ -24,22 +24,30 @@ off (eval-plan S-6).
 ## Reviewer copilot (`copilot/`)
 
 Owner: M1. The tool and HTTP contracts are `ekyc/contracts/chatbot.py` and `chatbot_api.py`; the
-service wires the tools in (`ekyc/service/copilot.py`); the route is `app/api/routes/chat.py`
-(D-054–D-056).
+service wires the tools and `ObservedLLM` in (`ekyc/service/copilot.py`); the route is
+`app/api/routes/chat.py` (D-054–D-056).
 
-- `input_guardrail(query, last_day=...)` classifies a question before any tool runs. Refusals
-  (injection, personal data, evasion, verdicts, actions, invented future figures, personal advice,
-  off-topic) are checked before the allowed topics. `last_day` is the replay's last day in the
-  query's calendar; an explicit date after it is refused. `confidence` reflects rule matching,
-  not a calibrated probability.
-- `plan_tools` turns the question into tool calls with server-built arguments. When several are
-  pending, the router LLM (`copilot_router/v2`) picks one by index from typed options; it never
-  sees the reviewer's text or a free-text argument.
-- `evidence_lines(tool_outputs)` projects the approved fields of successful tools, one line per
-  fact, `` - `get_aml_summary[0].total_alerts`: 164 ``; personal data is filtered out. The
-  summary LLM (`copilot_summary/v1`) sees only these lines.
-- `output_guardrail(draft, tool_outputs)` checks every cited field and every number against those
-  lines and falls back to the deterministic rendering (`presentation.present`) when anything fails.
+- `guardrails.check_input(query)` runs deterministic hard blocks before the model (prompt
+  injection / system-prompt extraction, PII or `is_laundering` requests, AML evasion advice,
+  action execution requests, crime-verdict requests). Refusals are identical with the LLM on or off.
+- `orchestrator.converse()` runs a bounded plain tool-calling loop (`MAX_STEPS = 6`; the closing
+  step passes `tools=()` so the turn always ends with text) against `copilot_system/v1` via
+  `llm.step()`. Tool specs come from the params models and docstrings in
+  `ekyc/contracts/chatbot.py` (`TOOL_MODELS`), plus a `decline(reason)` control tool that ends the
+  turn immediately with `status="refused"` and a fixed code-owned Vietnamese refusal message.
+  Unknown tools or invalid arguments return `{"error": ...}` as a tool message so the model can
+  correct itself. Every turn emits one `copilot.turn` span wrapping its `llm.call` and `tool.call`
+  spans. Tool results are sanitized before reaching the LLM (no sensitive keys, raw URLs, or
+  unmasked account IDs).
+- `guardrails.check_output(draft, tool_outputs)` verifies model prose through the shared
+  `ekyc/agent/guardrails/` submodules (every number grounded in this turn's tool outputs, no PII,
+  no action claim or advice, no auto-lock or crime-verdict claim, no evasion advice). On failure,
+  the loop sends one user-side correction step with `tools=()`; a second failure falls back to the
+  deterministic rendering for the tools already called.
+- `presentation.build_presentation()` builds typed UI `blocks`, `citations`, `followups`, and
+  `scope` directly from validated tool responses. `memory.ConversationMemory` stores up to the
+  last 6 non-blocked, PII-free `(user, assistant)` turns in Postgres for multi-turn follow-ups.
+- `fallback.py` handles `DisabledLLM` / provider outages with a small keyword table (at most two
+  tool calls with default arguments) and a compact grounded template renderer.
 
-Every LLM call falls back when the model is off, so answers are the same with `DisabledLLM`. The
-eval is `eval/chatbot/` (`make eval-copilot`).
+The eval suite is `eval/chatbot/` (`make eval-copilot`).

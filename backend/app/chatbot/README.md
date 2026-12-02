@@ -5,13 +5,13 @@ Owner: M3 (tools), M1 (the copilot that calls them). The LLM side is `ekyc/agent
 
 | Module | What it holds |
 | --- | --- |
-| `tools_analytics.py`, `_analytics_sql.py`, `_common.py` | The five 2A tools: alert summary, trends, top rules, channel and currency breakdown, drift and network. They read the current replay run's played days only |
-| `tools_knowledge.py`, `rule_texts.py`, `glossary_texts.py` | The rule catalog and the AML glossary (2B), from the code's own rules and thresholds. No database |
-| `tools_legal.py`, `legal_corpus.py` | The legal texts word for word (2C), from `data/manifests/legal-corpus-v1.json`, the only copy. No database |
-| `registry.py` | Every tool by its contract name; a 2A call opens its own short session, closed when it returns |
-| `memory.py` | The conversation context: an unlocked read, and a save that succeeds only if no other turn saved first |
-| `turns.py` | The `chat_turn` row and the reviewer's feedback on it. The question is not stored |
+| `tools_analytics.py`, `_analytics_sql.py`, `_common.py` | The five analytics tools: alert summary, trends, top rules, channel and currency breakdown, drift and network. They read the current replay run's played days only |
+| `tools_knowledge.py`, `rule_texts.py`, `glossary_texts.py` | The rule catalog and the AML glossary, from the code's own rules and thresholds. No database |
+| `tools_legal.py`, `legal_corpus.py` | The legal texts word for word, from `data/manifests/legal-corpus-v1.json`, the only copy. No database |
+| `registry.py` | Every tool by its contract name; an analytics call opens its own short session, closed when it returns |
+| `memory.py` | The conversation context (bounded recent non-blocked turns): an unlocked read, and a save that succeeds only if no other turn saved first |
+| `turns.py` | The `chat_turn` row and the reviewer's feedback on it. The question is not stored in `chat_turn`; PII in answers or comments is redacted via `ekyc.agent.guardrails.pii` |
 
 Every tool only reads. Its answer is `{status, data, meta}` (`ekyc/contracts/chatbot.py`); a
-failure is `status = error`, never an exception. The offline fakes of the 2A tools, for unit tests
-and the eval, are `backend/tests/chatbot_fakes.py`.
+failure is `status = error`, never an exception. The offline fakes of the analytics tools, for unit
+tests and the eval, are `backend/tests/chatbot_fakes.py`.
