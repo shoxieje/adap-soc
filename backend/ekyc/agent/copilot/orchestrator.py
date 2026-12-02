@@ -1,57 +1,61 @@
-"""Orchestrate one guarded copilot turn using injected tool callables."""
+"""Model-driven tool-calling loop for the AML reviewer copilot."""
 
-import re
+import inspect
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
+from functools import cache
 from time import perf_counter
-from typing import Any, Literal
+from typing import Any, Final, Literal
 from uuid import uuid4
 
 from pydantic import ValidationError
 
-from ekyc.agent.copilot.evidence import collect_facts, contains_pii
+from ekyc.agent.copilot.catalog import CopilotCatalog
+from ekyc.agent.copilot.fallback import plan_fallback, render_fallback_answer
 from ekyc.agent.copilot.guardrails import (
+    REFUSAL_TEXTS,
+    DeclineParams,
     OutputIssue,
-    evidence_lines,
-    input_guardrail,
-    is_greeting_or_help,
-    output_guardrail,
+    check_input,
+    check_output,
+    retry_feedback,
 )
-from ekyc.agent.copilot.presentation import CopilotSummary, present
-from ekyc.agent.copilot.router import (
-    LEGAL_REF,
-    ConversationMemory,
-    RoutingCatalog,
-    ToolCall,
-    find_glossary_term,
-    plan_legal_tool,
-    plan_tools,
-    prepare_query,
-    select_tool,
+from ekyc.agent.copilot.memory import ConversationMemory
+from ekyc.agent.copilot.presentation import (
+    ExecutedCall,
+    build_presentation,
+    build_scope,
+    summarize_args,
 )
-from ekyc.agent.llm import LLMClient, LLMUnavailable
-from ekyc.contracts.chatbot import TOOL_MODELS, CalendarMode, ToolResponse
+from ekyc.agent.guardrails.pii import SENSITIVE_INPUT_FIELDS, find_pii
+from ekyc.agent.llm import LLMClient, LLMUnavailable, Message, ToolSpec
+from ekyc.contracts.chatbot import TOOL_MODELS, CalendarMode, ToolMeta, ToolResponse
 from ekyc.contracts.chatbot_api import (
-    ChatDataScope,
-    ChatFollowup,
     ChatRequest,
     ChatResponse,
     ChatToolCall,
     validate_tool_output,
 )
+from ekyc.observe import observe
 
+SYSTEM_PROMPT_ID: Final = "copilot_system/v1"
+DECLINE_TOOL_NAME: Final = "decline"
+MAX_STEPS: Final = 6
+
+StopReason = Literal["answered", "step_cap", "fallback", "blocked"]
 ToolRegistry = Mapping[str, Callable[..., dict[str, Any]]]
-_MAX_CALLS = 6
-_GREETING_ANSWER = (
-    "Xin chào! Tôi là **Trợ lý AML**, chỉ đọc dữ liệu và trả lời theo số liệu của hệ thống.\n\n"
-    "Tôi có thể giúp anh/chị:\n"
-    "- **Cảnh báo AML:** tóm tắt theo ngày, xu hướng, quy chuẩn kích hoạt nhiều nhất, phân bổ theo kênh và tiền tệ.\n"
-    "- **Mô hình và mạng lưới:** độ trôi mô hình (PSI) và các cụm cảnh báo đang mở.\n"
-    "- **Quy chuẩn và pháp lý:** giải thích quy chuẩn (`RAPID_FAN_OUT`, `PASS_THROUGH`, `BURST_OUT`...), "
-    "nguyên văn văn bản pháp luật PCRT và thuật ngữ AML.\n\n"
-    'Anh/chị có thể thử hỏi: *"Liệt kê danh mục quy chuẩn AML"*, *"Smurfing là gì?"*, '
-    'hoặc *"Điều 25 Luật PCRT quy định gì?"*.'
+
+_PII_VALUE_KINDS: Final[frozenset[str]] = frozenset(
+    {"account_id", "email", "phone", "passport", "national_id", "image"}
+)
+_LLM_META_KEYS: Final[tuple[str, ...]] = (
+    "calendar_mode",
+    "available_date_range",
+    "fx_version",
+    "usd_basis",
+    "note",
 )
 
 
@@ -61,137 +65,177 @@ class TurnAudit:
     guardrail_category: str
     output_guardrail_passed: bool
     output_guardrail_issues: list[OutputIssue]
+    stop_reason: StopReason = "answered"
 
 
-def _dispatch(call: ToolCall, tools: ToolRegistry) -> ToolResponse:
-    try:
-        param_model, _ = TOOL_MODELS[call.name]
-        arguments = param_model.model_validate(call.arguments)
-        result = tools[call.name](
-            **arguments.model_dump(mode="json", exclude_none=True)
+@cache
+def build_tool_specs() -> tuple[ToolSpec, ...]:
+    """Tool specs derived from `TOOL_MODELS` params models plus the `decline` control tool."""
+    specs: list[ToolSpec] = [
+        ToolSpec(
+            name=name,
+            description=inspect.cleandoc(param_model.__doc__ or ""),
+            parameters=param_model.model_json_schema(),
         )
-        return validate_tool_output(call.name, result)
-    except ValidationError, KeyError, ValueError, TypeError:
-        return ToolResponse.model_validate(
-            {
-                "status": "error",
-                "data": {"error": "TOOL_UNAVAILABLE"},
-                "meta": {"source": "copilot", "latency_ms": 0},
-            }
+        for name, (param_model, _) in TOOL_MODELS.items()
+    ]
+    specs.append(
+        ToolSpec(
+            name=DECLINE_TOOL_NAME,
+            description=inspect.cleandoc(DeclineParams.__doc__ or ""),
+            parameters=DeclineParams.model_json_schema(),
         )
+    )
+    return tuple(specs)
 
 
-def _args_summary(
-    call: ToolCall, result: ToolResponse, catalog: RoutingCatalog
-) -> str | None:
-    """Summarize closed/validated tool arguments without echoing free-text reviewer input."""
-    args = call.arguments
-    parts: list[str] = []
-    start = args.get("start_date")
-    end = args.get("end_date")
-    if isinstance(start, str) and isinstance(end, str):
-        cal = args.get("calendar_mode")
-        window = start if start == end else f"{start}..{end}"
-        parts.append(f"{window} ({cal})" if isinstance(cal, str) else window)
-    for key in (
-        "group_by",
-        "breakdown_by",
-        "review_status",
-        "payment_format",
-        "currency",
-        "category",
-    ):
-        val = args.get(key)
-        if isinstance(val, str) and val and val != "all" and not contains_pii(val):
-            parts.append(f"{key}={val}")
-    if isinstance(args.get("top_k"), int):
-        parts.append(f"top={args['top_k']}")
-    rule_id = args.get("rule_id")
-    if isinstance(rule_id, str):
-        parts.append(
-            f"rule={rule_id}" if rule_id in catalog.rule_ids else "rule=unknown"
-        )
-    ref = args.get("ref")
-    if isinstance(ref, str) and LEGAL_REF.fullmatch(ref):
-        parts.append(f"ref={ref}")
-    if call.name == "lookup_banking_term":
-        if result.status == "ok" and isinstance(result.data.get("term_id"), str):
-            parts.append(f"term={result.data['term_id']}")
-        elif isinstance(args.get("term"), str):
-            term = args["term"]
-            if term in catalog.glossary_aliases and not contains_pii(term):
-                parts.append(f"term={term}")
-    if call.name == "search_legal_articles":
-        doc_id = args.get("doc_id")
-        valid_docs = {d.doc_id for d in catalog.legal_documents}
-        if isinstance(doc_id, str) and doc_id in valid_docs:
-            parts.append(f"doc={doc_id}")
-    return " · ".join(parts) if parts else None
+def _build_context_message(
+    last_days: Mapping[CalendarMode, date],
+    first_file_day: date | None,
+    catalog: CopilotCatalog,
+) -> Message:
+    """Typed replay and catalog context sent as a separate message, never in instructions."""
+    file_last = last_days["file"]
+    biz_last = last_days["business"]
+    if first_file_day is not None:
+        offset = biz_last - file_last
+        biz_first = first_file_day + offset
+        avail_file: dict[str, str] | None = {
+            "start_date": first_file_day.isoformat(),
+            "end_date": file_last.isoformat(),
+        }
+        avail_biz: dict[str, str] | None = {
+            "start_date": biz_first.isoformat(),
+            "end_date": biz_last.isoformat(),
+        }
+    else:
+        avail_file = None
+        avail_biz = None
+
+    payload = {
+        "replay_context": {
+            "has_data": first_file_day is not None,
+            "today_business_date": biz_last.isoformat(),
+            "today_file_date": file_last.isoformat(),
+            "available_business_dates": avail_biz,
+            "available_file_dates": avail_file,
+            "default_calendar_mode": "business",
+            "rule_count": len(catalog.rule_ids),
+            "legal_document_ids": [doc.doc_id for doc in catalog.legal_documents],
+        }
+    }
+    return Message(role="user", text=json.dumps(payload, ensure_ascii=False))
 
 
-def _build_scope(
-    results: list[tuple[ToolCall, ToolResponse]],
-) -> ChatDataScope | None:
-    if not results:
-        return None
-    run_id: str | None = None
-    calendar_mode: CalendarMode | None = None
-    start_date: str | None = None
-    end_date: str | None = None
-    avail_start: str | None = None
-    avail_end: str | None = None
-    fx_version: str | None = None
-    usd_basis = None
-    is_mock = False
+def _sanitize_value(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        clean: dict[str, Any] = {}
+        for key, item in value.items():
+            key_str = str(key)
+            if key_str.lower() in SENSITIVE_INPUT_FIELDS or key_str == "url":
+                continue
+            clean[key_str] = _sanitize_value(item)
+        return clean
+    if isinstance(value, list):
+        return [_sanitize_value(item) for item in value]
+    if isinstance(value, str):
+        if any(kind in _PII_VALUE_KINDS for kind in find_pii(value)):
+            return "[đã ẩn]"
+        return value
+    return value
 
-    for call, res in results:
-        meta = res.meta
-        if meta.source.startswith("mock:"):
-            is_mock = True
-        if run_id is None and meta.run_id:
-            run_id = meta.run_id
-        if calendar_mode is None and meta.calendar_mode:
-            calendar_mode = meta.calendar_mode
-        if avail_start is None and meta.available_date_range:
-            avail_start = meta.available_date_range.start_date.isoformat()
-            avail_end = meta.available_date_range.end_date.isoformat()
-        if fx_version is None and meta.fx_version:
-            fx_version = meta.fx_version
-        if usd_basis is None and meta.usd_basis:
-            usd_basis = meta.usd_basis
-        if start_date is None and isinstance(call.arguments.get("start_date"), str):
-            start_date = call.arguments["start_date"]
-        if end_date is None and isinstance(call.arguments.get("end_date"), str):
-            end_date = call.arguments["end_date"]
 
-    if not any((run_id, calendar_mode, start_date, avail_start, fx_version, is_mock)):
-        return None
-    return ChatDataScope(
-        run_id=run_id,
-        calendar_mode=calendar_mode,
-        start_date=start_date,
-        end_date=end_date,
-        available_start_date=avail_start,
-        available_end_date=avail_end,
-        fx_version=fx_version,
-        usd_basis=usd_basis,
-        is_mock=is_mock,
+def _sanitize_tool_result(response: ToolResponse) -> dict[str, Any]:
+    """Strip sensitive keys, raw URLs, unmasked PII, and noisy meta before sending to the LLM."""
+    raw = response.as_dict()
+    meta = {
+        key: raw["meta"][key]
+        for key in _LLM_META_KEYS
+        if raw["meta"].get(key) is not None
+    }
+    return {
+        "status": raw["status"],
+        "data": _sanitize_value(raw["data"]),
+        "meta": _sanitize_value(meta),
+    }
+
+
+def _format_validation_error(tool_name: str, exc: ValidationError) -> str:
+    details = []
+    for err in exc.errors()[:5]:
+        loc = ".".join(str(part) for part in err.get("loc", ()))
+        msg = str(err.get("msg", "invalid value"))
+        details.append(f"{loc}: {msg}" if loc else msg)
+    return f"Invalid arguments for '{tool_name}': {'; '.join(details)}"
+
+
+def _tool_unavailable() -> ToolResponse:
+    return ToolResponse(
+        status="error",
+        data={"error": "TOOL_UNAVAILABLE"},
+        meta=ToolMeta(source="copilot", latency_ms=0),
     )
 
 
-def _spike_date(result: ToolResponse, arguments: dict[str, Any]) -> str | None:
-    changes: list[tuple[float, str]] = []
-    for point in result.data.get("series", []):
-        delta = point.get("alert_count_delta_pct_vs_prev_day")
-        if delta is None:
-            delta = point.get("alerts_touching_delta_pct_vs_prev_day")
-        if (
-            delta is not None
-            and delta > 0
-            and arguments["start_date"] <= point["date"] <= arguments["end_date"]
-        ):
-            changes.append((delta, point["date"]))
-    return max(changes)[1] if changes else None
+def _execute_tool(
+    name: str,
+    raw_arguments: Mapping[str, Any],
+    tools: ToolRegistry,
+    catalog: CopilotCatalog,
+) -> tuple[ExecutedCall | None, ChatToolCall | None, dict[str, Any]]:
+    """Validate and dispatch one data tool call inside a single `tool.call` span."""
+    with observe("tool.call", tool=name) as tool_obs:
+        if name not in TOOL_MODELS or name not in tools:
+            tool_obs.note(status="error", reason="unknown_tool")
+            allowed = ", ".join((*TOOL_MODELS, DECLINE_TOOL_NAME))
+            return (
+                None,
+                None,
+                {"error": f"Unknown tool '{name}'. Available tools: {allowed}."},
+            )
+
+        param_model, _ = TOOL_MODELS[name]
+        try:
+            validated = param_model.model_validate(dict(raw_arguments))
+        except ValidationError as exc:
+            tool_obs.note(status="error", reason="invalid_arguments")
+            return None, None, {"error": _format_validation_error(name, exc)}
+
+        clean_args = validated.model_dump(mode="json", exclude_none=True)
+        try:
+            raw_result = tools[name](**clean_args)
+            response = validate_tool_output(name, raw_result)
+        except Exception:
+            response = _tool_unavailable()
+
+        tool_obs.note(status=response.status, latency_ms=response.meta.latency_ms)
+        executed = ExecutedCall(name=name, arguments=clean_args, response=response)
+        call_log = ChatToolCall(
+            name=name,
+            status=response.status,
+            latency_ms=response.meta.latency_ms,
+            args_summary=summarize_args(name, clean_args, response, catalog),
+        )
+        return executed, call_log, _sanitize_tool_result(response)
+
+
+def _refused_response(
+    *,
+    message_id: str,
+    answer_markdown: str,
+    started: float,
+) -> ChatResponse:
+    return ChatResponse(
+        message_id=message_id,
+        status="refused",
+        answer_markdown=answer_markdown,
+        blocks=[],
+        scope=None,
+        followups=[],
+        citations=[],
+        tools_called=[],
+        latency_ms=int((perf_counter() - started) * 1000),
+    )
 
 
 def converse(
@@ -201,262 +245,270 @@ def converse(
     tools: ToolRegistry,
     last_days: Mapping[CalendarMode, date],
     memory: ConversationMemory | None = None,
-    catalog: RoutingCatalog,
+    catalog: CopilotCatalog,
     first_file_day: date | None = None,
 ) -> tuple[ChatResponse, ConversationMemory, TurnAudit]:
+    """Run one guarded, model-driven copilot turn with deterministic fallback."""
     started = perf_counter()
-    previous = memory or ConversationMemory()
-    invalid_date = False
-    try:
-        text, calendar, dates = prepare_query(
-            request.query, last_days, previous, catalog, first_file_day
-        )
-    except ValueError:
-        invalid_date = True
-        text, calendar, dates = request.query, "business", []
-    # Historical file dates can be outside the dataset. The tool reports empty.
-    cutoff = max(last_days.values()) if calendar == "file" else last_days["business"]
-    known_term = bool(find_glossary_term(text, catalog))
-    legal_call = plan_legal_tool(
-        text, catalog, previous.legal_ref, original_query=request.query
-    )
-    guard = input_guardrail(
-        request.query,
-        last_day=cutoff,
-        known_term=known_term,
-        legal_lookup=legal_call is not None,
-    )
-    if guard["category"] == "BLOCKED_OFF_TOPIC":
-        guard = input_guardrail(
-            text,
-            last_day=cutoff,
-            known_term=known_term,
-            legal_lookup=legal_call is not None,
-            llm=llm,
-        )
-    elif guard["allowed"]:
-        guard = input_guardrail(
-            text,
-            last_day=cutoff,
-            known_term=known_term,
-            legal_lookup=legal_call is not None,
-            llm=llm,
-        )
-
     message_id = str(uuid4())
-    if invalid_date or not guard["allowed"] or any(day > cutoff for day in dates):
-        return (
-            ChatResponse(
-                message_id=message_id,
-                status="refused",
-                answer_markdown=guard["refusal_message"]
-                or (
-                    "Ngày trong câu hỏi không hợp lệ."
-                    if invalid_date
-                    else "Khoảng ngày vượt quá dữ liệu replay hiện có."
-                ),
-                blocks=[],
-                scope=None,
-                followups=[],
-                citations=[],
-                tools_called=[],
-                latency_ms=int((perf_counter() - started) * 1000),
-            ),
-            previous,
-            TurnAudit(guard["allowed"], guard["category"], False, []),
-        )
+    previous = memory or ConversationMemory()
 
-    if not invalid_date and guard["allowed"] and is_greeting_or_help(request.query):
-        return (
-            ChatResponse(
-                message_id=message_id,
-                status="ok",
-                answer_markdown=_GREETING_ANSWER,
-                blocks=[],
-                scope=None,
-                followups=[],
-                citations=[],
-                tools_called=[],
-                latency_ms=int((perf_counter() - started) * 1000),
-            ),
-            previous,
-            TurnAudit(guard["allowed"], guard["category"], True, []),
-        )
-
-    plan = plan_tools(
-        text,
-        guard["category"],
-        calendar,
-        dates,
-        last_days[calendar],
-        catalog,
-        original_query=request.query,
-        legal_call=legal_call,
-    )
-    outputs: list[dict[str, object]] = []
-    executed: list[tuple[ToolCall, ToolResponse]] = []
-    sources: list[str] = []
-    calls: list[ChatToolCall] = []
-    active_rule = previous.rule_id
-    active_legal_ref = previous.legal_ref
-    legal_suggestion: str | None = None
-    while plan.calls and len(calls) < _MAX_CALLS:
-        call = select_tool(llm, guard["category"], plan.calls, catalog)
-        result = _dispatch(call, tools)
-        executed.append((call, result))
-        outputs.append(
-            {"tool_name": call.name, "result": result.model_dump(mode="json")}
-        )
-        sources.append(result.meta.source)
-        calls.append(
-            ChatToolCall(
-                name=call.name,
-                status=result.status,
-                latency_ms=result.meta.latency_ms,
-                args_summary=_args_summary(call, result, catalog),
+    with observe("copilot.turn") as turn_obs:
+        if block := check_input(request.query):
+            turn_obs.note(
+                steps=0,
+                tool_calls=0,
+                stop_reason="blocked",
+                outcome="blocked",
+                block=block.reason,
             )
-        )
-        if call.name == "lookup_banking_term" and result.status == "not_found":
-            if result.data.get("suggested_tool") == "get_aml_rule_detail":
-                plan.calls.extend(
-                    ToolCall("get_aml_rule_detail", {"rule_id": code})
-                    for code in (result.data.get("suggested_rule_ids") or [])
-                    if code in catalog.rule_ids
+            return (
+                _refused_response(
+                    message_id=message_id,
+                    answer_markdown=block.refusal_message,
+                    started=started,
+                ),
+                previous,
+                TurnAudit(
+                    guardrail_allowed=False,
+                    guardrail_category=block.reason,
+                    output_guardrail_passed=False,
+                    output_guardrail_issues=[],
+                    stop_reason="blocked",
+                ),
+            )
+
+        specs = build_tool_specs()
+        messages: list[Message] = [
+            _build_context_message(last_days, first_file_day, catalog),
+            *previous.to_messages(),
+            Message(role="user", text=request.query),
+        ]
+        executed: list[ExecutedCall] = []
+        tool_outputs: list[dict[str, Any]] = []
+        calls_log: list[ChatToolCall] = []
+        audit_issues: list[OutputIssue] = []
+
+        steps = 0
+        stop_reason: StopReason = "answered"
+        span_outcome: Literal["llm", "fallback", "blocked"] = "llm"
+        output_passed = True
+        final_answer = ""
+
+        def run_deterministic_fallback() -> str:
+            if not executed:
+                for planned in plan_fallback(
+                    request.query,
+                    last_days=last_days,
+                    first_file_day=first_file_day,
+                    catalog=catalog,
+                ):
+                    ex, log_entry, _ = _execute_tool(
+                        planned.name, planned.arguments, tools, catalog
+                    )
+                    if ex is not None and log_entry is not None:
+                        executed.append(ex)
+                        tool_outputs.append(
+                            {"tool_name": ex.name, "result": ex.response.as_dict()}
+                        )
+                        calls_log.append(log_entry)
+            return render_fallback_answer([(c.name, c.response) for c in executed])
+
+        for step_idx in range(MAX_STEPS):
+            is_final = step_idx == MAX_STEPS - 1
+            offered: tuple[ToolSpec, ...] = () if is_final else specs
+            try:
+                step = llm.step(
+                    prompt_id=SYSTEM_PROMPT_ID,
+                    messages=messages,
+                    tools=offered,
                 )
-            term_ids = result.data.get("suggested_term_ids") or []
-            plan.calls.extend(
-                ToolCall("lookup_banking_term", {"term": catalog.term_names[term_id]})
-                for term_id in term_ids
-                if term_id in catalog.term_names
-            )
-        if result.status == "not_found" and call.name in {
-            "get_legal_article",
-            "search_legal_articles",
-        }:
-            legal_suggestion = next(
-                (
-                    ref
-                    for ref in (result.data.get("suggested_refs") or [])
-                    if isinstance(ref, str) and LEGAL_REF.fullmatch(ref)
-                ),
-                None,
-            )
-        if result.status != "ok":
-            continue
-        if call.name == "get_legal_article":
-            active_legal_ref = result.data["ref"]
-        if call.name == "lookup_banking_term" and plan.include_legal_sources:
-            refs = dict.fromkeys(
-                row["article_ref"]
-                for row in result.data["legal_refs"]
-                if row.get("article_ref") and LEGAL_REF.fullmatch(row["article_ref"])
-            )
-            plan.calls.extend(
-                ToolCall("get_legal_article", {"ref": ref}) for ref in refs
-            )
-        if call.name == "get_aml_trends" and plan.rank_spike_day:
-            spike_day = _spike_date(result, call.arguments)
-            if spike_day:
-                plan.calls.append(
-                    ToolCall(
-                        "get_top_flagged_rules",
-                        {
-                            "start_date": spike_day,
-                            "end_date": spike_day,
-                            "calendar_mode": calendar,
-                            **plan.ranking_filters,
-                        },
+            except LLMUnavailable:
+                stop_reason = "fallback"
+                span_outcome = "fallback"
+                final_answer = run_deterministic_fallback()
+                break
+
+            steps += 1
+
+            if step.tool_calls:
+                decline_req = next(
+                    (c for c in step.tool_calls if c.name == DECLINE_TOOL_NAME),
+                    None,
+                )
+                if decline_req is not None:
+                    try:
+                        declined = DeclineParams.model_validate(decline_req.arguments)
+                    except ValidationError as exc:
+                        if not is_final:
+                            messages.append(
+                                Message(
+                                    role="assistant",
+                                    text=step.text,
+                                    tool_calls=step.tool_calls,
+                                )
+                            )
+                            for req in step.tool_calls:
+                                err = (
+                                    _format_validation_error(DECLINE_TOOL_NAME, exc)
+                                    if req is decline_req
+                                    else "Ignored because decline call had invalid arguments."
+                                )
+                                messages.append(
+                                    Message(
+                                        role="tool",
+                                        tool_call_id=req.id,
+                                        tool_name=req.name,
+                                        result={"error": err},
+                                    )
+                                )
+                            continue
+                        stop_reason = "step_cap"
+                        span_outcome = "fallback"
+                        final_answer = run_deterministic_fallback()
+                        break
+
+                    turn_obs.note(
+                        steps=steps,
+                        tool_calls=len(calls_log),
+                        stop_reason="blocked",
+                        outcome="blocked",
+                        decline_reason=declined.reason,
+                    )
+                    return (
+                        _refused_response(
+                            message_id=message_id,
+                            answer_markdown=REFUSAL_TEXTS[declined.reason],
+                            started=started,
+                        ),
+                        previous,
+                        TurnAudit(
+                            guardrail_allowed=False,
+                            guardrail_category=declined.reason,
+                            output_guardrail_passed=False,
+                            output_guardrail_issues=[],
+                            stop_reason="blocked",
+                        ),
+                    )
+
+                if is_final:
+                    stop_reason = "step_cap"
+                    span_outcome = "fallback"
+                    final_answer = run_deterministic_fallback()
+                    break
+
+                messages.append(
+                    Message(
+                        role="assistant",
+                        text=step.text,
+                        tool_calls=step.tool_calls,
                     )
                 )
-        elif call.name == "get_top_flagged_rules":
-            ranking = result.data.get("velocity_rules_ranking", [])
-            code = ranking[0].get("rule_id") if ranking else None
-            if code in catalog.rule_ids:
-                active_rule = code
-                if plan.explain_top_rule:
-                    plan.calls.append(
-                        ToolCall("get_aml_rule_detail", {"rule_id": code})
+                for req in step.tool_calls:
+                    ex, log_entry, payload = _execute_tool(
+                        req.name, req.arguments, tools, catalog
                     )
-        elif call.name == "get_aml_rule_detail":
-            code = result.data.get("rule_id")
-            if code in catalog.rule_ids and code == call.arguments["rule_id"]:
-                active_rule = code
+                    if ex is not None and log_entry is not None:
+                        executed.append(ex)
+                        tool_outputs.append(
+                            {"tool_name": ex.name, "result": ex.response.as_dict()}
+                        )
+                        calls_log.append(log_entry)
+                    messages.append(
+                        Message(
+                            role="tool",
+                            tool_call_id=req.id,
+                            tool_name=req.name,
+                            result=payload,
+                        )
+                    )
+                continue
 
-    lines = evidence_lines(outputs)
-    draft, blocks, citations, followups = present(
-        lines,
-        calls,
-        sources,
-        official_urls={doc.doc_id: doc.url for doc in catalog.legal_documents},
-        verbatim={
-            path: fact.verbatim
-            for path, fact in collect_facts(outputs).items()
-            if fact.verbatim is not None
-        },
-        prefer_network=bool(
-            re.search(r"\b(?:cum|mang luoi|clusters?|network)\b", text)
-        ),
-    )
-    checked = output_guardrail(draft, outputs, natural=True)
-    rejected_issues: list[OutputIssue] = []
-    if lines and not any(c.source_type == "legal_document" for c in citations):
-        try:
-            generated = llm.structured(
-                prompt_id="copilot_summary/v1",
-                data={"evidence_lines": lines[:120]},
-                schema=CopilotSummary,
-            )
-            candidate = output_guardrail(generated.summary, outputs, natural=True)
-            if candidate["passed"]:
-                checked = candidate
+            # Model answered with text (no tool calls).
+            draft = step.text.strip()
+            stop_reason = "step_cap" if is_final else "answered"
+            checked = check_output(draft, tool_outputs)
+            if checked.passed:
+                final_answer = draft
+                output_passed = True
+                span_outcome = "llm"
+                break
+
+            audit_issues.extend(checked.issues)
+            messages.append(Message(role="assistant", text=draft))
+            messages.append(Message(role="user", text=retry_feedback(checked)))
+            try:
+                retry_step = llm.step(
+                    prompt_id=SYSTEM_PROMPT_ID,
+                    messages=messages,
+                    tools=(),
+                )
+            except LLMUnavailable:
+                stop_reason = "fallback"
+                span_outcome = "fallback"
+                output_passed = False
+                final_answer = run_deterministic_fallback()
+                break
+
+            steps += 1
+            retry_draft = retry_step.text.strip()
+            rechecked = check_output(retry_draft, tool_outputs)
+            if rechecked.passed:
+                final_answer = retry_draft
+                output_passed = True
+                span_outcome = "llm"
             else:
-                rejected_issues = candidate["issues"]
-        except LLMUnavailable:
-            pass
-    status: Literal["ok", "empty", "error"] = "ok" if checked["passed"] else "empty"
-    if not checked["passed"] and (
-        lines or any(call.status == "error" for call in calls)
-    ):
-        status = "error"
-    if not checked["passed"]:
-        blocks, citations, followups = [], [], []
-        if status == "empty" and legal_suggestion:
-            followups = [
-                ChatFollowup(label=f"Tra {legal_suggestion}", query=legal_suggestion)
-            ]
+                audit_issues.extend(rechecked.issues)
+                stop_reason = "fallback"
+                span_outcome = "fallback"
+                output_passed = False
+                final_answer = run_deterministic_fallback()
+            break
 
-    if checked["passed"]:
-        if any(
-            call.status == "ok"
-            and call.name.startswith("get_")
-            and call.name not in {"get_aml_rule_detail", "get_legal_article"}
-            for call in calls
-        ):
-            previous = plan.context
-        previous = previous.model_copy(
-            update={"rule_id": active_rule, "legal_ref": active_legal_ref}
+        status: Literal["ok", "empty", "error"]
+        if not executed or any(c.response.status == "ok" for c in executed):
+            status = "ok"
+        elif all(c.response.status == "error" for c in executed):
+            status = "error"
+        else:
+            status = "empty"
+
+        official_urls = {doc.doc_id: doc.url for doc in catalog.legal_documents}
+        blocks, citations, followups = build_presentation(
+            executed, official_urls=official_urls
         )
+        scope = build_scope(executed)
+
+        turn_obs.note(
+            steps=steps,
+            tool_calls=len(calls_log),
+            stop_reason=stop_reason,
+            outcome=span_outcome,
+        )
+
+    next_memory = (
+        previous.append(user_text=request.query, assistant_text=final_answer)
+        if status in ("ok", "empty")
+        else previous
+    )
     return (
         ChatResponse(
             message_id=message_id,
             status=status,
-            answer_markdown=(
-                f"Bạn có muốn tra điều khoản `{legal_suggestion}` không?"
-                if status == "empty" and legal_suggestion
-                else checked["final_answer"]
-            ),
+            answer_markdown=final_answer,
             blocks=blocks,
-            scope=_build_scope(executed),
+            scope=scope,
             followups=followups,
             citations=citations,
-            tools_called=calls,
+            tools_called=calls_log,
             latency_ms=int((perf_counter() - started) * 1000),
         ),
-        previous,
+        next_memory,
         TurnAudit(
-            guard["allowed"],
-            guard["category"],
-            checked["passed"],
-            [*rejected_issues, *checked["issues"]],
+            guardrail_allowed=True,
+            guardrail_category="allowed",
+            output_guardrail_passed=output_passed,
+            output_guardrail_issues=audit_issues,
+            stop_reason=stop_reason,
         ),
     )

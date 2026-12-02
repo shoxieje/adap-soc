@@ -30,7 +30,7 @@ from app.core.db import engine
 from app.llm import configured_llm
 from app.stores.audit import SqlAuditLog
 from app.traces import record_trace
-from ekyc.agent.copilot.router import LegalSource, RoutingCatalog
+from ekyc.agent.copilot.catalog import CopilotCatalog, LegalSource
 from ekyc.contracts.chatbot import CalendarMode, RuleDetail
 from ekyc.contracts.chatbot_api import (
     AmlRules,
@@ -40,7 +40,6 @@ from ekyc.contracts.chatbot_api import (
     ChatResponse,
     CopilotContext,
 )
-from ekyc.risk.aml.fx import load_fx
 from ekyc.service.copilot import run_chat
 from ekyc.trace import trace_scope
 
@@ -48,7 +47,7 @@ router = APIRouter(tags=["copilot"])
 
 
 @cache
-def routing_catalog() -> RoutingCatalog:
+def copilot_catalog() -> CopilotCatalog:
     terms = glossary()
     glossary_names = {
         alias: term.term_vi
@@ -61,7 +60,7 @@ def routing_catalog() -> RoutingCatalog:
         "TT27_2025": ("Thông tư 27", "TT 27"),
         "QD11_2023": ("Quyết định 11", "QĐ 11"),
     }
-    return RoutingCatalog(
+    return CopilotCatalog(
         rule_ids=tuple(row["rule_id"] for row in list_aml_rules()["data"]["rules"]),
         glossary_aliases=tuple(
             sorted(
@@ -69,8 +68,6 @@ def routing_catalog() -> RoutingCatalog:
                 key=lambda alias: (-len(alias), alias),
             )
         ),
-        term_names={term.term_id: term.term_vi for term in terms},
-        currencies=tuple(load_fx()),
         glossary_names=glossary_names,
         legal_documents=tuple(
             LegalSource(
@@ -150,9 +147,9 @@ def chat(
             last_days=last_days,
             first_file_day=first_file_day,
             context=context,
-            catalog=routing_catalog(),
+            catalog=copilot_catalog(),
         )
-        trace.note(outcome=reply.status)
+        trace.note(outcome=reply.status, stop_reason=audit.stop_reason)
 
     def work() -> ChatResponse:
         if not advance_conversation(
@@ -262,7 +259,7 @@ def aml_rules(_: ReviewerUser) -> AmlRules:
 @router.get("/copilot/context")
 def copilot_context(session: SessionDep, _: ReviewerUser) -> CopilotContext:
     """Loaded replay window and catalog counts for the reviewer copilot."""
-    catalog = routing_catalog()
+    catalog = copilot_catalog()
     clock = snapshot_from_session(session)
     file_range = clock.available_date_range("file") if clock is not None else None
     biz_range = clock.available_date_range("business") if clock is not None else None

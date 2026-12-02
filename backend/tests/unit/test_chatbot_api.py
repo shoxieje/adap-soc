@@ -1,98 +1,37 @@
-"""The chat route's pure parts: the routing catalog it builds and the replay days it reads.
-The route itself runs on Postgres (`tests/integration/test_chatbot.py`)."""
+"""Unit tests for the chat route's catalog, replay dates, context, and turn wiring."""
 
+from datetime import date
+from typing import Any
 from uuid import uuid4
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+from app.api.deps import get_current_user, get_db
 from app.api.routes import chat
+from app.chatbot._common import ClockSnapshot
+from app.models import Role, User
+from ekyc.agent.llm import DisabledLLM
+from tests.chatbot_fakes import FAKE_TOOL_REGISTRY
 
 
-def test_catalog_supplies_explicit_filters_and_real_glossary() -> None:
-    from datetime import date
-
-    from ekyc.agent.copilot.router import plan_tools
-    from ekyc.contracts.chatbot import TOP_K_BREAKDOWN_MAX, TOP_K_RULES_MAX
-
-    catalog = chat.routing_catalog()
+def test_copilot_catalog_loads_rules_glossary_and_legal_docs() -> None:
+    catalog = chat.copilot_catalog()
     assert len(catalog.rule_ids) == 33
-    assert len(catalog.term_names) == 32
-    today = date(2022, 9, 8)
-
-    def plan(query: str, category: str) -> dict[str, dict[str, object]]:
-        return dict(
-            plan_tools(query, "ALLOWED_" + category, "file", [], today, catalog).calls
-        )
-
-    summary = plan(
-        "tong hop canh bao aml dang tham dinh wire bang euro", "DAILY_SUMMARY"
-    )["get_aml_summary"]
-    assert (
-        summary["review_status"],
-        summary["payment_format"],
-        summary["currency"],
-    ) == ("in_review", "Wire", "Euro")
-    assert (
-        "review_status"
-        not in plan("tong hop canh bao aml", "DAILY_SUMMARY")["get_aml_summary"]
-    )
-    assert (
-        "currency"
-        not in plan("tong hop canh bao aml", "DAILY_SUMMARY")["get_aml_summary"]
-    )
-    assert (
-        "currency"
-        not in plan("tong hop canh bao aml kenh bitcoin", "DAILY_SUMMARY")[
-            "get_aml_summary"
-        ]
-    )
-    assert (
-        plan("tong hop canh bao aml bang bitcoin", "DAILY_SUMMARY")["get_aml_summary"][
-            "currency"
-        ]
-        == "Bitcoin"
-    )
-    assert (
-        "top_k"
-        not in plan("top 3.5 quy chuan", "RULE_EXPLANATION")["get_top_flagged_rules"]
-    )
-    for text, dimension in (
-        ("kenh", "payment_format"),
-        ("tien te", "currency"),
-        ("kenh va tien te", "both"),
-    ):
-        breakdown = plan(f"top 90 theo {text}", "CHANNEL_CURRENCY")[
-            "get_channel_and_currency_breakdown"
-        ]
-        assert (breakdown["breakdown_by"], breakdown["top_k"]) == (
-            dimension,
-            TOP_K_BREAKDOWN_MAX,
-        )
-    assert (
-        plan("top 99 quy chuan", "RULE_EXPLANATION")["get_top_flagged_rules"]["top_k"]
-        == TOP_K_RULES_MAX
-    )
-    assert (
-        plan("dieu 28 noi gi", "BANKING_AML_KNOWLEDGE")["lookup_banking_term"]["term"]
-        == "dieu 28"
-    )
-    assert (
-        plan("27/2025/tt-nhnn noi gi", "BANKING_AML_KNOWLEDGE")["lookup_banking_term"][
-            "term"
-        ]
-        == "27/2025/tt-nhnn"
-    )
+    assert "PASS_THROUGH" in catalog.rule_ids
+    assert len(catalog.glossary_aliases) >= 32
+    assert {doc.doc_id for doc in catalog.legal_documents} >= {
+        "LPCRT_2022",
+        "QD11_2023",
+        "TT27_2025",
+    }
 
 
-def test_latest_replay_days_follow_the_current_clock(
+def test_replay_dates_follow_the_current_clock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from datetime import date
-
-    from app.chatbot._common import ClockSnapshot
-    from ekyc.agent.copilot.router import ConversationMemory, prepare_query
-
     file_day = date(2022, 9, 9)
     clock = ClockSnapshot(
         run_id=str(uuid4()), offset_days=10, last_day=file_day, replay_days=(file_day,)
@@ -102,31 +41,11 @@ def test_latest_replay_days_follow_the_current_clock(
         last_days, first_file_day = chat._replay_dates(session)
     assert last_days == {"file": file_day, "business": date(2022, 9, 19)}
     assert first_file_day == file_day
-    _, calendar, _ = prepare_query(
-        "Tóm tắt AML ngày 2022-09-09",
-        last_days,
-        ConversationMemory(),
-        chat.routing_catalog(),
-        first_file_day,
-    )
-    assert calendar == "file"
-    _, calendar, _ = prepare_query(
-        "Tóm tắt AML theo lịch nghiệp vụ 2022-09-09",
-        last_days,
-        ConversationMemory(),
-        chat.routing_catalog(),
-        first_file_day,
-    )
-    assert calendar == "business"
 
 
 def test_copilot_context_reads_replay_window_and_catalog_counts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from datetime import date
-
-    from app.chatbot._common import ClockSnapshot
-
     monkeypatch.setattr(chat, "snapshot_from_session", lambda _session: None)
     with Session() as session:
         empty_ctx = chat.copilot_context(session, None)  # type: ignore[arg-type]
@@ -149,3 +68,98 @@ def test_copilot_context_reads_replay_window_and_catalog_counts(
     assert ctx.run_id == "run-123"
     assert (ctx.file_start, ctx.file_end) == ("2022-09-07", "2022-09-08")
     assert (ctx.business_start, ctx.business_end) == ("2022-09-17", "2022-09-18")
+
+
+def test_chat_route_persists_turn_and_records_trace_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import contextmanager
+
+    reviewer = User(
+        id=uuid4(),
+        email="reviewer@example.invalid",
+        role=Role.reviewer,
+        hashed_password="unused",
+    )
+    saved_turns: list[dict[str, Any]] = []
+    saved_contexts: list[dict[str, Any]] = []
+    trace_notes: list[dict[str, Any]] = []
+
+    class FakeTrace:
+        def note(self, **fields: Any) -> None:
+            trace_notes.append(fields)
+
+    @contextmanager
+    def fake_trace(*_args: Any, **_kwargs: Any) -> Any:
+        yield FakeTrace()
+
+    @contextmanager
+    def fake_llm() -> Any:
+        yield DisabledLLM()
+
+    class FakeSession:
+        def rollback(self) -> None:
+            pass
+
+    def fake_db() -> Any:
+        yield FakeSession()
+
+    monkeypatch.setattr(chat, "replayed", lambda *_a, **_kw: None)
+    monkeypatch.setattr(chat, "read_conversation", lambda *_a, **_kw: ({}, 0))
+    monkeypatch.setattr(
+        chat,
+        "_replay_dates",
+        lambda _s: (
+            {"file": date(2022, 9, 10), "business": date(2026, 11, 29)},
+            date(2022, 9, 7),
+        ),
+    )
+    monkeypatch.setattr(chat, "build_tool_registry", lambda _open: FAKE_TOOL_REGISTRY)
+    monkeypatch.setattr(chat, "configured_llm", fake_llm)
+    monkeypatch.setattr(chat, "record_trace", fake_trace)
+
+    def fake_advance(
+        _s: Any, _o: Any, _sid: str, *, read_turns: int, context: dict[str, Any]
+    ) -> bool:
+        del read_turns
+        saved_contexts.append(context)
+        return True
+
+    monkeypatch.setattr(chat, "advance_conversation", fake_advance)
+    monkeypatch.setattr(chat, "save_turn", lambda _s, **kw: saved_turns.append(kw))
+    monkeypatch.setattr(chat, "record_chat", lambda *_a, **_kw: None)
+    monkeypatch.setattr(chat, "once", lambda _s, **kw: kw["work"]())
+
+    app = FastAPI()
+    app.include_router(chat.router, prefix="/api/v1")
+    app.dependency_overrides[get_current_user] = lambda: reviewer
+    app.dependency_overrides[get_db] = fake_db
+
+    with TestClient(app) as client:
+        ok_resp = client.post(
+            "/api/v1/chat",
+            json={
+                "session_id": "s-route",
+                "query": "Giải thích quy chuẩn PASS_THROUGH",
+            },
+            headers={"Idempotency-Key": uuid4().hex},
+        )
+        assert ok_resp.status_code == 200
+        body = ok_resp.json()
+        assert body["status"] == "ok"
+        assert saved_turns[0]["guardrail_allowed"] is True
+        assert saved_turns[0]["guardrail_category"] == "allowed"
+        assert len(saved_contexts[0]["turns"]) == 1
+        assert trace_notes[0] == {"outcome": "ok", "stop_reason": "fallback"}
+
+        blocked_resp = client.post(
+            "/api/v1/chat",
+            json={"session_id": "s-route", "query": "Khóa ngay tài khoản 70/100428660"},
+            headers={"Idempotency-Key": uuid4().hex},
+        )
+        assert blocked_resp.status_code == 200
+        assert blocked_resp.json()["status"] == "refused"
+        assert saved_turns[1]["guardrail_allowed"] is False
+        assert saved_turns[1]["guardrail_category"] == "action_request"
+        assert saved_contexts[1] == {"turns": []}
+        assert trace_notes[1] == {"outcome": "refused", "stop_reason": "blocked"}

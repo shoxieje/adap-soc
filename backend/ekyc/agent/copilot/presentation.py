@@ -1,18 +1,26 @@
-"""Render only facts present in the guardrail projection."""
+"""Build typed UI blocks, citations, followups, data scope, and argument summaries
+directly from validated tool responses."""
 
-import re
 from collections.abc import Mapping, Sequence
-from html import unescape
+from dataclasses import dataclass
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field
-
-from ekyc.agent.copilot.evidence import contains_pii, unescape_markdown
-from ekyc.contracts.chatbot import Category, ExternalReference, ReferenceKind, Role
+from ekyc.agent.copilot.catalog import CopilotCatalog
+from ekyc.agent.copilot.fallback import LEGAL_REF
+from ekyc.agent.guardrails.pii import contains_pii
+from ekyc.contracts.chatbot import (
+    CalendarMode,
+    Category,
+    ExternalReference,
+    ReferenceKind,
+    Role,
+    ToolResponse,
+)
 from ekyc.contracts.chatbot_api import (
     ChatBlock,
     ChatCitation,
+    ChatDataScope,
     ChatFollowup,
     ChatGlossaryBlock,
     ChatKeyValue,
@@ -26,7 +34,6 @@ from ekyc.contracts.chatbot_api import (
     ChatSeriesPoint,
     ChatTableBlock,
     ChatTableColumn,
-    ChatToolCall,
     ColumnFormat,
 )
 
@@ -69,113 +76,90 @@ _TREND_DIRECTION_VI = {
 }
 
 
-class CopilotSummary(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    summary: str = Field(min_length=1, max_length=2000)
+@dataclass(frozen=True)
+class ExecutedCall:
+    name: str
+    arguments: dict[str, Any]
+    response: ToolResponse
 
 
-def _first_sentence(text: str) -> str:
-    return re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].rstrip(".!?") + "."
-
-
-def _to_int(raw: str | None) -> int | None:
-    if raw is None:
-        return None
+def _official_source(url: str) -> bool:
     try:
-        return int(raw)
+        target = urlsplit(url)
     except ValueError:
-        return None
+        return False
+    return target.scheme == "https" and target.netloc in {
+        "datafiles.chinhphu.vn",
+        "congbaocdn.chinhphu.vn",
+    }
 
 
-def _to_float(raw: str | None) -> float | None:
-    if raw is None:
-        return None
-    cleaned = raw.removesuffix("%").strip()
+def _trusted_reference(url: str) -> bool:
     try:
-        return float(cleaned)
+        target = urlsplit(url)
     except ValueError:
+        return False
+    return target.scheme == "https" and target.netloc in {
+        "datafiles.chinhphu.vn",
+        "congbaocdn.chinhphu.vn",
+        "en.wikipedia.org",
+        "vi.wikipedia.org",
+        "www.fatf-gafi.org",
+    }
+
+
+def _as_int(value: Any) -> int | None:
+    if isinstance(value, bool):
         return None
+    if isinstance(value, int):
+        return value
+    return None
 
 
-def _typed_cell(raw: str, fmt: ColumnFormat) -> str | int | float | bool:
-    if fmt == "bool":
-        return raw == "Có"
-    if fmt == "int":
-        val = _to_int(raw)
-        return val if val is not None else raw
-    if fmt in {"pct", "score"}:
-        val_f = _to_float(raw)
-        return val_f if val_f is not None else raw
-    return raw
-
-
-def _indexed_rows(
-    facts: Mapping[str, str],
-    collection: str,
-    verbatim: Mapping[str, str] | None = None,
-) -> list[dict[str, str]]:
-    """Group `<collection>[i].<field>` paths into ordered row dicts, joining string arrays."""
-    prefix = f"{collection}["
-    grouped: dict[int, dict[str, Any]] = {}
-    for path, raw in facts.items():
-        if not path.startswith(prefix):
-            continue
-        rest = path[len(prefix) :]
-        idx_str, sep, field = rest.partition("].")
-        if not sep or not idx_str.isdigit():
-            continue
-        row = grouped.setdefault(int(idx_str), {})
-        value = verbatim.get(path, raw) if verbatim else raw
-        if "[" in field and field.endswith("]"):
-            base, _, sub_idx_str = field[:-1].partition("[")
-            if sub_idx_str.isdigit():
-                items: dict[int, str] = row.setdefault(f"__list:{base}", {})
-                items[int(sub_idx_str)] = value
-                continue
-        row[field] = value
-
-    rows: list[dict[str, str]] = []
-    for idx in sorted(grouped):
-        raw_row = grouped[idx]
-        clean_row: dict[str, str] = {}
-        for k, v in raw_row.items():
-            if k.startswith("__list:") and isinstance(v, dict):
-                base = k.removeprefix("__list:")
-                clean_row[base] = " · ".join(v[i] for i in sorted(v))
-            elif isinstance(v, str):
-                clean_row[k] = v
-        rows.append(clean_row)
-    return rows
-
-
-def _string_list(facts: Mapping[str, str], prefix: str) -> list[str]:
-    needle = f"{prefix}["
-    found: dict[int, str] = {}
-    for path, val in facts.items():
-        if path.startswith(needle) and path.endswith("]"):
-            idx_str = path[len(needle) : -1]
-            if idx_str.isdigit():
-                found[int(idx_str)] = val
-    return [found[i] for i in sorted(found)]
+def _as_float(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        return float(value)
+    return None
 
 
 def _build_table(
     title: str,
-    raw_rows: Sequence[Mapping[str, str]],
+    rows: Sequence[Mapping[str, Any]],
     spec: Sequence[tuple[str, str, ColumnFormat]],
     *,
     subtitle: str | None = None,
-    always_include: frozenset[str] = frozenset(),
 ) -> ChatTableBlock | None:
-    if not raw_rows:
+    if not rows:
         return None
-    present_keys = {k for r in raw_rows for k in r}
-    active_spec = [
-        (key, label, fmt)
-        for key, label, fmt in spec
-        if key in present_keys or key in always_include
-    ]
-    if not active_spec:
+    cleaned_rows: list[dict[str, str | int | float | bool | None]] = []
+    present: set[str] = set()
+    for raw in rows[:50]:
+        out: dict[str, str | int | float | bool | None] = {}
+        for key, _label, _fmt in spec:
+            if key not in raw or raw[key] is None:
+                continue
+            val = raw[key]
+            if isinstance(val, list):
+                joined = " · ".join(
+                    str(item) for item in val if isinstance(item, str) and item
+                )
+                if joined and not contains_pii(joined):
+                    out[key] = joined
+                    present.add(key)
+            elif isinstance(val, str):
+                if contains_pii(val):
+                    continue
+                out[key] = val
+                present.add(key)
+            elif isinstance(val, bool | int | float):
+                out[key] = val
+                present.add(key)
+        if out:
+            cleaned_rows.append(out)
+    active_spec = [(k, lbl, fmt) for k, lbl, fmt in spec if k in present]
+    if not active_spec or not cleaned_rows:
         return None
     columns = [
         ChatTableColumn(
@@ -186,63 +170,58 @@ def _build_table(
         )
         for key, label, fmt in active_spec
     ]
-    typed_rows: list[dict[str, str | int | float | bool | None]] = []
-    for row in raw_rows[:50]:
-        out: dict[str, str | int | float | bool | None] = {}
-        for key, _label, fmt in active_spec:
-            val = row.get(key)
-            out[key] = _typed_cell(val, fmt) if val is not None else None
-        typed_rows.append(out)
+    typed_rows: list[dict[str, str | int | float | bool | None]] = [
+        {key: row.get(key) for key, _, _ in active_spec} for row in cleaned_rows
+    ]
     return ChatTableBlock(
         title=title, subtitle=subtitle, columns=columns, rows=typed_rows
     )
 
 
-def _summary_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
+def _summary_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
     blocks: list[ChatBlock] = []
     items: list[ChatKpiItem] = []
 
     def add_int(
-        field: str,
+        val: Any,
         label: str,
         note: str | None = None,
         tone: Literal["neutral", "green", "amber", "red"] = "neutral",
     ) -> None:
-        v = _to_int(facts.get(field))
-        if v is not None:
+        n = _as_int(val)
+        if n is not None:
             items.append(
-                ChatKpiItem(label=label, value=v, format="int", note=note, tone=tone)
+                ChatKpiItem(label=label, value=n, format="int", note=note, tone=tone)
             )
 
-    add_int("total_transactions_monitored", "Giao dịch giám sát")
-    alert_rate = facts.get("alert_rate_pct")
+    add_int(data.get("total_transactions_monitored"), "Giao dịch giám sát")
+    alert_rate = data.get("alert_rate_pct")
     add_int(
-        "total_alerts",
+        data.get("total_alerts"),
         "Số cảnh báo",
-        note=f"Tỷ lệ {alert_rate}" if alert_rate else None,
+        note=f"Tỷ lệ {alert_rate}%" if alert_rate is not None else None,
     )
-    txn_rate = facts.get("flagged_txn_rate_pct")
+    txn_rate = data.get("flagged_txn_rate_pct")
     add_int(
-        "flagged_transaction_count",
+        data.get("flagged_transaction_count"),
         "GD bị gắn cờ",
-        note=f"Tỷ lệ {txn_rate}" if txn_rate else None,
+        note=f"Tỷ lệ {txn_rate}%" if txn_rate is not None else None,
     )
-    add_int("unique_flagged_accounts", "Tài khoản gắn cờ")
-    if usd := facts.get("flagged_volume_usd_estimate_fx_v1"):
+    add_int(data.get("unique_flagged_accounts"), "Tài khoản gắn cờ")
+    if isinstance(usd := data.get("flagged_volume_usd_estimate_fx_v1"), str) and usd:
         items.append(
-            ChatKpiItem(
-                label="Giá trị ước tính",
-                value=usd,
-                format="usd",
-                note="fx_v1",
-            )
+            ChatKpiItem(label="Giá trị ước tính", value=usd, format="usd", note="fx_v1")
         )
-    if (avg := _to_float(facts.get("risk_score_stats.avg_score"))) is not None:
+    risk = data.get("risk_score_stats")
+    if (
+        isinstance(risk, Mapping)
+        and (avg := _as_float(risk.get("avg_score"))) is not None
+    ):
         notes: list[str] = []
-        if max_s := facts.get("risk_score_stats.max_score"):
-            notes.append(f"cao nhất {max_s}")
-        if thresh := facts.get("risk_score_stats.active_threshold"):
-            notes.append(f"ngưỡng {thresh}")
+        if risk.get("max_score") is not None:
+            notes.append(f"cao nhất {risk['max_score']}")
+        if risk.get("active_threshold") is not None:
+            notes.append(f"ngưỡng {risk['active_threshold']}")
         items.append(
             ChatKpiItem(
                 label="Điểm rủi ro TB",
@@ -251,7 +230,7 @@ def _summary_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
                 note=" · ".join(notes) if notes else None,
             )
         )
-    if (err_n := _to_int(facts.get("check_error_alerts"))) is not None:
+    if (err_n := _as_int(data.get("check_error_alerts"))) is not None:
         items.append(
             ChatKpiItem(
                 label="Cảnh báo lỗi",
@@ -264,30 +243,25 @@ def _summary_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
         blocks.append(ChatKpiBlock(title="Tổng hợp cảnh báo AML", items=items))
 
     hitl: list[ChatKpiItem] = []
+    rev = data.get("review_status_breakdown") or {}
+    out = data.get("reviewer_outcome_breakdown") or {}
     hitl_specs: tuple[
-        tuple[str, str, Literal["neutral", "green", "amber", "red"]], ...
+        tuple[Any, str, Literal["neutral", "green", "amber", "red"]], ...
     ] = (
-        ("review_status_breakdown.open", "Đang mở", "neutral"),
-        ("review_status_breakdown.in_review", "Đang thẩm định", "neutral"),
-        ("review_status_breakdown.decided", "Đã quyết định", "neutral"),
-        ("reviewer_outcome_breakdown.GREEN_dismiss", "Bỏ qua (Xanh)", "green"),
-        ("reviewer_outcome_breakdown.AMBER_watch", "Theo dõi (Vàng)", "amber"),
-        ("reviewer_outcome_breakdown.RED_lock", "Khoá tài khoản (Đỏ)", "red"),
+        (rev.get("open"), "Đang mở", "neutral"),
+        (rev.get("in_review"), "Đang thẩm định", "neutral"),
+        (rev.get("decided"), "Đã quyết định", "neutral"),
+        (out.get("GREEN_dismiss"), "Bỏ qua (Xanh)", "green"),
+        (out.get("AMBER_watch"), "Theo dõi (Vàng)", "amber"),
+        (out.get("RED_lock"), "Khoá tài khoản (Đỏ)", "red"),
     )
-    for field, label, tone in hitl_specs:
-        if (val := _to_int(facts.get(field))) is not None:
-            hitl.append(
-                ChatKpiItem(
-                    label=label,
-                    value=val,
-                    format="int",
-                    tone=tone,
-                )
-            )
+    for raw_val, label, tone in hitl_specs:
+        if (val := _as_int(raw_val)) is not None:
+            hitl.append(ChatKpiItem(label=label, value=val, format="int", tone=tone))
     if hitl:
         blocks.append(ChatKpiBlock(title="Tiến độ thẩm định (HITL)", items=hitl))
 
-    currency_rows = _indexed_rows(facts, "flagged_volume_by_currency")
+    currency_rows = data.get("flagged_volume_by_currency") or []
     if tbl := _build_table(
         "Giá trị gắn cờ theo nguyên tệ",
         currency_rows,
@@ -302,60 +276,61 @@ def _summary_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
     return blocks
 
 
-def _trends_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
+def _trends_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
     blocks: list[ChatBlock] = []
+    pc = data.get("period_change_summary")
     period_items: list[ChatKpiItem] = []
-    if (delta := _to_int(facts.get("period_change_summary.count_delta"))) is not None:
-        pct = _to_float(facts.get("period_change_summary.count_delta_pct"))
-        period_items.append(
-            ChatKpiItem(
-                label="Chênh lệch cảnh báo",
-                value=delta,
-                format="int",
-                delta_pct=pct,
+    if isinstance(pc, Mapping):
+        if (delta := _as_int(pc.get("count_delta"))) is not None:
+            period_items.append(
+                ChatKpiItem(
+                    label="Chênh lệch cảnh báo",
+                    value=delta,
+                    format="int",
+                    delta_pct=_as_float(pc.get("count_delta_pct")),
+                )
             )
-        )
-    if (
-        vol_pct := _to_float(facts.get("period_change_summary.volume_delta_pct"))
-    ) is not None:
-        period_items.append(
-            ChatKpiItem(
-                label="Thay đổi giá trị USD",
-                value=vol_pct,
-                format="pct",
+        if (vol_pct := _as_float(pc.get("volume_delta_pct"))) is not None:
+            period_items.append(
+                ChatKpiItem(label="Thay đổi giá trị USD", value=vol_pct, format="pct")
             )
-        )
-    if direction := facts.get("period_change_summary.trend_direction"):
-        period_items.append(
-            ChatKpiItem(
-                label="Xu hướng chung",
-                value=_TREND_DIRECTION_VI.get(direction, direction),
-                format="text",
+        if isinstance(direction := pc.get("trend_direction"), str):
+            period_items.append(
+                ChatKpiItem(
+                    label="Xu hướng chung",
+                    value=_TREND_DIRECTION_VI.get(direction, direction),
+                    format="text",
+                )
             )
-        )
     if period_items:
         blocks.append(ChatKpiBlock(title="Biến động trong kỳ", items=period_items))
 
-    rows = _indexed_rows(facts, "series")
+    rows = data.get("series") or []
     if len(rows) >= 2:
         points: list[ChatSeriesPoint] = []
         for row in rows:
-            val = _to_float(row.get("alert_count") or row.get("alerts_touching_count"))
+            raw_val = (
+                row.get("alert_count")
+                if row.get("alert_count") is not None
+                else row.get("alerts_touching_count")
+            )
+            val = _as_float(raw_val)
             label = row.get("date")
-            if val is None or not label:
+            if val is None or not isinstance(label, str) or not label:
                 continue
             dim = row.get("dimension_value")
-            delta_pct = _to_float(
+            raw_delta = (
                 row.get("alert_count_delta_pct_vs_prev_day")
-                or row.get("alerts_touching_delta_pct_vs_prev_day")
+                if row.get("alert_count_delta_pct_vs_prev_day") is not None
+                else row.get("alerts_touching_delta_pct_vs_prev_day")
             )
             points.append(
                 ChatSeriesPoint(
                     label=label,
                     value=val,
-                    group=dim if dim and dim != "ALL" else None,
-                    delta_pct=delta_pct,
-                    flagged=row.get("drift_flagged") == "Có",
+                    group=dim if isinstance(dim, str) and dim != "ALL" else None,
+                    delta_pct=_as_float(raw_delta),
+                    flagged=bool(row.get("drift_flagged")),
                 )
             )
         if len(points) >= 2:
@@ -389,12 +364,11 @@ def _trends_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
     return blocks
 
 
-def _top_rules_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
+def _top_rules_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
     blocks: list[ChatBlock] = []
-    vel_rows = _indexed_rows(facts, "velocity_rules_ranking")
     if tbl := _build_table(
         "Luật tốc độ nổi bật",
-        vel_rows,
+        data.get("velocity_rules_ranking") or [],
         (
             ("rule_id", "Mã quy chuẩn", "code"),
             ("label_vi", "Tên quy chuẩn", "text"),
@@ -405,11 +379,9 @@ def _top_rules_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
         ),
     ):
         blocks.append(tbl)
-
-    shap_rows = _indexed_rows(facts, "shap_reasons_ranking")
     if tbl := _build_table(
         "Lý do mô hình (SHAP) nổi bật",
-        shap_rows,
+        data.get("shap_reasons_ranking") or [],
         (
             ("reason_code", "Mã lý do", "code"),
             ("label_vi", "Tên lý do", "text"),
@@ -422,32 +394,31 @@ def _top_rules_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
     return blocks
 
 
-def _breakdown_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
+def _breakdown_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
     blocks: list[ChatBlock] = []
     kpis: list[ChatKpiItem] = []
-    if (total := _to_int(facts.get("total_flagged_transactions"))) is not None:
+    if (total := _as_int(data.get("total_flagged_transactions"))) is not None:
         kpis.append(ChatKpiItem(label="Tổng GD gắn cờ", value=total, format="int"))
-    if (cross := _to_int(facts.get("cross_currency_transactions"))) is not None:
-        share = facts.get("cross_currency_share_pct")
+    if (cross := _as_int(data.get("cross_currency_transactions"))) is not None:
+        share = data.get("cross_currency_share_pct")
         kpis.append(
             ChatKpiItem(
                 label="GD chéo tiền tệ",
                 value=cross,
                 format="int",
-                note=f"Tỷ trọng {share}" if share else None,
+                note=f"Tỷ trọng {share}%" if share is not None else None,
             )
         )
-    if (share_f := _to_float(facts.get("cross_currency_share_pct"))) is not None:
+    if (share_f := _as_float(data.get("cross_currency_share_pct"))) is not None:
         kpis.append(
             ChatKpiItem(label="Tỷ lệ chéo tiền tệ", value=share_f, format="pct")
         )
     if kpis:
         blocks.append(ChatKpiBlock(title="Tổng quan kênh và tiền tệ", items=kpis))
 
-    fmt_rows = _indexed_rows(facts, "by_payment_format")
     if tbl := _build_table(
         "Phân bổ theo kênh thanh toán",
-        fmt_rows,
+        data.get("by_payment_format") or [],
         (
             ("payment_format", "Kênh thanh toán", "text"),
             ("alerts_touching_count", "Cảnh báo liên quan", "int"),
@@ -458,10 +429,9 @@ def _breakdown_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
     ):
         blocks.append(tbl)
 
-    cur_rows = _indexed_rows(facts, "by_currency")
     if tbl := _build_table(
         "Phân bổ theo nguyên tệ",
-        cur_rows,
+        data.get("by_currency") or [],
         (
             ("currency", "Nguyên tệ", "text"),
             ("flagged_transaction_count", "GD bị gắn cờ", "int"),
@@ -474,43 +444,42 @@ def _breakdown_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
     return blocks
 
 
-def _drift_network_blocks(
-    facts: Mapping[str, str], *, prefer_network: bool
-) -> list[ChatBlock]:
+def _drift_network_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
     blocks: list[ChatBlock] = []
     kpis: list[ChatKpiItem] = []
-    psi_thresh = _to_float(facts.get("psi_threshold"))
+    psi_thresh = _as_float(data.get("psi_threshold"))
     if psi_thresh is not None:
         kpis.append(ChatKpiItem(label="Ngưỡng PSI", value=psi_thresh, format="score"))
-    if flagged := facts.get("any_drift_flagged"):
-        is_flagged = flagged == "Có"
+    if isinstance(flagged := data.get("any_drift_flagged"), bool):
         kpis.append(
             ChatKpiItem(
                 label="Độ trôi mô hình",
-                value="Có độ trôi" if is_flagged else "Ổn định",
+                value="Có độ trôi" if flagged else "Ổn định",
                 format="text",
-                tone="amber" if is_flagged else "neutral",
+                tone="amber" if flagged else "neutral",
             )
         )
+    net = data.get("open_network_summary") or {}
     for field, label in (
-        ("open_network_summary.open_alerts_total", "Cảnh báo đang mở"),
-        ("open_network_summary.cluster_count", "Tổng số cụm"),
-        ("open_network_summary.multi_account_clusters", "Cụm đa tài khoản"),
+        ("open_alerts_total", "Cảnh báo đang mở"),
+        ("cluster_count", "Tổng số cụm"),
+        ("multi_account_clusters", "Cụm đa tài khoản"),
     ):
-        if (val := _to_int(facts.get(field))) is not None:
+        if (val := _as_int(net.get(field))) is not None:
             kpis.append(ChatKpiItem(label=label, value=val, format="int"))
     if kpis:
         blocks.append(ChatKpiBlock(title="Giám sát độ trôi và mạng lưới", items=kpis))
 
-    drift_rows = _indexed_rows(facts, "drift_days")
+    drift_rows = data.get("drift_days") or []
     psi_points = [
         ChatSeriesPoint(
             label=row["date"],
             value=psi,
-            flagged=row.get("flagged") == "Có",
+            flagged=bool(row.get("flagged")),
         )
         for row in drift_rows
-        if row.get("date") and (psi := _to_float(row.get("score_psi"))) is not None
+        if isinstance(row.get("date"), str)
+        and (psi := _as_float(row.get("score_psi"))) is not None
     ]
     if len(psi_points) >= 2:
         blocks.append(
@@ -523,7 +492,7 @@ def _drift_network_blocks(
             )
         )
 
-    drift_tbl = _build_table(
+    if drift_tbl := _build_table(
         "Độ trôi mô hình theo ngày",
         drift_rows,
         (
@@ -534,11 +503,12 @@ def _drift_network_blocks(
             ("score_psi", "PSI", "score"),
             ("flagged", "Có drift", "bool"),
         ),
-    )
-    cluster_rows = _indexed_rows(facts, "open_network_summary.top_clusters")
-    cluster_tbl = _build_table(
+    ):
+        blocks.append(drift_tbl)
+
+    if cluster_tbl := _build_table(
         "Cụm mạng lưới cảnh báo đang mở",
-        cluster_rows,
+        net.get("top_clusters") or [],
         (
             ("cluster_id", "Mã cụm đã che", "code"),
             ("top_reason_names_vi", "Lý do nổi bật", "text"),
@@ -548,19 +518,15 @@ def _drift_network_blocks(
             ("max_score", "Điểm cao nhất", "score"),
             ("total_amount_usd_estimate_fx_v1", "USD ước tính (fx_v1)", "usd"),
         ),
-    )
-    ordered = (cluster_tbl, drift_tbl) if prefer_network else (drift_tbl, cluster_tbl)
-    for tbl in ordered:
-        if tbl is not None:
-            blocks.append(tbl)
+    ):
+        blocks.append(cluster_tbl)
     return blocks
 
 
-def _rule_list_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
-    rows = _indexed_rows(facts, "rules")
+def _rule_list_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
     tbl = _build_table(
         "Danh mục quy chuẩn AML",
-        rows,
+        data.get("rules") or [],
         (
             ("rule_id", "Mã quy chuẩn", "code"),
             ("name_vi", "Tên quy chuẩn", "text"),
@@ -573,14 +539,16 @@ def _rule_list_blocks(facts: Mapping[str, str]) -> list[ChatBlock]:
     return [tbl] if tbl else []
 
 
-def _extract_external_refs(
-    facts: Mapping[str, str], field: str
-) -> list[ExternalReference]:
+def _extract_external_refs(items: Any) -> list[ExternalReference]:
+    if not isinstance(items, list):
+        return []
     out: list[ExternalReference] = []
-    for row in _indexed_rows(facts, field):
-        url = row.get("url", "")
-        title = row.get("title", "")
-        raw_kind = row.get("kind", "standard")
+    for row in items:
+        if not isinstance(row, Mapping):
+            continue
+        url = str(row.get("url") or "")
+        title = str(row.get("title") or "")
+        raw_kind = str(row.get("kind") or "standard")
         if not title or not _trusted_reference(url):
             continue
         kind = cast(
@@ -591,97 +559,85 @@ def _extract_external_refs(
     return out
 
 
-def _rule_detail_block(facts: Mapping[str, str]) -> ChatRuleBlock | None:
-    rule_id = facts.get("rule_id")
-    if not rule_id:
+def _rule_detail_block(data: Mapping[str, Any]) -> ChatRuleBlock | None:
+    rule_id = data.get("rule_id")
+    if not isinstance(rule_id, str) or not rule_id:
         return None
-    raw_cat = facts.get("category", "policy")
+    if data.get("auto_locks_account") is not False:
+        return None
+    raw_cat = str(data.get("category") or "policy")
     category = cast(Category, raw_cat if raw_cat in _VALID_CATEGORIES else "policy")
-    raw_role = facts.get("role", "feature_and_evidence")
+    raw_role = str(data.get("role") or "feature_and_evidence")
     role = cast(Role, raw_role if raw_role in _VALID_ROLES else "feature_and_evidence")
 
-    scalars: dict[str, str] = {}
-    lists: dict[str, dict[int, str]] = {}
-    features: dict[int, dict[str, str]] = {}
-    for path, val in facts.items():
-        if not path.startswith("parameters."):
-            continue
-        sub = path.removeprefix("parameters.")
-        if sub.startswith("features["):
-            idx_str, sep, field = sub[len("features[") :].partition("].")
-            if sep and idx_str.isdigit():
-                features.setdefault(int(idx_str), {})[field] = val
-            continue
-        if "[" in sub and sub.endswith("]"):
-            base, _, idx_str = sub[:-1].partition("[")
-            if idx_str.isdigit():
-                lists.setdefault(base, {})[int(idx_str)] = val
-                continue
-        scalars[sub] = val
-
-    params: list[ChatKeyValue] = [
-        ChatKeyValue(key=k, value=v) for k, v in scalars.items()
-    ]
-    for k, indexed in lists.items():
-        params.append(
-            ChatKeyValue(
-                key=k,
-                value=", ".join(indexed[i] for i in sorted(indexed)),
-            )
-        )
-    if features:
-        feat_summary = ", ".join(
-            f"{features[i].get('feature', '')} ({features[i].get('label', '')})".strip()
-            for i in sorted(features)
-        )
-        params.append(ChatKeyValue(key="features", value=feat_summary))
+    params: list[ChatKeyValue] = []
+    raw_params = data.get("parameters")
+    if isinstance(raw_params, Mapping):
+        for k, v in raw_params.items():
+            if k == "features" and isinstance(v, list):
+                summary = ", ".join(
+                    f"{f.get('feature', '')} ({f.get('label', '')})".strip()
+                    for f in v
+                    if isinstance(f, Mapping)
+                )
+                if summary and not contains_pii(summary):
+                    params.append(ChatKeyValue(key="features", value=summary))
+            elif isinstance(v, list):
+                joined = ", ".join(str(item) for item in v)
+                if joined and not contains_pii(joined):
+                    params.append(ChatKeyValue(key=str(k), value=joined))
+            elif isinstance(v, bool):
+                params.append(ChatKeyValue(key=str(k), value="Có" if v else "Không"))
+            elif isinstance(v, int | float | str):
+                text = str(v)
+                if text and not contains_pii(text):
+                    params.append(ChatKeyValue(key=str(k), value=text))
 
     return ChatRuleBlock(
         rule_id=rule_id,
-        name_vi=facts.get("name_vi", rule_id),
+        name_vi=str(data.get("name_vi") or rule_id),
         category=category,
         role=role,
-        exact_logic=facts.get("exact_logic", ""),
+        exact_logic=str(data.get("exact_logic") or ""),
         parameters=params,
-        reviewer_guidance=facts.get("reviewer_guidance", ""),
-        source_code_ref=facts.get("source_code_ref", ""),
-        references=_extract_external_refs(facts, "references"),
+        reviewer_guidance=str(data.get("reviewer_guidance") or ""),
+        source_code_ref=str(data.get("source_code_ref") or ""),
+        references=_extract_external_refs(data.get("references")),
         auto_locks_account=False,
     )
 
 
 def _legal_entry(
-    row: Mapping[str, str],
-    official_urls: Mapping[str, str],
+    row: Mapping[str, Any], official_urls: Mapping[str, str]
 ) -> ChatLegalEntry | None:
     ref = row.get("ref")
     text = row.get("text")
-    if not ref or not text:
+    if not isinstance(ref, str) or not ref or not isinstance(text, str) or not text:
         return None
-    doc_id = row.get("doc_id", "")
-    candidate_url = row.get("url") or official_urls.get(doc_id, "")
+    doc_id = str(row.get("doc_id") or "")
+    candidate_url = str(row.get("url") or official_urls.get(doc_id, ""))
+    parts = [p for p in (row.get("parts") or []) if isinstance(p, str) and p]
     return ChatLegalEntry(
         ref=ref,
-        doc_number=row.get("doc_number", doc_id),
-        document_title=row.get("document_title"),
-        heading=row.get("heading", ref),
-        effective_from=row.get("effective_from", ""),
+        doc_number=str(row.get("doc_number") or doc_id),
+        document_title=str(row["document_title"])
+        if isinstance(row.get("document_title"), str)
+        else None,
+        heading=str(row.get("heading") or ref),
+        effective_from=str(row.get("effective_from") or ""),
         text=text,
         url=candidate_url if _official_source(candidate_url) else None,
-        parts=[
-            p
-            for p in (row.get("parts", "").split(" · ") if row.get("parts") else [])
-            if p
-        ],
-        matched_by=row.get("matched_by"),
+        parts=parts,
+        matched_by=str(row["matched_by"])
+        if isinstance(row.get("matched_by"), str)
+        else None,
     )
 
 
-def _legal_doc_table(facts: Mapping[str, str]) -> ChatTableBlock | None:
-    rows = _indexed_rows(facts, "documents")
+def _legal_doc_table(data: Mapping[str, Any]) -> ChatTableBlock | None:
     return _build_table(
         "Danh mục văn bản pháp lý",
-        rows,
+        data.get("documents") or [],
         (
             ("doc_number", "Số hiệu", "code"),
             ("title", "Văn bản", "text"),
@@ -694,27 +650,32 @@ def _legal_doc_table(facts: Mapping[str, str]) -> ChatTableBlock | None:
 
 
 def _glossary_block(
-    facts: Mapping[str, str],
+    data: Mapping[str, Any],
 ) -> tuple[ChatGlossaryBlock | None, list[ChatFollowup]]:
-    term_id = facts.get("term_id")
-    if not term_id:
+    term_id = data.get("term_id")
+    if not isinstance(term_id, str) or not term_id:
         return None, []
-    related_rules = _string_list(facts, "related_rule_ids")
-    ref_rows = _indexed_rows(facts, "legal_refs")
-    legal_refs: list[ChatLegalRefItem] = []
+    related_rules = [
+        r for r in (data.get("related_rule_ids") or []) if isinstance(r, str)
+    ]
     followups: list[ChatFollowup] = [
         ChatFollowup(label=f"Quy chuẩn {rid}", query=f"Giải thích quy chuẩn {rid}")
         for rid in related_rules[:3]
     ]
-    for row in ref_rows:
-        url = row.get("url", "")
-        art_ref = row.get("article_ref")
+    legal_refs: list[ChatLegalRefItem] = []
+    for row in data.get("legal_refs") or []:
+        if not isinstance(row, Mapping):
+            continue
+        url = str(row.get("url") or "")
+        art_ref = (
+            row.get("article_ref") if isinstance(row.get("article_ref"), str) else None
+        )
         legal_refs.append(
             ChatLegalRefItem(
-                doc_number=row.get("doc_number", ""),
-                title=row.get("title", ""),
-                article=row.get("article", ""),
-                effective_from=row.get("effective_from", ""),
+                doc_number=str(row.get("doc_number") or ""),
+                title=str(row.get("title") or ""),
+                article=str(row.get("article") or ""),
+                effective_from=str(row.get("effective_from") or ""),
                 url=url if _official_source(url) else None,
                 article_ref=art_ref,
             )
@@ -724,219 +685,51 @@ def _glossary_block(
     return (
         ChatGlossaryBlock(
             term_id=term_id,
-            term_vi=facts.get("term_vi", term_id),
-            term_en=facts.get("term_en", ""),
-            definition_vi=facts.get("definition_vi", ""),
-            relevance_in_system=facts.get("relevance_in_system", ""),
+            term_vi=str(data.get("term_vi") or term_id),
+            term_en=str(data.get("term_en") or ""),
+            definition_vi=str(data.get("definition_vi") or ""),
+            relevance_in_system=str(data.get("relevance_in_system") or ""),
             related_rule_ids=related_rules,
-            standard_reference=facts.get("standard_reference", ""),
+            standard_reference=str(data.get("standard_reference") or ""),
             legal_refs=legal_refs,
-            external_refs=_extract_external_refs(facts, "external_refs"),
+            external_refs=_extract_external_refs(data.get("external_refs")),
         ),
         followups,
     )
 
 
-def _summarize(name: str, facts: dict[str, str]) -> tuple[str, str]:
-    def quote(field: str) -> str:
-        value = facts[field]
-        match = re.fullmatch(r"([+-]?)([0-9]+)(\.[0-9]+)?(%)?", value)
-        if match:
-            sign, whole, fraction, unit = match.groups()
-            grouped = f"{int(whole):,}".replace(",", " ")
-            value = sign + grouped + (fraction or "") + (unit or "")
-        return f"**{value}**"
-
-    def metric(field: str, label: str) -> str:
-        return f"{label} {quote(field)}" if field in facts else ""
-
-    def sentences(prefix: str, first: list[str], second: list[str]) -> tuple[str, str]:
-        first = [phrase for phrase in first if phrase]
-        second = [phrase for phrase in second if phrase]
-        lead = prefix + ", ".join(first) + "." if first else _LABELS[name] + "."
-        detail = ", ".join(second) if second else "Chi tiết có trong nguồn trích dẫn"
-        return lead, detail[0].upper() + detail[1:] + "."
-
-    if name == "get_aml_summary":
-        start = facts.get("date_range.start_date")
-        end = facts.get("date_range.end_date")
-        period = f"Ngày {start}" if start == end else f"Từ {start} đến {end}"
-        return sentences(
-            f"{period} ghi nhận " if start and end else "Dữ liệu ghi nhận ",
-            [
-                metric("total_alerts", "số cảnh báo là"),
-                metric("flagged_transaction_count", "số giao dịch bị gắn cờ là"),
-                metric("alert_rate_pct", "tỷ lệ cảnh báo là"),
-            ],
-            [
-                metric(
-                    "flagged_volume_usd_estimate_fx_v1",
-                    "tổng giá trị USD ước tính (fx_v1) là",
-                ),
-                metric("total_transactions_monitored", "số giao dịch được theo dõi là"),
-            ],
-        )
-    if name == "get_aml_trends":
-        return sentences(
-            "Trong giai đoạn được phân tích, ",
-            [
-                metric(
-                    "period_change_summary.count_delta", "chênh lệch số cảnh báo là"
-                ),
-                metric("period_change_summary.count_delta_pct", "mức thay đổi là"),
-            ],
-            [
-                metric(
-                    "period_change_summary.volume_delta_pct",
-                    "mức thay đổi giá trị USD ước tính là",
-                )
-            ],
-        )
-    if name == "get_top_flagged_rules":
-        rule = facts.get("velocity_rules_ranking[0].rule_id")
-        return sentences(
-            f"Quy chuẩn `{rule}` đứng đầu, " if rule else "Trong bảng xếp hạng, ",
-            [
-                metric(
-                    "velocity_rules_ranking[0].alert_count",
-                    "số cảnh báo theo quy chuẩn này là",
-                )
-            ]
-            if rule
-            else [metric("total_alerts_analyzed", "số cảnh báo được phân tích là")],
-            [metric("total_alerts_analyzed", "tổng số cảnh báo được phân tích là")]
-            if rule
-            else [],
-        )
-    if name == "get_channel_and_currency_breakdown":
-        return sentences(
-            "Trong kỳ phân tích, ",
-            [
-                metric("total_flagged_transactions", "số giao dịch bị gắn cờ là"),
-                metric("cross_currency_transactions", "số giao dịch chéo tiền tệ là"),
-            ],
-            [metric("cross_currency_share_pct", "tỷ lệ giao dịch chéo tiền tệ là")],
-        )
-    if name == "get_aml_drift_and_network_overview":
-        return sentences(
-            "Theo dữ liệu giám sát, ",
-            [metric("psi_threshold", "ngưỡng PSI là")],
-            [
-                metric(
-                    "open_network_summary.open_alerts_total", "số cảnh báo đang mở là"
-                ),
-                metric("open_network_summary.cluster_count", "số cụm là"),
-            ],
-        )
-    if name == "list_aml_rules":
-        return sentences(
-            "Danh mục ",
-            [
-                metric("count", "có số quy chuẩn là"),
-                metric("rules[0].name_vi", "mục đầu tiên là"),
-            ],
-            [],
-        )
-    if name == "get_legal_article":
-        heading = facts.get("heading") or facts.get("document_title") or _LABELS[name]
-        return (
-            _first_sentence(heading),
-            "Nguyên văn điều khoản và ngày hiệu lực được trích dẫn bên dưới.",
-        )
-    if name == "search_legal_articles":
-        title = facts.get("results[0].heading", _LABELS[name])
-        return (
-            f"Điều khoản khớp đầu tiên là {title.rstrip('.')}.",
-            "Nguyên văn và số hiệu các điều khoản khớp được trích dẫn bên dưới.",
-        )
-    if name == "list_legal_documents":
-        title = facts.get("documents[0].title", _LABELS[name])
-        count = metric("count", "Danh mục có số văn bản là")
-        return (
-            f"{count}, gồm {title.rstrip('.')}." if count else _first_sentence(title),
-            "Bảng bên dưới ghi ngày ban hành và ngày hiệu lực.",
-        )
-    if name == "get_aml_rule_detail":
-        return (
-            _first_sentence(facts.get("exact_logic", _LABELS[name])),
-            _first_sentence(
-                facts.get(
-                    "reviewer_guidance", "Xem tài liệu quy chuẩn trong nguồn trích dẫn"
-                )
-            ),
-        )
-    return (
-        _first_sentence(facts.get("definition_vi", _LABELS[name])),
-        _first_sentence(
-            facts.get("relevance_in_system", "Xem nguồn trích dẫn để đọc thêm")
-        ),
-    )
-
-
-def _official_source(url: str) -> bool:
-    try:
-        target = urlsplit(url)
-    except ValueError:
-        return False
-    return target.scheme == "https" and target.netloc in {
-        "datafiles.chinhphu.vn",
-        "congbaocdn.chinhphu.vn",
-    }
-
-
-def _trusted_reference(url: str) -> bool:
-    try:
-        target = urlsplit(url)
-    except ValueError:
-        return False
-    return target.scheme == "https" and target.netloc in {
-        "datafiles.chinhphu.vn",
-        "congbaocdn.chinhphu.vn",
-        "en.wikipedia.org",
-        "vi.wikipedia.org",
-        "www.fatf-gafi.org",
-    }
-
-
 def _legal_citations(
-    name: str, facts: dict[str, str], official_urls: Mapping[str, str]
+    name: str, data: Mapping[str, Any], official_urls: Mapping[str, str]
 ) -> list[ChatCitation]:
-    prefixes = {
-        "lookup_banking_term": "legal_refs",
-        "list_legal_documents": "documents",
-        "search_legal_articles": "results",
-    }
+    rows: list[Mapping[str, Any]]
     if name == "get_legal_article":
-        rows = [""]
-    elif name in prefixes:
-        prefix = prefixes[name]
-        rows = list(
-            dict.fromkeys(
-                path.partition(".")[0] + "."
-                for path in facts
-                if path.startswith(prefix + "[")
-            )
-        )
+        rows = [data]
+    elif name == "lookup_banking_term":
+        rows = [r for r in (data.get("legal_refs") or []) if isinstance(r, Mapping)]
+    elif name == "list_legal_documents":
+        rows = [r for r in (data.get("documents") or []) if isinstance(r, Mapping)]
+    elif name == "search_legal_articles":
+        rows = [r for r in (data.get("results") or []) if isinstance(r, Mapping)]
     else:
         return []
-    citations = []
+
+    out: list[ChatCitation] = []
     for row in rows:
-        url = facts.get(row + "url") or official_urls.get(
-            facts.get(row + "doc_id", ""), ""
-        )
+        doc_id = str(row.get("doc_id") or "")
+        url = str(row.get("url") or official_urls.get(doc_id, ""))
         if not _official_source(url):
             continue
         source_id = next(
             (
-                facts[row + field]
-                for field in ("ref", "article_ref", "doc_number")
-                if row + field in facts
+                str(row[f])
+                for f in ("ref", "article_ref", "doc_number")
+                if isinstance(row.get(f), str) and row[f]
             ),
             name,
         )
         label = " · ".join(
-            facts[row + field]
-            for field in (
+            str(row[f])
+            for f in (
                 "doc_number",
                 "title",
                 "document_title",
@@ -944,113 +737,105 @@ def _legal_citations(
                 "article",
                 "effective_from",
             )
-            if row + field in facts
+            if isinstance(row.get(f), str) and row[f]
         )
-        citations.append(
+        out.append(
             ChatCitation(
                 source_type="legal_document",
                 source_id=source_id,
-                label=label,
+                label=label or source_id,
                 reference=url,
             )
         )
-    return citations
+    return out
 
 
-def present(
-    lines: list[str],
-    calls: Sequence[ChatToolCall],
-    sources: list[str],
+def build_presentation(
+    executed: Sequence[ExecutedCall],
     *,
     official_urls: Mapping[str, str] | None = None,
-    verbatim: Mapping[str, str] | None = None,
-    prefer_network: bool = False,
-) -> tuple[str, list[ChatBlock], list[ChatCitation], list[ChatFollowup]]:
+) -> tuple[list[ChatBlock], list[ChatCitation], list[ChatFollowup]]:
+    """Build typed UI blocks, deduplicated citations, and followups from executed tools."""
     blocks: list[ChatBlock] = []
     legal_entries: list[ChatLegalEntry] = []
     fetched_refs: set[str] = set()
-    summaries: list[tuple[str, str]] = []
     citations: list[ChatCitation] = []
     followups: list[ChatFollowup] = []
     urls = official_urls or {}
 
-    for index, call in enumerate(calls):
-        prefix = f"- `{call.name}[{index}]."
-        group = [line for line in lines if line.startswith(prefix)]
-        if not group:
+    for index, call in enumerate(executed):
+        res = call.response
+        if res.status != "ok":
+            if res.status == "not_found" and call.name in {
+                "get_legal_article",
+                "search_legal_articles",
+            }:
+                for ref in (res.data.get("suggested_refs") or [])[:3]:
+                    if isinstance(ref, str) and LEGAL_REF.fullmatch(ref):
+                        followups.append(ChatFollowup(label=f"Tra {ref}", query=ref))
             continue
-        facts = dict(line[len(prefix) :].split("`: ", 1) for line in group)
-        facts = {
-            path: unescape_markdown(unescape(value)) for path, value in facts.items()
-        }
-        excerpts = {
-            path: verbatim[f"{call.name}[{index}].{path}"]
-            for path in facts
-            if verbatim and f"{call.name}[{index}].{path}" in verbatim
-        }
 
+        data = res.data
         if call.name == "get_aml_summary":
-            blocks.extend(_summary_blocks(facts))
+            blocks.extend(_summary_blocks(data))
         elif call.name == "get_aml_trends":
-            blocks.extend(_trends_blocks(facts))
+            blocks.extend(_trends_blocks(data))
         elif call.name == "get_top_flagged_rules":
-            blocks.extend(_top_rules_blocks(facts))
+            blocks.extend(_top_rules_blocks(data))
         elif call.name == "get_channel_and_currency_breakdown":
-            blocks.extend(_breakdown_blocks(facts))
+            blocks.extend(_breakdown_blocks(data))
         elif call.name == "get_aml_drift_and_network_overview":
-            blocks.extend(_drift_network_blocks(facts, prefer_network=prefer_network))
+            blocks.extend(_drift_network_blocks(data))
         elif call.name == "list_aml_rules":
-            blocks.extend(_rule_list_blocks(facts))
+            blocks.extend(_rule_list_blocks(data))
         elif call.name == "get_aml_rule_detail":
-            if rule_block := _rule_detail_block(facts):
+            if rule_block := _rule_detail_block(data):
                 blocks.append(rule_block)
         elif call.name == "lookup_banking_term":
-            glossary_block, term_followups = _glossary_block(facts)
+            glossary_block, term_followups = _glossary_block(data)
             if glossary_block:
                 blocks.append(glossary_block)
             followups.extend(term_followups)
         elif call.name == "get_legal_article":
-            merged = {**facts, **excerpts}
-            parts = _string_list(facts, "parts")
-            merged["parts"] = " · ".join(parts)
-            if entry := _legal_entry(merged, urls):
+            if entry := _legal_entry(data, urls):
                 legal_entries.append(entry)
                 fetched_refs.add(entry.ref)
                 for p in entry.parts[:4]:
                     short = p.rsplit("/", 1)[-1]
                     followups.append(ChatFollowup(label=f"Xem {short}", query=p))
         elif call.name == "search_legal_articles":
-            for row in _indexed_rows(facts, "results", excerpts):
-                if entry := _legal_entry(row, urls):
+            for row in data.get("results") or []:
+                if isinstance(row, Mapping) and (entry := _legal_entry(row, urls)):
                     legal_entries.append(entry)
                     fetched_refs.add(entry.ref)
         elif call.name == "list_legal_documents":
-            if tbl := _legal_doc_table(facts):
+            if tbl := _legal_doc_table(data):
                 blocks.append(tbl)
 
-        legal_sources = _legal_citations(call.name, facts, urls)
+        legal_sources = _legal_citations(call.name, data, urls)
         if legal_sources and call.name != "lookup_banking_term":
             citations.extend(legal_sources)
-            summaries.append(_summarize(call.name, facts))
             continue
 
-        summaries.append(_summarize(call.name, facts))
         source_type: Literal["db_analytics", "aml_rule", "banking_glossary"] = (
             "db_analytics"
         )
         source_id = f"{call.name}[{index}]"
-        source = sources[index]
+        source = res.meta.source
         if call.name in {"get_aml_rule_detail", "list_aml_rules"}:
             source_type = "aml_rule"
-            source_id = facts.get("rule_id", source_id)
+            if isinstance(data.get("rule_id"), str):
+                source_id = data["rule_id"]
         elif call.name == "lookup_banking_term":
             source_type = "banking_glossary"
-            source_id = facts.get("term_id", source_id)
+            if isinstance(data.get("term_id"), str):
+                source_id = data["term_id"]
+
         citations.append(
             ChatCitation(
                 source_type=source_type,
                 source_id=source_id,
-                label=_LABELS[call.name]
+                label=_LABELS.get(call.name, call.name)
                 + (" (mô phỏng)" if source.startswith("mock:") else ""),
                 reference=call.name if contains_pii(source) else source,
             )
@@ -1059,7 +844,7 @@ def present(
             ext_field = (
                 "references" if call.name == "get_aml_rule_detail" else "external_refs"
             )
-            for ref in _extract_external_refs(facts, ext_field):
+            for ref in _extract_external_refs(data.get(ext_field)):
                 citations.append(
                     ChatCitation(
                         source_type="external_reference",
@@ -1097,11 +882,103 @@ def present(
         if len(dedup_followups) >= 6:
             break
 
-    if not summaries:
-        return "", blocks, dedup_citations, dedup_followups
-    headline, detail = summaries[0]
-    if len(summaries) > 1:
-        # Summaries for multi-tool questions keep one sentence per result.
-        headline = " ".join(first for first, _ in summaries[:4])
-        detail = ""
-    return f"{headline} {detail}".strip(), blocks, dedup_citations, dedup_followups
+    return blocks, dedup_citations, dedup_followups
+
+
+def build_scope(executed: Sequence[ExecutedCall]) -> ChatDataScope | None:
+    """Summarize the replay run, date range, and FX basis across executed tools."""
+    if not executed:
+        return None
+    run_id: str | None = None
+    calendar_mode: CalendarMode | None = None
+    start_date: str | None = None
+    end_date: str | None = None
+    avail_start: str | None = None
+    avail_end: str | None = None
+    fx_version: str | None = None
+    usd_basis = None
+    is_mock = False
+
+    for call in executed:
+        meta = call.response.meta
+        if meta.source.startswith("mock:"):
+            is_mock = True
+        if run_id is None and meta.run_id:
+            run_id = meta.run_id
+        if calendar_mode is None and meta.calendar_mode:
+            calendar_mode = meta.calendar_mode
+        if avail_start is None and meta.available_date_range:
+            avail_start = meta.available_date_range.start_date.isoformat()
+            avail_end = meta.available_date_range.end_date.isoformat()
+        if fx_version is None and meta.fx_version:
+            fx_version = meta.fx_version
+        if usd_basis is None and meta.usd_basis:
+            usd_basis = meta.usd_basis
+        if start_date is None and isinstance(call.arguments.get("start_date"), str):
+            start_date = call.arguments["start_date"]
+        if end_date is None and isinstance(call.arguments.get("end_date"), str):
+            end_date = call.arguments["end_date"]
+
+    if not any((run_id, calendar_mode, start_date, avail_start, fx_version, is_mock)):
+        return None
+    return ChatDataScope(
+        run_id=run_id,
+        calendar_mode=calendar_mode,
+        start_date=start_date,
+        end_date=end_date,
+        available_start_date=avail_start,
+        available_end_date=avail_end,
+        fx_version=fx_version,
+        usd_basis=usd_basis,
+        is_mock=is_mock,
+    )
+
+
+def summarize_args(
+    name: str,
+    arguments: Mapping[str, Any],
+    result: ToolResponse,
+    catalog: CopilotCatalog,
+) -> str | None:
+    """Short readable summary of validated tool arguments for the UI's work line."""
+    parts: list[str] = []
+    start = arguments.get("start_date")
+    end = arguments.get("end_date")
+    if isinstance(start, str) and isinstance(end, str):
+        cal = arguments.get("calendar_mode")
+        window = start if start == end else f"{start}..{end}"
+        parts.append(f"{window} ({cal})" if isinstance(cal, str) else window)
+    for key in (
+        "group_by",
+        "breakdown_by",
+        "review_status",
+        "payment_format",
+        "currency",
+        "category",
+    ):
+        val = arguments.get(key)
+        if isinstance(val, str) and val and val != "all" and not contains_pii(val):
+            parts.append(f"{key}={val}")
+    if isinstance(arguments.get("top_k"), int):
+        parts.append(f"top={arguments['top_k']}")
+    rule_id = arguments.get("rule_id")
+    if isinstance(rule_id, str):
+        parts.append(
+            f"rule={rule_id}" if rule_id in catalog.rule_ids else "rule=unknown"
+        )
+    ref = arguments.get("ref")
+    if isinstance(ref, str) and LEGAL_REF.fullmatch(ref):
+        parts.append(f"ref={ref}")
+    if name == "lookup_banking_term":
+        if result.status == "ok" and isinstance(result.data.get("term_id"), str):
+            parts.append(f"term={result.data['term_id']}")
+        elif isinstance(arguments.get("term"), str):
+            term = arguments["term"]
+            if not contains_pii(term) and len(term) <= 60:
+                parts.append(f"term={term}")
+    if name == "search_legal_articles":
+        doc_id = arguments.get("doc_id")
+        valid_docs = {d.doc_id for d in catalog.legal_documents}
+        if isinstance(doc_id, str) and doc_id in valid_docs:
+            parts.append(f"doc={doc_id}")
+    return " · ".join(parts) if parts else None

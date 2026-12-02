@@ -65,13 +65,14 @@ def test_a_turn_keeps_context_and_a_retry_replays_it_without_running_again(
     owner_id = turn.reviewer_id
     stored = db.get(ChatConversation, (owner_id, thread))
     assert stored is not None
-    assert stored.context["rule_id"] == "RAPID_FAN_OUT" and stored.turns == 1
+    assert len(stored.context["turns"]) == 1 and stored.turns == 1
+    assert "RAPID_FAN_OUT" in stored.context["turns"][0]["user"]
     audit = select(AuditEventRow).where(
         AuditEventRow.actor == f"user:{owner_id}", AuditEventRow.type == "copilot.chat"
     )
     assert len(db.exec(audit).all()) == 1
 
-    follow_up = {"session_id": thread, "query": "Giải thích luật đó"}
+    follow_up = {"session_id": thread, "query": "Giải thích quy chuẩn PASS_THROUGH"}
     reused = client.post(CHAT, headers=headers, json=follow_up)
     assert reused.status_code == 422
     assert reused.json()["detail"]["code"] == "IDEMPOTENCY_KEY_REUSED"
@@ -79,7 +80,7 @@ def test_a_turn_keeps_context_and_a_retry_replays_it_without_running_again(
         CHAT, headers={**headers, "Idempotency-Key": str(uuid4())}, json=follow_up
     )
     assert answer.status_code == 200, answer.text
-    assert answer.json()["citations"][0]["source_id"] == "RAPID_FAN_OUT"
+    assert answer.json()["citations"][0]["source_id"] == "PASS_THROUGH"
 
 
 def test_the_turn_holds_no_transaction_while_it_runs(
@@ -161,7 +162,7 @@ def test_feedback_is_the_reviewers_own_and_hides_personal_data(
     row = db.get(ChatTurn, message_id)
     assert row is not None
     assert not row.guardrail_allowed
-    assert row.guardrail_category == "BLOCKED_PII_OR_GROUND_TRUTH_LEAK"
+    assert row.guardrail_category == "sensitive_data"
     assert row.tools_called == []
 
     feedback = {

@@ -7,7 +7,7 @@ the hash-chained `audit_event` (`SqlAuditLog`), where the route appends `copilot
 `copilot.feedback`; nothing here writes it.
 
 The reviewer's question is not stored (D-055). The answer and the feedback comment go through
-`ekyc.agent.copilot.evidence.contains_pii`; a text it flags is stored as `REDACTED` and
+`ekyc.agent.guardrails.pii.contains_pii`; a text it flags is stored as `REDACTED` and
 `pii_redacted` is set.
 
 Both writes add and flush, never commit: the route runs them inside `once()`
@@ -25,7 +25,7 @@ from typing import Any, Final, Literal
 from sqlmodel import Session
 
 from app.models import ChatTurn
-from ekyc.agent.copilot.evidence import contains_pii
+from ekyc.agent.guardrails.pii import contains_pii
 
 REDACTED: Final = "[đã ẩn: phát hiện thông tin cá nhân]"
 RATINGS: Final = ("up", "down")
