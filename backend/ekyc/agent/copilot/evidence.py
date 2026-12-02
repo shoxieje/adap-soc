@@ -7,7 +7,7 @@ from html import escape
 from typing import NamedTuple
 
 from ekyc.agent.guardrails.numbers import number_matches
-from ekyc.agent.guardrails.pii import contains_pii
+from ekyc.agent.guardrails.pii import contains_pii as contains_pii
 
 # A path segment of [] selects an array item. Fields absent from this
 # projection cannot enter the answer, even when present in the envelope.

@@ -14,7 +14,7 @@ import unicodedata
 from collections.abc import Sequence
 
 # A score is not a finding: no verdict, and no cause (SHAP says how the model scored, not why)
-VERDICT_WORDS: tuple[str, ...] = (
+VERDICT_WORDS = (
     "rửa tiền",
     "phạm tội",
     "tội phạm",

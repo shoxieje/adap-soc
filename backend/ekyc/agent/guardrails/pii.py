@@ -10,7 +10,7 @@ import re
 import unicodedata
 from collections.abc import Mapping
 
-SENSITIVE_INPUT_FIELDS: frozenset[str] = frozenset(
+SENSITIVE_INPUT_FIELDS = frozenset(
     {
         "account_holder_name",
         "address",

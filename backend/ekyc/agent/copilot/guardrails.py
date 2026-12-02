@@ -19,10 +19,12 @@ from ekyc.agent.guardrails.wording import (
     has_action_claim,
     has_auto_lock_claim,
     has_verdict_claim,
+    strip_accents,
 )
-from ekyc.agent.guardrails.wording import strip_accents as _normalize
 from ekyc.agent.llm import LLMClient, LLMUnavailable
 from ekyc.contracts.chatbot_api import AllowedCategory, BlockedCategory
+
+_normalize = strip_accents
 
 
 class InputResult(TypedDict):
