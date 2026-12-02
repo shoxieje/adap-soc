@@ -25,7 +25,7 @@ from ekyc.agent.llm import (
 
 _PROMPTS = Path(__file__).with_name("prompts")
 _MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-_DEFAULT_TIMEOUT = 30.0
+_DEFAULT_TIMEOUT = 20.0
 _INVALID_TOOL_FINISH_REASONS = frozenset(
     {
         "MALFORMED_FUNCTION_CALL",
@@ -207,6 +207,7 @@ class GeminiLLM:
         prompt_id: str,
         contents: list[dict[str, Any]],
         extra_body: Mapping[str, Any],
+        invalid_response: type[LLMUnavailable],
     ) -> list[Any]:
         if not re.fullmatch(r"[a-zA-Z0-9_-]+/v[1-9][0-9]*", prompt_id):
             raise LLMUnavailable("Invalid prompt id")
@@ -245,15 +246,17 @@ class GeminiLLM:
                 raise LLMUnavailable("Gemini call failed")
             finish_reason = candidate.get("finishReason")
             if finish_reason in _INVALID_TOOL_FINISH_REASONS:
-                raise LLMInvalidOutput("Gemini returned an invalid function call")
+                raise invalid_response("Gemini returned an invalid function call")
             if finish_reason != "STOP":
                 raise LLMUnavailable("Gemini did not complete the response")
             content = candidate.get("content")
             if not isinstance(content, Mapping):
-                raise LLMInvalidOutput("Gemini returned an empty response")
+                raise invalid_response("Gemini returned an empty response")
             parts = content.get("parts", [])
             if not isinstance(parts, list):
-                raise LLMInvalidOutput("Gemini returned an invalid response")
+                raise invalid_response("Gemini returned an invalid response")
+            if not parts:
+                raise invalid_response("Gemini returned an empty response")
             return parts
         except LLMUnavailable:
             raise
@@ -310,7 +313,10 @@ class GeminiLLM:
             raise LLMUnavailable("Gemini structured call failed") from None
 
         parts = self._generate(
-            prompt_id=prompt_id, contents=contents, extra_body=extra_body
+            prompt_id=prompt_id,
+            contents=contents,
+            extra_body=extra_body,
+            invalid_response=LLMUnavailable,
         )
         try:
             if function_call:
@@ -335,6 +341,8 @@ class GeminiLLM:
                 and not part.get("thought")
                 and "text" in part
             )
+            if not answer.strip():
+                raise LLMUnavailable("Gemini returned an empty response")
             return schema.model_validate_json(answer)
         except ValidationError:
             raise LLMInvalidOutput("Gemini answer did not match the schema") from None
@@ -349,28 +357,44 @@ class GeminiLLM:
         tools: Sequence[ToolSpec],
     ) -> Step:
         contents = _messages_to_contents(messages)
+        declarations = [
+            {
+                "name": tool.name,
+                "description": tool.description,
+                "parametersJsonSchema": _sanitize_schema(tool.parameters),
+            }
+            for tool in tools
+        ]
+        if not tools:
+            # Keep the function names referenced by replayed calls. With NONE there
+            # are no callable tools or parameter schemas to advertise.
+            names = dict.fromkeys(
+                call.name
+                for message in messages
+                if message.role == "assistant"
+                for call in message.tool_calls
+            )
+            declarations = [
+                {
+                    "name": name,
+                    "description": "Function referenced in the conversation history.",
+                }
+                for name in names
+            ]
         extra_body: dict[str, Any] = {}
-        if tools:
+        if declarations:
             extra_body = {
-                "tools": [
-                    {
-                        "functionDeclarations": [
-                            {
-                                "name": tool.name,
-                                "description": tool.description,
-                                "parametersJsonSchema": _sanitize_schema(
-                                    tool.parameters
-                                ),
-                            }
-                            for tool in tools
-                        ]
-                    }
-                ],
-                "toolConfig": {"functionCallingConfig": {"mode": "AUTO"}},
+                "tools": [{"functionDeclarations": declarations}],
+                "toolConfig": {
+                    "functionCallingConfig": {"mode": "AUTO" if tools else "NONE"}
+                },
             }
 
         parts = self._generate(
-            prompt_id=prompt_id, contents=contents, extra_body=extra_body
+            prompt_id=prompt_id,
+            contents=contents,
+            extra_body=extra_body,
+            invalid_response=LLMInvalidOutput,
         )
         text_chunks: list[str] = []
         tool_calls: list[ToolRequest] = []

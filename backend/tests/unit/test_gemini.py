@@ -48,6 +48,7 @@ def test_gemini_sends_data_separately_and_returns_a_validated_action() -> None:
     def fake_gemini(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/v1beta/models/gemini-test:generateContent"
         assert request.headers["x-goog-api-key"] == "test-key"
+        assert request.extensions["timeout"]["read"] == 20.0
         body = json.loads(request.content)
         assert body["systemInstruction"]["parts"][0]["text"]
         assert body["contents"][0]["role"] == "user"
@@ -446,9 +447,10 @@ def test_gemini_step_returns_one_and_multiple_function_calls() -> None:
     assert second.id and second.id != first.id
 
 
-def test_gemini_step_round_trips_thought_signature_and_merges_function_responses() -> (
-    None
-):
+@pytest.mark.parametrize("closing", [False, True])
+def test_gemini_step_round_trips_thought_signature_and_merges_function_responses(
+    closing: bool,
+) -> None:
     seen_bodies: list[dict[str, Any]] = []
 
     def fake_gemini(request: httpx.Request) -> httpx.Response:
@@ -508,10 +510,17 @@ def test_gemini_step_round_trips_thought_signature_and_merges_function_responses
         second = llm.step(
             prompt_id=PLANNER_PROMPT_ID,
             messages=history,
-            tools=tools,
+            tools=() if closing else tools,
         )
 
     assert second == Step(text="Found 12 alerts across 3 rules.", tool_calls=())
+    body = seen_bodies[1]
+    assert body["toolConfig"]["functionCallingConfig"]["mode"] == (
+        "NONE" if closing else "AUTO"
+    )
+    assert [
+        declaration["name"] for declaration in body["tools"][0]["functionDeclarations"]
+    ] == ["get_aml_summary", "list_aml_rules"]
     contents = seen_bodies[1]["contents"]
     assert [turn["role"] for turn in contents] == ["user", "model", "user"]
     model_parts = contents[1]["parts"]
@@ -620,6 +629,29 @@ def test_gemini_constructor_timeout_is_applied_to_requests() -> None:
         )
 
     assert seen_timeouts == [{"connect": 7.5, "read": 7.5, "write": 7.5, "pool": 7.5}]
+
+
+@pytest.mark.parametrize(
+    "candidate",
+    [
+        {"finishReason": "MALFORMED_FUNCTION_CALL"},
+        {"finishReason": "STOP"},
+        {"finishReason": "STOP", "content": {"parts": []}},
+        {"finishReason": "STOP", "content": {"parts": [{"text": ""}]}},
+    ],
+)
+def test_gemini_structured_incomplete_candidates_do_not_trigger_a_retry(
+    candidate: dict[str, Any],
+) -> None:
+    def fake_gemini(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"candidates": [candidate]})
+
+    with httpx.Client(transport=httpx.MockTransport(fake_gemini)) as http:
+        llm = GeminiLLM(model="gemini-test", api_key="test-key", http=http)
+        with pytest.raises(LLMUnavailable) as exc:
+            llm.structured(prompt_id=PLANNER_PROMPT_ID, data={}, schema=PlannerAction)
+
+    assert type(exc.value) is LLMUnavailable
 
 
 @pytest.mark.parametrize(
