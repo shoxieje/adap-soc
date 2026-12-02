@@ -14,8 +14,8 @@ The decisions the models encode:
    `ALERT_STATE_SQL` of `app/bank.py`). There is no `claimed`.
 2. `alert_rate_pct` is `alert_count / total_transactions_monitored × 100`, rounded to
    `RATE_DECIMALS`, in every tool (`drift_report.alert_rate × 100`); `flagged_txn_rate_pct`
-   is the same with the flagged transactions. Over no transaction a rate is 0.0, as the
-   contract types it a number and its mock answers.
+   is the same with the flagged transactions. Over zero transactions, a rate is 0.0 (typed as
+   a number, never null).
 3. Every US Dollar figure is an estimate at `fx_v1` (D-049), named `*_usd_estimate_fx_v1`,
    and `meta.usd_basis` / `meta.fx_sha256` say so; a currency row keeps its exact amount
    beside the estimate.
@@ -83,9 +83,7 @@ Role = Literal[
 
 RATE_DECIMALS: Final = 4  # alert_rate_pct, flagged_txn_rate_pct
 SHARE_DECIMALS: Final = 2  # every share_*_pct and delta_pct
-TREND_STABLE_BAND_PCT: Final = (
-    5.0  # |change| at or under this is "stable" (the mock's band)
-)
+TREND_STABLE_BAND_PCT: Final = 5.0  # |change| at or under 5% is "stable"
 TOP_K_RULES_DEFAULT: Final = 5
 TOP_K_RULES_MAX: Final = 20
 TOP_K_BREAKDOWN_DEFAULT: Final = 7

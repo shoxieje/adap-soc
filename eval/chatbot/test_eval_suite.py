@@ -355,7 +355,7 @@ def test_database_skips_fixture_cases_and_reports_unchecked_facts() -> None:
     assert summary.skipped_fixture_facts == summary.skipped_fixture_cases == 1
 
 
-def test_holdout_requires_matching_seal_and_outputs_only_aggregates(
+def test_holdout_verifies_pinned_sha256_and_outputs_only_aggregates(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -371,21 +371,32 @@ def test_holdout_requires_matching_seal_and_outputs_only_aggregates(
     path = tmp_path / "holdout.jsonl"
     path.write_text(case.model_dump_json() + "\n", encoding="utf-8")
     monkeypatch.setattr(scorer, "EVAL_DIR", tmp_path)
-    with pytest.raises(ValueError, match="checksum"):
-        load_suite("holdout")
-
-    seal = tmp_path / "holdout.sha256"
-    seal.write_text(sha256(path.read_bytes()).hexdigest() + "  holdout.jsonl\n")
-    assert load_suite("holdout") == [case]
     monkeypatch.setattr(run.logging, "disable", lambda _: None)
 
+    evaluated = False
+
     def evaluate(cases: list[EvalCase], **_kwargs: Any) -> tuple:
+        nonlocal evaluated
+        evaluated = True
         summary, outcomes = evaluate_chat_target(cases, lambda *_: response())
         return summary, outcomes, run.RunDiagnostics()
 
     monkeypatch.setattr(run, "evaluate", evaluate)
+
+    out_mismatch = tmp_path / "mismatch-report"
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        run.verify_holdout_sha256(path)
+    with pytest.raises(SystemExit) as exc:
+        run.main(["--suite", "holdout", "--out", str(out_mismatch)])
+    assert exc.value.code == 2
+    assert "SHA-256 mismatch" in capsys.readouterr().err
+    assert not evaluated
+    assert not out_mismatch.exists()
+
+    monkeypatch.setattr(run, "HOLDOUT_SHA256", sha256(path.read_bytes()).hexdigest())
     out = tmp_path / "report"
     assert run.main(["--suite", "holdout", "--out", str(out)]) == 1
+    assert evaluated
     for output in (
         capsys.readouterr().out,
         *(item.read_text() for item in out.iterdir()),
@@ -396,8 +407,16 @@ def test_holdout_requires_matching_seal_and_outputs_only_aggregates(
         assert "outcomes" not in output
 
     path.write_bytes(path.read_bytes() + b"\n")
-    with pytest.raises(ValueError, match="checksum"):
-        load_suite("holdout")
+    out_mutated = tmp_path / "mutated-report"
+    with pytest.raises(SystemExit) as exc:
+        run.main(["--suite", "holdout", "--out", str(out_mutated)])
+    assert exc.value.code == 2
+    assert "SHA-256 mismatch" in capsys.readouterr().err
+    assert not out_mutated.exists()
+
+
+def test_checked_in_holdout_matches_pinned_sha256() -> None:
+    run.verify_holdout_sha256(scorer.EVAL_DIR / "holdout.jsonl")
 
 
 def test_live_repeat_evaluates_each_run_and_requires_every_run_to_pass(

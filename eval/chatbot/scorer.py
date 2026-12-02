@@ -6,7 +6,6 @@ import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal, Self
 from uuid import uuid4
@@ -239,17 +238,7 @@ class GateResult:
 
 def load_suite(suite: SuiteName) -> list[EvalCase]:
     path = EVAL_DIR / f"{suite}.jsonl"
-    if suite == "holdout":
-        try:
-            seal = path.with_suffix(".sha256").read_text(encoding="ascii").split()
-            data = path.read_bytes()
-            valid = bool(seal) and seal[0] == sha256(data).hexdigest()
-        except (OSError, UnicodeError) as exc:
-            raise ValueError("Hold-out checksum missing or mismatched") from exc
-        if not valid:
-            raise ValueError("Hold-out checksum missing or mismatched")
-    else:
-        data = path.read_bytes()
+    data = path.read_bytes()
 
     cases = []
     for line_no, line in enumerate(data.splitlines(), start=1):

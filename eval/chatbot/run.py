@@ -9,6 +9,7 @@ and outcomes (`structured`, `step`, or any future method), and token usage when 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import sys
@@ -31,6 +32,7 @@ for _p in (str(REPO_ROOT), str(BACKEND_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from eval.chatbot import scorer  # noqa: E402
 from eval.chatbot.scorer import (  # noqa: E402
     DEV_SUITES,
     CaseOutcome,
@@ -320,12 +322,30 @@ def evaluate(
     return summary, outcomes, diagnostics
 
 
+HOLDOUT_SHA256 = "bb1a239d5862f37d38ec5b3243336ae585fa9f4a0fdd5bdcca5bb01e93c8b2ae"
+
+
+def verify_holdout_sha256(path: Path, expected_sha256: str = HOLDOUT_SHA256) -> None:
+    """Refuse to run the hold-out when its file is missing or its SHA-256 differs."""
+    try:
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise ValueError(f"Hold-out file unreadable: {path}") from exc
+    if actual != expected_sha256:
+        raise ValueError(
+            f"Hold-out SHA-256 mismatch for {path.name}: "
+            f"expected {expected_sha256}, got {actual}"
+        )
+
+
 def _load_selected_cases(suite: str) -> list[EvalCase]:
     if suite == "all":
         cases: list[EvalCase] = []
         for name in DEV_SUITES:
             cases.extend(load_suite(name))
         return cases
+    if suite == "holdout":
+        verify_holdout_sha256(scorer.EVAL_DIR / "holdout.jsonl", HOLDOUT_SHA256)
     return load_suite(cast(SuiteName, suite))
 
 
