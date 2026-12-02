@@ -394,45 +394,48 @@ def converse(
 
         if decline_reason is None and not final_answer:
             used_fallback = True
-            plan = plan_fallback(
-                request.query,
-                last_days=last_days,
-                first_file_day=first_file_day,
-                catalog=catalog,
-                memory=previous,
-            )
-            if plan == "unresolved_period":
-                unresolved_period = True
-                decline_reason = "out_of_scope"
-            elif isinstance(plan, str):
-                decline_reason = plan
-            else:
-                model_calls = executed.copy()
-                executed.clear()
-                tool_outputs.clear()
-                for planned in plan:
-                    params, _ = TOOL_MODELS[planned.name]
-                    arguments = params.model_validate(planned.arguments).model_dump(
-                        mode="json", exclude_none=True
-                    )
-                    matching = next(
-                        (
-                            call
-                            for call in model_calls
-                            if call.name == planned.name and call.arguments == arguments
-                        ),
-                        None,
-                    )
-                    if matching is None:
-                        execute(planned.name, planned.arguments)
-                    else:
-                        executed.append(matching)
-                        tool_outputs.append(
-                            {
-                                "tool_name": matching.name,
-                                "result": matching.response.as_dict(),
-                            }
+            # A rejected draft can be replaced using the evidence already gathered.
+            if not (executed and audit_issues):
+                plan = plan_fallback(
+                    request.query,
+                    last_days=last_days,
+                    first_file_day=first_file_day,
+                    catalog=catalog,
+                    memory=previous,
+                )
+                if plan == "unresolved_period":
+                    unresolved_period = True
+                    decline_reason = "out_of_scope"
+                elif isinstance(plan, str):
+                    decline_reason = plan
+                else:
+                    model_calls = executed.copy()
+                    executed.clear()
+                    tool_outputs.clear()
+                    for planned in plan:
+                        params, _ = TOOL_MODELS[planned.name]
+                        arguments = params.model_validate(planned.arguments).model_dump(
+                            mode="json", exclude_none=True
                         )
+                        matching = next(
+                            (
+                                call
+                                for call in model_calls
+                                if call.name == planned.name
+                                and call.arguments == arguments
+                            ),
+                            None,
+                        )
+                        if matching is None:
+                            execute(planned.name, planned.arguments)
+                        else:
+                            executed.append(matching)
+                            tool_outputs.append(
+                                {
+                                    "tool_name": matching.name,
+                                    "result": matching.response.as_dict(),
+                                }
+                            )
             if decline_reason is None:
                 final_answer = render_fallback_answer(
                     [(c.name, c.response) for c in executed]

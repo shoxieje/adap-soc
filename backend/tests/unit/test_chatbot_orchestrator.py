@@ -402,7 +402,10 @@ def test_output_guardrail_retries_once_then_accepts_or_falls_back() -> None:
         ]
     )
     reply_fb, _, audit_fb = converse(
-        ChatRequest(session_id="s10", query="Ngày 2022-09-08 có bao nhiêu cảnh báo?"),
+        ChatRequest(
+            session_id="s10",
+            query="How many alerts on the eighth of September 2022?",
+        ),
         llm=llm_retry_fail,
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
@@ -410,6 +413,9 @@ def test_output_guardrail_retries_once_then_accepts_or_falls_back() -> None:
         catalog=copilot_catalog(),
     )
     assert reply_fb.status == "ok"
+    assert [(call.name, call.args_summary) for call in reply_fb.tools_called] == [
+        ("get_aml_summary", "2022-09-08 (file)")
+    ]
     assert "164" in reply_fb.answer_markdown
     assert (
         "999" not in reply_fb.answer_markdown and "888" not in reply_fb.answer_markdown
