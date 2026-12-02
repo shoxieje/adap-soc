@@ -8,7 +8,7 @@ IDs are flagged.
 
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 
 SENSITIVE_INPUT_FIELDS = frozenset(
     {
@@ -57,6 +57,13 @@ _PII_FIELD = re.compile(
     flags=re.IGNORECASE,
 )
 
+_DOCUMENT_REFERENCE = re.compile(
+    r'https?://[^\s<>()\[\]{}"`]+|'
+    r"\b[\w-]+(?:\.[a-z][a-z0-9]{0,9})+\b|"
+    r"\b(?:[a-z][\w-]*_\d{4}(?:/[a-z][\w-]*)+|\d{1,4}/\d{4}/[a-zđ][\w-]*)\b",
+    flags=re.IGNORECASE,
+)
+
 _VALUE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("email", re.compile(r"[\w.+-]+@[\w.-]+\.[a-z]{2,}", flags=re.IGNORECASE)),
     (
@@ -95,6 +102,7 @@ _VALUE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             flags=re.IGNORECASE,
         ),
     ),
+    ("secret", re.compile(r"(?<![\w-])AIza[A-Za-z0-9_-]{34,}(?![\w-])")),
 )
 
 
@@ -102,24 +110,32 @@ def _strip_format_chars(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
 
 
+def _value_kinds(cleaned: str) -> Iterator[str]:
+    for kind, pattern in _VALUE_PATTERNS:
+        text = (
+            _DOCUMENT_REFERENCE.sub(" ", cleaned) if kind == "national_id" else cleaned
+        )
+        if pattern.search(text):
+            yield kind
+
+
 def find_pii(text: str) -> list[str]:
     """Return the kinds of PII values or sensitive field names detected in `text`."""
     cleaned = _strip_format_chars(text)
-    kinds = [kind for kind, pattern in _VALUE_PATTERNS if pattern.search(cleaned)]
+    kinds = list(_value_kinds(cleaned))
     if _PII_FIELD.search(cleaned):
         kinds.append("sensitive_field")
     return kinds
 
 
 def contains_pii(text: str) -> bool:
-    """True when `text` contains a PII value (ID, passport, phone, email, unmasked account, image) or sensitive field name."""
+    """True when `text` contains a sensitive value or field name."""
     return bool(find_pii(text))
 
 
 def contains_pii_value(text: str) -> bool:
-    """True when `text` contains a PII value."""
-    cleaned = _strip_format_chars(text)
-    return any(pattern.search(cleaned) for _, pattern in _VALUE_PATTERNS)
+    """True when `text` contains a sensitive value."""
+    return any(_value_kinds(_strip_format_chars(text)))
 
 
 def contains_sensitive_field(value: object) -> bool:

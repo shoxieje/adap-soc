@@ -8,6 +8,7 @@ import pytest
 from ekyc.agent.guardrails.pii import (
     SENSITIVE_INPUT_FIELDS,
     contains_pii,
+    contains_pii_value,
     contains_sensitive_field,
     find_pii,
 )
@@ -94,6 +95,34 @@ def test_contains_pii_flags_sensitive_values_and_fields(
 def test_contains_pii_does_not_false_positive_on_safe_text(text: str) -> None:
     assert contains_pii(text) is False
     assert find_pii(text) == []
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "https://example.invalid/legal/123456789",
+        "[Thông tư](https://example.invalid/59074-1-20251413-141427-2025-tt-nhnn.pdf)",
+        "`59074-1-20251413-141427-2025-tt-nhnn.pdf`",
+        "TT27_2025/D9/K1/Pa-123456789",
+        "27/2025/TT-NHNN-123456789",
+    ],
+)
+def test_national_ids_are_detected_in_prose_alongside_document_references(
+    reference: str,
+) -> None:
+    assert find_pii(reference) == []
+    assert not contains_pii_value(reference)
+    for specimen in ("123456789", "123456789012"):
+        text = f"Xem {reference}. Số tham chiếu của khách hàng: ({specimen})."
+        assert find_pii(text) == ["national_id"]
+        assert contains_pii_value(text)
+
+
+def test_api_tokens_are_sensitive_values_even_in_urls() -> None:
+    specimen = "AIza" + "X" * 35
+    for text in (specimen, f"https://example.invalid/?key={specimen}"):
+        assert find_pii(text) == ["secret"]
+        assert contains_pii_value(text)
 
 
 @pytest.mark.parametrize(
