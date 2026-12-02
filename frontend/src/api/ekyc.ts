@@ -8,6 +8,10 @@ import type {
   ChatFeedbackResponse,
   ChatRequest,
   ChatResponse,
+  Conversation,
+  ConversationDeleted,
+  ConversationList,
+  ConversationSummary,
   CopilotContext,
   PipelineStatus,
 } from "@/client"
@@ -52,11 +56,18 @@ const get = async <T>(url: string, params?: object) =>
       paramsSerializer: { indexes: null },
     })
   ).data
-const write = <T>(method: "post" | "patch", url: string, body?: unknown) =>
+const write = <T>(
+  method: "post" | "patch" | "delete",
+  url: string,
+  body?: unknown,
+) =>
   sendOnce(
     async (headers: IdempotencyHeaders) =>
       (
-        await http()[method]<T>(url, body ?? {}, {
+        await http().request<T>({
+          method,
+          url,
+          data: method === "delete" ? undefined : (body ?? {}),
           baseURL: baseURL(),
           headers,
         })
@@ -308,6 +319,27 @@ export const getCopilotContext = () =>
 /** Send a question to the reviewer copilot (idempotent write via sendOnce, D-039). */
 export const sendChatMessage = (body: ChatRequest) =>
   write<ChatResponse>("post", "/api/v1/chat", body)
+
+/** The reviewer's own stored conversations, newest first. */
+export const listConversations = () =>
+  get<ConversationList>("/api/v1/copilot/conversations")
+
+/** One stored conversation with its turns in the shape `sendChatMessage` answers. */
+export const getConversation = (id: string) =>
+  get<Conversation>(`/api/v1/copilot/conversations/${encodeURIComponent(id)}`)
+
+export const renameConversation = (id: string, title: string) =>
+  write<ConversationSummary>(
+    "patch",
+    `/api/v1/copilot/conversations/${encodeURIComponent(id)}`,
+    { title },
+  )
+
+export const deleteConversation = (id: string) =>
+  write<ConversationDeleted>(
+    "delete",
+    `/api/v1/copilot/conversations/${encodeURIComponent(id)}`,
+  )
 
 /** Record thumbs-up / thumbs-down feedback on a copilot answer (D-039). */
 export const sendChatFeedback = (body: ChatFeedbackRequest) =>

@@ -2,7 +2,8 @@ import { money } from "@/lib/format"
 // Pure helpers for the reviewer copilot: safe Markdown parsing and URL validation,
 // format-aware cell formatting, context & suggestion
 // builders, tool step formatting, scope summaries, rule labels (shared with /rules),
-// citation formatting, and the persisted conversation state reducer.
+// citation formatting, and the conversation state reducer (a stored conversation loads from
+// the API; the state holds the open one).
 
 import type {
   ChatCitation,
@@ -11,6 +12,7 @@ import type {
   ChatFollowup,
   ChatResponse,
   ChatToolCall,
+  Conversation,
   CopilotContext,
 } from "@/client"
 
@@ -909,6 +911,8 @@ type ChatTurn =
 
 export interface CopilotConversationState {
   sessionId: string
+  /** A stored conversation whose turns have not arrived yet. */
+  loading: boolean
   turns: ChatTurn[]
   draft: string
   pendingSince: number | null
@@ -926,7 +930,8 @@ export type CopilotAction =
       message: string
     }
   | { type: "retry_error"; errorTurnId: string; now: number }
-  | { type: "new_conversation"; nextSessionId: string }
+  | { type: "open_conversation"; sessionId: string; stored: boolean }
+  | { type: "load_conversation"; conversation: Conversation }
   | {
       type: "save_feedback"
       sessionId: string
@@ -964,9 +969,11 @@ export function stripMarkdownForSpeech(markdown: string): string {
 
 export function createInitialCopilotState(
   sessionId: string,
+  stored = false,
 ): CopilotConversationState {
   return {
     sessionId,
+    loading: stored,
     turns: [],
     draft: "",
     pendingSince: null,
@@ -987,7 +994,7 @@ export function copilotReducer(
 
     case "send": {
       const query = action.query.trim()
-      if (!query || state.pendingSince !== null) return state
+      if (!query || state.pendingSince !== null || state.loading) return state
       return {
         ...state,
         turns: [
@@ -1056,8 +1063,31 @@ export function copilotReducer(
       }
     }
 
-    case "new_conversation":
-      return createInitialCopilotState(action.nextSessionId)
+    case "open_conversation":
+      return createInitialCopilotState(action.sessionId, action.stored)
+
+    case "load_conversation": {
+      const { conversation } = action
+      if (conversation.id !== state.sessionId || !state.loading) return state
+      return {
+        ...state,
+        loading: false,
+        turns: conversation.turns.flatMap(
+          ({ question, response, feedback }): ChatTurn[] => [
+            { id: `q-${response.message_id}`, role: "user", content: question },
+            {
+              id: response.message_id,
+              role: "assistant",
+              content: response.answer_markdown,
+              response,
+              feedback: feedback
+                ? { rating: feedback.rating, comment: feedback.comment ?? "" }
+                : undefined,
+            },
+          ],
+        ),
+      }
+    }
 
     case "save_feedback":
       if (action.sessionId !== state.sessionId) return state

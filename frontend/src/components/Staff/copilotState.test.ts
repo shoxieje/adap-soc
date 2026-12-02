@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test"
 
-import type { ChatCitation, ChatResponse } from "@/client"
+import type { ChatCitation, ChatResponse, Conversation } from "@/client"
 import {
   buildCitedLegalMap,
   buildCitedRuleMap,
@@ -694,7 +694,7 @@ describe("copilot conversation reducer", () => {
     ).toBe(state)
   })
 
-  test("handles error turns, retry on error only, new conversation, and stale-session guard", () => {
+  test("handles error turns, retry on error only, opening a conversation, and stale-session guard", () => {
     let state = createInitialCopilotState("sess-1")
     state = copilotReducer(state, {
       type: "send",
@@ -770,10 +770,11 @@ describe("copilot conversation reducer", () => {
     expect(state.pendingSince).toBe(2000)
     expect(state.turns).toHaveLength(1)
 
-    // Starting a new conversation resets turns and swaps sessionId; old responses are ignored
+    // Opening another conversation resets turns and swaps sessionId; old responses are ignored
     const reset = copilotReducer(state, {
-      type: "new_conversation",
-      nextSessionId: "sess-2",
+      type: "open_conversation",
+      sessionId: "sess-2",
+      stored: false,
     })
     expect(reset.sessionId).toBe("sess-2")
     expect(reset.turns).toEqual([])
@@ -791,6 +792,76 @@ describe("copilot conversation reducer", () => {
         "Xem [Luật PCRT](https://chinhphu.vn/a(b).pdf) và **Điều 28** (`PASS_THROUGH`).",
       ),
     ).toBe("Xem Luật PCRT và Điều 28 (PASS_THROUGH).")
+  })
+})
+
+describe("stored conversations", () => {
+  const stored: Conversation = {
+    id: "sess-9",
+    title: "Quy chuẩn PASS_THROUGH",
+    turns: [
+      {
+        question: "Giải thích PASS_THROUGH",
+        response: {
+          message_id: "m-1",
+          status: "ok",
+          answer_markdown: "PASS_THROUGH là luật chuyển tiếp.",
+          citations: [],
+          tools_called: [],
+          latency_ms: 10,
+        },
+        feedback: { rating: "down", comment: null },
+      },
+    ],
+  }
+
+  test("a stored conversation loads its turns once, and only into its own id", () => {
+    const opened = copilotReducer(createInitialCopilotState("sess-1"), {
+      type: "open_conversation",
+      sessionId: "sess-9",
+      stored: true,
+    })
+    expect(opened.loading).toBe(true)
+    expect(
+      copilotReducer(opened, {
+        type: "send",
+        query: "Câu hỏi",
+        userTurnId: "u-1",
+        now: 1,
+      }),
+    ).toBe(opened)
+    expect(
+      copilotReducer(opened, {
+        type: "load_conversation",
+        conversation: { ...stored, id: "sess-other" },
+      }),
+    ).toBe(opened)
+
+    const loaded = copilotReducer(opened, {
+      type: "load_conversation",
+      conversation: stored,
+    })
+    expect(loaded.loading).toBe(false)
+    expect(loaded.turns).toEqual([
+      { id: "q-m-1", role: "user", content: "Giải thích PASS_THROUGH" },
+      {
+        id: "m-1",
+        role: "assistant",
+        content: "PASS_THROUGH là luật chuyển tiếp.",
+        response: stored.turns[0].response,
+        feedback: { rating: "down", comment: "" },
+      },
+    ])
+    expect(
+      copilotReducer(loaded, {
+        type: "load_conversation",
+        conversation: stored,
+      }),
+    ).toBe(loaded)
+  })
+
+  test("a new conversation is not loading", () => {
+    expect(createInitialCopilotState("sess-1").loading).toBe(false)
   })
 })
 
