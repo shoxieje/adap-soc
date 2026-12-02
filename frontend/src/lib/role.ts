@@ -13,6 +13,7 @@ export type App = "applicant" | "staff"
 /** In mock mode one origin serves both apps, so the two tabs share the mock data: the app is
  * picked per tab (`?app=staff`, kept in sessionStorage) instead of by host. */
 export const MOCK = import.meta.env.VITE_MOCK_API === "1"
+const MOCK_TOKEN_PREFIX = "access_token:"
 
 function pickApp(): App {
   if (window.location.hostname.split(".")[0].startsWith("admin")) return "staff"
@@ -20,14 +21,26 @@ function pickApp(): App {
   const asked = new URLSearchParams(window.location.search).get("app")
   if (asked === "staff" || asked === "applicant")
     sessionStorage.setItem("mock-app", asked)
-  return sessionStorage.getItem("mock-app") === "staff" ? "staff" : "applicant"
+
+  const remembered = sessionStorage.getItem("mock-app")
+  // A rule link opens a fresh tab without the originating tab's app selection.
+  if (
+    !remembered &&
+    window.location.pathname === "/rules" &&
+    window.location.hash &&
+    localStorage.getItem(`${MOCK_TOKEN_PREFIX}staff`)
+  ) {
+    sessionStorage.setItem("mock-app", "staff")
+    return "staff"
+  }
+  return remembered === "staff" ? "staff" : "applicant"
 }
 
 export const APP: App = pickApp()
 
 /** Where the login is kept. In mock mode each app keeps its own, so a staff tab and a customer
  * tab side by side stay logged in as two people. */
-export const TOKEN = MOCK ? `access_token:${APP}` : "access_token"
+export const TOKEN = MOCK ? `${MOCK_TOKEN_PREFIX}${APP}` : "access_token"
 
 export const HOME = APP === "staff" ? "/dashboard" : "/home"
 
