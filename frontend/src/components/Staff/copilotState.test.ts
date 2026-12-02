@@ -1,5 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test"
+import { AxiosError, AxiosHeaders } from "axios"
 
 import type { ChatCitation, ChatResponse, Conversation } from "@/client"
 import {
@@ -8,9 +9,11 @@ import {
   humanizeLegalRef,
 } from "@/components/References/references"
 import { formatIsoDay } from "@/lib/format"
+import { sendOnce } from "@/lib/idempotent"
 import {
   buildLegalQuery,
   buildSuggestions,
+  chatFailureText,
   copilotReducer,
   createInitialCopilotState,
   dedupeSources,
@@ -21,11 +24,13 @@ import {
   formatCopilotFollowup,
   formatScopeSummary,
   formatSourceDisplay,
+  isConversationBusy,
   parseInlineNodes,
   parseMarkdownBlocks,
   percentBarValue,
   RULE_CATEGORY_LABEL,
   RULE_ROLE_LABEL,
+  retryOnConversationBusy,
   sanitizeMarkdownHref,
   stripMarkdownForSpeech,
 } from "./copilotState"
@@ -930,5 +935,87 @@ describe("cited legal refs in Markdown", () => {
         legal: refs.get("lpcrt_2022/d28/k1")!,
       },
     ])
+  })
+})
+
+describe("CONVERSATION_BUSY retry and failure text", () => {
+  const config = { headers: new AxiosHeaders() }
+  const httpError = (status: number, detail?: unknown) =>
+    new AxiosError(String(status), "ERR_BAD_RESPONSE", config, null, {
+      status,
+      statusText: "",
+      headers: {},
+      config,
+      data: detail === undefined ? {} : { detail },
+    })
+
+  test("identifies only 409 CONVERSATION_BUSY", () => {
+    expect(
+      isConversationBusy(httpError(409, { code: "CONVERSATION_BUSY" })),
+    ).toBe(true)
+    expect(
+      isConversationBusy(httpError(409, { code: "IDEMPOTENCY_IN_PROGRESS" })),
+    ).toBe(false)
+    expect(isConversationBusy(httpError(409, "CONVERSATION_BUSY"))).toBe(false)
+    expect(
+      isConversationBusy(httpError(500, { code: "CONVERSATION_BUSY" })),
+    ).toBe(false)
+    expect(isConversationBusy(new Error("boom"))).toBe(false)
+  })
+
+  test("re-sends once via sendOnce under a new idempotency key on CONVERSATION_BUSY", async () => {
+    const keys: string[] = []
+    let failed = false
+    const result = await retryOnConversationBusy(() =>
+      sendOnce(
+        async (headers) => {
+          keys.push(headers["Idempotency-Key"])
+          if (!failed) {
+            failed = true
+            throw httpError(409, { code: "CONVERSATION_BUSY" })
+          }
+          return "ok"
+        },
+        async () => {},
+      ),
+    )
+    expect(result).toBe("ok")
+    expect(keys.length).toBe(2)
+    expect(keys[0]).not.toBe(keys[1])
+  })
+
+  test("stops after one retry and surfaces the another-tab message", async () => {
+    const keys: string[] = []
+    let caught: unknown
+    try {
+      await retryOnConversationBusy(() =>
+        sendOnce(
+          async (headers) => {
+            keys.push(headers["Idempotency-Key"])
+            throw httpError(409, { code: "CONVERSATION_BUSY" })
+          },
+          async () => {},
+        ),
+      )
+    } catch (err) {
+      caught = err
+    }
+    expect(keys.length).toBe(2)
+    expect(keys[0]).not.toBe(keys[1])
+    expect(isConversationBusy(caught)).toBe(true)
+    expect(chatFailureText(caught)).toBe(
+      "Cuộc trò chuyện này đang được cập nhật ở tab khác. Vui lòng thử lại.",
+    )
+  })
+
+  test("does not retry other errors under a new key", async () => {
+    let calls = 0
+    await expect(
+      retryOnConversationBusy(async () => {
+        calls += 1
+        throw httpError(422, { code: "INVALID_QUERY" })
+      }),
+    ).rejects.toBeInstanceOf(AxiosError)
+    expect(calls).toBe(1)
   })
 })
