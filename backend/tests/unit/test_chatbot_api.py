@@ -95,7 +95,6 @@ def test_copilot_context_reads_replay_window_and_catalog_counts(
         ctx = chat.copilot_context(session, None)  # type: ignore[arg-type]
     assert ctx.has_data is True
     assert ctx.run_id == "run-123"
-    assert (ctx.file_start, ctx.file_end) == ("2022-09-07", "2022-09-08")
     assert (ctx.business_start, ctx.business_end) == ("2022-09-17", "2022-09-18")
 
 

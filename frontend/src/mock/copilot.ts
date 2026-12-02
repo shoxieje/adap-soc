@@ -88,8 +88,6 @@ export function mockCopilotContext(): CopilotContext {
     run_id: "run_20220910_demo",
     business_start: "2026-11-26",
     business_end: "2026-11-29",
-    file_start: "2022-09-07",
-    file_end: "2022-09-10",
     rule_count: 33,
     legal_doc_count: 3,
   }
@@ -115,7 +113,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           name: "get_aml_summary",
           status: "error",
           latency_ms: 1240,
-          args_summary: "2022-09-10 (file)",
+          args_summary: "2026-11-29 (business)",
         },
       ],
       latency_ms: 1250,
@@ -321,7 +319,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "ok",
       answer_markdown:
-        "Từ 07/09/2022 đến 10/09/2022, số cảnh báo tăng mạnh vào ngày 09/09/2022 (214 cảnh báo, tăng 30,49% so với ngày trước) rồi giảm nhẹ về 189 vào 10/09/2022. Luật tốc độ xuất hiện nhiều nhất là `PASS_THROUGH` (241 cảnh báo, điểm rủi ro trung bình 0,9421). Xem [chi tiết quy chuẩn](/rules#PASS_THROUGH).",
+        "Từ 26/11/2026 đến 29/11/2026, số cảnh báo tăng mạnh vào ngày 28/11/2026 (214 cảnh báo, tăng 30,49% so với ngày trước) rồi giảm nhẹ về 189 vào 29/11/2026. Luật tốc độ xuất hiện nhiều nhất là `PASS_THROUGH` (241 cảnh báo, điểm rủi ro trung bình 0,9421). Xem [chi tiết quy chuẩn](/rules#PASS_THROUGH).",
       blocks: [
         {
           kind: "series",
@@ -329,21 +327,21 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           metric_label: "Số cảnh báo",
           metric_format: "int",
           points: [
-            { label: "2022-09-07", value: 138, flagged: false },
+            { label: "2026-11-26", value: 138, flagged: false },
             {
-              label: "2022-09-08",
+              label: "2026-11-27",
               value: 164,
               delta_pct: 18.84,
               flagged: false,
             },
             {
-              label: "2022-09-09",
+              label: "2026-11-28",
               value: 214,
               delta_pct: 30.49,
               flagged: true,
             },
             {
-              label: "2022-09-10",
+              label: "2026-11-29",
               value: 189,
               delta_pct: -11.68,
               flagged: false,
@@ -353,7 +351,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
         {
           kind: "table",
           title: "Luật tốc độ xuất hiện nhiều nhất",
-          subtitle: "Từ 07/09/2022 đến 10/09/2022",
+          subtitle: "Từ 26/11/2026 đến 29/11/2026",
           columns: [
             {
               key: "rule_id",
@@ -485,13 +483,13 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           name: "get_aml_trends",
           status: "ok",
           latency_ms: 28,
-          args_summary: "2022-09-07..2022-09-10 (file) · group_by=day",
+          args_summary: "2026-11-26..2026-11-29 (business) · group_by=day",
         },
         {
           name: "get_top_flagged_rules",
           status: "ok",
           latency_ms: 19,
-          args_summary: "2022-09-07..2022-09-10 (file) · top=5",
+          args_summary: "2026-11-26..2026-11-29 (business) · top=5",
         },
         {
           name: "get_aml_rule_detail",
@@ -605,7 +603,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "ok",
       answer_markdown:
-        "Ngưỡng cảnh báo PSI là 0,2. Có 1 ngày ghi nhận độ trôi phân phối điểm mô hình (09/09/2022, PSI 0,236), và mạng lưới hiện có 449 cảnh báo mở gom thành 38 cụm.",
+        "Ngưỡng cảnh báo PSI là 0,2. Có 1 ngày ghi nhận độ trôi phân phối điểm mô hình (28/11/2026, PSI 0,236), và mạng lưới hiện có 449 cảnh báo mở gom thành 38 cụm.",
       blocks: [
         {
           kind: "kpi",
@@ -630,10 +628,10 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           metric_format: "score",
           threshold: 0.2,
           points: [
-            { label: "2022-09-07", value: 0.041, flagged: false },
-            { label: "2022-09-08", value: 0.088, flagged: false },
-            { label: "2022-09-09", value: 0.236, flagged: true },
-            { label: "2022-09-10", value: 0.112, flagged: false },
+            { label: "2026-11-26", value: 0.041, flagged: false },
+            { label: "2026-11-27", value: 0.088, flagged: false },
+            { label: "2026-11-28", value: 0.236, flagged: true },
+            { label: "2026-11-29", value: 0.112, flagged: false },
           ],
         },
         {
@@ -719,11 +717,11 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       ],
       scope: {
         run_id: "run_20220910_demo",
-        calendar_mode: "file",
-        start_date: "2022-09-07",
-        end_date: "2022-09-10",
-        available_start_date: "2022-09-07",
-        available_end_date: "2022-09-10",
+        calendar_mode: "business",
+        start_date: "2026-11-26",
+        end_date: "2026-11-29",
+        available_start_date: "2026-11-26",
+        available_end_date: "2026-11-29",
         fx_version: "fx_v1",
         usd_basis: "estimate",
         is_mock: true,
@@ -748,7 +746,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           name: "get_aml_drift_and_network_overview",
           status: "ok",
           latency_ms: 21,
-          args_summary: "2022-09-07..2022-09-10 (file)",
+          args_summary: "2026-11-26..2026-11-29 (business)",
         },
       ],
       latency_ms: 410,
@@ -760,7 +758,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
     message_id: messageId,
     status: "ok",
     answer_markdown:
-      "Ngày 10/09/2022 ghi nhận 189 cảnh báo trên 482.773 giao dịch giám sát (tỷ lệ 0,0391%), liên quan 248 giao dịch bị gắn cờ với tổng giá trị ước tính 14.820.450 USD. Kênh ACH chiếm tỷ trọng lớn nhất (82,66%).",
+      "Ngày 29/11/2026 ghi nhận 189 cảnh báo trên 482.773 giao dịch giám sát (tỷ lệ 0,0391%), liên quan 248 giao dịch bị gắn cờ với tổng giá trị ước tính 14.820.450 USD. Kênh ACH chiếm tỷ trọng lớn nhất (82,66%).",
     blocks: [
       {
         kind: "kpi",
@@ -885,11 +883,11 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
     ],
     scope: {
       run_id: "run_20220910_demo",
-      calendar_mode: "file",
-      start_date: "2022-09-10",
-      end_date: "2022-09-10",
-      available_start_date: "2022-09-07",
-      available_end_date: "2022-09-10",
+      calendar_mode: "business",
+      start_date: "2026-11-29",
+      end_date: "2026-11-29",
+      available_start_date: "2026-11-26",
+      available_end_date: "2026-11-29",
       fx_version: "fx_v1",
       usd_basis: "estimate",
       is_mock: true,
@@ -909,7 +907,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       {
         source_type: "db_analytics",
         source_id: "get_aml_summary[0]",
-        label: "Tổng hợp cảnh báo AML (10/09/2022)",
+        label: "Tổng hợp cảnh báo AML (29/11/2026)",
         reference: "mock:postgres:alert,review_case,decision,drift_report",
       },
       {
@@ -924,13 +922,13 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
         name: "get_aml_summary",
         status: "ok",
         latency_ms: 22,
-        args_summary: "2022-09-10 (file)",
+        args_summary: "2026-11-29 (business)",
       },
       {
         name: "get_channel_and_currency_breakdown",
         status: "ok",
         latency_ms: 31,
-        args_summary: "2022-09-10 (file) · breakdown_by=both",
+        args_summary: "2026-11-29 (business) · breakdown_by=both",
       },
     ],
     latency_ms: 485,

@@ -1310,14 +1310,6 @@ export type CopilotContext = {
      */
     business_end?: string | null;
     /**
-     * File Start
-     */
-    file_start?: string | null;
-    /**
-     * File End
-     */
-    file_end?: string | null;
-    /**
      * Rule Count
      */
     rule_count: number;

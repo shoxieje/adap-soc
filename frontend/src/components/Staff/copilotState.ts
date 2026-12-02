@@ -599,9 +599,9 @@ export function buildSuggestions(
 export function formatContextLine(ctx?: CopilotContext): string | null {
   if (!ctx) return null
   const catalog = `${ctx.rule_count.toLocaleString("vi-VN")} quy chuẩn AML và ${ctx.legal_doc_count.toLocaleString("vi-VN")} văn bản pháp lý PCRT`
-  if (ctx.has_data && ctx.file_start && ctx.file_end) {
-    const start = formatIsoDay(ctx.file_start)
-    const end = formatIsoDay(ctx.file_end)
+  if (ctx.has_data && ctx.business_start && ctx.business_end) {
+    const start = formatIsoDay(ctx.business_start)
+    const end = formatIsoDay(ctx.business_end)
     const range = start === end ? start : `${start} – ${end}`
     return `Tra cứu cảnh báo (${range}), ${catalog}.`
   }

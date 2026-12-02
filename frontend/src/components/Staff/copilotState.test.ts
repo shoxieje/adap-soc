@@ -236,13 +236,13 @@ describe("formatting, empty state context, and suggestions", () => {
       formatContextLine({
         has_data: true,
         run_id: "run_1",
-        file_start: "2022-09-07",
-        file_end: "2022-09-10",
+        business_start: "2026-11-26",
+        business_end: "2026-11-29",
         rule_count: 33,
         legal_doc_count: 3,
       }),
     ).toBe(
-      "Tra cứu cảnh báo (07/09/2022 – 10/09/2022), 33 quy chuẩn AML và 3 văn bản pháp lý PCRT.",
+      "Tra cứu cảnh báo (26/11/2026 – 29/11/2026), 33 quy chuẩn AML và 3 văn bản pháp lý PCRT.",
     )
     expect(
       formatContextLine({
@@ -258,8 +258,8 @@ describe("formatting, empty state context, and suggestions", () => {
   test("empty state suggestions carry no hardcoded dates and adapt when data is absent", () => {
     const withData = buildSuggestions({
       has_data: true,
-      file_start: "2022-09-07",
-      file_end: "2022-09-10",
+      business_start: "2026-11-26",
+      business_end: "2026-11-29",
       rule_count: 33,
       legal_doc_count: 3,
     })

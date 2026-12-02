@@ -222,8 +222,6 @@ class CopilotContext(_Frozen):
     run_id: str | None = None
     business_start: str | None = None
     business_end: str | None = None
-    file_start: str | None = None
-    file_end: str | None = None
     rule_count: int = Field(ge=0)
     legal_doc_count: int = Field(ge=0)
 
