@@ -392,3 +392,62 @@ export interface AmlNetwork {
   alerts: number
   clusters: Cluster[]
 }
+
+/** POST /api/v1/chat & POST /api/v1/feedback (chatbot/chat_api_contract.json). */
+export type ChatStatus = "ok" | "empty" | "refused" | "error"
+export type ChatFeedbackRating = "up" | "down"
+
+export interface ChatTableColumn {
+  key: string
+  label: string
+  align?: "left" | "right"
+}
+
+export interface ChatStructuredTable {
+  title: string
+  columns: ChatTableColumn[]
+  rows: Record<string, string | number | boolean | null>[]
+}
+
+export interface ChatCitation {
+  source_type:
+    | "db_analytics"
+    | "aml_rule"
+    | "banking_glossary"
+    | "legal_document"
+  source_id: string
+  label: string
+  reference: string
+}
+
+export interface ChatToolCall {
+  name: string
+  status: "ok" | "empty" | "not_found" | "error"
+  latency_ms: number
+}
+
+export interface ChatRequest {
+  session_id: string
+  query: string
+}
+
+export interface ChatResponse {
+  message_id: string
+  status: ChatStatus
+  answer_markdown: string
+  structured_table: ChatStructuredTable | null
+  citations: ChatCitation[]
+  tools_called: ChatToolCall[]
+  latency_ms: number
+}
+
+export interface ChatFeedbackRequest {
+  message_id: string
+  rating: ChatFeedbackRating
+  comment?: string | null
+}
+
+export interface ChatFeedbackResponse {
+  saved: boolean
+  message_id: string
+}

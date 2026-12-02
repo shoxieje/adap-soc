@@ -599,6 +599,161 @@ export type ChallengeStepPublic = {
 };
 
 /**
+ * ChatCitation
+ */
+export type ChatCitation = {
+    /**
+     * Source Type
+     */
+    source_type: 'db_analytics' | 'aml_rule' | 'banking_glossary' | 'legal_document';
+    /**
+     * Source Id
+     */
+    source_id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Reference
+     */
+    reference: string;
+};
+
+/**
+ * ChatFeedbackRequest
+ */
+export type ChatFeedbackRequest = {
+    /**
+     * Message Id
+     */
+    message_id: string;
+    /**
+     * Rating
+     */
+    rating: 'up' | 'down';
+    /**
+     * Comment
+     */
+    comment?: string | null;
+};
+
+/**
+ * ChatFeedbackResponse
+ */
+export type ChatFeedbackResponse = {
+    /**
+     * Saved
+     */
+    saved: boolean;
+    /**
+     * Message Id
+     */
+    message_id: string;
+};
+
+/**
+ * ChatRequest
+ */
+export type ChatRequest = {
+    /**
+     * Session Id
+     */
+    session_id: string;
+    /**
+     * Query
+     */
+    query: string;
+};
+
+/**
+ * ChatResponse
+ */
+export type ChatResponse = {
+    /**
+     * Message Id
+     */
+    message_id: string;
+    /**
+     * Status
+     */
+    status: 'ok' | 'empty' | 'refused' | 'error';
+    /**
+     * Answer Markdown
+     */
+    answer_markdown: string;
+    structured_table: ChatStructuredTable | null;
+    /**
+     * Citations
+     */
+    citations: Array<ChatCitation>;
+    /**
+     * Tools Called
+     */
+    tools_called: Array<ChatToolCall>;
+    /**
+     * Latency Ms
+     */
+    latency_ms: number;
+};
+
+/**
+ * ChatStructuredTable
+ */
+export type ChatStructuredTable = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Columns
+     */
+    columns: Array<ChatTableColumn>;
+    /**
+     * Rows
+     */
+    rows: Array<{
+        [key: string]: string | number | number | boolean | null;
+    }>;
+};
+
+/**
+ * ChatTableColumn
+ */
+export type ChatTableColumn = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Align
+     */
+    align?: 'left' | 'right';
+};
+
+/**
+ * ChatToolCall
+ */
+export type ChatToolCall = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Status
+     */
+    status: 'ok' | 'empty' | 'not_found' | 'error';
+    /**
+     * Latency Ms
+     */
+    latency_ms: number;
+};
+
+/**
  * ClockPublic
  */
 export type ClockPublic = {
@@ -3167,6 +3322,72 @@ export type casesInvestigateCaseResponses = {
 };
 
 export type casesInvestigateCaseResponse = casesInvestigateCaseResponses[keyof casesInvestigateCaseResponses];
+
+export type copilotChatData = {
+    body: ChatRequest;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/chat';
+};
+
+export type copilotChatErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotChatError = copilotChatErrors[keyof copilotChatErrors];
+
+export type copilotChatResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChatResponse;
+};
+
+export type copilotChatResponse = copilotChatResponses[keyof copilotChatResponses];
+
+export type copilotFeedbackData = {
+    body: ChatFeedbackRequest;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/feedback';
+};
+
+export type copilotFeedbackErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotFeedbackError = copilotFeedbackErrors[keyof copilotFeedbackErrors];
+
+export type copilotFeedbackResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChatFeedbackResponse;
+};
+
+export type copilotFeedbackResponse = copilotFeedbackResponses[keyof copilotFeedbackResponses];
 
 export type demoListSamplesData = {
     body?: never;

@@ -1,0 +1,4075 @@
+{
+  "contract_version": "1.2.0",
+  "source_of_truth": "backend/ekyc/contracts/chatbot.py (Pydantic v2 — verified in make check via backend/tests/unit/test_chatbot_contract.py)",
+  "scope": "AML Reviewer Copilot — Tool Calling Contract (Modules 2A & 2B)",
+  "architectural_constraints": {
+    "tool_calling_only": true,
+    "rag_enabled": false,
+    "vector_db_enabled": false,
+    "free_text_to_sql_allowed": false,
+    "read_only": true,
+    "rbac_mode": "single_role_reviewer",
+    "money_precision_rule": "IBM AML uses 15 original currencies (never VND). Primary evidence is exact Decimal per payment_currency from bank_transaction (never alert.transactions truncated at 50 rows). Any USD figure is explicitly marked as estimate via fx_v1 (D-049) with meta.usd_basis=estimate and meta.fx_sha256.",
+    "review_case_statuses": [
+      "open",
+      "in_review",
+      "decided"
+    ],
+    "alert_rate_definition": "alert_rate_pct = round(alert_count / total_transactions_monitored * 100, 4) across all tools (matches drift_report.alert_rate); flagged_txn_rate_pct tracks flagged_transaction_count / total_transactions_monitored * 100.",
+    "wrapper_error_and_meta_convention": "On status=error, data contains {error, valid_values?}; on status=not_found, data carries requested key + suggestions; on status=empty, data={}. meta ALWAYS includes all keys from ToolMeta (null when N/A)."
+  },
+  "response_wrapper_schema": {
+    "$defs": {
+      "DateRange": {
+        "additionalProperties": false,
+        "properties": {
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_date",
+          "end_date"
+        ],
+        "title": "DateRange",
+        "type": "object"
+      },
+      "ToolMeta": {
+        "additionalProperties": false,
+        "description": "`response_wrapper_schema.meta` (`tools_contract.json:89-142`), plus the US Dollar\nbasis and the `fx_v1` table hash (decision 3).",
+        "properties": {
+          "source": {
+            "description": "Bảng PostgreSQL hoặc module đã đọc.",
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "latency_ms": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "business_clock.run_id hiện hành",
+            "title": "Run Id"
+          },
+          "calendar_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Calendar Mode"
+          },
+          "fx_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fx Version"
+          },
+          "usd_basis": {
+            "anyOf": [
+              {
+                "const": "estimate",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "'estimate' khi data có số USD ước tính (D-049).",
+            "title": "Usd Basis"
+          },
+          "fx_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Mã băm SHA-256 của fx_v1.",
+            "title": "Fx Sha256"
+          },
+          "available_date_range": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DateRange"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "ToolMeta",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "`response_wrapper_schema` (`tools_contract.json:65-144`).",
+    "properties": {
+      "status": {
+        "enum": [
+          "ok",
+          "empty",
+          "not_found",
+          "error"
+        ],
+        "title": "Status",
+        "type": "string"
+      },
+      "data": {
+        "additionalProperties": true,
+        "title": "Data",
+        "type": "object"
+      },
+      "meta": {
+        "$ref": "#/$defs/ToolMeta"
+      }
+    },
+    "required": [
+      "status",
+      "meta"
+    ],
+    "title": "ToolResponse",
+    "type": "object"
+  },
+  "tools": [
+    {
+      "module": "2A_analytics",
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "alert",
+          "bank_transaction",
+          "review_case",
+          "decision",
+          "drift_report"
+        ],
+        "notes": "Tổng tiền tính từ bank_transaction join alert.transaction_ids::bigint[] (chân trả payment_currency/amount_paid, at < seen.until). KHÔNG dùng alert.transactions vì cắt tối đa 50 dòng."
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_aml_summary",
+          "description": "Tổng hợp số lượng cảnh báo rửa tiền (T1), số giao dịch bị gắn cờ, tỷ lệ cảnh báo thống nhất (alert_rate_pct = alert/txn, flagged_txn_rate_pct = txn/txn), giá trị giao dịch nguyên tệ (Decimal, join bank_transaction) + ước tính USD (fx_v1, D-049), trạng thái HITL (open/in_review/decided; GREEN/AMBER/RED) và cảnh báo CHECK_ERROR.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "description": "Ngày bắt đầu (YYYY-MM-DD, bao gồm).",
+                "format": "date",
+                "title": "Start Date",
+                "type": "string"
+              },
+              "end_date": {
+                "description": "Ngày kết thúc (YYYY-MM-DD, bao gồm).",
+                "format": "date",
+                "title": "End Date",
+                "type": "string"
+              },
+              "calendar_mode": {
+                "default": "business",
+                "description": "business: ngày hiển thị (ngày file + business_clock.offset_days); file: ngày gốc của dữ liệu IBM AML.",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "title": "Calendar Mode",
+                "type": "string"
+              },
+              "payment_format": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "ACH",
+                      "Bitcoin",
+                      "Cash",
+                      "Cheque",
+                      "Credit Card",
+                      "Reinvestment",
+                      "Wire"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Payment Format"
+              },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Tên loại tiền trả trong fx-v1.json, ví dụ 'US Dollar'.",
+                "title": "Currency"
+              },
+              "review_status": {
+                "default": "all",
+                "description": "review_case.status; cảnh báo chưa có hồ sơ tính là 'open'.",
+                "enum": [
+                  "all",
+                  "open",
+                  "in_review",
+                  "decided"
+                ],
+                "title": "Review Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "title": "SummaryParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "CurrencyVolumeItem": {
+            "additionalProperties": false,
+            "description": "Exact Decimal totals per original payment currency, with optional fx_v1 USD estimate (D-049).",
+            "properties": {
+              "currency": {
+                "title": "Currency",
+                "type": "string"
+              },
+              "transaction_count": {
+                "minimum": 0,
+                "title": "Transaction Count",
+                "type": "integer"
+              },
+              "total_amount": {
+                "title": "Total Amount",
+                "type": "string"
+              },
+              "usd_estimate_fx_v1": {
+                "title": "Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "currency",
+              "transaction_count",
+              "total_amount",
+              "usd_estimate_fx_v1"
+            ],
+            "title": "CurrencyVolumeItem",
+            "type": "object"
+          },
+          "DateRangeSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "format": "date",
+                "title": "Start Date",
+                "type": "string"
+              },
+              "end_date": {
+                "format": "date",
+                "title": "End Date",
+                "type": "string"
+              },
+              "days_with_data": {
+                "minimum": 0,
+                "title": "Days With Data",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date",
+              "days_with_data"
+            ],
+            "title": "DateRangeSummary",
+            "type": "object"
+          },
+          "ReviewStatusBreakdown": {
+            "additionalProperties": false,
+            "properties": {
+              "open": {
+                "minimum": 0,
+                "title": "Open",
+                "type": "integer"
+              },
+              "in_review": {
+                "minimum": 0,
+                "title": "In Review",
+                "type": "integer"
+              },
+              "decided": {
+                "minimum": 0,
+                "title": "Decided",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "open",
+              "in_review",
+              "decided"
+            ],
+            "title": "ReviewStatusBreakdown",
+            "type": "object"
+          },
+          "ReviewerOutcomeBreakdown": {
+            "additionalProperties": false,
+            "properties": {
+              "GREEN_dismiss": {
+                "minimum": 0,
+                "title": "Green Dismiss",
+                "type": "integer"
+              },
+              "AMBER_watch": {
+                "minimum": 0,
+                "title": "Amber Watch",
+                "type": "integer"
+              },
+              "RED_lock": {
+                "minimum": 0,
+                "title": "Red Lock",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "GREEN_dismiss",
+              "AMBER_watch",
+              "RED_lock"
+            ],
+            "title": "ReviewerOutcomeBreakdown",
+            "type": "object"
+          },
+          "RiskScoreStats": {
+            "additionalProperties": false,
+            "properties": {
+              "model_version": {
+                "title": "Model Version",
+                "type": "string"
+              },
+              "active_threshold": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Active Threshold"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "max_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Max Score"
+              }
+            },
+            "required": [
+              "model_version",
+              "active_threshold",
+              "avg_score",
+              "max_score"
+            ],
+            "title": "RiskScoreStats",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "date_range": {
+            "$ref": "#/$defs/DateRangeSummary"
+          },
+          "total_transactions_monitored": {
+            "minimum": 0,
+            "title": "Total Transactions Monitored",
+            "type": "integer"
+          },
+          "total_alerts": {
+            "minimum": 0,
+            "title": "Total Alerts",
+            "type": "integer"
+          },
+          "flagged_transaction_count": {
+            "minimum": 0,
+            "title": "Flagged Transaction Count",
+            "type": "integer"
+          },
+          "alert_rate_pct": {
+            "minimum": 0.0,
+            "title": "Alert Rate Pct",
+            "type": "number"
+          },
+          "flagged_txn_rate_pct": {
+            "minimum": 0.0,
+            "title": "Flagged Txn Rate Pct",
+            "type": "number"
+          },
+          "check_error_alerts": {
+            "minimum": 0,
+            "title": "Check Error Alerts",
+            "type": "integer"
+          },
+          "unique_flagged_accounts": {
+            "minimum": 0,
+            "title": "Unique Flagged Accounts",
+            "type": "integer"
+          },
+          "risk_score_stats": {
+            "$ref": "#/$defs/RiskScoreStats"
+          },
+          "flagged_volume_usd_estimate_fx_v1": {
+            "title": "Flagged Volume Usd Estimate Fx V1",
+            "type": "string"
+          },
+          "flagged_volume_by_currency": {
+            "items": {
+              "$ref": "#/$defs/CurrencyVolumeItem"
+            },
+            "title": "Flagged Volume By Currency",
+            "type": "array"
+          },
+          "review_status_breakdown": {
+            "$ref": "#/$defs/ReviewStatusBreakdown"
+          },
+          "reviewer_outcome_breakdown": {
+            "$ref": "#/$defs/ReviewerOutcomeBreakdown"
+          }
+        },
+        "required": [
+          "date_range",
+          "total_transactions_monitored",
+          "total_alerts",
+          "flagged_transaction_count",
+          "alert_rate_pct",
+          "flagged_txn_rate_pct",
+          "check_error_alerts",
+          "unique_flagged_accounts",
+          "risk_score_stats",
+          "flagged_volume_usd_estimate_fx_v1",
+          "flagged_volume_by_currency",
+          "review_status_breakdown",
+          "reviewer_outcome_breakdown"
+        ],
+        "title": "AmlSummaryData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "CurrencyVolume": {
+            "additionalProperties": false,
+            "properties": {
+              "currency": {
+                "title": "Currency",
+                "type": "string"
+              },
+              "transaction_count": {
+                "minimum": 0,
+                "title": "Transaction Count",
+                "type": "integer"
+              },
+              "total_amount": {
+                "description": "Tổng chính xác (chuỗi Decimal) theo đúng loại tiền gốc, lấy từ bank_transaction (chân trả: amount_paid, payment_currency) của transaction_ids của cảnh báo, không từ alert.transactions.",
+                "title": "Total Amount",
+                "type": "string"
+              },
+              "amount_usd_estimate_fx_v1": {
+                "description": "Ước tính USD theo bảng tỷ giá cố định fx_v1 (D-049), chuỗi Decimal 2 chữ số",
+                "title": "Amount Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "currency",
+              "transaction_count",
+              "total_amount",
+              "amount_usd_estimate_fx_v1"
+            ],
+            "title": "CurrencyVolume",
+            "type": "object"
+          },
+          "ReviewStatusBreakdown": {
+            "additionalProperties": false,
+            "properties": {
+              "open": {
+                "description": "Gồm cả cảnh báo chưa có review_case.",
+                "minimum": 0,
+                "title": "Open",
+                "type": "integer"
+              },
+              "in_review": {
+                "minimum": 0,
+                "title": "In Review",
+                "type": "integer"
+              },
+              "decided": {
+                "minimum": 0,
+                "title": "Decided",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "open",
+              "in_review",
+              "decided"
+            ],
+            "title": "ReviewStatusBreakdown",
+            "type": "object"
+          },
+          "ReviewerOutcomeBreakdown": {
+            "additionalProperties": false,
+            "description": "decision.outcome của hồ sơ transaction_alert đã quyết định.",
+            "properties": {
+              "GREEN_dismiss": {
+                "description": "Bỏ qua",
+                "minimum": 0,
+                "title": "Green Dismiss",
+                "type": "integer"
+              },
+              "AMBER_watch": {
+                "description": "Theo dõi",
+                "minimum": 0,
+                "title": "Amber Watch",
+                "type": "integer"
+              },
+              "RED_lock": {
+                "description": "Khoá tài khoản",
+                "minimum": 0,
+                "title": "Red Lock",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "GREEN_dismiss",
+              "AMBER_watch",
+              "RED_lock"
+            ],
+            "title": "ReviewerOutcomeBreakdown",
+            "type": "object"
+          },
+          "RiskScoreStats": {
+            "additionalProperties": false,
+            "properties": {
+              "model_version": {
+                "title": "Model Version",
+                "type": "string"
+              },
+              "active_threshold": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Active Threshold"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Trung bình alert.score, bỏ CHECK_ERROR.",
+                "title": "Avg Score"
+              },
+              "max_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Max Score"
+              }
+            },
+            "required": [
+              "model_version",
+              "active_threshold",
+              "avg_score",
+              "max_score"
+            ],
+            "title": "RiskScoreStats",
+            "type": "object"
+          },
+          "SummaryDateRange": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "format": "date",
+                "title": "Start Date",
+                "type": "string"
+              },
+              "end_date": {
+                "format": "date",
+                "title": "End Date",
+                "type": "string"
+              },
+              "days_with_data": {
+                "description": "Số ngày replay đã chạy trong khoảng.",
+                "minimum": 0,
+                "title": "Days With Data",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date",
+              "days_with_data"
+            ],
+            "title": "SummaryDateRange",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "date_range": {
+            "$ref": "#/$defs/SummaryDateRange"
+          },
+          "total_transactions_monitored": {
+            "description": "Tổng drift_report.txn_count của các ngày đã chạy.",
+            "minimum": 0,
+            "title": "Total Transactions Monitored",
+            "type": "integer"
+          },
+          "total_alerts": {
+            "description": "Số cảnh báo (một tài khoản gửi × một ngày), gồm CHECK_ERROR.",
+            "minimum": 0,
+            "title": "Total Alerts",
+            "type": "integer"
+          },
+          "flagged_transaction_count": {
+            "description": "Tổng cardinality(alert.transaction_ids).",
+            "minimum": 0,
+            "title": "Flagged Transaction Count",
+            "type": "integer"
+          },
+          "alert_rate_pct": {
+            "description": "total_alerts / total_transactions_monitored × 100, làm tròn 4 chữ số thập phân; bằng 0.0 khi total_transactions_monitored = 0",
+            "title": "Alert Rate Pct",
+            "type": "number"
+          },
+          "flagged_txn_rate_pct": {
+            "description": "flagged_transaction_count / total_transactions_monitored × 100, làm tròn 4 chữ số thập phân; bằng 0.0 khi total_transactions_monitored = 0",
+            "title": "Flagged Txn Rate Pct",
+            "type": "number"
+          },
+          "check_error_alerts": {
+            "minimum": 0,
+            "title": "Check Error Alerts",
+            "type": "integer"
+          },
+          "unique_flagged_accounts": {
+            "description": "count distinct account_id trong cả khoảng.",
+            "minimum": 0,
+            "title": "Unique Flagged Accounts",
+            "type": "integer"
+          },
+          "risk_score_stats": {
+            "$ref": "#/$defs/RiskScoreStats"
+          },
+          "flagged_volume_usd_estimate_fx_v1": {
+            "description": "Ước tính USD theo bảng tỷ giá cố định fx_v1 (D-049), chuỗi Decimal 2 chữ số; tổng các ước tính trong flagged_volume_by_currency.",
+            "title": "Flagged Volume Usd Estimate Fx V1",
+            "type": "string"
+          },
+          "flagged_volume_by_currency": {
+            "items": {
+              "$ref": "#/$defs/CurrencyVolume"
+            },
+            "title": "Flagged Volume By Currency",
+            "type": "array"
+          },
+          "review_status_breakdown": {
+            "$ref": "#/$defs/ReviewStatusBreakdown"
+          },
+          "reviewer_outcome_breakdown": {
+            "$ref": "#/$defs/ReviewerOutcomeBreakdown"
+          }
+        },
+        "required": [
+          "date_range",
+          "total_transactions_monitored",
+          "total_alerts",
+          "flagged_transaction_count",
+          "alert_rate_pct",
+          "flagged_txn_rate_pct",
+          "check_error_alerts",
+          "unique_flagged_accounts",
+          "risk_score_stats",
+          "flagged_volume_usd_estimate_fx_v1",
+          "flagged_volume_by_currency",
+          "review_status_breakdown",
+          "reviewer_outcome_breakdown"
+        ],
+        "title": "SummaryData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2A_analytics",
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "alert",
+          "bank_transaction",
+          "drift_report"
+        ],
+        "notes": "alert_rate_pct = alert_count / txn_count * 100 (khớp drift_report.alert_rate). group_by=velocity_rule đặt flagged_transaction_count=null."
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_aml_trends",
+          "description": "Phân tích xu hướng cảnh báo AML, ước tính giá trị USD (fx_v1, D-049), tỷ lệ cảnh báo và biến động theo ngày / kênh / luật tốc độ / tiền tệ. Lưu ý: group_by=velocity_rule trả flagged_transaction_count=null vì velocity_rule_hits lưu ở mức cảnh báo.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "description": "Ngày bắt đầu (YYYY-MM-DD, bao gồm).",
+                "format": "date",
+                "title": "Start Date",
+                "type": "string"
+              },
+              "end_date": {
+                "description": "Ngày kết thúc (YYYY-MM-DD, bao gồm).",
+                "format": "date",
+                "title": "End Date",
+                "type": "string"
+              },
+              "calendar_mode": {
+                "default": "business",
+                "description": "business: ngày hiển thị (ngày file + business_clock.offset_days); file: ngày gốc của dữ liệu IBM AML.",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "title": "Calendar Mode",
+                "type": "string"
+              },
+              "group_by": {
+                "default": "day",
+                "enum": [
+                  "day",
+                  "payment_format",
+                  "velocity_rule",
+                  "currency"
+                ],
+                "title": "Group By",
+                "type": "string"
+              },
+              "rule_id": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "RAPID_FAN_OUT",
+                      "RAPID_FAN_IN",
+                      "BURST_OUT",
+                      "PASS_THROUGH"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Rule Id"
+              },
+              "payment_format": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "ACH",
+                      "Bitcoin",
+                      "Cash",
+                      "Cheque",
+                      "Credit Card",
+                      "Reinvestment",
+                      "Wire"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Payment Format"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "title": "TrendsParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "PeriodChangeSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "first_date": {
+                "format": "date",
+                "title": "First Date",
+                "type": "string"
+              },
+              "last_date": {
+                "format": "date",
+                "title": "Last Date",
+                "type": "string"
+              },
+              "alert_count_delta": {
+                "title": "Alert Count Delta",
+                "type": "integer"
+              },
+              "alert_count_delta_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Alert Count Delta Pct"
+              },
+              "volume_usd_estimate_delta_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Volume Usd Estimate Delta Pct"
+              },
+              "trend_direction": {
+                "enum": [
+                  "increasing",
+                  "decreasing",
+                  "stable",
+                  "insufficient_points"
+                ],
+                "title": "Trend Direction",
+                "type": "string"
+              }
+            },
+            "required": [
+              "first_date",
+              "last_date",
+              "alert_count_delta",
+              "alert_count_delta_pct",
+              "volume_usd_estimate_delta_pct",
+              "trend_direction"
+            ],
+            "title": "PeriodChangeSummary",
+            "type": "object"
+          },
+          "TrendSeriesPoint": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "format": "date",
+                "title": "Date",
+                "type": "string"
+              },
+              "dimension_value": {
+                "title": "Dimension Value",
+                "type": "string"
+              },
+              "txn_count_monitored": {
+                "minimum": 0,
+                "title": "Txn Count Monitored",
+                "type": "integer"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "flagged_transaction_count": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Flagged Transaction Count"
+              },
+              "flagged_volume_usd_estimate_fx_v1": {
+                "title": "Flagged Volume Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "alert_rate_pct": {
+                "minimum": 0.0,
+                "title": "Alert Rate Pct",
+                "type": "number"
+              },
+              "flagged_txn_rate_pct": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Flagged Txn Rate Pct"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "score_psi": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Score Psi"
+              },
+              "drift_flagged": {
+                "title": "Drift Flagged",
+                "type": "boolean"
+              },
+              "alert_count_delta_pct_vs_prev_day": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Alert Count Delta Pct Vs Prev Day"
+              }
+            },
+            "required": [
+              "date",
+              "dimension_value",
+              "txn_count_monitored",
+              "alert_count",
+              "flagged_volume_usd_estimate_fx_v1",
+              "alert_rate_pct",
+              "avg_score",
+              "score_psi",
+              "drift_flagged",
+              "alert_count_delta_pct_vs_prev_day"
+            ],
+            "title": "TrendSeriesPoint",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "group_by": {
+            "enum": [
+              "day",
+              "payment_format",
+              "velocity_rule",
+              "currency"
+            ],
+            "title": "Group By",
+            "type": "string"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/$defs/TrendSeriesPoint"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "period_change_summary": {
+            "$ref": "#/$defs/PeriodChangeSummary"
+          }
+        },
+        "required": [
+          "group_by",
+          "series",
+          "period_change_summary"
+        ],
+        "title": "AmlTrendsData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "DayTrendPoint": {
+            "additionalProperties": false,
+            "description": "One day of `group_by = day` with no filter.",
+            "properties": {
+              "date": {
+                "format": "date",
+                "title": "Date",
+                "type": "string"
+              },
+              "dimension_value": {
+                "const": "ALL",
+                "title": "Dimension Value",
+                "type": "string"
+              },
+              "txn_count_monitored": {
+                "minimum": 0,
+                "title": "Txn Count Monitored",
+                "type": "integer"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "flagged_transaction_count": {
+                "minimum": 0,
+                "title": "Flagged Transaction Count",
+                "type": "integer"
+              },
+              "alert_rate_pct": {
+                "description": "alert_count / txn_count_monitored × 100, làm tròn 4 chữ số thập phân; bằng 0.0 khi total_transactions_monitored = 0",
+                "title": "Alert Rate Pct",
+                "type": "number"
+              },
+              "flagged_txn_rate_pct": {
+                "description": "flagged_transaction_count / txn_count_monitored × 100, làm tròn 4 chữ số thập phân; bằng 0.0 khi total_transactions_monitored = 0",
+                "title": "Flagged Txn Rate Pct",
+                "type": "number"
+              },
+              "flagged_volume_usd_estimate_fx_v1": {
+                "description": "Ước tính USD theo bảng tỷ giá cố định fx_v1 (D-049), chuỗi Decimal 2 chữ số",
+                "title": "Flagged Volume Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "score_psi": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Score Psi"
+              },
+              "drift_flagged": {
+                "title": "Drift Flagged",
+                "type": "boolean"
+              },
+              "alert_count_delta_pct_vs_prev_day": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Alert Count Delta Pct Vs Prev Day"
+              }
+            },
+            "required": [
+              "date",
+              "dimension_value",
+              "txn_count_monitored",
+              "alert_count",
+              "flagged_transaction_count",
+              "alert_rate_pct",
+              "flagged_txn_rate_pct",
+              "flagged_volume_usd_estimate_fx_v1",
+              "avg_score",
+              "score_psi",
+              "drift_flagged",
+              "alert_count_delta_pct_vs_prev_day"
+            ],
+            "title": "DayTrendPoint",
+            "type": "object"
+          },
+          "GroupTrendPoint": {
+            "additionalProperties": false,
+            "description": "One day of one payment format or currency (`group_by`, or a `payment_format` filter).",
+            "properties": {
+              "date": {
+                "format": "date",
+                "title": "Date",
+                "type": "string"
+              },
+              "dimension_value": {
+                "title": "Dimension Value",
+                "type": "string"
+              },
+              "txn_count_monitored": {
+                "minimum": 0,
+                "title": "Txn Count Monitored",
+                "type": "integer"
+              },
+              "alerts_touching_count": {
+                "description": "số cảnh báo có ít nhất một giao dịch thuộc nhóm; các nhóm có thể chồng lấn",
+                "minimum": 0,
+                "title": "Alerts Touching Count",
+                "type": "integer"
+              },
+              "flagged_transaction_count": {
+                "description": "Giao dịch bị gắn cờ thuộc nhóm, lấy từ bank_transaction (chân trả: amount_paid, payment_currency) của transaction_ids của cảnh báo, không từ alert.transactions.",
+                "minimum": 0,
+                "title": "Flagged Transaction Count",
+                "type": "integer"
+              },
+              "total_amount_paid": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Tổng chính xác theo loại tiền của nhóm (chỉ khi group_by = currency).",
+                "title": "Total Amount Paid"
+              },
+              "flagged_volume_usd_estimate_fx_v1": {
+                "description": "Ước tính USD theo bảng tỷ giá cố định fx_v1 (D-049), chuỗi Decimal 2 chữ số",
+                "title": "Flagged Volume Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "score_psi": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Score Psi"
+              },
+              "drift_flagged": {
+                "title": "Drift Flagged",
+                "type": "boolean"
+              },
+              "alerts_touching_delta_pct_vs_prev_day": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Alerts Touching Delta Pct Vs Prev Day"
+              }
+            },
+            "required": [
+              "date",
+              "dimension_value",
+              "txn_count_monitored",
+              "alerts_touching_count",
+              "flagged_transaction_count",
+              "total_amount_paid",
+              "flagged_volume_usd_estimate_fx_v1",
+              "avg_score",
+              "score_psi",
+              "drift_flagged",
+              "alerts_touching_delta_pct_vs_prev_day"
+            ],
+            "title": "GroupTrendPoint",
+            "type": "object"
+          },
+          "PeriodChange": {
+            "additionalProperties": false,
+            "properties": {
+              "first_date": {
+                "format": "date",
+                "title": "First Date",
+                "type": "string"
+              },
+              "last_date": {
+                "format": "date",
+                "title": "Last Date",
+                "type": "string"
+              },
+              "count_delta": {
+                "description": "Ngày cuối trừ ngày đầu, của alert_count hoặc alerts_touching_count.",
+                "title": "Count Delta",
+                "type": "integer"
+              },
+              "count_delta_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Count Delta Pct"
+              },
+              "volume_delta_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Thay đổi % của ước tính USD; null với chuỗi luật vận tốc.",
+                "title": "Volume Delta Pct"
+              },
+              "trend_direction": {
+                "description": "stable khi |count_delta_pct| <= 5.0.",
+                "enum": [
+                  "increasing",
+                  "decreasing",
+                  "stable",
+                  "insufficient_points"
+                ],
+                "title": "Trend Direction",
+                "type": "string"
+              }
+            },
+            "required": [
+              "first_date",
+              "last_date",
+              "count_delta",
+              "count_delta_pct",
+              "volume_delta_pct",
+              "trend_direction"
+            ],
+            "title": "PeriodChange",
+            "type": "object"
+          },
+          "RuleTrendPoint": {
+            "additionalProperties": false,
+            "description": "One day of one velocity rule (`group_by = velocity_rule`, or a `rule_id` filter): the\nalerts that hit it. No flagged-transaction count or volume (decision 4).",
+            "properties": {
+              "date": {
+                "format": "date",
+                "title": "Date",
+                "type": "string"
+              },
+              "dimension_value": {
+                "enum": [
+                  "RAPID_FAN_OUT",
+                  "RAPID_FAN_IN",
+                  "BURST_OUT",
+                  "PASS_THROUGH"
+                ],
+                "title": "Dimension Value",
+                "type": "string"
+              },
+              "txn_count_monitored": {
+                "minimum": 0,
+                "title": "Txn Count Monitored",
+                "type": "integer"
+              },
+              "alert_count": {
+                "description": "Số cảnh báo có luật này.",
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "alert_rate_pct": {
+                "description": "alert_count / txn_count_monitored × 100, làm tròn 4 chữ số thập phân; bằng 0.0 khi total_transactions_monitored = 0",
+                "title": "Alert Rate Pct",
+                "type": "number"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "score_psi": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Score Psi"
+              },
+              "drift_flagged": {
+                "title": "Drift Flagged",
+                "type": "boolean"
+              },
+              "alert_count_delta_pct_vs_prev_day": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Alert Count Delta Pct Vs Prev Day"
+              }
+            },
+            "required": [
+              "date",
+              "dimension_value",
+              "txn_count_monitored",
+              "alert_count",
+              "alert_rate_pct",
+              "avg_score",
+              "score_psi",
+              "drift_flagged",
+              "alert_count_delta_pct_vs_prev_day"
+            ],
+            "title": "RuleTrendPoint",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "group_by": {
+            "enum": [
+              "day",
+              "payment_format",
+              "velocity_rule",
+              "currency"
+            ],
+            "title": "Group By",
+            "type": "string"
+          },
+          "series": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DayTrendPoint"
+                },
+                {
+                  "$ref": "#/$defs/RuleTrendPoint"
+                },
+                {
+                  "$ref": "#/$defs/GroupTrendPoint"
+                }
+              ]
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "period_change_summary": {
+            "$ref": "#/$defs/PeriodChange"
+          }
+        },
+        "required": [
+          "group_by",
+          "series",
+          "period_change_summary"
+        ],
+        "title": "TrendsData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2A_analytics",
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "alert",
+          "bank_transaction"
+        ],
+        "notes": "velocity_rule_hits từ alert; SHAP từ alert.explanation (bỏ qua CHECK_ERROR không có explanation)."
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_top_flagged_rules",
+          "description": "Xếp hạng 4 luật tốc độ (RAPID_FAN_OUT, RAPID_FAN_IN, BURST_OUT, PASS_THROUGH) và tùy chọn top mã lý do TreeSHAP dương từ alert.explanation.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "description": "Ngày bắt đầu (YYYY-MM-DD, bao gồm).",
+                "format": "date",
+                "title": "Start Date",
+                "type": "string"
+              },
+              "end_date": {
+                "description": "Ngày kết thúc (YYYY-MM-DD, bao gồm).",
+                "format": "date",
+                "title": "End Date",
+                "type": "string"
+              },
+              "calendar_mode": {
+                "default": "business",
+                "description": "business: ngày hiển thị (ngày file + business_clock.offset_days); file: ngày gốc của dữ liệu IBM AML.",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "title": "Calendar Mode",
+                "type": "string"
+              },
+              "include_shap_reasons": {
+                "default": true,
+                "title": "Include Shap Reasons",
+                "type": "boolean"
+              },
+              "top_k": {
+                "default": 5,
+                "maximum": 20,
+                "minimum": 1,
+                "title": "Top K",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "title": "TopRulesParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "ShapReasonRankItem": {
+            "additionalProperties": false,
+            "properties": {
+              "reason_code": {
+                "title": "Reason Code",
+                "type": "string"
+              },
+              "group": {
+                "title": "Group",
+                "type": "string"
+              },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "share_of_alerts_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Alerts Pct",
+                "type": "number"
+              },
+              "avg_positive_shap": {
+                "title": "Avg Positive Shap",
+                "type": "number"
+              }
+            },
+            "required": [
+              "reason_code",
+              "group",
+              "label_vi",
+              "alert_count",
+              "share_of_alerts_pct",
+              "avg_positive_shap"
+            ],
+            "title": "ShapReasonRankItem",
+            "type": "object"
+          },
+          "VelocityRuleRankItem": {
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "enum": [
+                  "RAPID_FAN_OUT",
+                  "RAPID_FAN_IN",
+                  "BURST_OUT",
+                  "PASS_THROUGH"
+                ],
+                "title": "Rule Id",
+                "type": "string"
+              },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "share_of_alerts_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Alerts Pct",
+                "type": "number"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "alert_level_volume_usd_estimate_fx_v1": {
+                "title": "Alert Level Volume Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule_id",
+              "label_vi",
+              "alert_count",
+              "share_of_alerts_pct",
+              "avg_score",
+              "alert_level_volume_usd_estimate_fx_v1"
+            ],
+            "title": "VelocityRuleRankItem",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "total_alerts_analyzed": {
+            "minimum": 0,
+            "title": "Total Alerts Analyzed",
+            "type": "integer"
+          },
+          "velocity_rules_ranking": {
+            "items": {
+              "$ref": "#/$defs/VelocityRuleRankItem"
+            },
+            "title": "Velocity Rules Ranking",
+            "type": "array"
+          },
+          "shap_reasons_ranking": {
+            "items": {
+              "$ref": "#/$defs/ShapReasonRankItem"
+            },
+            "title": "Shap Reasons Ranking",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total_alerts_analyzed",
+          "velocity_rules_ranking",
+          "shap_reasons_ranking"
+        ],
+        "title": "TopFlaggedRulesData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "ReasonRanking": {
+            "additionalProperties": false,
+            "properties": {
+              "reason_code": {
+                "title": "Reason Code",
+                "type": "string"
+              },
+              "group": {
+                "title": "Group",
+                "type": "string"
+              },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "share_of_alerts_pct": {
+                "title": "Share Of Alerts Pct",
+                "type": "number"
+              },
+              "avg_positive_shap": {
+                "title": "Avg Positive Shap",
+                "type": "number"
+              }
+            },
+            "required": [
+              "reason_code",
+              "group",
+              "label_vi",
+              "alert_count",
+              "share_of_alerts_pct",
+              "avg_positive_shap"
+            ],
+            "title": "ReasonRanking",
+            "type": "object"
+          },
+          "RuleRanking": {
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "enum": [
+                  "RAPID_FAN_OUT",
+                  "RAPID_FAN_IN",
+                  "BURST_OUT",
+                  "PASS_THROUGH"
+                ],
+                "title": "Rule Id",
+                "type": "string"
+              },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "share_of_alerts_pct": {
+                "title": "Share Of Alerts Pct",
+                "type": "number"
+              },
+              "avg_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Avg Score"
+              },
+              "flagged_volume_usd_estimate_fx_v1": {
+                "description": "Ước tính USD theo bảng tỷ giá cố định fx_v1 (D-049), chuỗi Decimal 2 chữ số; mọi giao dịch của các cảnh báo có luật này.",
+                "title": "Flagged Volume Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule_id",
+              "label_vi",
+              "alert_count",
+              "share_of_alerts_pct",
+              "avg_score",
+              "flagged_volume_usd_estimate_fx_v1"
+            ],
+            "title": "RuleRanking",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "total_alerts_analyzed": {
+            "minimum": 0,
+            "title": "Total Alerts Analyzed",
+            "type": "integer"
+          },
+          "velocity_rules_ranking": {
+            "items": {
+              "$ref": "#/$defs/RuleRanking"
+            },
+            "title": "Velocity Rules Ranking",
+            "type": "array"
+          },
+          "shap_reasons_ranking": {
+            "items": {
+              "$ref": "#/$defs/ReasonRanking"
+            },
+            "title": "Shap Reasons Ranking",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total_alerts_analyzed",
+          "velocity_rules_ranking",
+          "shap_reasons_ranking"
+        ],
+        "title": "TopRulesData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2A_analytics",
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "alert",
+          "bank_transaction"
+        ],
+        "notes": "Join bank_transaction qua alert.transaction_ids::bigint[] (chân trả payment_currency, amount_paid, at < seen.until). alert_count theo kênh/tiền là số cảnh báo có >=1 giao dịch khớp (chồng lấn)."
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_channel_and_currency_breakdown",
+          "description": "Phân rã giao dịch bị gắn cờ theo 7 kênh thanh toán và 15 loại tiền tệ gốc (chân trả payment_currency/amount_paid từ bank_transaction, kèm ước tính USD fx_v1 theo D-049) và tỷ lệ giao dịch đổi tiền (cross-currency).",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "description": "Ngày bắt đầu (YYYY-MM-DD, bao gồm).",
+                "format": "date",
+                "title": "Start Date",
+                "type": "string"
+              },
+              "end_date": {
+                "description": "Ngày kết thúc (YYYY-MM-DD, bao gồm).",
+                "format": "date",
+                "title": "End Date",
+                "type": "string"
+              },
+              "calendar_mode": {
+                "default": "business",
+                "description": "business: ngày hiển thị (ngày file + business_clock.offset_days); file: ngày gốc của dữ liệu IBM AML.",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "title": "Calendar Mode",
+                "type": "string"
+              },
+              "breakdown_by": {
+                "default": "both",
+                "enum": [
+                  "both",
+                  "payment_format",
+                  "currency"
+                ],
+                "title": "Breakdown By",
+                "type": "string"
+              },
+              "top_k": {
+                "default": 7,
+                "maximum": 15,
+                "minimum": 1,
+                "title": "Top K",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "title": "BreakdownParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "CurrencyBreakdownItem": {
+            "additionalProperties": false,
+            "description": "Payment leg (`payment_currency`, `amount_paid`) exact Decimal + fx_v1 USD estimate.",
+            "properties": {
+              "currency": {
+                "title": "Currency",
+                "type": "string"
+              },
+              "flagged_transaction_count": {
+                "minimum": 0,
+                "title": "Flagged Transaction Count",
+                "type": "integer"
+              },
+              "total_amount_paid_exact": {
+                "title": "Total Amount Paid Exact",
+                "type": "string"
+              },
+              "usd_estimate_fx_v1": {
+                "title": "Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "share_of_usd_estimate_volume_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Usd Estimate Volume Pct",
+                "type": "number"
+              }
+            },
+            "required": [
+              "currency",
+              "flagged_transaction_count",
+              "total_amount_paid_exact",
+              "usd_estimate_fx_v1",
+              "share_of_usd_estimate_volume_pct"
+            ],
+            "title": "CurrencyBreakdownItem",
+            "type": "object"
+          },
+          "PaymentFormatBreakdownItem": {
+            "additionalProperties": false,
+            "properties": {
+              "payment_format": {
+                "enum": [
+                  "ACH",
+                  "Bitcoin",
+                  "Cash",
+                  "Cheque",
+                  "Credit Card",
+                  "Reinvestment",
+                  "Wire"
+                ],
+                "title": "Payment Format",
+                "type": "string"
+              },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "flagged_transaction_count": {
+                "minimum": 0,
+                "title": "Flagged Transaction Count",
+                "type": "integer"
+              },
+              "share_of_flagged_txns_pct": {
+                "minimum": 0.0,
+                "title": "Share Of Flagged Txns Pct",
+                "type": "number"
+              },
+              "flagged_volume_usd_estimate_fx_v1": {
+                "title": "Flagged Volume Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "payment_format",
+              "label_vi",
+              "alert_count",
+              "flagged_transaction_count",
+              "share_of_flagged_txns_pct",
+              "flagged_volume_usd_estimate_fx_v1"
+            ],
+            "title": "PaymentFormatBreakdownItem",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "total_flagged_transactions": {
+            "minimum": 0,
+            "title": "Total Flagged Transactions",
+            "type": "integer"
+          },
+          "cross_currency_transactions": {
+            "minimum": 0,
+            "title": "Cross Currency Transactions",
+            "type": "integer"
+          },
+          "cross_currency_share_pct": {
+            "minimum": 0.0,
+            "title": "Cross Currency Share Pct",
+            "type": "number"
+          },
+          "by_payment_format": {
+            "items": {
+              "$ref": "#/$defs/PaymentFormatBreakdownItem"
+            },
+            "title": "By Payment Format",
+            "type": "array"
+          },
+          "by_currency": {
+            "items": {
+              "$ref": "#/$defs/CurrencyBreakdownItem"
+            },
+            "title": "By Currency",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total_flagged_transactions",
+          "cross_currency_transactions",
+          "cross_currency_share_pct",
+          "by_payment_format",
+          "by_currency"
+        ],
+        "title": "ChannelCurrencyData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "CurrencyBreakdown": {
+            "additionalProperties": false,
+            "properties": {
+              "currency": {
+                "title": "Currency",
+                "type": "string"
+              },
+              "flagged_transaction_count": {
+                "minimum": 0,
+                "title": "Flagged Transaction Count",
+                "type": "integer"
+              },
+              "total_amount_paid_exact": {
+                "description": "Tổng chính xác (chuỗi Decimal) theo loại tiền, lấy từ bank_transaction (chân trả: amount_paid, payment_currency) của transaction_ids của cảnh báo, không từ alert.transactions.",
+                "title": "Total Amount Paid Exact",
+                "type": "string"
+              },
+              "amount_usd_estimate_fx_v1": {
+                "description": "Ước tính USD theo bảng tỷ giá cố định fx_v1 (D-049), chuỗi Decimal 2 chữ số",
+                "title": "Amount Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "share_of_volume_pct": {
+                "description": "Phần của tổng ước tính USD.",
+                "title": "Share Of Volume Pct",
+                "type": "number"
+              }
+            },
+            "required": [
+              "currency",
+              "flagged_transaction_count",
+              "total_amount_paid_exact",
+              "amount_usd_estimate_fx_v1",
+              "share_of_volume_pct"
+            ],
+            "title": "CurrencyBreakdown",
+            "type": "object"
+          },
+          "FormatBreakdown": {
+            "additionalProperties": false,
+            "properties": {
+              "payment_format": {
+                "enum": [
+                  "ACH",
+                  "Bitcoin",
+                  "Cash",
+                  "Cheque",
+                  "Credit Card",
+                  "Reinvestment",
+                  "Wire"
+                ],
+                "title": "Payment Format",
+                "type": "string"
+              },
+              "label_vi": {
+                "title": "Label Vi",
+                "type": "string"
+              },
+              "alerts_touching_count": {
+                "description": "số cảnh báo có ít nhất một giao dịch thuộc nhóm; các nhóm có thể chồng lấn",
+                "minimum": 0,
+                "title": "Alerts Touching Count",
+                "type": "integer"
+              },
+              "flagged_transaction_count": {
+                "minimum": 0,
+                "title": "Flagged Transaction Count",
+                "type": "integer"
+              },
+              "share_of_flagged_txns_pct": {
+                "title": "Share Of Flagged Txns Pct",
+                "type": "number"
+              },
+              "flagged_volume_usd_estimate_fx_v1": {
+                "description": "Ước tính USD theo bảng tỷ giá cố định fx_v1 (D-049), chuỗi Decimal 2 chữ số",
+                "title": "Flagged Volume Usd Estimate Fx V1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "payment_format",
+              "label_vi",
+              "alerts_touching_count",
+              "flagged_transaction_count",
+              "share_of_flagged_txns_pct",
+              "flagged_volume_usd_estimate_fx_v1"
+            ],
+            "title": "FormatBreakdown",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "total_flagged_transactions": {
+            "minimum": 0,
+            "title": "Total Flagged Transactions",
+            "type": "integer"
+          },
+          "cross_currency_transactions": {
+            "description": "payment_currency khác receiving_currency.",
+            "minimum": 0,
+            "title": "Cross Currency Transactions",
+            "type": "integer"
+          },
+          "cross_currency_share_pct": {
+            "title": "Cross Currency Share Pct",
+            "type": "number"
+          },
+          "by_payment_format": {
+            "items": {
+              "$ref": "#/$defs/FormatBreakdown"
+            },
+            "title": "By Payment Format",
+            "type": "array"
+          },
+          "by_currency": {
+            "items": {
+              "$ref": "#/$defs/CurrencyBreakdown"
+            },
+            "title": "By Currency",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total_flagged_transactions",
+          "cross_currency_transactions",
+          "cross_currency_share_pct",
+          "by_payment_format",
+          "by_currency"
+        ],
+        "title": "BreakdownData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2A_analytics",
+      "db_mapping": {
+        "tables": [
+          "business_clock",
+          "drift_report",
+          "alert",
+          "review_case"
+        ],
+        "notes": "start_date/end_date chỉ lọc drift_report; open_network_summary lấy toàn bộ cảnh báo đang mở (status != decided) của current_run, gọi build_network(alerts, holders={})."
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_aml_drift_and_network_overview",
+          "description": "Đọc PSI drift đã quan sát theo ngày và các cụm cảnh báo đang mở của phiên replay hiện tại. Tra định nghĩa hoặc ngưỡng của mã AML_NETWORK_CLUSTER bằng get_aml_rule_detail.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "start_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Lọc báo cáo drift; bỏ trống là mọi ngày đã chạy.",
+                "title": "Start Date"
+              },
+              "end_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "End Date"
+              },
+              "calendar_mode": {
+                "default": "business",
+                "enum": [
+                  "business",
+                  "file"
+                ],
+                "title": "Calendar Mode",
+                "type": "string"
+              },
+              "top_clusters": {
+                "default": 5,
+                "maximum": 10,
+                "minimum": 1,
+                "title": "Top Clusters",
+                "type": "integer"
+              }
+            },
+            "title": "DriftNetworkParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "DriftDayItem": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "format": "date",
+                "title": "Date",
+                "type": "string"
+              },
+              "txn_count": {
+                "minimum": 0,
+                "title": "Txn Count",
+                "type": "integer"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "alert_rate_pct": {
+                "minimum": 0.0,
+                "title": "Alert Rate Pct",
+                "type": "number"
+              },
+              "score_psi": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Score Psi"
+              },
+              "feature_psi": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "title": "Feature Psi",
+                "type": "object"
+              },
+              "flagged": {
+                "title": "Flagged",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "date",
+              "txn_count",
+              "alert_count",
+              "alert_rate_pct",
+              "score_psi",
+              "feature_psi",
+              "flagged"
+            ],
+            "title": "DriftDayItem",
+            "type": "object"
+          },
+          "NetworkClusterItem": {
+            "additionalProperties": false,
+            "properties": {
+              "cluster_id": {
+                "title": "Cluster Id",
+                "type": "string"
+              },
+              "max_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Max Score"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "node_count": {
+                "minimum": 0,
+                "title": "Node Count",
+                "type": "integer"
+              },
+              "edge_count": {
+                "minimum": 0,
+                "title": "Edge Count",
+                "type": "integer"
+              },
+              "total_amount_usd_estimate_fx_v1": {
+                "title": "Total Amount Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "top_reason_codes": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Top Reason Codes",
+                "type": "array"
+              }
+            },
+            "required": [
+              "cluster_id",
+              "max_score",
+              "alert_count",
+              "node_count",
+              "edge_count",
+              "total_amount_usd_estimate_fx_v1",
+              "top_reason_codes"
+            ],
+            "title": "NetworkClusterItem",
+            "type": "object"
+          },
+          "OpenNetworkSummary": {
+            "additionalProperties": false,
+            "description": "Current replay run's open alerts network (not date-filtered; matches /aml/network).",
+            "properties": {
+              "open_alerts_total": {
+                "minimum": 0,
+                "title": "Open Alerts Total",
+                "type": "integer"
+              },
+              "cluster_count": {
+                "minimum": 0,
+                "title": "Cluster Count",
+                "type": "integer"
+              },
+              "multi_account_clusters": {
+                "minimum": 0,
+                "title": "Multi Account Clusters",
+                "type": "integer"
+              },
+              "hub_exclusion_threshold": {
+                "const": 10,
+                "default": 10,
+                "title": "Hub Exclusion Threshold",
+                "type": "integer"
+              },
+              "top_clusters": {
+                "items": {
+                  "$ref": "#/$defs/NetworkClusterItem"
+                },
+                "title": "Top Clusters",
+                "type": "array"
+              }
+            },
+            "required": [
+              "open_alerts_total",
+              "cluster_count",
+              "multi_account_clusters",
+              "top_clusters"
+            ],
+            "title": "OpenNetworkSummary",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "psi_threshold": {
+            "default": 0.2,
+            "exclusiveMinimum": 0.0,
+            "title": "Psi Threshold",
+            "type": "number"
+          },
+          "any_drift_flagged": {
+            "title": "Any Drift Flagged",
+            "type": "boolean"
+          },
+          "drift_days": {
+            "items": {
+              "$ref": "#/$defs/DriftDayItem"
+            },
+            "title": "Drift Days",
+            "type": "array"
+          },
+          "open_network_summary": {
+            "$ref": "#/$defs/OpenNetworkSummary"
+          }
+        },
+        "required": [
+          "any_drift_flagged",
+          "drift_days",
+          "open_network_summary"
+        ],
+        "title": "DriftNetworkData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "ClusterSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "cluster_id": {
+                "title": "Cluster Id",
+                "type": "string"
+              },
+              "max_score": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Max Score"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "node_count": {
+                "minimum": 0,
+                "title": "Node Count",
+                "type": "integer"
+              },
+              "edge_count": {
+                "minimum": 0,
+                "title": "Edge Count",
+                "type": "integer"
+              },
+              "total_amount_usd_estimate_fx_v1": {
+                "description": "Ước tính USD theo bảng tỷ giá cố định fx_v1 (D-049), chuỗi Decimal 2 chữ số; xấp xỉ: từ alert.transactions (tối đa 50 giao dịch mỗi cảnh báo) qua app.aml_network, cộng bằng số thực",
+                "title": "Total Amount Usd Estimate Fx V1",
+                "type": "string"
+              },
+              "top_reason_codes": {
+                "description": "Tối đa 3 lý do phổ biến nhất trong cụm (luật velocity và lý do mô hình).",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Top Reason Codes",
+                "type": "array"
+              },
+              "top_reason_names_vi": {
+                "description": "Tên tiếng Việt của top_reason_codes theo catalog list_aml_rules, cùng thứ tự.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Top Reason Names Vi",
+                "type": "array"
+              }
+            },
+            "required": [
+              "cluster_id",
+              "max_score",
+              "alert_count",
+              "node_count",
+              "edge_count",
+              "total_amount_usd_estimate_fx_v1",
+              "top_reason_codes",
+              "top_reason_names_vi"
+            ],
+            "title": "ClusterSummary",
+            "type": "object"
+          },
+          "DriftDay": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "format": "date",
+                "title": "Date",
+                "type": "string"
+              },
+              "txn_count": {
+                "minimum": 0,
+                "title": "Txn Count",
+                "type": "integer"
+              },
+              "alert_count": {
+                "minimum": 0,
+                "title": "Alert Count",
+                "type": "integer"
+              },
+              "alert_rate_pct": {
+                "description": "alert_count / txn_count × 100 (drift_report.alert_rate × 100), làm tròn 4 chữ số thập phân; bằng 0.0 khi total_transactions_monitored = 0",
+                "title": "Alert Rate Pct",
+                "type": "number"
+              },
+              "score_psi": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Score Psi"
+              },
+              "feature_psi": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "title": "Feature Psi",
+                "type": "object"
+              },
+              "flagged": {
+                "title": "Flagged",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "date",
+              "txn_count",
+              "alert_count",
+              "alert_rate_pct",
+              "score_psi",
+              "feature_psi",
+              "flagged"
+            ],
+            "title": "DriftDay",
+            "type": "object"
+          },
+          "NetworkSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "open_alerts_total": {
+                "minimum": 0,
+                "title": "Open Alerts Total",
+                "type": "integer"
+              },
+              "cluster_count": {
+                "minimum": 0,
+                "title": "Cluster Count",
+                "type": "integer"
+              },
+              "multi_account_clusters": {
+                "minimum": 0,
+                "title": "Multi Account Clusters",
+                "type": "integer"
+              },
+              "hub_exclusion_threshold": {
+                "description": "app/aml_network.py HUB",
+                "title": "Hub Exclusion Threshold",
+                "type": "integer"
+              },
+              "top_clusters": {
+                "items": {
+                  "$ref": "#/$defs/ClusterSummary"
+                },
+                "title": "Top Clusters",
+                "type": "array"
+              }
+            },
+            "required": [
+              "open_alerts_total",
+              "cluster_count",
+              "multi_account_clusters",
+              "hub_exclusion_threshold",
+              "top_clusters"
+            ],
+            "title": "NetworkSummary",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "psi_threshold": {
+            "description": "ekyc/risk/drift/psi.py PSI_FLAG_THRESHOLD",
+            "title": "Psi Threshold",
+            "type": "number"
+          },
+          "any_drift_flagged": {
+            "title": "Any Drift Flagged",
+            "type": "boolean"
+          },
+          "drift_days": {
+            "items": {
+              "$ref": "#/$defs/DriftDay"
+            },
+            "title": "Drift Days",
+            "type": "array"
+          },
+          "open_network_summary": {
+            "$ref": "#/$defs/NetworkSummary",
+            "description": "Không lọc theo ngày – mọi cảnh báo mở của run hiện tại."
+          }
+        },
+        "required": [
+          "psi_threshold",
+          "any_drift_flagged",
+          "drift_days",
+          "open_network_summary"
+        ],
+        "title": "DriftNetworkData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2B_knowledge_no_rag",
+      "source_mapping": {
+        "files": [
+          "backend/ekyc/policy/engine.py",
+          "backend/ekyc/models.yaml",
+          "backend/ekyc/risk/aml/rules.py",
+          "backend/ekyc/risk/aml/labels.py",
+          "backend/ekyc/risk/drift/psi.py",
+          "backend/app/aml_network.py"
+        ]
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "list_aml_rules",
+          "description": "Liệt kê quy chuẩn AML theo nhóm policy, velocity, drift, network hoặc model_reason. Dùng get_aml_rule_detail khi người dùng hỏi một mã cụ thể.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "category": {
+                "default": "all",
+                "enum": [
+                  "all",
+                  "policy",
+                  "velocity",
+                  "drift",
+                  "network",
+                  "model_reason"
+                ],
+                "title": "Category",
+                "type": "string"
+              }
+            },
+            "title": "ListRulesParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "RuleListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "title": "Rule Id",
+                "type": "string"
+              },
+              "name_vi": {
+                "title": "Name Vi",
+                "type": "string"
+              },
+              "category": {
+                "enum": [
+                  "policy",
+                  "velocity",
+                  "drift",
+                  "network",
+                  "model_reason"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "alert_trigger",
+                  "system_flag",
+                  "feature_and_evidence",
+                  "monitoring_flag",
+                  "network_grouping",
+                  "shap_reason_code"
+                ],
+                "title": "Role",
+                "type": "string"
+              },
+              "threshold_summary": {
+                "title": "Threshold Summary",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule_id",
+              "name_vi",
+              "category",
+              "role",
+              "threshold_summary"
+            ],
+            "title": "RuleListItem",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "all",
+              "policy",
+              "velocity",
+              "drift",
+              "network",
+              "model_reason"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "count": {
+            "minimum": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/$defs/RuleListItem"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "category",
+          "count",
+          "rules"
+        ],
+        "title": "ListRulesData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "RuleSummary": {
+            "additionalProperties": false,
+            "description": "One item of `list_aml_rules` (`tools_contract.json:1138-1174`).",
+            "properties": {
+              "rule_id": {
+                "title": "Rule Id",
+                "type": "string"
+              },
+              "name_vi": {
+                "title": "Name Vi",
+                "type": "string"
+              },
+              "category": {
+                "enum": [
+                  "policy",
+                  "velocity",
+                  "drift",
+                  "network",
+                  "model_reason"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "alert_trigger",
+                  "error_flag",
+                  "feature_and_evidence",
+                  "monitoring_flag",
+                  "network_grouping",
+                  "shap_reason_code"
+                ],
+                "title": "Role",
+                "type": "string"
+              },
+              "threshold_summary": {
+                "title": "Threshold Summary",
+                "type": "string"
+              },
+              "auto_locks_account": {
+                "const": false,
+                "description": "Luôn false: không luật nào tự khoá tài khoản (D-008).",
+                "title": "Auto Locks Account",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "rule_id",
+              "name_vi",
+              "category",
+              "role",
+              "threshold_summary",
+              "auto_locks_account"
+            ],
+            "title": "RuleSummary",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "all",
+              "policy",
+              "velocity",
+              "drift",
+              "network",
+              "model_reason"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "count": {
+            "minimum": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/$defs/RuleSummary"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "category",
+          "count",
+          "rules"
+        ],
+        "title": "ListRulesData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2B_knowledge_no_rag",
+      "source_mapping": {
+        "files": [
+          "backend/ekyc/policy/engine.py",
+          "backend/ekyc/models.yaml",
+          "backend/ekyc/risk/aml/rules.py",
+          "backend/ekyc/risk/aml/labels.py",
+          "backend/ekyc/risk/aml/graph_features.py",
+          "backend/ekyc/risk/aml/multiday.py",
+          "backend/ekyc/risk/drift/psi.py",
+          "backend/app/aml_network.py"
+        ]
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_aml_rule_detail",
+          "description": "Tra cứu chính xác một mã quy chuẩn AML hoặc mã lý do SHAP. Chỉ dùng dữ liệu của status ok. Khi tool trả not_found, báo không có dữ liệu về mã đó.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "minLength": 1,
+                "title": "Rule Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule_id"
+            ],
+            "title": "RuleDetailParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "name_vi": {
+            "title": "Name Vi",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "policy",
+              "velocity",
+              "drift",
+              "network",
+              "model_reason"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "alert_trigger",
+              "system_flag",
+              "feature_and_evidence",
+              "monitoring_flag",
+              "network_grouping",
+              "shap_reason_code"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "exact_logic": {
+            "title": "Exact Logic",
+            "type": "string"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "source_code_ref": {
+            "title": "Source Code Ref",
+            "type": "string"
+          },
+          "reviewer_guidance": {
+            "title": "Reviewer Guidance",
+            "type": "string"
+          },
+          "auto_locks_account": {
+            "const": false,
+            "default": false,
+            "title": "Auto Locks Account",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rule_id",
+          "name_vi",
+          "category",
+          "role",
+          "exact_logic",
+          "parameters",
+          "source_code_ref",
+          "reviewer_guidance"
+        ],
+        "title": "RuleDetailData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "additionalProperties": false,
+        "description": "The data of `get_aml_rule_detail` (`tools_contract.json:1214-1257`).",
+        "properties": {
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "name_vi": {
+            "title": "Name Vi",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "policy",
+              "velocity",
+              "drift",
+              "network",
+              "model_reason"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "alert_trigger",
+              "error_flag",
+              "feature_and_evidence",
+              "monitoring_flag",
+              "network_grouping",
+              "shap_reason_code"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "exact_logic": {
+            "title": "Exact Logic",
+            "type": "string"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "source_code_ref": {
+            "title": "Source Code Ref",
+            "type": "string"
+          },
+          "reviewer_guidance": {
+            "title": "Reviewer Guidance",
+            "type": "string"
+          },
+          "auto_locks_account": {
+            "const": false,
+            "description": "Luôn false: không luật nào tự khoá tài khoản (D-008).",
+            "title": "Auto Locks Account",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rule_id",
+          "name_vi",
+          "category",
+          "role",
+          "exact_logic",
+          "parameters",
+          "source_code_ref",
+          "reviewer_guidance",
+          "auto_locks_account"
+        ],
+        "title": "RuleDetail",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2B_knowledge_no_rag",
+      "source_mapping": {
+        "files": [
+          "docs/product/prd.md",
+          "backend/ekyc/risk/aml/labels.py",
+          "backend/ekyc/risk/aml/fx.py",
+          "frontend/src/components/Staff/DecisionForm.tsx"
+        ]
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "lookup_banking_term",
+          "description": "Tra cứu từ điển chuẩn hóa thuật ngữ nghiệp vụ ngân hàng & phòng chống rửa tiền (AML) liên quan đến thẩm định cảnh báo (không dùng RAG; trích dẫn pháp lý do Người 1 kiểm chứng link & ngày hiệu lực theo văn bản hiện hành).",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "term": {
+                "minLength": 1,
+                "title": "Term",
+                "type": "string"
+              }
+            },
+            "required": [
+              "term"
+            ],
+            "title": "LookupTermParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "term_id": {
+            "title": "Term Id",
+            "type": "string"
+          },
+          "term_vi": {
+            "title": "Term Vi",
+            "type": "string"
+          },
+          "term_en": {
+            "title": "Term En",
+            "type": "string"
+          },
+          "definition_vi": {
+            "title": "Definition Vi",
+            "type": "string"
+          },
+          "relevance_in_system": {
+            "title": "Relevance In System",
+            "type": "string"
+          },
+          "related_rule_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Related Rule Ids",
+            "type": "array"
+          },
+          "standard_reference": {
+            "title": "Standard Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term_id",
+          "term_vi",
+          "term_en",
+          "definition_vi",
+          "relevance_in_system",
+          "related_rule_ids",
+          "standard_reference"
+        ],
+        "title": "LookupTermData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "LegalRefOut": {
+            "additionalProperties": false,
+            "description": "One cited legal text, with the article the term rests on (\"\" for the whole text).",
+            "properties": {
+              "doc_number": {
+                "title": "Doc Number",
+                "type": "string"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "article": {
+                "title": "Article",
+                "type": "string"
+              },
+              "issued": {
+                "title": "Issued",
+                "type": "string"
+              },
+              "effective_from": {
+                "title": "Effective From",
+                "type": "string"
+              },
+              "url": {
+                "title": "Url",
+                "type": "string"
+              },
+              "status_note": {
+                "title": "Status Note",
+                "type": "string"
+              },
+              "article_ref": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Mã nội bộ của điều/khoản trong CSDL luật (get_legal_article); null khi trích cả văn bản, một nhóm điều, hoặc điều đó chưa có trong CSDL.",
+                "title": "Article Ref"
+              }
+            },
+            "required": [
+              "doc_number",
+              "title",
+              "article",
+              "issued",
+              "effective_from",
+              "url",
+              "status_note"
+            ],
+            "title": "LegalRefOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The data of `lookup_banking_term`: the contract's seven fields\n(`tools_contract.json:1291-1328`) and `legal_refs`, which the schema lets a tool add.",
+        "properties": {
+          "term_id": {
+            "title": "Term Id",
+            "type": "string"
+          },
+          "term_vi": {
+            "title": "Term Vi",
+            "type": "string"
+          },
+          "term_en": {
+            "title": "Term En",
+            "type": "string"
+          },
+          "definition_vi": {
+            "title": "Definition Vi",
+            "type": "string"
+          },
+          "relevance_in_system": {
+            "title": "Relevance In System",
+            "type": "string"
+          },
+          "related_rule_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Related Rule Ids",
+            "type": "array"
+          },
+          "standard_reference": {
+            "title": "Standard Reference",
+            "type": "string"
+          },
+          "legal_refs": {
+            "items": {
+              "$ref": "#/$defs/LegalRefOut"
+            },
+            "title": "Legal Refs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "term_id",
+          "term_vi",
+          "term_en",
+          "definition_vi",
+          "relevance_in_system",
+          "related_rule_ids",
+          "standard_reference",
+          "legal_refs"
+        ],
+        "title": "GlossaryEntry",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2C_legal_texts",
+      "source_mapping": {
+        "files": [
+          "backend/app/chatbot/tools_legal.py",
+          "backend/scripts/legal/ingest_legal_texts.py",
+          "data/manifests/legal-corpus-v1.json"
+        ]
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "get_legal_article",
+          "description": "Lấy nguyên văn một Điều, khoản hoặc điểm của văn bản pháp luật về phòng, chống rửa tiền trong CSDL luật, theo mã nội bộ (ví dụ LPCRT_2022/D28, LPCRT_2022/D28/K2), kèm số hiệu văn bản, link bản gốc chính thức và ngày hiệu lực. Mã sai: not_found kèm suggested_refs.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "ref": {
+                "description": "Mã nội bộ, ví dụ LPCRT_2022/D28 (Điều 28) hoặc LPCRT_2022/D28/K2.",
+                "maxLength": 64,
+                "minLength": 1,
+                "title": "Ref",
+                "type": "string"
+              }
+            },
+            "required": [
+              "ref"
+            ],
+            "title": "LegalArticleParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "additionalProperties": false,
+        "description": "One article, clause or point, word for word, with its document and validity.",
+        "properties": {
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "doc_number": {
+            "title": "Doc Number",
+            "type": "string"
+          },
+          "document_title": {
+            "title": "Document Title",
+            "type": "string"
+          },
+          "article": {
+            "title": "Article",
+            "type": "string"
+          },
+          "clause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clause"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point"
+          },
+          "heading": {
+            "description": "Tên của Điều.",
+            "title": "Heading",
+            "type": "string"
+          },
+          "text": {
+            "description": "Nguyên văn, không tóm tắt.",
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "description": "Bản gốc chính thức của văn bản.",
+            "title": "Url",
+            "type": "string"
+          },
+          "version_label": {
+            "title": "Version Label",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "parts": {
+            "description": "ref của các khoản/điểm ngay bên dưới.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ref",
+          "doc_id",
+          "doc_number",
+          "document_title",
+          "article",
+          "clause",
+          "point",
+          "heading",
+          "text",
+          "url",
+          "version_label",
+          "effective_from",
+          "effective_to",
+          "parts"
+        ],
+        "title": "LegalArticleData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "additionalProperties": false,
+        "description": "One article, clause or point, word for word, with its document and validity.",
+        "properties": {
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "doc_number": {
+            "title": "Doc Number",
+            "type": "string"
+          },
+          "document_title": {
+            "title": "Document Title",
+            "type": "string"
+          },
+          "article": {
+            "title": "Article",
+            "type": "string"
+          },
+          "clause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clause"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point"
+          },
+          "heading": {
+            "description": "Tên của Điều.",
+            "title": "Heading",
+            "type": "string"
+          },
+          "text": {
+            "description": "Nguyên văn, không tóm tắt.",
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "description": "Bản gốc chính thức của văn bản.",
+            "title": "Url",
+            "type": "string"
+          },
+          "version_label": {
+            "title": "Version Label",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "parts": {
+            "description": "ref của các khoản/điểm ngay bên dưới.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ref",
+          "doc_id",
+          "doc_number",
+          "document_title",
+          "article",
+          "clause",
+          "point",
+          "heading",
+          "text",
+          "url",
+          "version_label",
+          "effective_from",
+          "effective_to",
+          "parts"
+        ],
+        "title": "LegalArticleData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2C_legal_texts",
+      "source_mapping": {
+        "files": [
+          "backend/app/chatbot/tools_legal.py",
+          "backend/scripts/legal/ingest_legal_texts.py",
+          "data/manifests/legal-corpus-v1.json"
+        ]
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "search_legal_articles",
+          "description": "Tìm điều khoản pháp luật theo cụm từ (không phân biệt hoa thường, dấu): qua thuật ngữ trong từ điển nghiệp vụ, cả cụm từ trong nguyên văn, rồi mọi từ. Trả nguyên văn và mã nội bộ; có thể lọc theo doc_id và giới hạn số kết quả.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "query": {
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Query",
+                "type": "string"
+              },
+              "doc_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Chỉ tìm trong văn bản này.",
+                "title": "Doc Id"
+              },
+              "limit": {
+                "default": 5,
+                "maximum": 20,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "title": "SearchLegalParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "LegalHit": {
+            "additionalProperties": false,
+            "properties": {
+              "ref": {
+                "title": "Ref",
+                "type": "string"
+              },
+              "doc_id": {
+                "title": "Doc Id",
+                "type": "string"
+              },
+              "doc_number": {
+                "title": "Doc Number",
+                "type": "string"
+              },
+              "heading": {
+                "title": "Heading",
+                "type": "string"
+              },
+              "text": {
+                "description": "Nguyên văn của điều/khoản/điểm khớp.",
+                "title": "Text",
+                "type": "string"
+              },
+              "effective_from": {
+                "format": "date",
+                "title": "Effective From",
+                "type": "string"
+              },
+              "matched_by": {
+                "description": "glossary: thuật ngữ trong từ điển trích điều này; phrase: cả cụm từ có trong nguyên văn; all_words: mọi từ có trong nguyên văn (không dấu).",
+                "enum": [
+                  "glossary",
+                  "phrase",
+                  "all_words"
+                ],
+                "title": "Matched By",
+                "type": "string"
+              },
+              "glossary_term_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Glossary Term Id"
+              }
+            },
+            "required": [
+              "ref",
+              "doc_id",
+              "doc_number",
+              "heading",
+              "text",
+              "effective_from",
+              "matched_by",
+              "glossary_term_id"
+            ],
+            "title": "LegalHit",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "doc_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Id"
+          },
+          "total_matches": {
+            "description": "Trước khi cắt theo limit.",
+            "minimum": 0,
+            "title": "Total Matches",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/LegalHit"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "doc_id",
+          "total_matches",
+          "results"
+        ],
+        "title": "SearchLegalData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "LegalHit": {
+            "additionalProperties": false,
+            "properties": {
+              "ref": {
+                "title": "Ref",
+                "type": "string"
+              },
+              "doc_id": {
+                "title": "Doc Id",
+                "type": "string"
+              },
+              "doc_number": {
+                "title": "Doc Number",
+                "type": "string"
+              },
+              "heading": {
+                "title": "Heading",
+                "type": "string"
+              },
+              "text": {
+                "description": "Nguyên văn của điều/khoản/điểm khớp.",
+                "title": "Text",
+                "type": "string"
+              },
+              "effective_from": {
+                "format": "date",
+                "title": "Effective From",
+                "type": "string"
+              },
+              "matched_by": {
+                "description": "glossary: thuật ngữ trong từ điển trích điều này; phrase: cả cụm từ có trong nguyên văn; all_words: mọi từ có trong nguyên văn (không dấu).",
+                "enum": [
+                  "glossary",
+                  "phrase",
+                  "all_words"
+                ],
+                "title": "Matched By",
+                "type": "string"
+              },
+              "glossary_term_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Glossary Term Id"
+              }
+            },
+            "required": [
+              "ref",
+              "doc_id",
+              "doc_number",
+              "heading",
+              "text",
+              "effective_from",
+              "matched_by",
+              "glossary_term_id"
+            ],
+            "title": "LegalHit",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "doc_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Id"
+          },
+          "total_matches": {
+            "description": "Trước khi cắt theo limit.",
+            "minimum": 0,
+            "title": "Total Matches",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/$defs/LegalHit"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "doc_id",
+          "total_matches",
+          "results"
+        ],
+        "title": "SearchLegalData",
+        "type": "object"
+      }
+    },
+    {
+      "module": "2C_legal_texts",
+      "source_mapping": {
+        "files": [
+          "backend/app/chatbot/tools_legal.py",
+          "backend/scripts/legal/ingest_legal_texts.py",
+          "data/manifests/legal-corpus-v1.json"
+        ]
+      },
+      "read_only": true,
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "list_legal_documents",
+          "description": "Liệt kê các văn bản pháp luật có trong CSDL luật (số hiệu, cơ quan ban hành, ngày ban hành, hiệu lực, link bản gốc) và các Điều đã nạp của mỗi văn bản.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {},
+            "title": "ListLegalParams",
+            "type": "object"
+          }
+        }
+      },
+      "data_schema": {
+        "$defs": {
+          "LegalDocumentOut": {
+            "additionalProperties": false,
+            "properties": {
+              "doc_id": {
+                "title": "Doc Id",
+                "type": "string"
+              },
+              "doc_number": {
+                "title": "Doc Number",
+                "type": "string"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "issuer": {
+                "title": "Issuer",
+                "type": "string"
+              },
+              "issued": {
+                "format": "date",
+                "title": "Issued",
+                "type": "string"
+              },
+              "effective_from": {
+                "format": "date",
+                "title": "Effective From",
+                "type": "string"
+              },
+              "status_note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status Note"
+              },
+              "amended_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Amended By"
+              },
+              "replaced": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Replaced"
+              },
+              "url": {
+                "title": "Url",
+                "type": "string"
+              },
+              "article_refs": {
+                "description": "Các Điều của văn bản có trong CSDL.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Article Refs",
+                "type": "array"
+              }
+            },
+            "required": [
+              "doc_id",
+              "doc_number",
+              "title",
+              "issuer",
+              "issued",
+              "effective_from",
+              "status_note",
+              "amended_by",
+              "replaced",
+              "url",
+              "article_refs"
+            ],
+            "title": "LegalDocumentOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "minimum": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/$defs/LegalDocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "documents"
+        ],
+        "title": "ListLegalData",
+        "type": "object"
+      },
+      "output_data_schema": {
+        "$defs": {
+          "LegalDocumentOut": {
+            "additionalProperties": false,
+            "properties": {
+              "doc_id": {
+                "title": "Doc Id",
+                "type": "string"
+              },
+              "doc_number": {
+                "title": "Doc Number",
+                "type": "string"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "issuer": {
+                "title": "Issuer",
+                "type": "string"
+              },
+              "issued": {
+                "format": "date",
+                "title": "Issued",
+                "type": "string"
+              },
+              "effective_from": {
+                "format": "date",
+                "title": "Effective From",
+                "type": "string"
+              },
+              "status_note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status Note"
+              },
+              "amended_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Amended By"
+              },
+              "replaced": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Replaced"
+              },
+              "url": {
+                "title": "Url",
+                "type": "string"
+              },
+              "article_refs": {
+                "description": "Các Điều của văn bản có trong CSDL.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Article Refs",
+                "type": "array"
+              }
+            },
+            "required": [
+              "doc_id",
+              "doc_number",
+              "title",
+              "issuer",
+              "issued",
+              "effective_from",
+              "status_note",
+              "amended_by",
+              "replaced",
+              "url",
+              "article_refs"
+            ],
+            "title": "LegalDocumentOut",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "minimum": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/$defs/LegalDocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "documents"
+        ],
+        "title": "ListLegalData",
+        "type": "object"
+      }
+    },
+    {
+      "group": "2D_web_banking_search",
+      "owner": "Lead / M2 / M3",
+      "llm_tool_definition": {
+        "type": "function",
+        "function": {
+          "name": "search_banking_web",
+          "description": "Tra cứu thông tin nghiệp vụ ngân hàng và tài chính công khai trên Internet khi kho dữ liệu nội bộ chưa có.",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "query": {
+                "maxLength": 200,
+                "minLength": 2,
+                "title": "Query",
+                "type": "string"
+              },
+              "limit": {
+                "default": 3,
+                "maximum": 5,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "title": "WebSearchParams",
+            "type": "object"
+          }
+        }
+      },
+      "response_data_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "total_results": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "snippet": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "source_domain": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "snippet",
+                "url",
+                "source_domain"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "total_results",
+          "results"
+        ],
+        "title": "WebSearchData",
+        "type": "object"
+      }
+    }
+  ]
+}

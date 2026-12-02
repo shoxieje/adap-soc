@@ -4,10 +4,13 @@ from pathlib import Path
 
 import sentry_sdk
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 from fastapi.routing import APIRoute
 from starlette.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
+from app.api.routes import chat
+from app.chatbot.rules_page import render_aml_rules_html
 from app.core.config import settings
 from app.live_review import live_hub
 
@@ -46,4 +49,18 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
+if settings.API_V1_STR != "/api":
+    app.include_router(chat.router, prefix="/api", include_in_schema=False)
+
+
+@app.get(
+    "/aml-rules",
+    response_class=HTMLResponse,
+    include_in_schema=False,
+    tags=["copilot"],
+)
+def aml_rules_reference_page() -> HTMLResponse:
+    return HTMLResponse(content=render_aml_rules_html())
+
+
 app.frontend("/", directory=FRONTEND_DIR)

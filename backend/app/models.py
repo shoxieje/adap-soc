@@ -17,6 +17,7 @@ from sqlalchemy import (
     LargeBinary,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -717,6 +718,129 @@ class BankIngestRun(SQLModel, table=True):
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
     )
     finished_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+
+class ChatConversation(SQLModel, table=True):
+    """Safe context from the last successful copilot turns of a reviewer session."""
+
+    __tablename__ = "chat_conversation"
+
+    owner_id: uuid.UUID = Field(
+        primary_key=True, foreign_key="user.id", ondelete="CASCADE"
+    )
+    session_id: str = Field(primary_key=True, max_length=64)
+    context: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSONB, nullable=False)
+    )
+
+
+# ---- Legal texts the copilot cites (`app.chatbot.legal_corpus`) -------------------------
+
+
+class LegalDocument(SQLModel, table=True):
+    """One official legal text, as `scripts/legal/ingest_legal_texts.py` read it from its
+    official URL (`data/manifests/legal-corpus-v1.json`, seeded by `init_db`)."""
+
+    __tablename__ = "legal_document"
+
+    doc_id: str = Field(primary_key=True, max_length=32)  # e.g. LPCRT_2022
+    doc_number: str = Field(max_length=64)  # e.g. 14/2022/QH15
+    title: str = Field(max_length=512)
+    issuer: str = Field(max_length=128)
+    issued: date
+    effective_from: date
+    status_note: str | None = Field(default=None, max_length=1024)
+    amended_by: str | None = Field(default=None, max_length=256)
+    replaced: str | None = Field(default=None, max_length=256)
+    url: str = Field(max_length=1024)
+    source_sha256: str = Field(max_length=64)
+    retrieved_at: datetime = Field(sa_type=DateTime(timezone=True))
+
+
+class LegalArticle(SQLModel, table=True):
+    """One article (Điều), clause (khoản) or point (điểm) of a legal text, word for word.
+    `ref` is ours: `<doc_id>/D<article>[/K<clause>[/P<point>]]`, `đ` written `dd`."""
+
+    __tablename__ = "legal_article"
+
+    ref: str = Field(primary_key=True, max_length=64)
+    doc_id: str = Field(
+        foreign_key="legal_document.doc_id",
+        ondelete="CASCADE",
+        index=True,
+        max_length=32,
+    )
+    article: str = Field(max_length=8)
+    clause: str | None = Field(default=None, max_length=8)
+    point: str | None = Field(default=None, max_length=4)
+    heading: str = Field(max_length=512)
+    text: str = Field(sa_column=Column(Text, nullable=False))
+    version_label: str = Field(max_length=128)
+    effective_from: date
+    effective_to: date | None = None
+
+
+# ---- The chatbot's audit (`app.chatbot.audit`) -------------------------------------------
+
+
+class ChatbotAuditLog(SQLModel, table=True):
+    """One answered copilot turn and the reviewer's feedback on it, as
+    `chatbot/chat_api_contract.json` `audit_log_schema` fixes it, plus `trace_id` and
+    `pii_redacted` (a text that held personal data is stored as a fixed marker instead)."""
+
+    __tablename__ = "chatbot_audit_logs"
+    __table_args__ = (
+        CheckConstraint("role = 'reviewer'", name="ck_chatbot_audit_logs_role"),
+        CheckConstraint(
+            "response_status IN ('ok', 'empty', 'refused', 'error')",
+            name="ck_chatbot_audit_logs_response_status",
+        ),
+        CheckConstraint(
+            "feedback_rating IN ('up', 'down')",
+            name="ck_chatbot_audit_logs_feedback_rating",
+        ),
+    )
+
+    message_id: str = Field(primary_key=True, max_length=64)
+    session_id: str = Field(max_length=64, index=True)
+    reviewer_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL", index=True
+    )
+    role: str = Field(
+        default="reviewer",
+        max_length=16,
+        sa_column_kwargs={"server_default": text("'reviewer'")},
+    )
+    query: str = Field(sa_column=Column(Text, nullable=False))
+    guardrail_allowed: bool
+    guardrail_category: str = Field(max_length=64, index=True)
+    response_status: str = Field(max_length=16)
+    tools_called: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    output_guardrail_passed: bool = Field(
+        default=True, sa_column_kwargs={"server_default": text("true")}
+    )
+    output_guardrail_issues: list[Any] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    answer_markdown: str = Field(sa_column=Column(Text, nullable=False))
+    latency_ms: int
+    trace_id: str | None = Field(default=None, max_length=32)
+    pii_redacted: bool = Field(
+        default=False, sa_column_kwargs={"server_default": text("false")}
+    )
+    feedback_rating: str | None = Field(default=None, max_length=8)
+    feedback_comment: str | None = Field(default=None, sa_column=Column(Text))
+    feedback_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"server_default": text("now()")},
+        index=True,
+    )
 
 
 # ---- Traced runs and spans (Langfuse-style local traces) ---------------------------------

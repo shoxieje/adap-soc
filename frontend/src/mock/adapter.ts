@@ -22,6 +22,7 @@ import type {
   TraceQuery,
   Transaction,
 } from "@/api/types"
+import { mockChatAnswer, mockChatFeedback } from "./copilot"
 import { specimen } from "./specimen"
 import {
   buildOverview,
@@ -988,6 +989,46 @@ const routes: [string, string, Handler][] = [
       recall: 0.542,
       false_alarm_rate: 0.001,
     }),
+  ],
+  [
+    "POST",
+    "/api/v1/chat",
+    async (r) => {
+      needStaff(r)
+      const body = r.body as { session_id?: string; query?: string } | null
+      const sessionId = body?.session_id?.trim()
+      const query = body?.query?.trim()
+      if (!sessionId || !query) {
+        return fail(422, "session_id and query are required")
+      }
+      await new Promise((resolve) => setTimeout(resolve, 650))
+      return mockChatAnswer({
+        session_id: sessionId,
+        query,
+      })
+    },
+  ],
+  [
+    "POST",
+    "/api/v1/feedback",
+    (r) => {
+      needStaff(r)
+      const body = r.body as {
+        message_id?: string
+        rating?: "up" | "down"
+        comment?: string | null
+      } | null
+      const messageId = body?.message_id?.trim()
+      const rating = body?.rating
+      if (!messageId || (rating !== "up" && rating !== "down")) {
+        return fail(422, "message_id and rating ('up' | 'down') are required")
+      }
+      return mockChatFeedback({
+        message_id: messageId,
+        rating,
+        comment: body?.comment ?? null,
+      })
+    },
   ],
 ]
 
