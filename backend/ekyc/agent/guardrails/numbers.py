@@ -5,15 +5,15 @@
 - `numbers_come_from_tools`: strict spelling provenance used by the alert investigator (S-3).
 - `ungrounded_numbers`: prose provenance against JSON-able tool results for the reviewer copilot.
   Accepts Vietnamese and English grouping (`1.234.567` / `1,234,567`), decimal `,` or `.`, `%`
-  and ratio forms, tool-style rounding, and ignores non-fact numbers (dates, rule/decision codes,
-  legal article/clause references, and list ordinals).
+  and ratio forms, and tool-style rounding. Checks calendar dates separately from counts.
 """
 
 import math
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
 from json import loads
 from typing import Protocol
@@ -91,18 +91,78 @@ _CLOCK_TIME = (
     r"(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?"
     r"(?:[Zz]|[+-]\d{2}:?\d{2})?"
 )
-_DATE_TIME_PATTERNS = (
-    re.compile(
-        rf"\b\d{{4}}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[Tt ]{_CLOCK_TIME})?\b"
-    ),
-    re.compile(rf"\b{_CLOCK_TIME}\b"),
-    # Vietnamese slash dates: 30/11/2026, 08/09/2022
-    re.compile(r"\b(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])/(?:19|20)\d{2}\b"),
+_TIME_TOKEN = re.compile(rf"\b{_CLOCK_TIME}\b")
+_ENGLISH_MONTHS: Sequence[str] = (
+    "january february march april may june july august september october november december"
+).split()
+_DATE_TOKEN = re.compile(
+    rf"\b(?P<iso>\d{{4}}-\d{{2}}-\d{{2}})(?:[Tt ]{_CLOCK_TIME})?\b|"
+    r"\b(?P<slash>\d{1,2}/\d{1,2}/\d{4})\b|"
+    r"\b(?:ngày|ngay)\s+(\d{1,2})\s+(?:tháng|thang)\s+(\d{1,2})\s+(?:năm|nam)\s+(\d{4})\b|"
+    rf"\b({'|'.join(_ENGLISH_MONTHS)})\s+(\d{{1,2}}),\s*(\d{{4}})\b",
+    flags=re.IGNORECASE,
 )
+
+
+def date_mentions(text: str) -> Iterator[tuple[re.Match[str], date | None]]:
+    """Yield date spans and calendar days. Invalid dates yield None."""
+    for match in _DATE_TOKEN.finditer(unicodedata.normalize("NFC", text)):
+        iso, slash, vi_day, vi_month, vi_year, en_month, en_day, en_year = (
+            match.groups()
+        )
+        try:
+            if iso:
+                day = date.fromisoformat(iso)
+            elif slash:
+                d, m, y = map(int, slash.split("/"))
+                day = date(y, m, d)
+            elif vi_day:
+                day = date(int(vi_year), int(vi_month), int(vi_day))
+            else:
+                month = _ENGLISH_MONTHS.index(en_month.casefold()) + 1
+                day = date(int(en_year), month, int(en_day))
+        except ValueError:
+            yield match, None
+        else:
+            yield match, day
+
+
+_RANGE_FIELDS = (
+    ("start_date", "end_date"),
+    ("start", "end"),
+    ("first_date", "last_date"),
+)
+
+
+def _date_field(value: object) -> date | None:
+    if isinstance(value, str):
+        for match, day in date_mentions(value):
+            if match[0] == value:
+                return day
+    return None
+
+
+def _collect_tool_dates(
+    value: object, days: set[date], ranges: list[tuple[date, date]]
+) -> None:
+    if isinstance(value, Mapping):
+        for start_field, end_field in _RANGE_FIELDS:
+            start = _date_field(value.get(start_field))
+            end = _date_field(value.get(end_field))
+            if start is not None and end is not None and start <= end:
+                ranges.append((start, end))
+        for item in value.values():
+            _collect_tool_dates(item, days, ranges)
+    elif isinstance(value, list):
+        for item in value:
+            _collect_tool_dates(item, days, ranges)
+    elif isinstance(value, str):
+        days.update(day for _, day in date_mentions(value) if day is not None)
+
 
 # Non-fact spans stripped before scanning prose for factual numbers.
 _NON_FACT_PATTERNS: tuple[re.Pattern[str], ...] = (
-    *_DATE_TIME_PATTERNS,
+    _TIME_TOKEN,
     # Vietnamese legal document numbers: 14/2022/QH15, 27/2025/TT-NHNN, 11/2023/QĐ-TTg
     re.compile(r"\b\d{1,4}/\d{4}/[A-Za-zĐđ0-9-]+\b"),
     # Hyphenated rule/decision/model codes: D-008, D-049, AML-1, aml-1/r02, S-13
@@ -225,8 +285,7 @@ def _collect_tool_evidence(
             return
         for masked in _MASKED_ID_RE.findall(value):
             masked_ids.add(masked)
-        for pattern in _DATE_TIME_PATTERNS:
-            value = pattern.sub(" ", value)
+        value = _TIME_TOKEN.sub(" ", _DATE_TOKEN.sub(" ", value))
         for token in _EMBEDDED_TOOL_NUMBER.findall(value):
             pct = token.endswith("%")
             raw = token[:-1] if pct else token
@@ -351,28 +410,37 @@ def _is_grounded(
     return False
 
 
-def ungrounded_numbers(text: str, tool_results: Sequence[object]) -> list[str]:
-    """Return numeric tokens in `text` not grounded in `tool_results`, deduplicated in order.
+def ungrounded_numbers(
+    text: str, tool_results: Sequence[object], *, user_text: str = ""
+) -> list[str]:
+    """Return ungrounded numeric and date tokens, deduplicated in order.
 
-    Accepts Vietnamese and English grouping (`1.234.567` / `1,234,567`), `,` or `.` decimals,
-    `%` and ratio forms, and tool-style rounding. Ignores non-fact numbers: dates (`YYYY-MM-DD`,
-    `DD/MM/YYYY`), times, rule/decision codes (`T1`, `D-008`, `fx_v1`), legal references (`Điều 9`,
-    `khoản 2`, `14/2022/QH15`, `Article 25`), and list ordinals (`1.`, `thứ 2`, `1st`).
+    Numbers use tool data. Dates use returned days, inclusive tool ranges, and dates
+    mentioned in this user turn. Times, rule codes, legal references and ordinals are ignored.
     """
     grounded: list[_GroundedNumber] = []
     masked_ids: set[str] = set()
+    days = {day for _, day in date_mentions(user_text) if day is not None}
+    ranges: list[tuple[date, date]] = []
     for item in tool_results:
         payload = loads(to_json(item))
         _collect_tool_evidence(payload, "", grounded, masked_ids)
+        _collect_tool_dates(payload, days, ranges)
 
     cleaned = unicodedata.normalize("NFC", text).replace("\u00a0", " ")
+    ungrounded: list[tuple[int, str]] = []
+    for match, day in date_mentions(cleaned):
+        if day is None or (
+            day not in days and not any(start <= day <= end for start, end in ranges)
+        ):
+            ungrounded.append((match.start(), match[0]))
+    # Keep positions so date and number failures are reported in reading order.
+    cleaned = _DATE_TOKEN.sub(lambda match: " " * len(match[0]), cleaned)
     for masked in sorted(masked_ids, key=len, reverse=True):
-        cleaned = cleaned.replace(masked, " ")
+        cleaned = cleaned.replace(masked, " " * len(masked))
     for pattern in _NON_FACT_PATTERNS:
-        cleaned = pattern.sub(" ", cleaned)
+        cleaned = pattern.sub(lambda match: " " * len(match[0]), cleaned)
 
-    ungrounded: list[str] = []
-    seen: set[str] = set()
     for match in _PROSE_TOKEN.finditer(cleaned):
         sign = match.group("sign") or ""
         body = match.group("body")
@@ -387,8 +455,5 @@ def ungrounded_numbers(text: str, tool_results: Sequence[object]) -> list[str]:
             scale=scale,
             grounded=grounded,
         ):
-            token = match.group(0).strip()
-            if token not in seen:
-                seen.add(token)
-                ungrounded.append(token)
-    return ungrounded
+            ungrounded.append((match.start(), match[0].strip()))
+    return list(dict.fromkeys(token for _, token in sorted(ungrounded)))

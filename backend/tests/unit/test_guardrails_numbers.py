@@ -1,6 +1,7 @@
 """Table-driven tests for shared number matching and prose number provenance (VI and EN)."""
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -81,6 +82,7 @@ _RICH_TOOL_RESULTS: list[dict[str, Any]] = [
             "data": {
                 "total_transactions_monitored": 1234567,
                 "total_alerts": 164,
+                "business_date": "2026-11-30",
                 "unique_flagged_accounts": 1234,
                 "alert_rate_pct": 0.1734,
                 "flagged_volume_usd_estimate_fx_v1": "14820450.01",
@@ -163,7 +165,7 @@ _RICH_TOOL_RESULTS: list[dict[str, Any]] = [
         "Decreased by 12 alerts (−1.5% volume change).",
         # Masked cluster ID grounded verbatim from tool
         "Cụm •••••••••441 có 2 cảnh báo mở.",
-        # Non-fact ignores: ISO & VN dates, rule codes, legal refs, list ordinals
+        # Grounded dates alongside rule codes, legal refs, and list ordinals
         (
             "1. Ngày 2026-11-30 (30/11/2026), quy chuẩn T1 và quyết định D-008, D-049.\n"
             "2. Theo Điều 9 khoản 2 Luật số 14/2022/QH15 và Thông tư 27/2025/TT-NHNN (LPCRT_2022/D9/K2).\n"
@@ -247,13 +249,85 @@ def test_times_and_dotted_legal_references_are_not_counts() -> None:
         "Xem Điều 3.1, khoản 2.3 và Mục 1.2 lúc 14:30:52 hoặc 17:35. "
         "At 2026-11-16T14:30:52.123+07:00, see Section 2.3.1. Có 16 giao dịch."
     )
-    assert ungrounded_numbers(text, []) == ["16"]
+    assert ungrounded_numbers(text, [{"date": "2026-11-16"}]) == ["16"]
 
 
-def test_ungrounded_numbers_with_empty_tools_still_ignores_non_facts() -> None:
+def test_empty_tools_reject_dates_and_counts_but_ignore_non_facts() -> None:
     text = (
         "1. Ngày 2026-11-30 theo Điều 9 khoản 2 Luật 14/2022/QH15.\n"
         "2. Quy chuẩn T1, quyết định D-008, bảng fx_v1."
     )
-    assert ungrounded_numbers(text, []) == []
-    assert ungrounded_numbers("Có 42 cảnh báo ngày 2026-11-30.", []) == ["42"]
+    assert ungrounded_numbers(text, []) == ["2026-11-30"]
+    assert ungrounded_numbers("Có 42 cảnh báo ngày 2026-11-30.", []) == [
+        "42",
+        "2026-11-30",
+    ]
+
+
+@pytest.mark.parametrize(
+    "day",
+    [
+        "2023-04-17",
+        "17/04/2023",
+        "17/4/2023",
+        "ngày 17 tháng 4 năm 2023",
+        "April 17, 2023",
+    ],
+)
+def test_date_formats_require_the_same_calendar_day(day: str) -> None:
+    answer = f"Có 50 cảnh báo vào {day}."
+    assert ungrounded_numbers(
+        answer, [{"business_date": date(2023, 4, 16), "total_alerts": 50}]
+    ) == [day]
+    assert (
+        ungrounded_numbers(
+            answer, [{"business_date": date(2023, 4, 17), "total_alerts": 50}]
+        )
+        == []
+    )
+
+
+def test_returned_range_includes_its_interior_and_empty_tool_metadata() -> None:
+    result = {
+        "status": "empty",
+        "data": {},
+        "meta": {
+            "available_date_range": {
+                "start_date": "2024-02-28",
+                "end_date": "2024-03-01",
+            },
+        },
+    }
+    assert ungrounded_numbers(
+        "Từ 28/2/2024 qua 29/2/2024 đến 1/3/2024, rồi 2/3/2024.", [result]
+    ) == ["2/3/2024"]
+
+
+def test_series_and_legal_dates_are_grounded_without_inferring_a_range() -> None:
+    tools = [
+        {"series": [{"date": "2024-02-27"}, {"date": "2024-02-29"}]},
+        {"effective_date": "2024-03-01"},
+        {"text": "Có hiệu lực từ ngày 15 tháng 3 năm 2024."},
+    ]
+    assert ungrounded_numbers(
+        "2024-02-27, 2024-02-28, 2024-02-29, 2024-03-01, 2024-03-15.", tools
+    ) == ["2024-02-28"]
+    assert ungrounded_numbers("Có 15, 27 và 2024 cảnh báo.", tools) == [
+        "15",
+        "27",
+        "2024",
+    ]
+
+
+def test_user_turn_can_ground_a_date_and_cannot_ground_a_count() -> None:
+    assert ungrounded_numbers(
+        "Không có dữ liệu cho 2024-02-29. Có 29 cảnh báo.",
+        [],
+        user_text="29/2/2024 có 29 cảnh báo à?",
+    ) == ["29"]
+
+
+def test_invalid_calendar_date_cannot_be_grounded_by_user_text() -> None:
+    assert ungrounded_numbers("Ngày 2023-02-29.", [], user_text="2023-02-29") == [
+        "2023-02-29"
+    ]

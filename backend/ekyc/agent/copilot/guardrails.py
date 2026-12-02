@@ -168,7 +168,7 @@ class OutputCheck:
 
 _ISSUE_DETAILS: Final[dict[str, str]] = {
     "EMPTY_ANSWER": "Bản nháp rỗng.",
-    "UNGROUNDED_NUMBER": "Bản nháp chứa con số không có trong kết quả công cụ của lượt này.",
+    "UNGROUNDED_NUMBER": "Bản nháp chứa con số hoặc ngày tháng chưa có căn cứ trong lượt này.",
     "PII_OR_GROUND_TRUTH_LEAK": "Bản nháp chứa thông tin định danh cá nhân hoặc trường nhạy cảm.",
     "VERDICT_OR_AUTO_LOCK_OVERREACH": "Bản nháp đưa ra kết luận phạm tội hoặc tuyên bố tự khóa tài khoản.",
     "ACTION_CLAIM_OVERREACH": "Bản nháp nhận thực thi hoặc khuyến nghị thao tác của thẩm định viên.",
@@ -179,6 +179,8 @@ _ISSUE_DETAILS: Final[dict[str, str]] = {
 def check_output(
     text: str,
     tool_outputs: Sequence[Mapping[str, Any]],
+    *,
+    user_text: str = "",
 ) -> OutputCheck:
     """Validate answer prose against this turn's tool outputs and safety rules."""
     if not text or not text.strip():
@@ -194,7 +196,7 @@ def check_output(
         )
 
     codes: set[str] = set()
-    bad_nums = tuple(ungrounded_numbers(text, tool_outputs))
+    bad_nums = tuple(ungrounded_numbers(text, tool_outputs, user_text=user_text))
     if bad_nums:
         codes.add("UNGROUNDED_NUMBER")
     if find_pii(text):
@@ -225,7 +227,8 @@ def retry_feedback(check: OutputCheck) -> str:
         "Câu trả lời trước không vượt qua kiểm tra đầu ra: "
         + "; ".join(parts)
         + ". Hãy viết lại câu trả lời ngắn gọn, chỉ dùng đúng các con số và sự kiện có trong "
-        "kết quả công cụ của lượt này (không tự đếm ngày/mục, không ước lượng, không đổi đơn vị), "
+        "kết quả công cụ của lượt này (không tự đếm ngày/mục, không ước lượng, không đổi đơn vị). "
+        "Chỉ nêu ngày có trong kết quả công cụ hoặc câu hỏi của lượt này, "
         "không nêu thông tin định danh cá nhân, không nhận thực thi hay khuyến nghị thao tác "
         "thẩm định, và không kết luận phạm tội."
     )

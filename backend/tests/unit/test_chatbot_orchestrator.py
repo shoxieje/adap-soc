@@ -419,6 +419,54 @@ def test_output_guardrail_retries_once_then_accepts_or_falls_back() -> None:
     assert len(audit_fb.output_guardrail_issues) >= 2
 
 
+def test_output_guardrail_retries_an_invented_date() -> None:
+    llm = ScriptedLLM(
+        [
+            Step(
+                tool_calls=(
+                    ToolRequest(
+                        id="summary",
+                        name="get_aml_summary",
+                        arguments={
+                            "start_date": "2022-09-08",
+                            "end_date": "2022-09-08",
+                            "calendar_mode": "file",
+                        },
+                    ),
+                ),
+                text="",
+            ),
+            Step(text="Ngày 11/9/2022 có 164 cảnh báo.", tool_calls=()),
+            Step(text="Ngày 8/9/2022 có 164 cảnh báo.", tool_calls=()),
+        ]
+    )
+    reply, _, audit = converse(
+        ChatRequest(session_id="dates", query="Ngày 2022-09-08 có bao nhiêu cảnh báo?"),
+        llm=llm,
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=copilot_catalog(),
+    )
+    assert reply.answer_markdown == "Ngày 8/9/2022 có 164 cảnh báo."
+    assert [i["code"] for i in audit.output_guardrail_issues] == ["UNGROUNDED_NUMBER"]
+
+
+def test_output_guardrail_allows_echoing_the_current_user_date() -> None:
+    llm = ScriptedLLM(
+        [Step(text="Xin hãy chọn một ngày khác 2022-08-04.", tool_calls=())]
+    )
+    reply, _, audit = converse(
+        ChatRequest(session_id="dates", query="04/08/2022?"),
+        llm=llm,
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        catalog=copilot_catalog(),
+    )
+    assert reply.answer_markdown == "Xin hãy chọn một ngày khác 2022-08-04."
+    assert not audit.output_guardrail_issues
+
+
 def test_hard_block_skips_llm_and_tools_completely() -> None:
     llm = ScriptedLLM([])  # any call would fail AssertionError
     reply, _, audit = converse(

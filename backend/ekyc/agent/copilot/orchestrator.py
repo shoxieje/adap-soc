@@ -369,7 +369,7 @@ def converse(
                 continue
 
             draft = step.text.strip()
-            checked = check_output(draft, tool_outputs)
+            checked = check_output(draft, tool_outputs, user_text=request.query)
             if checked.passed:
                 final_answer = draft
                 if stop_reason != "step_cap":
@@ -407,11 +407,13 @@ def converse(
 
         output_passed = True
         if used_fallback or decline_reason is not None:
-            checked = check_output(final_answer, tool_outputs)
+            checked = check_output(final_answer, tool_outputs, user_text=request.query)
             if not checked.passed:
                 audit_issues.extend(checked.issues)
                 final_answer = "Hiện chưa thể trình bày câu trả lời cho yêu cầu này."
-                checked = check_output(final_answer, tool_outputs)
+                checked = check_output(
+                    final_answer, tool_outputs, user_text=request.query
+                )
             output_passed = checked.passed
 
         if decline_reason is not None:
