@@ -7,6 +7,7 @@ IDs are flagged.
 """
 
 import re
+import unicodedata
 from collections.abc import Mapping
 
 SENSITIVE_INPUT_FIELDS: frozenset[str] = frozenset(
@@ -95,11 +96,12 @@ _VALUE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 def find_pii(text: str) -> list[str]:
     """Return the kinds of PII values or sensitive field names detected in `text`."""
+    cleaned = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
     kinds: list[str] = []
     for kind, pattern in _VALUE_PATTERNS:
-        if pattern.search(text):
+        if pattern.search(cleaned):
             kinds.append(kind)
-    if _PII_FIELD.search(text):
+    if _PII_FIELD.search(cleaned):
         kinds.append("sensitive_field")
     return kinds
 

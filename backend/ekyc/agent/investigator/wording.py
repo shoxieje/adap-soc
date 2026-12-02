@@ -11,11 +11,17 @@ import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 from json import loads
-from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import to_json
 
+from ekyc.agent.guardrails.numbers import (
+    NUMBER_RE as _NUMBER,
+)
+from ekyc.agent.guardrails.numbers import (
+    Call,
+    numbers_come_from_tools,
+)
 from ekyc.agent.guardrails.wording import (
     ACTION_WORDS,
     BANNED,
@@ -46,8 +52,6 @@ __all__ = [
     "reword",
 ]
 
-# A number keeps its sign, its thousands marks and its percent sign: "-53.00", "1,234.5", "5%"
-_NUMBER = re.compile(r"(?:(?<![\w.,])[-+\u2212])?\d+(?:[.,]\d+)*%?")
 _CURRENCY = re.compile(
     r"(?<!\w)(?:"
     + "|".join(re.escape(n) for n in sorted(CURRENCY_NAMES, key=len, reverse=True))
@@ -60,22 +64,9 @@ _DIRECTION = re.compile(r"(?<!\w)(?:tăng|giảm|increase[sd]?|decrease[sd]?)(?!
 _LONGEST = 1.5  # a rewording longer than this many times the template adds something
 
 
-class Call(Protocol):
-    @property
-    def name(self) -> str: ...
-    @property
-    def result(self) -> object: ...
-
-
 class Wording(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=4000)
-
-
-def numbers_come_from_tools(text: str, calls: Sequence[Call]) -> bool:
-    """Whether every number in `text` appears in the results of `calls` (S-3), spelled the same."""
-    seen = {n for call in calls for n in _NUMBER.findall(to_json(call.result).decode())}
-    return set(_NUMBER.findall(text)) <= seen
 
 
 def problem(candidate: str, template: str, calls: Sequence[Call]) -> str:

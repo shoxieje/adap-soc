@@ -16,8 +16,9 @@ from ekyc.agent.guardrails.pii import (
 @pytest.mark.parametrize(
     ("text", "expected_kind"),
     [
-        # 12-digit CCCD and 9-digit legacy CMND
+        # 12-digit CCCD and 9-digit legacy CMND (including zero-width space smuggling)
         ("Số CCCD: 001201000123", "national_id"),
+        ("Số CCCD: 001201\u200b000123", "national_id"),
         ("CCCD 001 201 000 123 của khách hàng", "national_id"),
         ("ID 001-201-000-123", "national_id"),
         ("CMND cũ: 012345678", "national_id"),
