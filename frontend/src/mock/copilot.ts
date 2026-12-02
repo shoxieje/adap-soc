@@ -761,7 +761,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
     message_id: messageId,
     status: "ok",
     answer_markdown:
-      "Ngày 29/11/2026 ghi nhận 189 cảnh báo trên 482.773 giao dịch giám sát (tỷ lệ 0,0391%), liên quan 248 giao dịch bị gắn cờ với tổng giá trị ước tính 14.820.450 USD. Kênh ACH chiếm tỷ trọng lớn nhất (82,66%).",
+      "Ngày 29/11/2026 có 189 cảnh báo, cả 92 cảnh báo đang mở vẫn chờ thẩm định. Kênh ACH chiếm phần lớn giao dịch bị gắn cờ (82,66%).",
     blocks: [
       {
         kind: "kpi",
@@ -784,11 +784,17 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
             format: "int",
             note: "Tỷ lệ 0,0514%",
           },
+          { label: "Tài khoản gắn cờ", value: 189, format: "int" },
           {
             label: "Giá trị ước tính",
-            value: "14820450.00",
+            value: "14820450.37",
             format: "usd",
-            note: "Quy đổi ước tính",
+          },
+          {
+            label: "Điểm rủi ro TB",
+            value: 0.31897677,
+            format: "score",
+            note: "Cao nhất 0,9981 · Ngưỡng ≥ 0,0529",
           },
           { label: "Cảnh báo lỗi", value: 0, format: "int" },
         ],
@@ -807,6 +813,92 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
             value: 9,
             format: "int",
             tone: "red",
+          },
+        ],
+      },
+      {
+        kind: "table",
+        title: "Giá trị gắn cờ theo nguyên tệ",
+        columns: [
+          {
+            key: "currency",
+            label: "Nguyên tệ",
+            format: "text",
+            align: "left",
+          },
+          {
+            key: "transaction_count",
+            label: "GD gắn cờ",
+            format: "int",
+            align: "right",
+          },
+          {
+            key: "total_amount",
+            label: "Tổng nguyên tệ",
+            format: "decimal",
+            align: "right",
+          },
+          {
+            key: "amount_usd_estimate_fx_v1",
+            label: "USD ước tính",
+            format: "usd",
+            align: "right",
+          },
+        ],
+        rows: [
+          {
+            currency: "US Dollar",
+            transaction_count: 120,
+            total_amount: "7536045.32",
+            amount_usd_estimate_fx_v1: "7536045.32",
+          },
+          {
+            currency: "Euro",
+            transaction_count: 41,
+            total_amount: "2915210.10",
+            amount_usd_estimate_fx_v1: "3402119.55",
+          },
+          {
+            currency: "UK Pound",
+            transaction_count: 19,
+            total_amount: "1165996.72",
+            amount_usd_estimate_fx_v1: "1506066.86",
+          },
+          {
+            currency: "Yen",
+            transaction_count: 17,
+            total_amount: "247728868.50",
+            amount_usd_estimate_fx_v1: "1703687.72",
+          },
+          {
+            currency: "Swiss Franc",
+            transaction_count: 14,
+            total_amount: "249460.02",
+            amount_usd_estimate_fx_v1: "272634.18",
+          },
+          {
+            currency: "Rupee",
+            transaction_count: 12,
+            total_amount: "9710578.33",
+            amount_usd_estimate_fx_v1: "132219.45",
+          },
+          {
+            currency: "Yuan",
+            transaction_count: 10,
+            total_amount: "1189948.46",
+            amount_usd_estimate_fx_v1: "177667.90",
+          },
+          {
+            currency: "Shekel",
+            transaction_count: 9,
+            total_amount: "236057.02",
+            amount_usd_estimate_fx_v1: "69901.40",
+          },
+          {
+            currency: "Brazil Real",
+            transaction_count: 6,
+            total_amount: "113539.73",
+            amount_usd_estimate_fx_v1: "20107.99",
           },
         ],
       },

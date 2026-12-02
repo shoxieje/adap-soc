@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowUpRight } from "lucide-react"
-import { useId, useState } from "react"
+import { Fragment, useId, useState } from "react"
 
 import type {
   ChatGlossaryBlock,
@@ -144,7 +144,14 @@ function KpiBlockCard({ block, refs }: BlockProps<ChatKpiBlock>) {
             </div>
             {item.note && (
               <div className="text-xs text-muted-foreground">
-                <RefText text={item.note} refs={refs} />
+                {item.note.split(" · ").map((part, i) => (
+                  <Fragment key={part}>
+                    {i > 0 && " · "}
+                    <span className="whitespace-nowrap">
+                      <RefText text={part} refs={refs} />
+                    </span>
+                  </Fragment>
+                ))}
               </div>
             )}
           </div>
