@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import httpx
 
 from app.chatbot._common import elapsed_ms
+from app.core.config import settings
 from ekyc.agent.copilot.evidence import contains_pii
 from ekyc.contracts.chatbot import (
     ToolMeta,
@@ -149,6 +150,8 @@ def _search_wikipedia(
 
 
 def _default_fetch(query: str, limit: int) -> tuple[list[WebSearchHit], str]:
+    if not settings.CHATBOT_WEB_SEARCH:
+        return [], "web:disabled"
     sources_used: list[str] = []
     hits: list[WebSearchHit] = []
     seen_urls: set[str] = set()

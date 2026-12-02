@@ -53,7 +53,12 @@ if settings.API_V1_STR != "/api":
     app.include_router(chat.router, prefix="/api", include_in_schema=False)
 
 
-@app.get("/aml-rules", response_class=HTMLResponse, include_in_schema=False)
+@app.get(
+    "/aml-rules",
+    response_class=HTMLResponse,
+    include_in_schema=False,
+    tags=["copilot"],
+)
 def aml_rules_reference_page() -> HTMLResponse:
     return HTMLResponse(content=render_aml_rules_html())
 

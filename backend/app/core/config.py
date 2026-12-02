@@ -31,6 +31,9 @@ class Settings(BaseSettings):
 
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
+    # The copilot's Internet lookup sends the reviewer's query to DuckDuckGo and
+    # Wikipedia. Off until a decision covers that outbound flow.
+    CHATBOT_WEB_SEARCH: bool = False
     DATABASE_URL: PostgresDsn
 
     @field_validator("DATABASE_URL", mode="before")
