@@ -523,22 +523,19 @@ export function formatCellValue(
       if (format === "int") {
         return num.toLocaleString("vi-VN", { maximumFractionDigits: 0 })
       }
-      if (format === "usd") return money(num, "USD")
+      // An amount from 1.000 up reads without its cents.
+      const large = Math.abs(num) >= 1000
+      if (format === "usd") return money(large ? Math.round(num) : num, "USD")
       if (format === "pct") {
         return `${num.toLocaleString("vi-VN", { maximumFractionDigits: 4 })}%`
       }
-      return num.toLocaleString("vi-VN", { maximumFractionDigits: 4 })
+      return num.toLocaleString("vi-VN", {
+        maximumFractionDigits: format === "decimal" && large ? 0 : 4,
+      })
     }
   }
   if (typeof value === "number") return value.toLocaleString("vi-VN")
   return String(value)
-}
-
-/** Format latency concisely in ms (<1s) or Vietnamese decimal seconds (>=1s). */
-export function formatDuration(ms: number): string {
-  const safe = Math.max(0, Math.round(ms))
-  if (safe < 1000) return `${safe} ms`
-  return `${(Math.round(safe / 100) / 10).toFixed(1).replace(".", ",")} s`
 }
 
 // ------------------------------------------------------------------ empty state & scope
@@ -759,18 +756,14 @@ interface ToolStepView {
   label: string
   target: string
   status: ToolStatusMeta
-  duration: string
-  latencyMs: number
 }
 
-/** Readable Vietnamese description of one real tool step: label, target, status, and latency. */
+/** Readable Vietnamese description of one real tool step: label, target and status. */
 export function describeToolStep(call: ChatToolCall): ToolStepView {
   return {
     label: TOOL_STEP_LABEL[call.name] ?? "Tra cứu dữ liệu",
     target: humanizeArgsSummary(call.args_summary),
     status: describeToolStatus(call.status),
-    duration: formatDuration(call.latency_ms),
-    latencyMs: Math.max(0, Math.round(call.latency_ms)),
   }
 }
 

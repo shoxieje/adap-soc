@@ -19,7 +19,6 @@ import {
   formatCellValue,
   formatContextLine,
   formatCopilotFollowup,
-  formatDuration,
   formatScopeSummary,
   formatSourceDisplay,
   parseInlineNodes,
@@ -206,13 +205,9 @@ describe("formatting, empty state context, and suggestions", () => {
     expect(percentBarValue(null, "pct")).toBeNull()
   })
 
-  test("formats dates, durations, and numeric cells in Vietnamese locale", () => {
+  test("formats dates and numeric cells in Vietnamese locale", () => {
     expect(formatIsoDay("2022-09-08")).toBe("08/09/2022")
     expect(formatIsoDay("not-a-date")).toBe("not-a-date")
-
-    expect(formatDuration(0)).toBe("0 ms")
-    expect(formatDuration(245)).toBe("245 ms")
-    expect(formatDuration(1450)).toBe("1,5 s")
 
     expect(formatCellValue(null)).toBe("–")
     expect(formatCellValue(undefined)).toBe("–")
@@ -223,7 +218,11 @@ describe("formatting, empty state context, and suggestions", () => {
     expect(formatCellValue(482773, "int")).toBe("482.773")
     expect(formatCellValue("164", "int")).toBe("164")
     expect(formatCellValue("14820450.00", "usd")).toBe("14.820.450 USD")
-    expect(formatCellValue("14820450.05", "usd")).toBe("14.820.450,05 USD")
+    expect(formatCellValue("14820450.05", "usd")).toBe("14.820.450 USD")
+    expect(formatCellValue("6035579638.46", "usd")).toBe("6.035.579.638 USD")
+    expect(formatCellValue("999.5", "usd")).toBe("999,50 USD")
+    expect(formatCellValue("2477288687.5", "decimal")).toBe("2.477.288.688")
+    expect(formatCellValue("236.57", "decimal")).toBe("236,57")
     expect(formatCellValue("82.66%", "pct")).toBe("82,66%")
     expect(formatCellValue(0.034, "pct")).toBe("0,034%")
     expect(formatCellValue(0.9891, "score")).toBe("0,9891")
@@ -302,7 +301,7 @@ describe("formatting, empty state context, and suggestions", () => {
 })
 
 describe("tool steps and citations", () => {
-  test("describes real tool steps with Vietnamese label, target, status, and latency", () => {
+  test("describes real tool steps with Vietnamese label, target and status", () => {
     expect(describeToolStatus("ok")).toEqual({ label: "Hoàn tất", tone: "ok" })
     expect(describeToolStatus("empty").tone).toBe("empty")
     expect(describeToolStatus("not_found").tone).toBe("not_found")
@@ -319,8 +318,6 @@ describe("tool steps and citations", () => {
       label: "Phân tích xu hướng cảnh báo",
       target: "07/09/2022 – 10/09/2022 · theo kênh thanh toán",
       status: { label: "Hoàn tất", tone: "ok" },
-      duration: "34 ms",
-      latencyMs: 34,
     })
 
     expect(
@@ -334,8 +331,6 @@ describe("tool steps and citations", () => {
       label: "Đọc điều khoản pháp lý",
       target: "Luật PCRT 2022, Điều 28, Khoản 1",
       status: { label: "Hoàn tất", tone: "ok" },
-      duration: "1,2 s",
-      latencyMs: 1200,
     })
 
     expect(
@@ -358,8 +353,6 @@ describe("tool steps and citations", () => {
       label: "Tra cứu quy chuẩn AML",
       target: "",
       status: { label: "Không tìm thấy", tone: "not_found" },
-      duration: "4 ms",
-      latencyMs: 4,
     })
 
     // Unknown tool falls back cleanly without leaking snake_case

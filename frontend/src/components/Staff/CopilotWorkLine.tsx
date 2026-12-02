@@ -5,11 +5,7 @@ import type { ChatToolCall } from "@/client"
 import { RefText } from "@/components/References/RefText"
 import type { References } from "@/components/References/references"
 import { cn } from "@/lib/utils"
-import {
-  describeToolStep,
-  formatDuration,
-  type ToolStatusMeta,
-} from "./copilotState"
+import { describeToolStep, type ToolStatusMeta } from "./copilotState"
 
 function StatusDot({ tone }: { tone: ToolStatusMeta["tone"] }) {
   if (tone === "error") {
@@ -55,8 +51,8 @@ function ElapsedSeconds({ since }: { since: number }) {
 /**
  * Quiet work line for the reviewer copilot:
  * - While waiting: honest "Đang xử lý… N giây" (no invented stages, no spinner).
- * - Once answered: real steps from `tools_called` with Vietnamese label, args summary,
- *   status, and latency.
+ * - Once answered: real steps from `tools_called` with Vietnamese label, args summary
+ *   and status.
  */
 export function CopilotWorkLine({
   tools = [],
@@ -81,7 +77,6 @@ export function CopilotWorkLine({
   if (tools.length === 0) return null
 
   const steps = tools.map(describeToolStep)
-  const totalMs = steps.reduce((sum, s) => sum + s.latencyMs, 0)
   const first = steps[0]
   const issueStep = steps.find((s) => s.status.tone !== "ok")
   const Caret = open ? ChevronDown : ChevronRight
@@ -115,9 +110,6 @@ export function CopilotWorkLine({
               </>
             )}
           </span>
-          <span className="shrink-0 tabular-nums text-muted-foreground/80">
-            · {formatDuration(totalMs)}
-          </span>
           <Caret
             aria-hidden="true"
             className="size-3.5 shrink-0 text-muted-foreground"
@@ -147,19 +139,16 @@ export function CopilotWorkLine({
                   </span>
                 )}
               </span>
-              <span className="flex shrink-0 items-center gap-1.5 pl-2 tabular-nums text-muted-foreground">
-                <span
-                  className={cn(
-                    step.status.tone === "error" && "text-outcome-red",
-                    (step.status.tone === "empty" ||
-                      step.status.tone === "not_found") &&
-                      "text-foreground",
-                  )}
-                >
-                  {step.status.label}
-                </span>
-                <span>·</span>
-                <span>{step.duration}</span>
+              <span
+                className={cn(
+                  "shrink-0 pl-2 text-muted-foreground",
+                  step.status.tone === "error" && "text-outcome-red",
+                  (step.status.tone === "empty" ||
+                    step.status.tone === "not_found") &&
+                    "text-foreground",
+                )}
+              >
+                {step.status.label}
               </span>
             </li>
           ))}
