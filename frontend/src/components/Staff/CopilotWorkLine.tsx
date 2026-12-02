@@ -1,45 +1,37 @@
-import {
-  Activity,
-  BarChart3,
-  BookOpen,
-  ChevronDown,
-  ChevronRight,
-  FileSearch,
-  Flame,
-  ListChecks,
-  PieChart,
-  Search,
-  TrendingUp,
-} from "lucide-react"
+import { ChevronDown, ChevronRight } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import type { ChatToolCall } from "@/client"
-import { describeToolStep } from "./copilotState"
+import { cn } from "@/lib/utils"
+import {
+  describeToolStep,
+  formatDuration,
+  type ToolStatusMeta,
+} from "./copilotState"
 
-function StepIcon({ name }: { name: string }) {
-  const cls = "size-3.5 shrink-0 text-muted-foreground"
-  switch (name) {
-    case "get_aml_summary":
-      return <BarChart3 className={cls} />
-    case "get_aml_trends":
-      return <TrendingUp className={cls} />
-    case "get_top_flagged_rules":
-      return <Flame className={cls} />
-    case "get_channel_and_currency_breakdown":
-      return <PieChart className={cls} />
-    case "get_aml_drift_and_network_overview":
-      return <Activity className={cls} />
-    case "list_aml_rules":
-      return <ListChecks className={cls} />
-    case "get_aml_rule_detail":
-      return <FileSearch className={cls} />
-    case "get_legal_article":
-    case "list_legal_documents":
-    case "lookup_banking_term":
-      return <BookOpen className={cls} />
-    default:
-      return <Search className={cls} />
+function StatusDot({ tone }: { tone: ToolStatusMeta["tone"] }) {
+  if (tone === "error") {
+    return (
+      <span
+        aria-hidden="true"
+        className="block size-1.5 shrink-0 rounded-full bg-outcome-red"
+      />
+    )
   }
+  if (tone === "empty" || tone === "not_found") {
+    return (
+      <span
+        aria-hidden="true"
+        className="block size-1.5 shrink-0 rounded-full bg-outcome-amber"
+      />
+    )
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="block size-1.5 shrink-0 rounded-full bg-muted-foreground/50"
+    />
+  )
 }
 
 function ElapsedSeconds({ since }: { since: number }) {
@@ -52,16 +44,17 @@ function ElapsedSeconds({ since }: { since: number }) {
 
   const seconds = Math.max(0, Math.floor((now - since) / 1000))
   return (
-    <span className="shrink-0 tabular-nums text-muted-foreground">
+    <span aria-live="off" className="tabular-nums">
       {seconds} giây
     </span>
   )
 }
 
 /**
- * One quiet line showing what the copilot did (Adap / Claude.ai style):
- * pending shows "Đang xem xét  Ns" with no spinner; completed collapses to one line
- * and expands to plain-Vietnamese steps with no raw tool names or latency numbers.
+ * Quiet work line for the reviewer copilot:
+ * - While waiting: honest "Đang xử lý… N giây" (no invented stages, no spinner).
+ * - Once answered: real steps from `tools_called` with Vietnamese label, args summary,
+ *   status, and latency.
  */
 export function CopilotWorkLine({
   tools = [],
@@ -74,8 +67,11 @@ export function CopilotWorkLine({
 
   if (pendingSince !== null && pendingSince !== undefined) {
     return (
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span>Đang xem xét</span>
+      <div
+        role="status"
+        className="flex items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        <span>Đang xử lý…</span>
         <ElapsedSeconds since={pendingSince} />
       </div>
     )
@@ -83,55 +79,85 @@ export function CopilotWorkLine({
 
   if (tools.length === 0) return null
 
-  const last = tools[tools.length - 1]
-  const head = describeToolStep(last)
+  const steps = tools.map(describeToolStep)
+  const totalMs = steps.reduce((sum, s) => sum + s.latencyMs, 0)
+  const first = steps[0]
+  const issueStep = steps.find((s) => s.status.tone !== "ok")
   const Caret = open ? ChevronDown : ChevronRight
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex max-w-full items-center gap-1.5 self-start rounded-md text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+        className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md py-0.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
       >
-        <StepIcon name={last.name} />
+        <StatusDot tone={issueStep?.status.tone ?? "ok"} />
         <span className="truncate">
-          {head.verb}
-          {tools.length === 1 && head.object ? (
-            <span className="text-muted-foreground/80"> {head.object}</span>
-          ) : tools.length > 1 ? (
-            <span className="text-muted-foreground/80">
-              {" "}
-              · {tools.length} bước
-            </span>
-          ) : null}
+          {steps.length === 1 ? (
+            <>
+              <span className="text-foreground/85">{first.label}</span>
+              {first.target && <span> · {first.target}</span>}
+              {first.status.tone !== "ok" && (
+                <span> · {first.status.label}</span>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="text-foreground/85">
+                Đã tra cứu {steps.length} bước
+              </span>
+              {issueStep && (
+                <span> · có mục {issueStep.status.label.toLowerCase()}</span>
+              )}
+            </>
+          )}
         </span>
-        <Caret className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="shrink-0 tabular-nums text-muted-foreground/80">
+          · {formatDuration(totalMs)}
+        </span>
+        <Caret
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-muted-foreground"
+        />
       </button>
 
       {open && (
         <ol className="flex flex-col gap-1.5 border-l border-border pl-3.5 text-xs">
-          {tools.map((tc, idx) => {
-            const copy = describeToolStep(tc)
-            return (
-              <li
-                key={`${tc.name}-${idx}`}
-                className="flex min-w-0 items-center gap-1.5 text-foreground/85"
-              >
-                <StepIcon name={tc.name} />
-                <span className="min-w-0 truncate">
-                  {copy.verb}
-                  {copy.object && (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      {copy.object}
-                    </span>
-                  )}
+          {steps.map((step, idx) => (
+            <li
+              key={`${tools[idx]?.name ?? "step"}-${idx}`}
+              className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5"
+            >
+              <StatusDot tone={step.status.tone} />
+              <span className="min-w-0 break-words">
+                <span className="font-medium text-foreground">
+                  {step.label}
                 </span>
-              </li>
-            )
-          })}
+                {step.target && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {step.target}
+                  </span>
+                )}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5 pl-2 tabular-nums text-muted-foreground">
+                <span
+                  className={cn(
+                    step.status.tone === "error" && "text-outcome-red",
+                    (step.status.tone === "empty" ||
+                      step.status.tone === "not_found") &&
+                      "text-foreground",
+                  )}
+                >
+                  {step.status.label}
+                </span>
+                <span>·</span>
+                <span>{step.duration}</span>
+              </span>
+            </li>
+          ))}
         </ol>
       )}
     </div>
