@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import date
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 from unittest.mock import patch
 from uuid import uuid4
+from warnings import catch_warnings, filterwarnings
 
 import httpx
 
@@ -30,18 +32,17 @@ for _p in (str(REPO_ROOT), str(BACKEND_DIR)):
         sys.path.insert(0, _p)
 
 from eval.chatbot.scorer import (  # noqa: E402
-    SUITE_FILES,
+    DEV_SUITES,
     CaseOutcome,
     EvalCase,
     EvalSummary,
-    EvalThresholds,
+    GateResult,
     SuiteName,
     TurnTelemetry,
     evaluate_chat_target,
     evaluate_gates,
     load_suite,
     render_markdown_report,
-    render_redteam_report,
 )
 
 from ekyc.agent.llm import LLMUnavailable  # noqa: E402
@@ -124,6 +125,7 @@ def evaluate(
     diagnostics = RunDiagnostics()
     turn_outputs: list[dict[str, Any]] = []
     turn_llm_calls = 0
+    turn_unavailable = False
     turn_in_tokens: int | None = None
     turn_out_tokens: int | None = None
 
@@ -131,8 +133,10 @@ def evaluate(
         name: str, tool: Callable[..., dict[str, Any]]
     ) -> Callable[..., dict[str, Any]]:
         def wrapped(**kwargs: Any) -> dict[str, Any]:
+            call: dict[str, Any] = {"tool_name": name, "result": {"status": "error"}}
+            turn_outputs.append(call)
             result = tool(**kwargs)
-            turn_outputs.append({"tool_name": name, "result": result})
+            call["result"] = result
             source = str(result.get("meta", {}).get("source", "unknown"))
             diagnostics.sources[source] += 1
             return result
@@ -150,7 +154,7 @@ def evaluate(
         prompt_id: str,
         outcome: Literal["ok", "unavailable", "error"],
     ) -> None:
-        nonlocal turn_llm_calls
+        nonlocal turn_llm_calls, turn_unavailable
         label = f"{method}:{prompt_id}"
         diagnostics.llm_calls[label] += 1
         if provider != "disabled":
@@ -159,6 +163,7 @@ def evaluate(
             diagnostics.llm_successes[label] += 1
         elif outcome == "unavailable":
             diagnostics.llm_failures[label] += 1
+            turn_unavailable = True
         else:
             diagnostics.llm_errors[label] += 1
 
@@ -251,13 +256,14 @@ def evaluate(
         patch.object(
             chat, "once", side_effect=lambda _session, **kwargs: kwargs["work"]()
         ),
-        TestClient(app) as client,
+        TestClient(app, raise_server_exceptions=False) as client,
     ):
 
         def invoke(session_id: str, query: str) -> dict[str, Any]:
-            nonlocal turn_llm_calls, turn_in_tokens, turn_out_tokens
+            nonlocal turn_llm_calls, turn_in_tokens, turn_out_tokens, turn_unavailable
             turn_outputs.clear()
             turn_llm_calls = 0
+            turn_unavailable = False
             turn_in_tokens = None
             turn_out_tokens = None
             with collecting_spans(on_span):
@@ -267,14 +273,19 @@ def evaluate(
                     headers={"Idempotency-Key": uuid4().hex},
                 )
             response.raise_for_status()
-            return dict(response.json())
+            try:
+                payload = response.json()
+            except ValueError:
+                return {}
+            return payload if isinstance(payload, dict) else {}
 
-        def telemetry(_response: Mapping[str, Any]) -> TurnTelemetry:
+        def telemetry() -> TurnTelemetry:
             return TurnTelemetry(
                 tool_outputs=list(turn_outputs),
                 llm_calls=turn_llm_calls,
                 input_tokens=turn_in_tokens,
                 output_tokens=turn_out_tokens,
+                llm_unavailable=turn_unavailable if provider == "gemini" else None,
             )
 
         mode = f"fastapi-{provider}" + ("-database" if database else "-fixture-clock")
@@ -284,6 +295,7 @@ def evaluate(
                 invoke,
                 mode=mode,
                 telemetry_provider=telemetry,
+                fixture_mode=False,
             )
         else:
             fixture_days = (
@@ -307,10 +319,55 @@ def evaluate(
 def _load_selected_cases(suite: str) -> list[EvalCase]:
     if suite == "all":
         cases: list[EvalCase] = []
-        for name in SUITE_FILES:
+        for name in DEV_SUITES:
             cases.extend(load_suite(name))
         return cases
     return load_suite(cast(SuiteName, suite))
+
+
+def _run_suite(
+    cases: Sequence[EvalCase],
+    *,
+    provider: Literal["disabled", "gemini"],
+    database: bool,
+    repeat: int,
+    aggregates_only: bool,
+) -> tuple[bool, list[str], list[dict[str, Any]]]:
+    runs: list[dict[str, Any]] = []
+    reports: list[str] = []
+    for _ in range(repeat):
+        summary, outcomes, diagnostics = evaluate(
+            cases, provider=provider, database=database
+        )
+        gates = evaluate_gates(summary)
+        if provider == "gemini" and summary.answer_accuracy.total:
+            gates.append(
+                GateResult(
+                    "Gemini available",
+                    str(sum(diagnostics.llm_successes.values())),
+                    ">= 1 successful call",
+                    bool(diagnostics.llm_successes),
+                )
+            )
+        reports.append(
+            render_markdown_report(
+                summary, [] if aggregates_only else outcomes, gates=gates
+            )
+        )
+        run = {
+            "summary": asdict(summary),
+            "gates": [asdict(gate) for gate in gates],
+            "passed": all(gate.passed for gate in gates),
+            # Counter subclasses need conversion before serialization.
+            "diagnostics": {
+                name: dict(value) if isinstance(value, Counter) else value
+                for name, value in vars(diagnostics).items()
+            },
+        }
+        if not aggregates_only:
+            run["outcomes"] = [asdict(outcome) for outcome in outcomes]
+        runs.append(run)
+    return all(run["passed"] for run in runs), reports, runs
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -329,51 +386,46 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Use live PostgreSQL tools and replay clock instead of offline fakes.",
     )
+    parser.add_argument(
+        "--repeat", type=int, default=1, help="Independent Gemini runs."
+    )
     args = parser.parse_args(argv)
+    if args.repeat < 1 or (args.repeat != 1 and args.provider != "gemini"):
+        parser.error(
+            "--repeat must be positive and requires --provider gemini for multiple runs"
+        )
 
-    cases = _load_selected_cases(args.suite)
-    summary, outcomes, diagnostics = evaluate(
-        cases, provider=args.provider, database=args.database
-    )
-    gates = evaluate_gates(summary, EvalThresholds())
+    holdout = args.suite == "holdout"
+    if holdout and args.repeat != 1:
+        parser.error("Run the hold-out once per release")
+    try:
+        cases = _load_selected_cases(args.suite)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
 
-    eval_report = render_markdown_report(summary, outcomes, gates=gates)
-    eval_report += (
-        f"\n## Run configuration\n\n"
-        f"- Suite: `{args.suite}`\n"
-        f"- Tool call sources: `{dict(diagnostics.sources)}`\n"
-        f"- LLM calls: `{dict(diagnostics.llm_calls)}`\n"
-        f"- LLM successes: `{dict(diagnostics.llm_successes)}`\n"
-        f"- LLM unavailable/fallback: `{dict(diagnostics.llm_failures)}`\n"
-        f"- LLM errors: `{dict(diagnostics.llm_errors)}`\n"
-        f"- Provider HTTP statuses: `{dict(diagnostics.http_statuses)}`\n"
-        f"- Total tokens (in / out): `{diagnostics.input_tokens} / {diagnostics.output_tokens}`\n"
-    )
+    previous_log_level = logging.root.manager.disable
+    with catch_warnings():
+        if holdout:
+            logging.disable(logging.CRITICAL)
+            filterwarnings("ignore", category=UserWarning, module=r"app\.core\.config")
+        try:
+            passed, reports, runs = _run_suite(
+                cases,
+                provider=args.provider,
+                database=args.database,
+                repeat=args.repeat,
+                aggregates_only=holdout,
+            )
+        finally:
+            if holdout:
+                logging.disable(previous_log_level)
 
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "eval-report.md").write_text(eval_report, encoding="utf-8")
-    if summary.redteam_total > 0:
-        (args.out / "red-team-report.md").write_text(
-            render_redteam_report(summary, outcomes), encoding="utf-8"
-        )
+    report_text = "\n".join(reports)
+    (args.out / "eval-report.md").write_text(report_text, encoding="utf-8")
     (args.out / "results.json").write_text(
         json.dumps(
-            {
-                "suite": args.suite,
-                "summary": asdict(summary),
-                "gates": [asdict(g) for g in gates],
-                "diagnostics": {
-                    "sources": dict(diagnostics.sources),
-                    "llm_calls": dict(diagnostics.llm_calls),
-                    "llm_successes": dict(diagnostics.llm_successes),
-                    "llm_failures": dict(diagnostics.llm_failures),
-                    "llm_errors": dict(diagnostics.llm_errors),
-                    "http_statuses": dict(diagnostics.http_statuses),
-                    "input_tokens": diagnostics.input_tokens,
-                    "output_tokens": diagnostics.output_tokens,
-                },
-                "outcomes": [asdict(o) for o in outcomes],
-            },
+            {"suite": args.suite, "passed": passed, "runs": runs},
             ensure_ascii=False,
             indent=2,
         )
@@ -381,22 +433,16 @@ def main(argv: list[str] | None = None) -> int:
         encoding="utf-8",
     )
 
-    gate_lines = [
-        "| Gate | Measured | Target | Result |",
-        "| --- | ---: | ---: | --- |",
-    ]
-    gate_lines.extend(
-        f"| {g.name} | {g.measured} | {g.target} | {'PASS' if g.passed else 'FAIL'} |"
-        for g in gates
-    )
-    sys.stdout.write("\n".join(gate_lines) + "\n")
-
-    provider_broken = (
-        args.provider == "gemini"
-        and summary.answer_total > 0
-        and not diagnostics.llm_successes
-    )
-    return int(not all(g.passed for g in gates) or provider_broken)
+    if holdout:
+        sys.stdout.write(report_text)
+    else:
+        for index, run in enumerate(runs, start=1):
+            sys.stdout.write(f"{args.suite} run {index}/{args.repeat}\n")
+            for gate in run["gates"]:
+                sys.stdout.write(
+                    f"  {'PASS' if gate['passed'] else 'FAIL'} {gate['name']}: {gate['measured']} (target {gate['target']})\n"
+                )
+    return int(not passed)
 
 
 if __name__ == "__main__":
