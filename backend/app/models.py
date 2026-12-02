@@ -721,9 +721,13 @@ class BankIngestRun(SQLModel, table=True):
 
 
 class ChatConversation(SQLModel, table=True):
-    """Safe context from the last successful copilot turns of a reviewer session."""
+    """A reviewer's copilot conversation: its title, the safe context from its last accepted
+    turns for the model (D-055), and its turn count. Its turns are `chat_turn` rows."""
 
     __tablename__ = "chat_conversation"
+    __table_args__ = (
+        Index("ix_chat_conversation_owner_updated", "owner_id", "updated_at"),
+    )
 
     owner_id: uuid.UUID = Field(
         primary_key=True, foreign_key="user.id", ondelete="CASCADE"
@@ -734,14 +738,27 @@ class ChatConversation(SQLModel, table=True):
     )
     # answered turns so far: a turn saves only if no other turn saved since it read the context
     turns: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
+    # set from the first storable question (LLM or cut short), or renamed by the reviewer
+    title: str | None = Field(default=None, max_length=120)
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"server_default": text("now()")},
+    )
+    updated_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"server_default": text("now()")},
+    )
 
 
 # ---- Copilot turns (`app.chatbot.turns`) --------------------------------------------------
 
 
 class ChatTurn(SQLModel, table=True):
-    """One copilot turn and its feedback. D-055 keeps question text in bounded conversation
-    context only. `trace_id` identifies the turn's trace and `pii_redacted` marks redaction."""
+    """One copilot turn and its feedback, and what the UI needs to redraw it (D-055): the
+    question and answer as redacted text, the blocks, citations, follow-ups and scope.
+    `trace_id` identifies the turn's trace and `pii_redacted` marks redaction."""
 
     __tablename__ = "chat_turn"
     __table_args__ = (
@@ -785,7 +802,21 @@ class ChatTurn(SQLModel, table=True):
         default_factory=list,
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     )
+    question: str = Field(sa_column=Column(Text, nullable=False))
     answer_markdown: str = Field(sa_column=Column(Text, nullable=False))
+    blocks: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    citations: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    followups: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    scope: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
     latency_ms: int
     trace_id: str = Field(max_length=32)
     pii_redacted: bool = Field(

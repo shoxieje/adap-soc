@@ -1,4 +1,5 @@
-"""One row per answered copilot turn, and the reviewer's feedback on it: chat_turn."""
+"""One row per answered copilot turn, what the UI needs to redraw it, and the reviewer's
+feedback on it: chat_turn."""
 
 import sqlalchemy as sa
 from alembic import op
@@ -43,7 +44,18 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("'[]'::jsonb"),
         ),
+        sa.Column("question", sa.Text(), nullable=False),
         sa.Column("answer_markdown", sa.Text(), nullable=False),
+        sa.Column(
+            "blocks", JSONB, nullable=False, server_default=sa.text("'[]'::jsonb")
+        ),
+        sa.Column(
+            "citations", JSONB, nullable=False, server_default=sa.text("'[]'::jsonb")
+        ),
+        sa.Column(
+            "followups", JSONB, nullable=False, server_default=sa.text("'[]'::jsonb")
+        ),
+        sa.Column("scope", JSONB, nullable=True),
         sa.Column("latency_ms", sa.Integer(), nullable=False),
         sa.Column("trace_id", sa.String(32), nullable=False),
         sa.Column(

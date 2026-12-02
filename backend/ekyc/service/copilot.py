@@ -1,12 +1,15 @@
-"""Wire the reviewer copilot to its read-only tools and stored context."""
+"""Wire the reviewer copilot to its read-only tools and stored context, and title its
+conversations."""
 
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
 from ekyc.agent.copilot.catalog import CopilotCatalog
+from ekyc.agent.copilot.guardrails import check_output
 from ekyc.agent.copilot.memory import ConversationMemory
 from ekyc.agent.copilot.orchestrator import ToolRegistry, TurnAudit, converse
+from ekyc.agent.copilot.title import draft_title, fallback_title
 from ekyc.agent.llm import LLMClient, ObservedLLM
 from ekyc.contracts.chatbot import CalendarMode
 from ekyc.contracts.chatbot_api import ChatRequest, ChatResponse
@@ -32,3 +35,12 @@ def run_chat(
         first_file_day=first_file_day,
     )
     return reply, memory.model_dump(mode="json"), audit
+
+
+def conversation_title(question: str, *, llm: LLMClient) -> str:
+    """The title of a conversation that starts with `question`, which holds no personal
+    data: the LLM's, if it passes the output guardrail, else the question cut short."""
+    drafted = draft_title(ObservedLLM(llm), question)
+    if drafted is not None and check_output(drafted, (), user_text=question).passed:
+        return drafted
+    return fallback_title(question)

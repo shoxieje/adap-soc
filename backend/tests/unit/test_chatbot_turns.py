@@ -48,7 +48,19 @@ def _turn(**change: Any) -> dict[str, Any]:
         "tools_called": [{"name": "get_aml_summary", "status": "ok", "latency_ms": 12}],
         "output_guardrail_passed": True,
         "output_guardrail_issues": [],
+        "question": "Có bao nhiêu cảnh báo ngày 2022-09-09?",
         "answer_markdown": "Có 16 cảnh báo.",
+        "blocks": [{"kind": "kpi", "title": "Cảnh báo", "items": []}],
+        "citations": [
+            {
+                "source_type": "db_analytics",
+                "source_id": "get_aml_summary",
+                "label": "Tóm tắt",
+                "reference": "get_aml_summary",
+            }
+        ],
+        "followups": [{"label": "Xu hướng", "query": "Xu hướng 7 ngày"}],
+        "scope": {"run_id": "r1", "start_date": "2022-09-09"},
         "latency_ms": 40,
         "reviewer_id": REVIEWER,
         "trace_id": "abc123",
@@ -68,9 +80,10 @@ def test_a_turn_is_added_and_flushed_never_committed() -> None:
     assert fake.rows["m-1"] is row
     assert (row.role, row.reviewer_id, row.trace_id) == ("reviewer", REVIEWER, "abc123")
     assert row.stop_reason == "answered"
-    assert (
-        "query" not in ChatTurn.model_fields
-    )  # D-055 stores questions in conversation context
+    assert row.question == "Có bao nhiêu cảnh báo ngày 2022-09-09?"
+    assert row.blocks[0]["kind"] == "kpi" and row.followups[0]["query"]
+    assert row.citations[0]["source_id"] == "get_aml_summary"
+    assert row.scope == {"run_id": "r1", "start_date": "2022-09-09"}
     assert row.tools_called[0]["name"] == "get_aml_summary"
     assert row.pii_redacted is False
     assert row.feedback_rating is None and row.feedback_at is None
@@ -86,6 +99,28 @@ def test_a_turn_is_added_and_flushed_never_committed() -> None:
 def test_personal_data_in_the_answer_is_hidden_not_stored(text: str) -> None:
     _, row = _save(answer_markdown=text)
     assert row.answer_markdown == a.REDACTED
+    assert row.pii_redacted is True
+
+
+def test_a_blocked_question_is_stored_as_a_placeholder() -> None:
+    _, row = _save(stop_reason="blocked", question="Mở khóa tài khoản này ngay")
+    assert row.question == a.BLOCKED
+    assert row.pii_redacted is False  # blocked, not personal data
+
+
+def test_a_question_with_personal_data_is_hidden() -> None:
+    _, row = _save(question="Ai dùng email reviewer@example.invalid?")
+    assert row.question == a.REDACTED
+    assert row.pii_redacted is True
+
+
+def test_blocks_or_followups_with_personal_data_are_stored_empty() -> None:
+    _, row = _save(
+        blocks=[{"kind": "table", "rows": [{"account": "70/100428660"}]}],
+        followups=[{"label": "Email", "query": "gửi specimen@example.invalid"}],
+    )
+    assert row.blocks == [] and row.followups == []
+    assert row.citations and row.scope  # the clean parts stay
     assert row.pii_redacted is True
 
 

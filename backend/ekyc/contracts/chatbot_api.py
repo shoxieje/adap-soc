@@ -4,7 +4,9 @@
   every tool's params and data models (`TOOL_MODELS`).
 - `ekyc.contracts.chatbot_api` holds the HTTP models (`ChatRequest`, `ChatResponse`,
   `ChatBlock`, `ChatDataScope`, `ChatFollowup`, `CopilotContext`, `ChatFeedbackRequest`,
-  `ChatFeedbackResponse`, `AmlRules`) and `validate_tool_output()`.
+  `ChatFeedbackResponse`, the stored conversations `ConversationSummary`, `ConversationList`,
+  `Conversation`, `ConversationTurn`, `ConversationRename`, `ConversationDeleted`, and
+  `AmlRules`) and `validate_tool_output()`.
 
 Both live in `ekyc.contracts` (a leaf package under `import-linter` contract `contracts-leaf`)
 so `app.api.routes.chat`, `ekyc.service.copilot`, and `ekyc.agent.copilot` share them without
@@ -13,6 +15,7 @@ violating `S-13-llm-layer`.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -236,6 +239,49 @@ class ChatFeedbackRequest(_Frozen):
 class ChatFeedbackResponse(_Frozen):
     saved: bool
     message_id: str = Field(min_length=1)
+
+
+class ConversationSummary(_Frozen):
+    """One of the reviewer's copilot conversations, as the conversation list shows it."""
+
+    id: str
+    title: str
+    updated_at: datetime
+    turn_count: int = Field(ge=0)
+
+
+class ConversationList(_Frozen):
+    """The reviewer's own conversations, newest first."""
+
+    conversations: list[ConversationSummary]
+
+
+class ChatTurnFeedback(_Frozen):
+    rating: Literal["up", "down"]
+    comment: str | None = None
+
+
+class ConversationTurn(_Frozen):
+    """A stored turn: the question as stored (redacted or a placeholder) and the answer in
+    the shape `POST /chat` returned it."""
+
+    question: str
+    response: ChatResponse
+    feedback: ChatTurnFeedback | None = None
+
+
+class Conversation(_Frozen):
+    id: str
+    title: str
+    turns: list[ConversationTurn]
+
+
+class ConversationRename(_Frozen):
+    title: str = Field(min_length=1, max_length=80)
+
+
+class ConversationDeleted(_Frozen):
+    id: str
 
 
 class AmlRules(_Frozen):

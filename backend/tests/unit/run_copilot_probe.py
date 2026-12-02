@@ -75,7 +75,7 @@ def main() -> None:
         patch.object(chat, "configured_llm", return_value=nullcontext(DisabledLLM())),
         patch.object(chat, "record_trace", return_value=nullcontext(Trace())),
         patch.object(chat, "replayed", return_value=None),
-        patch.object(chat, "read_conversation", return_value=({}, 0)),
+        patch.object(chat, "read_conversation", return_value=({}, 0, True)),
         patch.object(chat, "advance_conversation", return_value=True),
         patch.object(chat, "record_chat"),
         patch.object(chat, "save_turn", side_effect=save_turn),

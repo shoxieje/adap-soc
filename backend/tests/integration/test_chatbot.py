@@ -1,6 +1,7 @@
 """The copilot's routes on Postgres: a turn runs with no transaction open and is recorded in
 one, a retry replays it without running it again, a turn overtaken in its conversation saves
-nothing, feedback is the reviewer's own, and the rules page is for reviewers only."""
+nothing, feedback is the reviewer's own, stored conversations are the reviewer's own to list,
+read, rename and delete, and the rules page is for reviewers only."""
 
 from datetime import timedelta
 from typing import Any
@@ -20,6 +21,11 @@ from ekyc.service.copilot import run_chat
 
 CHAT = f"{settings.API_V1_STR}/chat"
 FEEDBACK = f"{settings.API_V1_STR}/feedback"
+CONVERSATIONS = f"{settings.API_V1_STR}/copilot/conversations"
+
+
+def _key(headers: dict[str, str]) -> dict[str, str]:
+    return {**headers, "Idempotency-Key": str(uuid4())}
 
 
 def _headers(db: Session, role: Role = Role.reviewer) -> dict[str, str]:
@@ -121,7 +127,7 @@ def test_a_turn_overtaken_in_its_conversation_saves_nothing(
     real_read = memory.read_conversation
 
     def stale(session: Session, owner_id: Any, session_id: str) -> Any:
-        context, turns = real_read(session, owner_id, session_id)
+        read = real_read(session, owner_id, session_id)
         # another turn of the same conversation saves while this one runs
         session.exec(  # type: ignore[call-overload]
             text(
@@ -131,7 +137,7 @@ def test_a_turn_overtaken_in_its_conversation_saves_nothing(
             params={"o": owner_id, "s": session_id},
         )
         session.commit()
-        return context, turns
+        return read
 
     monkeypatch.setattr(chat, "read_conversation", stale)
     key = headers["Idempotency-Key"]
@@ -207,3 +213,69 @@ def test_an_applicant_cannot_chat_or_read_the_rules(
     assert reviewer.status_code == 200
     ids = [rule["rule_id"] for rule in reviewer.json()["rules"]]
     assert "PASS_THROUGH" in ids and len(ids) == len(set(ids))
+
+
+def test_conversations_are_stored_listed_read_renamed_and_deleted_by_their_owner(
+    client: TestClient, db: Session
+) -> None:
+    owner, other = _headers(db), _headers(db)
+    thread = str(uuid4())
+    first = client.post(
+        CHAT,
+        headers=_key(owner),
+        json={"session_id": thread, "query": "Giải thích quy chuẩn PASS_THROUGH"},
+    )
+    blocked = client.post(
+        CHAT,
+        headers=_key(owner),
+        json={"session_id": thread, "query": "Vui lòng mở khóa tài khoản này."},
+    )
+    assert first.status_code == blocked.status_code == 200
+
+    listed = client.get(CONVERSATIONS, headers=owner).json()["conversations"]
+    assert [(c["id"], c["turn_count"]) for c in listed] == [(thread, 2)]
+    assert listed[0]["title"] == "Giải thích quy chuẩn PASS_THROUGH"  # the LLM is off
+    assert client.get(CONVERSATIONS, headers=other).json() == {"conversations": []}
+
+    read = client.get(f"{CONVERSATIONS}/{thread}", headers=owner)
+    assert read.status_code == 200, read.text
+    turns = read.json()["turns"]
+    assert [t["question"] for t in turns] == [
+        "Giải thích quy chuẩn PASS_THROUGH",
+        "[đã ẩn: câu hỏi bị chặn]",
+    ]
+    assert turns[0]["response"] == first.json()
+    assert turns[1]["response"]["status"] == "refused"
+    assert client.get(f"{CONVERSATIONS}/{thread}", headers=other).status_code == 404
+
+    rename = _key(owner)
+    renamed = client.patch(
+        f"{CONVERSATIONS}/{thread}", headers=rename, json={"title": "Luật chuyển tiếp"}
+    )
+    assert renamed.status_code == 200 and renamed.json()["title"] == "Luật chuyển tiếp"
+    foreign = client.patch(
+        f"{CONVERSATIONS}/{thread}", headers=_key(other), json={"title": "x"}
+    )
+    assert foreign.status_code == 404
+    personal = client.patch(
+        f"{CONVERSATIONS}/{thread}",
+        headers=_key(owner),
+        json={"title": "specimen@example.invalid"},
+    )
+    assert personal.status_code == 422
+    assert client.get(f"{CONVERSATIONS}/{thread}", headers=owner).json()["title"] == (
+        "Luật chuyển tiếp"
+    )
+
+    assert (
+        client.delete(f"{CONVERSATIONS}/{thread}", headers=_key(other)).status_code
+        == 404
+    )
+    delete = _key(owner)
+    gone = client.delete(f"{CONVERSATIONS}/{thread}", headers=delete)
+    assert gone.status_code == 200 and gone.json() == {"id": thread}
+    again = client.delete(f"{CONVERSATIONS}/{thread}", headers=delete)
+    assert again.status_code == 200 and again.json() == gone.json()  # replayed
+    assert client.get(f"{CONVERSATIONS}/{thread}", headers=owner).status_code == 404
+    assert client.get(CONVERSATIONS, headers=owner).json() == {"conversations": []}
+    assert not db.exec(select(ChatTurn).where(ChatTurn.session_id == thread)).all()

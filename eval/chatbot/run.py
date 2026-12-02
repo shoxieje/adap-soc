@@ -213,8 +213,10 @@ def evaluate(
 
     def read_conversation(
         _session: Any, owner_id: Any, session_id: str
-    ) -> tuple[dict[str, Any], int]:
-        return conversations.get((owner_id, session_id), ({}, 0))
+    ) -> tuple[dict[str, Any], int, bool]:
+        # titled: the eval measures answers, so no conversation-title LLM call
+        context, turns = conversations.get((owner_id, session_id), ({}, 0))
+        return context, turns, True
 
     def advance_conversation(
         _session: Any,
@@ -223,7 +225,9 @@ def evaluate(
         *,
         read_turns: int = 0,
         context: dict[str, Any] | None = None,
+        title: str | None = None,
     ) -> bool:
+        del title
         conversations[(owner_id, session_id)] = (dict(context or {}), read_turns + 1)
         return True
 

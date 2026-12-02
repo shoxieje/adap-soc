@@ -1182,6 +1182,20 @@ export type ChatToolCall = {
 };
 
 /**
+ * ChatTurnFeedback
+ */
+export type ChatTurnFeedback = {
+    /**
+     * Rating
+     */
+    rating: 'up' | 'down';
+    /**
+     * Comment
+     */
+    comment?: string | null;
+};
+
+/**
  * ClockPublic
  */
 export type ClockPublic = {
@@ -1291,6 +1305,95 @@ export type ClusterReason = {
      * Count
      */
     count: number;
+};
+
+/**
+ * Conversation
+ */
+export type Conversation = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Turns
+     */
+    turns: Array<ConversationTurn>;
+};
+
+/**
+ * ConversationDeleted
+ */
+export type ConversationDeleted = {
+    /**
+     * Id
+     */
+    id: string;
+};
+
+/**
+ * ConversationList
+ *
+ * The reviewer's own conversations, newest first.
+ */
+export type ConversationList = {
+    /**
+     * Conversations
+     */
+    conversations: Array<ConversationSummary>;
+};
+
+/**
+ * ConversationRename
+ */
+export type ConversationRename = {
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * ConversationSummary
+ *
+ * One of the reviewer's copilot conversations, as the conversation list shows it.
+ */
+export type ConversationSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Turn Count
+     */
+    turn_count: number;
+};
+
+/**
+ * ConversationTurn
+ *
+ * A stored turn: the question as stored (redacted or a placeholder) and the answer in
+ * the shape `POST /chat` returned it.
+ */
+export type ConversationTurn = {
+    /**
+     * Question
+     */
+    question: string;
+    response: ChatResponse;
+    feedback?: ChatTurnFeedback | null;
 };
 
 /**
@@ -4177,6 +4280,128 @@ export type copilotCopilotContextResponses = {
 };
 
 export type copilotCopilotContextResponse = copilotCopilotContextResponses[keyof copilotCopilotContextResponses];
+
+export type copilotConversationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/copilot/conversations';
+};
+
+export type copilotConversationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationList;
+};
+
+export type copilotConversationsResponse = copilotConversationsResponses[keyof copilotConversationsResponses];
+
+export type copilotDeleteData = {
+    body?: never;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/copilot/conversations/{conversation_id}';
+};
+
+export type copilotDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotDeleteError = copilotDeleteErrors[keyof copilotDeleteErrors];
+
+export type copilotDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationDeleted;
+};
+
+export type copilotDeleteResponse = copilotDeleteResponses[keyof copilotDeleteResponses];
+
+export type copilotConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/copilot/conversations/{conversation_id}';
+};
+
+export type copilotConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotConversationError = copilotConversationErrors[keyof copilotConversationErrors];
+
+export type copilotConversationResponses = {
+    /**
+     * Successful Response
+     */
+    200: Conversation;
+};
+
+export type copilotConversationResponse = copilotConversationResponses[keyof copilotConversationResponses];
+
+export type copilotRenameData = {
+    body: ConversationRename;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/copilot/conversations/{conversation_id}';
+};
+
+export type copilotRenameErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotRenameError = copilotRenameErrors[keyof copilotRenameErrors];
+
+export type copilotRenameResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationSummary;
+};
+
+export type copilotRenameResponse = copilotRenameResponses[keyof copilotRenameResponses];
 
 export type demoListSamplesData = {
     body?: never;

@@ -111,6 +111,7 @@ def test_chat_route_persists_turn_and_records_trace_fields(
     )
     saved_turns: list[dict[str, Any]] = []
     saved_contexts: list[dict[str, Any]] = []
+    saved_titles: list[str | None] = []
     trace_notes: list[dict[str, Any]] = []
 
     class FakeTrace:
@@ -133,7 +134,9 @@ def test_chat_route_persists_turn_and_records_trace_fields(
         yield FakeSession()
 
     monkeypatch.setattr(chat, "replayed", lambda *_a, **_kw: None)
-    monkeypatch.setattr(chat, "read_conversation", lambda *_a, **_kw: ({}, 0))
+    monkeypatch.setattr(
+        chat, "read_conversation", lambda *_a, **_kw: ({}, len(saved_turns), False)
+    )
     monkeypatch.setattr(
         chat,
         "_replay_dates",
@@ -147,10 +150,17 @@ def test_chat_route_persists_turn_and_records_trace_fields(
     monkeypatch.setattr(chat, "record_trace", fake_trace)
 
     def fake_advance(
-        _s: Any, _o: Any, _sid: str, *, read_turns: int, context: dict[str, Any]
+        _s: Any,
+        _o: Any,
+        _sid: str,
+        *,
+        read_turns: int,
+        context: dict[str, Any],
+        title: str | None,
     ) -> bool:
         del read_turns
         saved_contexts.append(context)
+        saved_titles.append(title)
         return True
 
     monkeypatch.setattr(chat, "advance_conversation", fake_advance)
@@ -179,6 +189,9 @@ def test_chat_route_persists_turn_and_records_trace_fields(
         assert saved_turns[0]["guardrail_category"] == "allowed"
         assert saved_turns[0]["stop_reason"] == "fallback"
         assert len(saved_contexts[0]["turns"]) == 1
+        assert saved_titles[0] == "Giải thích quy chuẩn PASS_THROUGH"
+        assert saved_turns[0]["question"] == "Giải thích quy chuẩn PASS_THROUGH"
+        assert saved_turns[0]["citations"][0]["source_id"] == "PASS_THROUGH"
         assert trace_notes[0] == {"outcome": "ok", "stop_reason": "fallback"}
 
         blocked_resp = client.post(
@@ -192,4 +205,5 @@ def test_chat_route_persists_turn_and_records_trace_fields(
         assert saved_turns[1]["guardrail_category"] == "action_request"
         assert saved_turns[1]["stop_reason"] == "blocked"
         assert saved_contexts[1] == {"turns": []}
+        assert saved_titles[1] is None  # a blocked question never titles a conversation
         assert trace_notes[1] == {"outcome": "refused", "stop_reason": "blocked"}

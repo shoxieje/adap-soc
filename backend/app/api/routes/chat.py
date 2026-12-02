@@ -4,36 +4,47 @@ A chat turn runs in three steps (architecture system rule 3, as `app/onboarding.
 check): read the conversation and the replay's days and end that read; run the turn, its LLM
 and tool calls holding no lock and no transaction (each tool opens its own short session);
 then record it through `once()` (D-039) in one short transaction: the conversation's next
-context, the turn row and the `copilot.chat` audit event. A retry of a finished call answers
+context (and its title, after its first storable question), the turn row and the
+`copilot.chat` audit event. A retry of a finished call answers
 from its record (`replayed`) without running the turn again. A turn that another turn of the
 same conversation overtook saves nothing and answers 409 `CONVERSATION_BUSY`; the client sends
 it again under a new key.
+
+`/copilot/conversations` lists, reads, renames and deletes the reviewer's own stored
+conversations (`app/chatbot/conversations.py`); another reviewer's id is 404.
 """
 
 from collections import defaultdict
 from datetime import UTC, date, datetime
 from functools import cache
-from typing import Any, cast
+from typing import Annotated, Any, cast
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Path
 from sqlmodel import Session
 
 from app.api.deps import ReviewerUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, replayed, request_hash
 from app.chatbot._common import snapshot_from_session
+from app.chatbot.conversations import (
+    delete_conversation,
+    list_conversations,
+    read_conversation_turns,
+    rename_conversation,
+)
 from app.chatbot.legal_corpus import load_corpus
 from app.chatbot.memory import advance_conversation, read_conversation
 from app.chatbot.registry import build_tool_registry
 from app.chatbot.rule_texts import RULE_LEGAL_REFS
 from app.chatbot.tools_knowledge import get_aml_rule_detail, glossary, list_aml_rules
 from app.chatbot.tools_legal import get_legal_tree
-from app.chatbot.turns import save_feedback, save_turn
+from app.chatbot.turns import save_feedback, save_turn, stored_question
 from app.core.db import engine
 from app.llm import configured_llm
 from app.stores.audit import SqlAuditLog
 from app.traces import record_trace
 from ekyc.agent.copilot.catalog import CopilotCatalog, LegalSource
+from ekyc.agent.guardrails.pii import contains_pii
 from ekyc.contracts.chatbot import (
     CalendarMode,
     LawBacklink,
@@ -46,9 +57,14 @@ from ekyc.contracts.chatbot_api import (
     ChatFeedbackResponse,
     ChatRequest,
     ChatResponse,
+    Conversation,
+    ConversationDeleted,
+    ConversationList,
+    ConversationRename,
+    ConversationSummary,
     CopilotContext,
 )
-from ekyc.service.copilot import run_chat
+from ekyc.service.copilot import conversation_title, run_chat
 from ekyc.trace import trace_scope
 
 router = APIRouter(tags=["copilot"])
@@ -173,7 +189,7 @@ def chat(
     if stored is not None:
         return cast(ChatResponse, stored)
 
-    context, read_turns = read_conversation(session, owner_id, body.session_id)
+    context, read_turns, titled = read_conversation(session, owner_id, body.session_id)
     last_days, first_file_day = _replay_dates(session)
     session.rollback()  # end the read: the turn below holds no transaction
     with (
@@ -191,6 +207,12 @@ def chat(
             catalog=copilot_catalog(),
         )
         trace.note(outcome=reply.status, stop_reason=audit.stop_reason)
+        _, question_hidden = stored_question(body.query, audit.stop_reason)
+        title = (
+            conversation_title(body.query, llm=llm)
+            if not titled and not question_hidden and reply.status != "error"
+            else None
+        )
 
     def work() -> ChatResponse:
         if not advance_conversation(
@@ -199,6 +221,7 @@ def chat(
             body.session_id,
             read_turns=read_turns,
             context=next_context,
+            title=title,
         ):
             raise _Overtaken
         save_turn(
@@ -212,7 +235,12 @@ def chat(
             tools_called=[call.model_dump(mode="json") for call in reply.tools_called],
             output_guardrail_passed=audit.output_guardrail_passed,
             output_guardrail_issues=list(audit.output_guardrail_issues),
+            question=body.query,
             answer_markdown=reply.answer_markdown,
+            blocks=[block.model_dump(mode="json") for block in reply.blocks],
+            citations=[c.model_dump(mode="json") for c in reply.citations],
+            followups=[f.model_dump(mode="json") for f in reply.followups],
+            scope=reply.scope.model_dump(mode="json") if reply.scope else None,
             latency_ms=reply.latency_ms,
             reviewer_id=owner_id,
             trace_id=trace_id,
@@ -311,4 +339,93 @@ def copilot_context(session: SessionDep, _: ReviewerUser) -> CopilotContext:
         business_end=biz_range.end_date.isoformat() if biz_range else None,
         rule_count=len(catalog.rule_ids),
         legal_doc_count=len(catalog.legal_documents),
+    )
+
+
+ConversationId = Annotated[str, Path(min_length=1, max_length=64)]
+
+
+def _not_found() -> HTTPException:
+    return HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND"})
+
+
+@router.get("/copilot/conversations")
+def conversations(session: SessionDep, reviewer: ReviewerUser) -> ConversationList:
+    """The reviewer's own conversations, newest first."""
+    return ConversationList(conversations=list_conversations(session, reviewer.id))
+
+
+@router.get("/copilot/conversations/{conversation_id}")
+def conversation(
+    session: SessionDep, reviewer: ReviewerUser, conversation_id: ConversationId
+) -> Conversation:
+    """One of the reviewer's conversations with its turns in order."""
+    found = read_conversation_turns(session, reviewer.id, conversation_id)
+    if found is None:
+        raise _not_found()
+    return found
+
+
+@router.patch("/copilot/conversations/{conversation_id}")
+def rename(
+    session: SessionDep,
+    reviewer: ReviewerUser,
+    conversation_id: ConversationId,
+    body: ConversationRename,
+    key: IdempotencyKey,
+) -> ConversationSummary:
+    def work() -> ConversationSummary:
+        title = " ".join(body.title.split())
+        if not title or contains_pii(title):
+            raise HTTPException(status_code=422, detail={"code": "INVALID_TITLE"})
+        renamed = rename_conversation(session, reviewer.id, conversation_id, title)
+        if renamed is None:
+            raise _not_found()
+        SqlAuditLog(session).append(
+            actor=f"user:{reviewer.id}",
+            event_type="copilot.conversation_renamed",
+            payload={"conversation_id": conversation_id},
+        )
+        return renamed
+
+    return cast(
+        ConversationSummary,
+        once(
+            session,
+            owner_id=reviewer.id,
+            scope="copilot.rename",
+            key=key,
+            request=request_hash(conversation_id, body.title),
+            work=work,
+        ),
+    )
+
+
+@router.delete("/copilot/conversations/{conversation_id}")
+def delete(
+    session: SessionDep,
+    reviewer: ReviewerUser,
+    conversation_id: ConversationId,
+    key: IdempotencyKey,
+) -> ConversationDeleted:
+    def work() -> ConversationDeleted:
+        if not delete_conversation(session, reviewer.id, conversation_id):
+            raise _not_found()
+        SqlAuditLog(session).append(
+            actor=f"user:{reviewer.id}",
+            event_type="copilot.conversation_deleted",
+            payload={"conversation_id": conversation_id},
+        )
+        return ConversationDeleted(id=conversation_id)
+
+    return cast(
+        ConversationDeleted,
+        once(
+            session,
+            owner_id=reviewer.id,
+            scope="copilot.delete",
+            key=key,
+            request=request_hash(conversation_id),
+            work=work,
+        ),
     )

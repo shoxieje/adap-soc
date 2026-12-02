@@ -50,6 +50,9 @@ service wires the tools and `ObservedLLM` in (`ekyc/service/copilot.py`); the ro
   six recent successful or empty turns with up to 500 question characters and 1,200 answer
   characters each. Entries remain until displaced by newer accepted turns or the reviewer
   conversation is deleted. Blocked, declined, error and PII-flagged turns are excluded.
+- `title.py` titles a conversation from its first question with `copilot_title/v1` via
+  `llm.structured()`, the question as typed data. `service.copilot.conversation_title()` checks
+  the title with `check_output` and falls back to the question cut to 80 characters.
 - `fallback.py` handles `DisabledLLM` and provider outages with catalog lookups and replay
   keywords. It screens the whole request before using evidence, resolves the day before or after
   a prior range and the full replay window, and renders summaries from returned fields. Legal
