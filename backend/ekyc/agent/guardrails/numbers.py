@@ -167,6 +167,7 @@ _NON_FACT_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b\d{1,4}/\d{4}/[A-Za-zĐđ0-9-]+\b"),
     # Hyphenated rule/decision/model codes: D-008, D-049, AML-1, aml-1/r02, S-13
     re.compile(r"\b[A-Za-zĐđ]{1,6}-\d+(?:[./-][A-Za-z0-9]+)*\b"),
+    re.compile(r"\b(?:mô hình|mo hinh|model)\s+#\d+(?!\w|[.,]\d)", re.IGNORECASE),
     # Legal articles, clauses, documents and Vietnamese ordinals/steps
     re.compile(
         r"(?<!\w)(?:điều|khoản|mục|chương|phụ lục|phần|bước|thứ|"
@@ -199,6 +200,7 @@ _SCALE_WORDS: dict[str, Decimal] = {
     "million": Decimal("1000000"),
     "billion": Decimal("1000000000"),
 }
+_ROUNDED_SCALE_WORDS = frozenset({"million", "billion", "triệu", "tỷ"})
 
 _PROSE_TOKEN = re.compile(
     r"(?<!\w)"
@@ -349,17 +351,23 @@ def _matches_target(
     *,
     unsigned: bool,
     pct_scale: bool,
+    scale: Decimal | None = None,
 ) -> bool:
+    if scale is not None:
+        target /= scale
     candidates = [target, -target] if (target < 0 and unsigned) else [target]
     for expected in candidates:
         if cand == expected:
             return True
-        if decimals < 0 or expected == expected.to_integral_value():
+        if not 0 <= decimals < _decimals_of(expected):
             continue
-        mag = abs(expected)
-        min_decimals = 2 if mag < 1 else (0 if mag >= (10 if pct_scale else 100) else 1)
-        if decimals < min_decimals:
-            continue
+        if scale is None:
+            mag = abs(expected)
+            min_decimals = (
+                2 if mag < 1 else (0 if mag >= (10 if pct_scale else 100) else 1)
+            )
+            if decimals < min_decimals:
+                continue
         quantum = Decimal(10) ** (-decimals)
         if expected.quantize(quantum, rounding=ROUND_HALF_UP) == cand:
             return True
@@ -374,40 +382,27 @@ def _is_grounded(
     cand_is_pct: bool,
     unsigned: bool,
     scale: Decimal | None,
+    round_scaled: bool,
     grounded: Sequence[_GroundedNumber],
 ) -> bool:
     for cand, decimals in interpretations:
-        effective = cand * scale if scale is not None else cand
-        effective_decimals = -1 if scale is not None else decimals
+        if scale is not None and not round_scaled:
+            decimals = -1
         for item in grounded:
-            if cand_is_pct:
-                if item.is_pct:
-                    if _matches_target(
-                        effective,
-                        effective_decimals,
-                        item.value,
-                        unsigned=unsigned,
-                        pct_scale=True,
-                    ):
-                        return True
-                elif 0 <= item.value <= 1:
-                    if _matches_target(
-                        effective,
-                        effective_decimals,
-                        item.value * 100,
-                        unsigned=unsigned,
-                        pct_scale=True,
-                    ):
-                        return True
-            else:
-                if _matches_target(
-                    effective,
-                    effective_decimals,
-                    item.value,
-                    unsigned=unsigned,
-                    pct_scale=False,
-                ):
-                    return True
+            target = item.value
+            if cand_is_pct and not item.is_pct:
+                if not 0 <= target <= 1:
+                    continue
+                target *= 100
+            if _matches_target(
+                cand,
+                decimals,
+                target,
+                unsigned=unsigned,
+                pct_scale=cand_is_pct,
+                scale=scale,
+            ):
+                return True
     return False
 
 
@@ -417,7 +412,7 @@ def ungrounded_numbers(
     """Return ungrounded numeric and date tokens, deduplicated in order.
 
     Numbers use tool data. Dates use returned days, inclusive tool ranges, and dates
-    mentioned in this user turn. Times, rule codes, legal references and ordinals are ignored.
+    mentioned in this user turn. Times, model names, rule codes, legal references and ordinals are ignored.
     """
     grounded: list[_GroundedNumber] = []
     masked_ids: set[str] = set()
@@ -446,14 +441,16 @@ def ungrounded_numbers(
         sign = match.group("sign") or ""
         body = match.group("body")
         cand_is_pct = bool(match.group("pct"))
-        scale_raw = match.group("short_scale") or match.group("word_scale")
-        scale = _SCALE_WORDS[scale_raw.casefold()] if scale_raw else None
+        scale_word = (
+            match.group("short_scale") or match.group("word_scale") or ""
+        ).casefold()
         interpretations = _parse_body(body, sign)
         if not interpretations or not _is_grounded(
             interpretations,
             cand_is_pct=cand_is_pct,
             unsigned=(sign == ""),
-            scale=scale,
+            scale=_SCALE_WORDS.get(scale_word),
+            round_scaled=scale_word in _ROUNDED_SCALE_WORDS,
             grounded=grounded,
         ):
             ungrounded.append((match.start(), match[0].strip()))

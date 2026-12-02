@@ -226,6 +226,27 @@ def test_ungrounded_numbers_reports_hallucinated_or_mismatched_values(
     assert ungrounded_numbers(text, _RICH_TOOL_RESULTS) == expected
 
 
+def test_million_and_billion_amounts_round_at_the_reported_precision() -> None:
+    tools = [{"volume": 14_820_450, "net": -1_482_045_000, "prior_volume": 14_000_000}]
+    assert (
+        ungrounded_numbers(
+            "14,8 triệu, 14.82 million, 15 triệu, -1,48 tỷ, -1.5 billion, 14M.", tools
+        )
+        == []
+    )
+    assert ungrounded_numbers(
+        "14,9 triệu, 14.83 million, 14.8M, +1.5 billion.", tools
+    ) == ["14,9 triệu", "14.83 million", "14.8M", "+1.5 billion"]
+    too_precise = "0.01482045000000000000000000001 billion"
+    assert ungrounded_numbers(too_precise, tools) == [too_precise]
+
+
+def test_numbered_model_names_do_not_ground_alert_counts() -> None:
+    assert ungrounded_numbers("Tham chiếu mô hình #12 và model #12.", []) == []
+    assert ungrounded_numbers("Mô hình #12 có 12 cảnh báo (model #12).", []) == ["12"]
+    assert ungrounded_numbers("Alert #12.", []) == ["12"]
+
+
 def test_ungrounded_numbers_extracts_embedded_numbers_from_tool_prose() -> None:
     tools = [
         {

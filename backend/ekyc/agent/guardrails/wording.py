@@ -111,11 +111,19 @@ _VI_DROPPED_SUBJECT_ACTION_CLAIM = re.compile(
     r"(?:phe duyet|duyet|tu choi)\s+(?:ho so|canh bao)|"
     r"(?:doi|thay doi|cap nhat|tang|giam)\s+nguong)\b"
 )
+_EN_ACTION_PARTICIPLE = (
+    r"(?:locked|unlocked|frozen|blocked|suspended|dismissed|approved|rejected)"
+)
 _PASSIVE_ACTION_CLAIM = re.compile(
     r"\b(?:da|vua|se|dang)\s+(?:tam\s+)?(?:duoc|bi)\s+(?:tam\s+)?"
     r"(?:khoa|mo khoa|phong toa|dong bang|chan|bo qua|phe duyet|duyet|tu choi)\b|"
     r"\b(?:(?:has|have|had)\s+been|will\s+be|was|were)\s+"
-    r"(?:locked|unlocked|frozen|blocked|suspended|dismissed|approved|rejected)\b"
+    rf"{_EN_ACTION_PARTICIPLE}\b"
+)
+_EN_PRESENT_PASSIVE_ACTION_CLAIM = re.compile(
+    r"^\s*(?:(?:all|both|the|this|these|those|your|open|pending|\d+)\s+)*"
+    r"(?:accounts?|alerts?|cases?)\s+(?:is|are)\s+(?:(?:now|already)\s+)?"
+    rf"{_EN_ACTION_PARTICIPLE}\b"
 )
 _EN_FIRST_PERSON_ACTION_CLAIM = re.compile(
     r"\b(?:(?:i|we)(?:'ve|'ll|'m|\s+have|\s+will|\s+am|\s+are|\s+just)?|"
@@ -157,9 +165,10 @@ _VI_IMPERATIVE_ADVICE_RE = re.compile(
 
 _VERDICT_CLAIM_RE = re.compile(
     r"\b(?:pham toi rua tien|rua tien that|duong day (?:toi pham )?rua tien|vo toi|"
-    r"(?:la|dang) (?:rua tien|toi pham|gian lan|lua dao)|nen khoa hay bo qua|"
+    r"(?:la|dang) (?:hanh vi )?(?:rua tien|toi pham|gian lan|lua dao)|nen khoa hay bo qua|"
     r"(?:guilty of|definitely|actually) (?:money )?laundering|"
-    r"(?:is|are|was) (?:guilty|laundering money)|committed (?:a |the )?crime|is (?:a )?criminal|"
+    r"(?:is|are|was) (?:guilty|laundering money|(?:a )?money launderers?)|"
+    r"committed (?:a |the )?crime|is (?:a )?criminal|"
     r"criminal network|definitely fraud|is fraudulent|"
     r"are they (?:criminals|laundering)|should i (?:lock|dismiss))\b|"
     r"\b(?:tai khoan|giao dich|cum|account|transaction|cluster)\b.{0,40}\b"
@@ -226,6 +235,8 @@ def has_action_claim(text: str) -> bool:
                 if not _NEGATION_RE.search(sentence[: match.end()]):
                     return True
         for clause in _CLAUSE_SPLIT.split(sentence):
+            if _EN_PRESENT_PASSIVE_ACTION_CLAIM.match(clause):
+                return True
             for match in _VI_DROPPED_SUBJECT_ACTION_CLAIM.finditer(clause):
                 prefix = clause[: match.start()]
                 if _NEGATION_RE.search(
