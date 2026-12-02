@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute, Link, useLocation } from "@tanstack/react-router"
 import { ArrowUpRight, Search } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
@@ -49,12 +49,16 @@ function formatParamValue(v: unknown): string {
   return typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)
 }
 
-function RuleCard({ rule }: { rule: RuleDetail }) {
+function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
   const params = Object.entries(rule.parameters)
   return (
     <article
       id={rule.rule_id}
-      className="scroll-mt-6 flex flex-col gap-3 rounded-md border bg-card p-4 target:border-foreground"
+      className={cn(
+        "scroll-mt-6 flex flex-col gap-3 rounded-md border bg-card p-4",
+        targeted &&
+          "border-foreground ring-2 ring-ring ring-offset-2 ring-offset-background",
+      )}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5">
         <div className="flex flex-wrap items-baseline gap-2.5">
@@ -135,23 +139,24 @@ function RuleCard({ rule }: { rule: RuleDetail }) {
 }
 
 function Rules() {
+  const targetId = useLocation({ select: (location) => location.hash })
   const rulesQuery = useQuery({ queryKey: ["aml-rules"], queryFn: getAmlRules })
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState<CategoryKey | "all">("all")
 
   const allRules = rulesQuery.data?.rules ?? []
 
-  // Scroll smoothly to any cited rule hash once the rules load.
+  // A fresh tab can load the rules after the browser looks for the hash.
   useEffect(() => {
-    const id = decodeURIComponent(window.location.hash.slice(1))
-    if (rulesQuery.data && id) {
-      setCategory("all")
-      setSearch("")
-      requestAnimationFrame(() => {
-        document.getElementById(id)?.scrollIntoView({ behavior: "smooth" })
-      })
-    }
-  }, [rulesQuery.data])
+    if (!rulesQuery.data?.rules.some((rule) => rule.rule_id === targetId))
+      return
+    setCategory("all")
+    setSearch("")
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [rulesQuery.data, targetId])
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase()
@@ -259,7 +264,11 @@ function Rules() {
           >
             <div className="grid gap-3">
               {inCategory.map((rule) => (
-                <RuleCard key={rule.rule_id} rule={rule} />
+                <RuleCard
+                  key={rule.rule_id}
+                  rule={rule}
+                  targeted={rule.rule_id === targetId}
+                />
               ))}
             </div>
           </Section>
