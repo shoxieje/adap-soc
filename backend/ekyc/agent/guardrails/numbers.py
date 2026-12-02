@@ -276,6 +276,7 @@ def _collect_tool_evidence(
         return
 
     if isinstance(value, str):
+        value = unicodedata.normalize("NFC", value)
         stripped = value.strip()
         if _DECIMAL_STR.fullmatch(stripped):
             try:

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from unicodedata import normalize
 
 import pytest
 
@@ -307,13 +308,14 @@ def test_series_and_legal_dates_are_grounded_without_inferring_a_range() -> None
     tools = [
         {"series": [{"date": "2024-02-27"}, {"date": "2024-02-29"}]},
         {"effective_date": "2024-03-01"},
-        {"text": "Có hiệu lực từ ngày 15 tháng 3 năm 2024."},
+        {"text": normalize("NFD", "Có hiệu lực từ ngày 15 tháng 3 năm 2024.")},
     ]
     assert ungrounded_numbers(
         "2024-02-27, 2024-02-28, 2024-02-29, 2024-03-01, 2024-03-15.", tools
     ) == ["2024-02-28"]
-    assert ungrounded_numbers("Có 15, 27 và 2024 cảnh báo.", tools) == [
+    assert ungrounded_numbers("Có 15, 3, 27 và 2024 cảnh báo.", tools) == [
         "15",
+        "3",
         "27",
         "2024",
     ]
