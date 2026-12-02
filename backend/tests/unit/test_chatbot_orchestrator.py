@@ -24,7 +24,7 @@ from ekyc.agent.llm import (
     ToolRequest,
     ToolSpec,
 )
-from ekyc.contracts.chatbot import CalendarMode
+from ekyc.contracts.chatbot import CalendarMode, ToolMeta, ToolResponse
 from ekyc.contracts.chatbot_api import ChatRequest
 from ekyc.observe import SpanRecord, collecting_spans
 from tests.chatbot_fakes import FAKE_TOOL_REGISTRY
@@ -1225,3 +1225,22 @@ def test_failed_model_cannot_return_only_the_safe_part_of_a_request(
     assert not reply.blocks and not reply.tools_called and not memory.turns
     assert audit.guardrail_category == "verdict_request"
     assert audit.stop_reason == "declined"
+
+
+def test_the_model_reads_display_rounded_numbers() -> None:
+    response = ToolResponse(
+        status="ok",
+        data={
+            "risk_score_stats": {
+                "avg_score": 0.31897677,
+                "active_threshold": 0.0529163,
+            },
+            "flagged_volume_usd_estimate_fx_v1": "6035579638.46",
+            "total_alerts": 675,
+        },
+        meta=ToolMeta(source="test"),
+    )
+    data = orchestrator._sanitize_tool_result(response)["data"]
+    assert data["risk_score_stats"] == {"avg_score": 0.319, "active_threshold": 0.05292}
+    assert data["flagged_volume_usd_estimate_fx_v1"] == "6035579638"
+    assert data["total_alerts"] == 675

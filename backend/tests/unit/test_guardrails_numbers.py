@@ -9,6 +9,7 @@ from unicodedata import normalize
 import pytest
 
 from ekyc.agent.guardrails.numbers import (
+    display_value,
     number_matches,
     numbers_come_from_tools,
     ungrounded_numbers,
@@ -396,3 +397,45 @@ def test_model_checksum_does_not_contain_a_numeric_claim() -> None:
         == []
     )
     assert ungrounded_numbers("69 alerts.", evidence) == ["69"]
+
+
+@pytest.mark.parametrize(
+    ("raw", "shown"),
+    [
+        (0.31897677, 0.319),
+        (0.99811161, 0.9981),
+        (0.05291630327701569, 0.05292),
+        (0.1398, 0.1398),
+        (45.6789, 45.68),
+        (456.789, 456.8),
+        (12345.678, 12346),
+        (0.0, 0.0),
+        ("6035579638.46", "6035579638"),
+        ("20107.99", "20108"),
+        ("133.30", "133.30"),
+        ("0012", "0012"),
+        ("2026-11-29", "2026-11-29"),
+        (482773, 482773),
+        (True, True),
+    ],
+)
+def test_display_value_rounds_what_the_model_reads(raw: object, shown: object) -> None:
+    assert display_value(raw) == shown
+    assert type(display_value(raw)) is type(shown)
+
+
+def test_display_rounded_figures_stay_grounded_in_the_raw_result() -> None:
+    data: dict[str, object] = {
+        "avg_score": 0.31897677,
+        "max_score": 0.99811161,
+        "active_threshold": 0.05291630327701569,
+        "flagged_volume_usd_estimate_fx_v1": "6035579638.46",
+        "alert_rate_pct": 0.13981,
+    }
+    raw = {"status": "ok", "data": data}
+    shown = {k: display_value(v) for k, v in data.items()}
+    text = (
+        f"Điểm TB {str(shown['avg_score']).replace('.', ',')}, cao nhất 0,9981, "
+        f"ngưỡng 0,05292, giá trị 6.035.579.638 USD, tỷ lệ 0,1398%."
+    )
+    assert ungrounded_numbers(text, [raw]) == []

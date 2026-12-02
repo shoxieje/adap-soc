@@ -459,6 +459,33 @@ def _is_grounded(
     return False
 
 
+_DISPLAY_DIGITS = 4
+
+
+def display_value(value: object) -> object:
+    """A tool value as a reader sees it, for the model's copy of the results.
+
+    A money string (`"6035579638.46"`) from 1,000 up loses its cents. A float keeps four
+    significant digits and, from 1,000 up, none after the point. Every other value is
+    unchanged. `ungrounded_numbers` grounds the result, and any coarser rounding of it,
+    against the raw value.
+    """
+    if isinstance(value, str) and "." in value and _DECIMAL_STR.fullmatch(value):
+        amount = Decimal(value)
+        if abs(amount) < 1000:
+            return value
+        return str(amount.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    if isinstance(value, float) and math.isfinite(value) and value != 0:
+        number = Decimal(str(value))
+        size = abs(number)
+        decimals = 0 if size >= 1000 else max(0, _DISPLAY_DIGITS - 1 - size.adjusted())
+        if decimals >= _decimals_of(number):
+            return value
+        rounded = number.quantize(Decimal(10) ** -decimals, rounding=ROUND_HALF_UP)
+        return int(rounded) if decimals == 0 else float(rounded)
+    return value
+
+
 def ungrounded_numbers(
     text: str, tool_results: Sequence[object], *, user_text: str = ""
 ) -> list[str]:

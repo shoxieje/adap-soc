@@ -36,6 +36,7 @@ from ekyc.agent.copilot.presentation import (
     build_scope,
     summarize_args,
 )
+from ekyc.agent.guardrails.numbers import display_value
 from ekyc.agent.guardrails.pii import SENSITIVE_INPUT_FIELDS, find_pii
 from ekyc.agent.llm import (
     LLMClient,
@@ -147,17 +148,18 @@ def _sanitize_value(value: Any, public_pdf_urls: frozenset[str]) -> Any:
         return clean
     if isinstance(value, list):
         return [_sanitize_value(item, public_pdf_urls) for item in value]
-    if isinstance(value, str):
-        if any(kind in _PII_VALUE_KINDS for kind in find_pii(value)):
-            return "[đã ẩn]"
-        return value
-    return value
+    if isinstance(value, str) and any(
+        kind in _PII_VALUE_KINDS for kind in find_pii(value)
+    ):
+        return "[đã ẩn]"
+    return display_value(value)
 
 
 def _sanitize_tool_result(
     response: ToolResponse, public_pdf_urls: frozenset[str] = frozenset()
 ) -> dict[str, Any]:
-    """Strip sensitive fields, PII and unrelated URLs from the model payload."""
+    """Strip sensitive fields, PII and unrelated URLs from the model payload, and round its
+    numbers as a reader sees them (`display_value`)."""
     raw = response.as_dict()
     meta = {
         key: raw["meta"][key]
