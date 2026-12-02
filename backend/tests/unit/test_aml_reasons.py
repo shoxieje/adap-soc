@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from ekyc.agent.investigator.wording import BANNED
+from ekyc.agent.guardrails.wording import BANNED
 from ekyc.contracts.alert import (
     AlertExplanation,
     FeatureContribution,

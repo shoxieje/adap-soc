@@ -15,49 +15,18 @@ from json import loads
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import to_json
 
-from ekyc.agent.guardrails.numbers import (
-    NUMBER_RE as _NUMBER,
-)
-from ekyc.agent.guardrails.numbers import (
-    Call,
-    numbers_come_from_tools,
-)
-from ekyc.agent.guardrails.wording import (
-    ACTION_WORDS,
-    BANNED,
-    CAUSAL_WORDS,
-    CURRENCY_NAMES,
-    SUSPICION_WORDS,
-    VERDICT_WORDS,
-    has_banned_word,
-)
-from ekyc.agent.guardrails.wording import fold as _fold
+from ekyc.agent.guardrails.numbers import NUMBER_RE, Call, numbers_come_from_tools
+from ekyc.agent.guardrails.wording import CURRENCY_NAMES, fold, has_banned_word
 from ekyc.agent.llm import LLMClient, LLMInvalidOutput, LLMUnavailable
 
 PROMPT_ID = "investigator_system/v1"
-
-# Re-exported for callers/tests reading the investigator's banned lists.
-__all__ = [
-    "ACTION_WORDS",
-    "BANNED",
-    "CAUSAL_WORDS",
-    "CURRENCY_NAMES",
-    "PROMPT_ID",
-    "SUSPICION_WORDS",
-    "VERDICT_WORDS",
-    "Call",
-    "Wording",
-    "numbers_come_from_tools",
-    "problem",
-    "reword",
-]
 
 _CURRENCY = re.compile(
     r"(?<!\w)(?:"
     + "|".join(re.escape(n) for n in sorted(CURRENCY_NAMES, key=len, reverse=True))
     + r"|[A-Z]{3})(?!\w)"
 )
-_AMOUNT = re.compile(rf"({_NUMBER.pattern})\s+({_CURRENCY.pattern})")
+_AMOUNT = re.compile(rf"({NUMBER_RE.pattern})\s+({_CURRENCY.pattern})")
 _ACCOUNT = re.compile(r"\b[\w.-]+/[\w.-]+\b")
 _NEGATION = re.compile(r"(?<!\w)(?:không|chưa|chẳng|chả|not|no|none|without)(?!\w)")
 _DIRECTION = re.compile(r"(?<!\w)(?:tăng|giảm|increase[sd]?|decrease[sd]?)(?!\w)")
@@ -73,10 +42,10 @@ def problem(candidate: str, template: str, calls: Sequence[Call]) -> str:
     """The first reason `candidate` is not a faithful rewording of `template`; "" if it is."""
     candidate = unicodedata.normalize("NFC", candidate)
     template = unicodedata.normalize("NFC", template)
-    low, base = _fold(candidate), _fold(template)
+    low, base = fold(candidate), fold(template)
     if not candidate.strip():
         return "empty"
-    if Counter(_NUMBER.findall(candidate)) != Counter(_NUMBER.findall(template)):
+    if Counter(NUMBER_RE.findall(candidate)) != Counter(NUMBER_RE.findall(template)):
         return "number"
     if not numbers_come_from_tools(candidate, calls):
         return "number_not_from_tools"
@@ -98,7 +67,7 @@ def problem(candidate: str, template: str, calls: Sequence[Call]) -> str:
         if call.name == "reasons" and isinstance(call.result, list)
         for item in call.result
     ]
-    if not all(_fold(label) in low for label in labels):
+    if not all(fold(label) in low for label in labels):
         return "reason"
     if len(candidate) > _LONGEST * len(template):
         return "too_long"

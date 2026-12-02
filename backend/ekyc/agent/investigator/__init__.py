@@ -8,11 +8,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 from uuid import uuid4
 
-from ekyc.agent.investigator.wording import (
-    PROMPT_ID,
-    numbers_come_from_tools,
-    reword,
-)
+from ekyc.agent.guardrails.numbers import numbers_come_from_tools
+from ekyc.agent.investigator.wording import PROMPT_ID, reword
 from ekyc.agent.llm import DisabledLLM, LLMClient
 from ekyc.contracts.alert import Alert, AlertExplanation, InvestigationNote
 from ekyc.contracts.transaction import Transaction

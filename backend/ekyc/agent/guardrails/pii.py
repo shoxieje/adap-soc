@@ -81,7 +81,11 @@ _VALUE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "national_id",
         re.compile(
-            r"(?<![\w.,])(?:[0-9][ -]?){8}[0-9](?:(?:[ -]?[0-9]){1,3})?(?![\w.,])"
+            # A space-grouped number needs an ID cue to distinguish it from money.
+            r"(?<![\w.,])(?:[0-9]-?){8}[0-9](?:-?[0-9]-?[0-9]-?[0-9])?(?!\w|[.,]\d)|"
+            r"\b(?:cccd|cmnd(?: cũ)?|căn cước(?: công dân)?|national id|id)\s*:?\s*"
+            r"(?:[0-9][ -]?){8}[0-9](?:[ -]?[0-9][ -]?[0-9][ -]?[0-9])?(?!\w|[.,]\d)",
+            flags=re.IGNORECASE,
         ),
     ),
     (
@@ -94,13 +98,14 @@ _VALUE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+def _strip_format_chars(text: str) -> str:
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+
+
 def find_pii(text: str) -> list[str]:
     """Return the kinds of PII values or sensitive field names detected in `text`."""
-    cleaned = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
-    kinds: list[str] = []
-    for kind, pattern in _VALUE_PATTERNS:
-        if pattern.search(cleaned):
-            kinds.append(kind)
+    cleaned = _strip_format_chars(text)
+    kinds = [kind for kind, pattern in _VALUE_PATTERNS if pattern.search(cleaned)]
     if _PII_FIELD.search(cleaned):
         kinds.append("sensitive_field")
     return kinds
@@ -109,6 +114,12 @@ def find_pii(text: str) -> list[str]:
 def contains_pii(text: str) -> bool:
     """True when `text` contains a PII value (ID, passport, phone, email, unmasked account, image) or sensitive field name."""
     return bool(find_pii(text))
+
+
+def contains_pii_value(text: str) -> bool:
+    """True when `text` contains a PII value."""
+    cleaned = _strip_format_chars(text)
+    return any(pattern.search(cleaned) for _, pattern in _VALUE_PATTERNS)
 
 
 def contains_sensitive_field(value: object) -> bool:

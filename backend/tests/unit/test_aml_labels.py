@@ -7,7 +7,7 @@ names it: add its entry to `ekyc/risk/aml/labels.py`.
 import re
 from typing import get_args
 
-from ekyc.agent.investigator.wording import BANNED
+from ekyc.agent.guardrails.wording import BANNED
 from ekyc.contracts.decision import Flag
 from ekyc.risk.aml.labels import (
     CODES,

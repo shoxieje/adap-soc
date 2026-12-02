@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -13,6 +15,22 @@ from ekyc.agent.llm import (
     ToolSpec,
 )
 from ekyc.contracts.planner import PlannerAction
+
+
+def test_importing_llm_only_loads_the_pii_guardrail() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys, ekyc.agent.llm; "
+            "print(*(name for name in sys.modules "
+            "if name.startswith('ekyc.agent.guardrails.')), sep=chr(10))",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.splitlines() == ["ekyc.agent.guardrails.pii"]
 
 
 class RecordingLLM:
@@ -161,9 +179,30 @@ def test_the_investigator_s_own_fields_reach_the_llm() -> None:
                 ),
             ),
         ),
+        (Message(role="user", text="Số căn cước 001203004567."),),
+        (
+            Message(
+                role="assistant",
+                tool_calls=(
+                    ToolRequest(
+                        id="c1",
+                        name="lookup_rule",
+                        arguments={"filters": [{"query": "specimen@example.invalid"}]},
+                    ),
+                ),
+            ),
+        ),
+        (
+            Message(
+                role="tool",
+                tool_call_id="c1",
+                tool_name="get_aml_summary",
+                result={"rows": [{"text": "Tài khoản 12/800912441"}]},
+            ),
+        ),
     ],
 )
-def test_sensitive_step_fields_never_reach_an_llm(
+def test_sensitive_step_data_never_reaches_an_llm(
     messages: tuple[Message, ...],
 ) -> None:
     inner = RecordingLLM()
@@ -184,14 +223,14 @@ def test_clean_step_messages_reach_the_llm() -> None:
     step = ObservedLLM(inner).step(
         prompt_id="copilot_agent/v1",
         messages=(
-            Message(role="user", text="Summarize today's alerts"),
+            Message(role="user", text="Show alerts for 250 000 000 VND on 2026-11-29"),
             Message(
                 role="assistant",
                 tool_calls=(
                     ToolRequest(
                         id="c1",
                         name="get_aml_summary",
-                        arguments={"start_date": "2026-11-29"},
+                        arguments={"start_date": "2026-11-29", "amount": "250 000 000"},
                     ),
                 ),
             ),
@@ -199,7 +238,10 @@ def test_clean_step_messages_reach_the_llm() -> None:
                 role="tool",
                 tool_call_id="c1",
                 tool_name="get_aml_summary",
-                result={"total_alerts": 12},
+                result={
+                    "total_alerts": 12,
+                    "notes": ["1 250 000 000 VND", "2026-11-29T14:30:00+07:00"],
+                },
             ),
         ),
         tools=(),

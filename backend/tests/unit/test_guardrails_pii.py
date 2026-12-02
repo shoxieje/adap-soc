@@ -18,6 +18,11 @@ from ekyc.agent.guardrails.pii import (
     [
         # 12-digit CCCD and 9-digit legacy CMND (including zero-width space smuggling)
         ("Số CCCD: 001201000123", "national_id"),
+        ("Số căn cước 001203004567.", "national_id"),
+        ("Số căn cước 001203004567, ngày cấp", "national_id"),
+        ("Số căn cước 001203004567", "national_id"),
+        ("(001203004567)", "national_id"),
+        ("Số căn cước 001203004567 được cấp", "national_id"),
         ("Số CCCD: 001201\u200b000123", "national_id"),
         ("CCCD 001 201 000 123 của khách hàng", "national_id"),
         ("ID 001-201-000-123", "national_id"),
@@ -70,6 +75,8 @@ def test_contains_pii_flags_sensitive_values_and_fields(
         # Ordinary AML metrics and formatted money
         "Tổng giá trị ước tính: 14,820,450.01 USD (fx_v1).",
         "Tổng giá trị ước tính: 14.820.450,01 USD.",
+        "250 000 000 VND",
+        "1 250 000 000 VND",
         "Tổng giao dịch giám sát: 123,456,789 giao dịch.",
         "Tỷ lệ cảnh báo: 0.1734% với 164 cảnh báo mở.",
         # Dates, rule codes, legal references, hashes and UUIDs

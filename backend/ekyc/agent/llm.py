@@ -14,7 +14,7 @@ from typing import Any, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
-from ekyc.agent.guardrails.pii import contains_sensitive_field
+from ekyc.agent.guardrails.pii import contains_pii_value, contains_sensitive_field
 from ekyc.agent.prices import cost_usd
 from ekyc.observe import Observation, observe
 
@@ -75,16 +75,27 @@ class Step:
     tool_calls: tuple[ToolRequest, ...]
 
 
-def _step_input_is_allowed(messages: Sequence[Message]) -> bool:
-    """Firewall for multi-turn step prompts.
+def _contains_sensitive_value(value: object) -> bool:
+    if isinstance(value, str):
+        return contains_pii_value(value)
+    if isinstance(value, Mapping):
+        return any(_contains_sensitive_value(item) for item in value.values())
+    if isinstance(value, list | tuple):
+        return any(_contains_sensitive_value(item) for item in value)
+    return False
 
-    `_PROMPT_INPUT_FIELDS` constrains the fixed top-level dict of `structured()` prompts;
-    `step()` has no top-level dict, so the same sensitive-field scan covers every tool
-    result and every replayed tool-call argument dict.
-    """
+
+def _step_input_is_allowed(messages: Sequence[Message]) -> bool:
+    """Check user text and the fields and string values of tool inputs and results."""
     return not any(
-        contains_sensitive_field(message.result)
-        or any(contains_sensitive_field(call.arguments) for call in message.tool_calls)
+        (message.role == "user" and contains_pii_value(message.text))
+        or contains_sensitive_field(message.result)
+        or _contains_sensitive_value(message.result)
+        or any(
+            contains_sensitive_field(call.arguments)
+            or _contains_sensitive_value(call.arguments)
+            for call in message.tool_calls
+        )
         for message in messages
     )
 
