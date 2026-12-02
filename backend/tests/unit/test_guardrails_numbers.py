@@ -362,3 +362,15 @@ def test_verbatim_decimal_with_six_fractional_digits_is_one_number() -> None:
     evidence = [{"units": "194.453500"}]
     assert ungrounded_numbers("Amount: 194.453500 BTC.", evidence) == []
     assert ungrounded_numbers("Amount: 194.453501 BTC.", evidence) == ["194.453501"]
+
+
+def test_model_checksum_does_not_contain_a_numeric_claim() -> None:
+    checksum = "69" + "afe" * 20 + "00"
+    evidence = [{"model_sha256": checksum, "threshold": "0.05291630327701569"}]
+    assert (
+        ungrounded_numbers(
+            f"model_sha256\n{checksum}\nthreshold\n0.05291630327701569", evidence
+        )
+        == []
+    )
+    assert ungrounded_numbers("69 alerts.", evidence) == ["69"]

@@ -189,6 +189,8 @@ def _collect_tool_dates(
 
 # Non-fact spans stripped before scanning prose for factual numbers.
 _REFERENCE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    # A hexadecimal model checksum is an identifier, including its leading digits.
+    re.compile(r"\b(?=[a-f0-9]*[a-f])[a-f0-9]{64}\b", re.IGNORECASE),
     re.compile(r"https?://[^\s<>()\[\]{}`]+", re.IGNORECASE),
     # Local links and stable corpus refs: /laws/LPCRT_2022#LPCRT_2022/D28/K2.
     re.compile(r"/laws/[\w-]+(?:#[\w/-]+)?", re.IGNORECASE),
