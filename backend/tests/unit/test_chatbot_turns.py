@@ -155,3 +155,5 @@ def test_the_table_holds_the_agreed_checks() -> None:
     assert "role = 'reviewer'" in checks
     assert any("response_status IN" in c for c in checks)
     assert any("feedback_rating IN" in c for c in checks)
+    assert any("stop_reason IN" in c for c in checks)
+    assert ChatTurn.__table__.c.stop_reason.nullable is False  # type: ignore[attr-defined]

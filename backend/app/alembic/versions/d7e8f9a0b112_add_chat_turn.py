@@ -27,6 +27,7 @@ def upgrade() -> None:
         sa.Column("guardrail_allowed", sa.Boolean(), nullable=False),
         sa.Column("guardrail_category", sa.String(64), nullable=False),
         sa.Column("response_status", sa.String(16), nullable=False),
+        sa.Column("stop_reason", sa.String(16), nullable=False),
         sa.Column(
             "tools_called", JSONB, nullable=False, server_default=sa.text("'[]'::jsonb")
         ),
@@ -46,7 +47,10 @@ def upgrade() -> None:
         sa.Column("latency_ms", sa.Integer(), nullable=False),
         sa.Column("trace_id", sa.String(32), nullable=False),
         sa.Column(
-            "pii_redacted", sa.Boolean(), nullable=False, server_default=sa.text("false")
+            "pii_redacted",
+            sa.Boolean(),
+            nullable=False,
+            server_default=sa.text("false"),
         ),
         sa.Column("feedback_rating", sa.String(8), nullable=True),
         sa.Column("feedback_comment", sa.Text(), nullable=True),
@@ -63,14 +67,16 @@ def upgrade() -> None:
             name="ck_chat_turn_response_status",
         ),
         sa.CheckConstraint(
+            "stop_reason IN ('blocked', 'declined', 'answered', 'step_cap', 'fallback')",
+            name="ck_chat_turn_stop_reason",
+        ),
+        sa.CheckConstraint(
             "feedback_rating IN ('up', 'down')",
             name="ck_chat_turn_feedback_rating",
         ),
     )
     for column in ("session_id", "reviewer_id", "guardrail_category", "created_at"):
-        op.create_index(
-            f"ix_chat_turn_{column}", "chat_turn", [column]
-        )
+        op.create_index(f"ix_chat_turn_{column}", "chat_turn", [column])
 
 
 def downgrade() -> None:

@@ -773,9 +773,7 @@ class ChatTurn(SQLModel, table=True):
     guardrail_allowed: bool
     guardrail_category: str = Field(max_length=64, index=True)
     response_status: str = Field(max_length=16)
-    stop_reason: str | None = Field(
-        max_length=16
-    )  # null on turns recorded before the field
+    stop_reason: str = Field(max_length=16)
     tools_called: list[dict[str, Any]] = Field(
         default_factory=list,
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
