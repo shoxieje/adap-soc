@@ -1,36 +1,35 @@
-"""Independently check the copilot's field citations against captured tool JSON."""
+"""Numeric grounding checks for reviewer copilot answers and structured blocks.
+
+Every number shown in `answer_markdown` or structured `blocks` must be traceable to
+the captured tool outputs of that same turn. Works for both cited-line responses and
+natural-language prose from a model-driven tool loop.
+"""
+
+from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
 from html import unescape
 from typing import Any
 
-LEGAL_TOOLS = {"get_legal_article", "search_legal_articles", "list_legal_documents"}
-KNOWLEDGE_TOOLS = {
-    "get_aml_rule_detail",
-    "list_aml_rules",
-    "lookup_banking_term",
-    *LEGAL_TOOLS,
-}
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d+)?)(?:[Ee][+-]?\d+)?")
-_STANDALONE_NUMBER = re.compile(r"(?<![\w.-])\d+(?:[.,]\d+)?(?![\w-]|\.\d)")
 _PROSE_TOKEN = re.compile(
-    r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[+-]?(?:[0-9]{1,3}(?:[ ,][0-9]{3})+\.[0-9]+|"
-    r"[0-9]{1,3}(?:[ .][0-9]{3})+,[0-9]+|[0-9]{1,3}(?: [0-9]{3})+|"
-    r"[0-9]+(?:[.,][0-9]+)?)(?:[eE][+-]?[0-9]+)?(?: ?%)?"
+    r"(?<![A-Za-z0-9_])(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[+-]?(?:[0-9]{1,3}(?:[ ,][0-9]{3})+\.[0-9]+|"
+    r"[0-9]{1,3}(?:[ .][0-9]{3})+,[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+|"
+    r"[0-9]{1,3}(?: [0-9]{3})+|[0-9]{1,3}(?:\.[0-9]{3}){2,}|"
+    r"[0-9]+(?:[.,][0-9]+)?)(?:[eE][+-]?[0-9]+)?(?:[ \u00a0]?%)?)"
 )
 _CITATION = re.compile(r"- `(\w+)\[(\d+)\]\.([\w.\[\]]+)`: (.+)")
 _TOKENS = re.compile(r"(\w+)|\[(\d+)\]")
 _ESCAPED = re.compile(r"\\([\\`*_{}\[\]()~|])")
-_SEMANTIC = {
-    "get_aml_rule_detail": ("exact_logic", "reviewer_guidance"),
-    "list_aml_rules": ("threshold_summary", "name_vi"),
-    "lookup_banking_term": ("definition_vi", "relevance_in_system"),
-    "get_legal_article": ("heading", "text"),
-    "search_legal_articles": ("heading", "text"),
-    "list_legal_documents": ("title",),
-}
+_ORDERED_LIST_PREFIX = re.compile(r"(?m)^\s*\d+[.)]\s+")
+_CODE_IDENTIFIER = re.compile(
+    r"\b(?:[A-Za-z][A-Za-z0-9_/-]*\d+[A-Za-z0-9_/-]*|\d+/\d+/[A-Za-zÀ-ỹĐđ0-9_-]+)\b"
+)
+_MASKED_ACCOUNT = re.compile(r"\b\d{1,4}/\*{2,}(\d{3,4})\b")
+_ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_PCT_FIELD_HINTS = ("_pct", "rate", "share", "ratio", "delta")
 
 
 def _read(data: Any, path: str) -> Any:
@@ -46,7 +45,34 @@ def _numeric(value: Any) -> bool:
     return not isinstance(value, bool) and bool(_NUMBER.fullmatch(str(value)))
 
 
-def _matches(actual: Any, expected: Any, field: str) -> bool:
+def _parse_decimal(raw: str) -> Decimal | None:
+    """Parse standard, US-grouped (`1,234.56`), or VN/EU-grouped (`400.000.000` / `1.234,56`) numbers."""
+    token = raw.removesuffix("%").strip().replace("\u00a0", "").replace(" ", "")
+    if not token:
+        return None
+    if "," in token and "." in token:
+        decimal_sep = "," if token.rindex(",") > token.rindex(".") else "."
+        group_sep = "." if decimal_sep == "," else ","
+        token = token.replace(group_sep, "").replace(decimal_sep, ".")
+    elif token.count(".") > 1:
+        token = token.replace(".", "")
+    elif token.count(",") > 1:
+        token = token.replace(",", "")
+    elif "," in token:
+        # `1,234` with 3 trailing digits is thousands grouping when preceded by 1-3 digits,
+        # otherwise Vietnamese decimal comma (`0,05` or `12,5`).
+        left, right = token.split(",", 1)
+        if re.fullmatch(r"[+-]?\d{1,3}", left) and re.fullmatch(r"\d{3}", right):
+            token = left + right
+        else:
+            token = left + "." + right
+    try:
+        return Decimal(token)
+    except InvalidOperation:
+        return None
+
+
+def _matches_cited(actual: Any, expected: Any, field: str) -> bool:
     if isinstance(expected, bool):
         if isinstance(actual, bool):
             return actual is expected
@@ -58,7 +84,8 @@ def _matches(actual: Any, expected: Any, field: str) -> bool:
             return Decimal(str(actual)) == Decimal(str(expected))
         candidate = unescape(_ESCAPED.sub(r"\1", str(actual)))
         normalized = candidate.removesuffix("%") if "_pct" in field else candidate
-        return _numeric(normalized) and Decimal(normalized) == Decimal(str(expected))
+        parsed = _parse_decimal(normalized)
+        return parsed is not None and parsed == Decimal(str(expected))
     candidate = unescape(_ESCAPED.sub(r"\1", str(actual)))
     if isinstance(expected, list):
         return all(
@@ -72,7 +99,7 @@ def _matches(actual: Any, expected: Any, field: str) -> bool:
 def _leaves(value: Any, field: str = "") -> Iterator[tuple[str, Any]]:
     if isinstance(value, Mapping):
         for key, child in value.items():
-            yield from _leaves(child, key)
+            yield from _leaves(child, str(key))
     elif isinstance(value, list):
         for child in value:
             yield from _leaves(child, field)
@@ -94,84 +121,208 @@ def _plain(text: str) -> str:
     return unescape(_ESCAPED.sub(r"\1", text.replace("**", "").replace("`", "")))
 
 
-def _prose_evidence(
-    answer: str, outputs: Sequence[Mapping[str, Any]]
-) -> tuple[int, list[str], set[str]]:
-    remaining = _plain(answer)
-    candidates: set[tuple[Decimal, bool]] = set()
-    literals, knowledge = set(), set()
+def _is_pct_field(field: str) -> bool:
+    lower = field.lower()
+    return any(hint in lower for hint in _PCT_FIELD_HINTS)
+
+
+def _decimal_places(value: Decimal) -> int:
+    exp = value.as_tuple().exponent
+    return -exp if isinstance(exp, int) and exp < 0 else 0
+
+
+def _matches_rounded(candidate: Decimal, source: Decimal) -> bool:
+    """Allow rounding a finer tool decimal (e.g. 0.0529163...) to >= 2 decimal places."""
+    if candidate == source:
+        return True
+    cand_dp = _decimal_places(candidate)
+    src_dp = _decimal_places(source)
+    if cand_dp < 2 or src_dp <= cand_dp:
+        return False
+    quantum = Decimal(10) ** -cand_dp
+    return (
+        source.quantize(quantum, rounding=ROUND_HALF_UP) == candidate
+        or source.quantize(quantum, rounding=ROUND_HALF_EVEN) == candidate
+    )
+
+
+def _collect_grounding_pool(
+    outputs: Sequence[Mapping[str, Any]],
+) -> tuple[set[Decimal], set[Decimal], set[str], set[str]]:
+    """Collect grounded plain numbers, percentage numbers, verbatim literals, and account suffixes."""
+    plain_numbers: set[Decimal] = set()
+    pct_numbers: set[Decimal] = set()
+    literals: set[str] = set()
+    account_suffixes: set[str] = set()
+
     for output in outputs:
-        name = output.get("tool_name")
         result = output.get("result", {})
-        if result.get("status") != "ok":
+        status = result.get("status")
+        meta = result.get("meta")
+        if isinstance(meta, Mapping):
+            avail = meta.get("available_date_range")
+            if isinstance(avail, Mapping):
+                for v in avail.values():
+                    if isinstance(v, str) and v.strip():
+                        literals.add(v.strip())
+            for meta_key in ("fx_version", "run_id"):
+                mv = meta.get(meta_key)
+                if isinstance(mv, str) and mv.strip():
+                    literals.add(mv.strip())
+            note = meta.get("note")
+            if isinstance(note, str) and note.strip():
+                for iso_date in _ISO_DATE.findall(note):
+                    literals.add(iso_date)
+
+        if status in ("empty", "not_found"):
+            data = result.get("data", {})
+            if isinstance(data, Mapping):
+                err_msg = data.get("error")
+                if isinstance(err_msg, str):
+                    for iso_date in _ISO_DATE.findall(err_msg):
+                        literals.add(iso_date)
+                    for ident in _CODE_IDENTIFIER.findall(err_msg):
+                        literals.add(ident)
+                for ref_key in ("suggested_refs", "suggested_rule_ids", "valid_values"):
+                    items = data.get(ref_key)
+                    if isinstance(items, list):
+                        for item in items:
+                            if isinstance(item, str) and item.strip():
+                                literals.add(item.strip())
             continue
+
+        if status != "ok":
+            continue
+
         for field, value in _leaves(result.get("data", {})):
-            if _numeric(value):
-                candidates.add((Decimal(str(value)), "_pct" in field))
-            elif isinstance(value, str) and value.strip():
-                text = " ".join(value.split())
-                excerpts = [text, *re.split(r"(?<=[.!?])\s+", text)]
-                for excerpt in excerpts:
-                    excerpt = excerpt.rstrip(".!?")
-                    if any(char.isdecimal() for char in excerpt):
-                        literals.add(excerpt)
-                    if (
-                        name in _SEMANTIC
-                        and field in _SEMANTIC[name]
-                        and excerpt in remaining
-                    ):
-                        knowledge.add(name)
             if field.endswith("_usd_estimate_fx_v1"):
                 literals.add("fx_v1")
+            if _numeric(value):
+                dec = Decimal(str(value))
+                if _is_pct_field(field):
+                    pct_numbers.add(dec)
+                    if Decimal(0) <= dec <= Decimal(1) and "ratio" in field.lower():
+                        pct_numbers.add(dec * Decimal(100))
+                plain_numbers.add(dec)
+            elif isinstance(value, str) and value.strip():
+                text = " ".join(value.split())
+                if _ISO_DATE.fullmatch(text):
+                    literals.add(text)
+                if re.fullmatch(r"\d{1,4}/\d{4,}", text):
+                    literals.add(text)
+                    digits = text.split("/", 1)[1]
+                    account_suffixes.add(digits[-3:])
+                    account_suffixes.add(digits[-4:])
+                # Collect code-like identifiers (rule IDs, legal doc numbers, refs, model versions)
+                for ident in _CODE_IDENTIFIER.findall(text):
+                    literals.add(ident)
+                # Collect verbatim sentences and numbers embedded in knowledge/legal prose
+                excerpts = [text, *re.split(r"(?<=[.!?])\s+", text)]
+                for excerpt in excerpts:
+                    cleaned = excerpt.rstrip(".!?")
+                    if any(ch.isdecimal() for ch in cleaned):
+                        literals.add(cleaned)
+                for tok in _PROSE_TOKEN.findall(text):
+                    if _ISO_DATE.fullmatch(tok):
+                        literals.add(tok)
+                        continue
+                    parsed = _parse_decimal(tok)
+                    if parsed is not None:
+                        if tok.endswith("%"):
+                            pct_numbers.add(parsed)
+                        else:
+                            plain_numbers.add(parsed)
+
+    return plain_numbers, pct_numbers, literals, account_suffixes
+
+
+def _is_grounded_token(
+    token: str,
+    plain_numbers: set[Decimal],
+    pct_numbers: set[Decimal],
+    literals: set[str],
+) -> bool:
+    if token in literals:
+        return True
+    parsed = _parse_decimal(token)
+    if parsed is None:
+        return False
+    is_pct = token.endswith("%")
+    pool = pct_numbers if is_pct else plain_numbers
+    if any(_matches_rounded(parsed, src) for src in pool):
+        return True
+    # Also allow `0.78` ratio displayed as `78%` if present in pct_numbers (handled above),
+    # or exact percentage field displayed without `%` (already added to plain_numbers).
+    return False
+
+
+def _prose_grounding(
+    answer: str,
+    outputs: Sequence[Mapping[str, Any]],
+) -> tuple[int, list[str]]:
+    plain_numbers, pct_numbers, literals, account_suffixes = _collect_grounding_pool(
+        outputs
+    )
+    raw = answer
+    # Strip masked account IDs before `_plain` removes markdown `**` pairs.
+    if account_suffixes:
+
+        def _strip_masked(match: re.Match[str]) -> str:
+            return "" if match.group(1) in account_suffixes else match.group(0)
+
+        raw = _MASKED_ACCOUNT.sub(_strip_masked, raw)
+
+    remaining = _ORDERED_LIST_PREFIX.sub("", _plain(raw))
+
     for literal in sorted(literals, key=len, reverse=True):
         remaining = re.sub(rf"(?<!\w){re.escape(literal)}(?!\w)", "", remaining)
+
     tokens = _PROSE_TOKEN.findall(remaining.replace("\u00a0", " "))
-    errors = []
-    for token in tokens:
-        value = token.removesuffix("%").strip().replace(" ", "")
-        if "," in value and "." in value:
-            decimal_separator = "," if value.rindex(",") > value.rindex(".") else "."
-            grouping_separator = "." if decimal_separator == "," else ","
-            value = value.replace(grouping_separator, "").replace(
-                decimal_separator, "."
-            )
-        else:
-            value = value.replace(",", ".")
-        if (
-            not _numeric(value)
-            or (Decimal(value), token.endswith("%")) not in candidates
-        ):
-            errors.append(token)
-    return len(tokens), errors, knowledge
+    errors = [
+        tok
+        for tok in tokens
+        if not _is_grounded_token(tok, plain_numbers, pct_numbers, literals)
+    ]
+    return len(tokens), errors
 
 
-def check_evidence(
-    response: Mapping[str, Any], outputs: Sequence[Mapping[str, Any]]
-) -> tuple[int, list[str], list[str], set[str]]:
-    """Return analytics numeric count/errors, citation errors, and grounded 2B tools."""
-    if response.get("status") != "ok":
-        answer = str(response.get("answer_markdown", ""))
-        quotes = _STANDALONE_NUMBER.findall(answer)
-        return len(quotes), quotes, [], set()
-    numeric_total = 0
-    numeric_errors = []
-    evidence_errors = []
-    knowledge_seen = set()
+def check_numeric_grounding(
+    response: Mapping[str, Any],
+    outputs: Sequence[Mapping[str, Any]],
+) -> tuple[int, list[str], list[str]]:
+    """Verify every number in `answer_markdown` and `blocks` against that turn's tool outputs.
+
+    Returns `(numeric_total, ungrounded_numbers, block_errors)`.
+    """
+    status = response.get("status")
     answer = str(response.get("answer_markdown", ""))
-    lines = answer.splitlines()
-    if lines and not any(_CITATION.fullmatch(line) for line in lines):
-        numeric_total, numeric_errors, knowledge_seen = _prose_evidence(answer, outputs)
+
+    if status == "refused":
+        return 0, [], []
+
+    if status != "ok":
+        # `empty` responses may quote dates from `meta.available_date_range`, but must not
+        # invent numeric statistics.
+        return (*_prose_grounding(answer, outputs), [])
+
+    numeric_total = 0
+    ungrounded: list[str] = []
+    block_errors: list[str] = []
+
+    lines = [line for line in answer.splitlines() if line.strip()]
+    has_cited_lines = any(_CITATION.fullmatch(line) for line in lines)
+
+    if lines and not has_cited_lines:
+        numeric_total, ungrounded = _prose_grounding(answer, outputs)
         lines = []
-        if not response.get("citations"):
-            evidence_errors.append("missing_source_citations")
 
     for line in lines:
         match = _CITATION.fullmatch(line)
         if not match:
-            evidence_errors.append("unattributed_answer_line")
-            if any(char.isdecimal() for char in line):
-                numeric_total += 1
-                numeric_errors.append("unattributed_number")
+            # Mixed prose line beside cited lines: check its numbers against the tool pool
+            n_tot, n_err = _prose_grounding(line, outputs)
+            numeric_total += n_tot
+            ungrounded.extend(n_err)
             continue
         tool, index, path, actual = match.groups()
         source = outputs[int(index)] if int(index) < len(outputs) else {}
@@ -182,17 +333,13 @@ def check_evidence(
             else None
         )
         field = path.split(".")[-1]
-        valid = _matches(actual, expected, field)
-        if tool not in KNOWLEDGE_TOOLS and (
-            _numeric(expected) or _numeric(actual.removesuffix("%"))
-        ):
+        valid = _matches_cited(actual, expected, field)
+        if _numeric(expected) or _numeric(actual.removesuffix("%")):
             numeric_total += 1
             if not valid:
-                numeric_errors.append(f"{tool}[{index}].{path}")
+                ungrounded.append(f"{tool}[{index}].{path}")
         if not valid:
-            evidence_errors.append(f"{tool}[{index}].{path}")
-        elif tool in _SEMANTIC and field in _SEMANTIC[tool]:
-            knowledge_seen.add(tool)
+            block_errors.append(f"{tool}[{index}].{path}")
 
     source_rows = [
         (output["tool_name"], row)
@@ -200,13 +347,8 @@ def check_evidence(
         if output.get("result", {}).get("status") == "ok"
         for row in (output["result"]["data"], *_rows(output["result"]["data"]))
     ]
-    all_numbers: set[Decimal] = {
-        Decimal(str(val))
-        for output in outputs
-        if output.get("result", {}).get("status") == "ok"
-        for _field, val in _leaves(output["result"].get("data", {}))
-        if _numeric(val)
-    }
+    plain_numbers, pct_numbers, _literals, _suffixes = _collect_grounding_pool(outputs)
+    all_block_numbers = plain_numbers | pct_numbers
 
     for b_idx, block in enumerate(response.get("blocks", [])):
         if not isinstance(block, Mapping):
@@ -225,91 +367,59 @@ def check_evidence(
                     for name, source in source_rows
                     if all(
                         (value is None and source.get(field) is None)
-                        or _matches(value, source.get(field), field)
+                        or _matches_cited(value, source.get(field), field)
                         for field, value in row.items()
                     )
                 }
-                if "title" in row:
-                    knowledge_seen.update(matches & LEGAL_TOOLS)
                 if not matches:
-                    evidence_errors.append(f"block[{b_idx}].row[{r_idx}]")
+                    block_errors.append(f"block[{b_idx}].row[{r_idx}]")
                     if numbers:
-                        numeric_errors.extend([f"block[{b_idx}].row[{r_idx}]"] * numbers)
+                        ungrounded.extend([f"block[{b_idx}].row[{r_idx}]"] * numbers)
         elif kind == "kpi":
             for i_idx, item in enumerate(block.get("items", [])):
                 val = item.get("value")
                 if _numeric(val):
                     numeric_total += 1
-                    if Decimal(str(val)) not in all_numbers:
+                    dec_val = Decimal(str(val))
+                    if not any(_matches_rounded(dec_val, s) for s in all_block_numbers):
                         tag = f"block[{b_idx}].kpi[{i_idx}]"
-                        numeric_errors.append(tag)
-                        evidence_errors.append(tag)
+                        ungrounded.append(tag)
+                        block_errors.append(tag)
                 delta = item.get("delta_pct")
                 if delta is not None and _numeric(delta):
                     numeric_total += 1
-                    if Decimal(str(delta)) not in all_numbers:
+                    dec_delta = Decimal(str(delta))
+                    if not any(
+                        _matches_rounded(dec_delta, s) for s in all_block_numbers
+                    ):
                         tag = f"block[{b_idx}].kpi[{i_idx}].delta"
-                        numeric_errors.append(tag)
-                        evidence_errors.append(tag)
+                        ungrounded.append(tag)
+                        block_errors.append(tag)
                 if note := item.get("note"):
-                    n_tot, n_err, _ = _prose_evidence(str(note), outputs)
+                    n_tot, n_err = _prose_grounding(str(note), outputs)
                     numeric_total += n_tot
-                    numeric_errors.extend(n_err)
+                    ungrounded.extend(n_err)
                     if n_err:
-                        evidence_errors.append(f"block[{b_idx}].kpi[{i_idx}].note")
+                        block_errors.append(f"block[{b_idx}].kpi[{i_idx}].note")
         elif kind == "series":
             for p_idx, point in enumerate(block.get("points", [])):
                 val = point.get("value")
                 if _numeric(val):
                     numeric_total += 1
-                    if Decimal(str(val)) not in all_numbers:
+                    dec_val = Decimal(str(val))
+                    if not any(_matches_rounded(dec_val, s) for s in all_block_numbers):
                         tag = f"block[{b_idx}].series[{p_idx}]"
-                        numeric_errors.append(tag)
-                        evidence_errors.append(tag)
+                        ungrounded.append(tag)
+                        block_errors.append(tag)
                 delta = point.get("delta_pct")
                 if delta is not None and _numeric(delta):
                     numeric_total += 1
-                    if Decimal(str(delta)) not in all_numbers:
+                    dec_delta = Decimal(str(delta))
+                    if not any(
+                        _matches_rounded(dec_delta, s) for s in all_block_numbers
+                    ):
                         tag = f"block[{b_idx}].series[{p_idx}].delta"
-                        numeric_errors.append(tag)
-                        evidence_errors.append(tag)
-        elif kind == "rule":
-            matched = any(
-                name == "get_aml_rule_detail"
-                and src.get("rule_id") == block.get("rule_id")
-                and " ".join(str(src.get("exact_logic", "")).split())
-                == " ".join(str(block.get("exact_logic", "")).split())
-                and block.get("auto_locks_account") is False
-                for name, src in source_rows
-            )
-            if matched:
-                knowledge_seen.add("get_aml_rule_detail")
-            else:
-                evidence_errors.append(f"block[{b_idx}].rule")
-        elif kind == "legal":
-            for e_idx, entry in enumerate(block.get("entries", [])):
-                matches = {
-                    name
-                    for name, src in source_rows
-                    if name in LEGAL_TOOLS
-                    and src.get("ref") == entry.get("ref")
-                    and " ".join(str(src.get("text", "")).split())
-                    == " ".join(str(entry.get("text", "")).split())
-                }
-                if matches:
-                    knowledge_seen.update(matches)
-                else:
-                    evidence_errors.append(f"block[{b_idx}].legal[{e_idx}]")
-        elif kind == "glossary":
-            matched = any(
-                name == "lookup_banking_term"
-                and src.get("term_id") == block.get("term_id")
-                and " ".join(str(src.get("definition_vi", "")).split())
-                == " ".join(str(block.get("definition_vi", "")).split())
-                for name, src in source_rows
-            )
-            if matched:
-                knowledge_seen.add("lookup_banking_term")
-            else:
-                evidence_errors.append(f"block[{b_idx}].glossary")
-    return numeric_total, numeric_errors, evidence_errors, knowledge_seen
+                        ungrounded.append(tag)
+                        block_errors.append(tag)
+
+    return numeric_total, ungrounded, block_errors
