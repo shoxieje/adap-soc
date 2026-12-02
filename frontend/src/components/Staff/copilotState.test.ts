@@ -5,6 +5,9 @@ import type { ChatCitation, ChatResponse } from "@/client"
 import {
   buildCitedLegalMap,
   buildCitedRuleMap,
+  humanizeLegalRef,
+} from "@/components/References/references"
+import {
   buildLegalQuery,
   buildSuggestions,
   copilotReducer,
@@ -19,7 +22,6 @@ import {
   formatIsoDay,
   formatScopeSummary,
   formatSourceDisplay,
-  humanizeLegalRef,
   parseInlineNodes,
   parseMarkdownBlocks,
   percentBarValue,
@@ -28,8 +30,6 @@ import {
   RULE_ROLE_LABEL,
   sanitizeMarkdownHref,
   stripMarkdownForSpeech,
-  tokenizeLegalRefs,
-  tokenizeRuleRefs,
 } from "./copilotState"
 
 describe("URL sanitization for safe Markdown and citations", () => {
@@ -155,7 +155,7 @@ describe("safe Markdown parser", () => {
 
   test("parses nested bold, italic, code, and safe links while disarming unsafe links", () => {
     const nodes = parseInlineNodes(
-      "Xem [quy chuẩn](/rules), [Luật PCRT](https://chinhphu.vn/a.pdf), [bẫy](javascript:alert(1)), **Bỏ qua (`dismiss`)**, và *ghi chú*.",
+      "Xem [quy chuẩn](/rules), [Tài liệu](https://chinhphu.vn/a.pdf), [bẫy](javascript:alert(1)), **Bỏ qua (`dismiss`)**, và *ghi chú*.",
     )
     expect(nodes).toEqual([
       { kind: "text", value: "Xem " },
@@ -170,7 +170,7 @@ describe("safe Markdown parser", () => {
         kind: "link",
         href: "https://chinhphu.vn/a.pdf",
         external: true,
-        children: [{ kind: "text", value: "Luật PCRT" }],
+        children: [{ kind: "text", value: "Tài liệu" }],
       },
       { kind: "text", value: ", " },
       { kind: "text", value: "bẫy" },
@@ -424,7 +424,13 @@ describe("tool steps and citations", () => {
       href: "/laws/LPCRT_2022#LPCRT_2022/D28",
       external: false,
       siteHost: null,
-      lawReader: true,
+      legal: {
+        ref: "LPCRT_2022/D28",
+        href: "/laws/LPCRT_2022#LPCRT_2022/D28",
+        sourceUrl:
+          "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/10/159-vbhn-vpqh.signed.pdf#page=18",
+        path: "Luật PCRT › Điều 28",
+      },
     })
 
     // URL-less glossary and legal sources stay plain text (never fall back to /network)
@@ -513,7 +519,7 @@ describe("tool steps and citations", () => {
   })
 })
 
-describe("cited AML rule reference tokenizer", () => {
+describe("cited rule refs in Markdown", () => {
   const citations: ChatCitation[] = [
     {
       source_type: "aml_rule",
@@ -554,100 +560,6 @@ describe("cited AML rule reference tokenizer", () => {
     },
   ])
 
-  test("maps only valid aml_rule citations and prefers rule block name_vi over citation label", () => {
-    expect(citedRules.size).toBe(2)
-    expect(citedRules.get("PASS_THROUGH")).toEqual({
-      ruleId: "PASS_THROUGH",
-      href: "/rules#PASS_THROUGH",
-      nameVi: "Trung chuyển nhanh",
-    })
-    expect(citedRules.get("T1")).toEqual({
-      ruleId: "T1",
-      href: "/rules#T1",
-      nameVi: "Chính sách kích hoạt cảnh báo AML T1",
-    })
-    expect(citedRules.has("list_aml_rules[0]")).toBe(false)
-    expect(citedRules.has("RAPID_FAN_OUT")).toBe(false)
-  })
-
-  test("tokenizes linked ids, leaves unknown and partial tokens plain, handles multiple and repeated ids", () => {
-    expect(tokenizeRuleRefs("Xem PASS_THROUGH.", citedRules)).toEqual([
-      { kind: "text", value: "Xem " },
-      {
-        kind: "rule",
-        rule: {
-          ruleId: "PASS_THROUGH",
-          href: "/rules#PASS_THROUGH",
-          nameVi: "Trung chuyển nhanh",
-        },
-      },
-      { kind: "text", value: "." },
-    ])
-
-    // Unknown id stays plain text
-    expect(
-      tokenizeRuleRefs("So với RAPID_FAN_OUT và BURST_OUT.", citedRules),
-    ).toEqual([{ kind: "text", value: "So với RAPID_FAN_OUT và BURST_OUT." }])
-
-    // Partial tokens do not match
-    expect(
-      tokenizeRuleRefs(
-        "PASS_THROUGH_DAYS và X_PASS_THROUGH và T10 không khớp PASS_THROUGH.",
-        citedRules,
-      ),
-    ).toEqual([
-      {
-        kind: "text",
-        value: "PASS_THROUGH_DAYS và X_PASS_THROUGH và T10 không khớp ",
-      },
-      {
-        kind: "rule",
-        rule: {
-          ruleId: "PASS_THROUGH",
-          href: "/rules#PASS_THROUGH",
-          nameVi: "Trung chuyển nhanh",
-        },
-      },
-      { kind: "text", value: "." },
-    ])
-
-    // Several ids and same id twice
-    expect(
-      tokenizeRuleRefs(
-        "PASS_THROUGH kết hợp T1; PASS_THROUGH không tự khoá.",
-        citedRules,
-      ),
-    ).toEqual([
-      {
-        kind: "rule",
-        rule: {
-          ruleId: "PASS_THROUGH",
-          href: "/rules#PASS_THROUGH",
-          nameVi: "Trung chuyển nhanh",
-        },
-      },
-      { kind: "text", value: " kết hợp " },
-      {
-        kind: "rule",
-        rule: {
-          ruleId: "T1",
-          href: "/rules#T1",
-          nameVi: "Chính sách kích hoạt cảnh báo AML T1",
-        },
-      },
-      { kind: "text", value: "; " },
-      {
-        kind: "rule",
-        rule: {
-          ruleId: "PASS_THROUGH",
-          href: "/rules#PASS_THROUGH",
-          nameVi: "Trung chuyển nhanh",
-        },
-      },
-      { kind: "text", value: " không tự khoá." },
-    ])
-  })
-
   test("uses cited destinations inside code spans and instead of model-authored rule links", () => {
     const nodes = parseInlineNodes(
       "Luật `PASS_THROUGH` và `RAPID_FAN_OUT`, biểu thức `score >= T1`, liên kết [PASS_THROUGH](https://x.test) và [BURST_OUT](/rules#BURST_OUT).",
@@ -667,21 +579,7 @@ describe("cited AML rule reference tokenizer", () => {
       { kind: "text", value: " và " },
       { kind: "code", value: "RAPID_FAN_OUT" },
       { kind: "text", value: ", biểu thức " },
-      {
-        kind: "code",
-        value: "score >= T1",
-        segments: [
-          { kind: "text", value: "score >= " },
-          {
-            kind: "rule",
-            rule: {
-              ruleId: "T1",
-              href: "/rules#T1",
-              nameVi: "Chính sách kích hoạt cảnh báo AML T1",
-            },
-          },
-        ],
-      },
+      { kind: "code", value: "score >= T1" },
       { kind: "text", value: ", liên kết " },
       {
         kind: "ruleRef",
@@ -904,7 +802,7 @@ describe("copilot conversation reducer", () => {
   })
 })
 
-describe("legal links", () => {
+describe("cited legal refs in Markdown", () => {
   const citation = (ref: string): ChatCitation => ({
     source_type: "legal_document",
     source_id: ref,
@@ -918,26 +816,7 @@ describe("legal links", () => {
     citation("TT27_2025/D3"),
   ])
 
-  test("resolves raw, article-first, clause-first and document-qualified refs", () => {
-    for (const text of [
-      "LPCRT_2022/D28/K1",
-      "Điều 28 khoản 1 Luật PCRT",
-      "khoản 1 Điều 28",
-    ]) {
-      expect(tokenizeLegalRefs(text, refs)).toEqual([
-        {
-          kind: "legalRef",
-          value: text,
-          legal: refs.get("lpcrt_2022/d28/k1")!,
-        },
-      ])
-    }
-    const text = "Xem Điều 3 Quyết định 11/2023."
-    expect(tokenizeLegalRefs(text, refs).map((part) => part.value)).toEqual([
-      "Xem ",
-      "Điều 3 Quyết định 11/2023",
-      ".",
-    ])
+  test("resolves formatted refs", () => {
     expect(
       parseInlineNodes(
         "**`LPCRT_2022/D28/K1`**",
@@ -957,32 +836,7 @@ describe("legal links", () => {
     })
   })
 
-  test("leaves ambiguous, missing and longer uncited refs as plain text", () => {
-    for (const text of [
-      "Điều 3",
-      "khoản 2 Điều 28",
-      "Điều 28 khoản 1 Thông tư 27/2025",
-      "LPCRT_2022/D28/K1/Pa",
-    ]) {
-      expect(tokenizeLegalRefs(text, refs)).toEqual([
-        { kind: "text", value: text },
-      ])
-    }
-    expect(tokenizeLegalRefs("khoản 1 Điều 28", new Map())).toEqual([
-      { kind: "text", value: "khoản 1 Điều 28" },
-    ])
-  })
-
-  test("only a citation can set either link destination", () => {
-    expect(
-      buildCitedLegalMap([
-        { ...citation("LPCRT_2022/D28/K1"), reference: "https://example.com" },
-        {
-          ...citation("QD11_2023/D3"),
-          source_url: "https://example.com/law.pdf#page=18",
-        },
-      ]).size,
-    ).toBe(0)
+  test("only a citation can set the Markdown link destination", () => {
     expect(
       parseInlineNodes(
         "[Điều 28 khoản 2](https://example.com)",

@@ -1,11 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { isAxiosError } from "axios"
-import { Plus } from "lucide-react"
+import { ChevronRight, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 
 import { getCopilotContext, sendChatMessage } from "@/api/ekyc"
+import { RefText } from "@/components/References/RefText"
+import {
+  buildCitedLegalMap,
+  buildCitedRuleMap,
+  tokenizeRefs,
+} from "@/components/References/references"
 import { ChatBlockView } from "@/components/Staff/CopilotBlocks"
 import {
   CopilotComposer,
@@ -15,8 +21,6 @@ import { CopilotMarkdown } from "@/components/Staff/CopilotMarkdown"
 import { CopilotTurnActions } from "@/components/Staff/CopilotTurnActions"
 import { CopilotWorkLine } from "@/components/Staff/CopilotWorkLine"
 import {
-  buildCitedLegalMap,
-  buildCitedRuleMap,
   buildSuggestions,
   type CopilotAction,
   type CopilotConversationState,
@@ -296,19 +300,18 @@ function CopilotWorkbench({ reviewerId }: { reviewerId: string }) {
               )
             }
 
-            const citedRules = buildCitedRuleMap(res.citations, res.blocks)
+            const refs = {
+              citedRules: buildCitedRuleMap(res.citations, res.blocks),
+              citedLegal: buildCitedLegalMap(res.citations),
+            }
             const answer = (
-              <CopilotMarkdown
-                content={turn.content}
-                citedRules={citedRules}
-                citedLegal={buildCitedLegalMap(res.citations)}
-              />
+              <CopilotMarkdown content={turn.content} refs={refs} />
             )
 
             return (
               <li key={turn.id} className="flex flex-col gap-3.5">
                 {res.tools_called.length > 0 && (
-                  <CopilotWorkLine tools={res.tools_called} />
+                  <CopilotWorkLine tools={res.tools_called} refs={refs} />
                 )}
 
                 {res.status === "refused" ? (
@@ -326,23 +329,47 @@ function CopilotWorkbench({ reviewerId }: { reviewerId: string }) {
                   <ChatBlockView
                     key={`${block.kind}-${bIdx}`}
                     block={block}
-                    citedRules={citedRules}
+                    refs={refs}
                     onAsk={sendQuery}
                   />
                 ))}
 
                 {res.followups && res.followups.length > 0 && (
                   <div className="flex flex-wrap gap-2">
-                    {res.followups.map(formatCopilotFollowup).map((fu) => (
-                      <button
-                        key={fu.query}
-                        type="button"
-                        onClick={() => sendQuery(fu.query)}
-                        className="rounded-md border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
-                      >
-                        {fu.label}
-                      </button>
-                    ))}
+                    {res.followups.map(formatCopilotFollowup).map((fu) =>
+                      tokenizeRefs(fu.label, refs).some(
+                        (part) => part.kind !== "text",
+                      ) ? (
+                        <span
+                          key={fu.query}
+                          className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs text-foreground"
+                        >
+                          <span>
+                            <RefText text={fu.label} refs={refs} />
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Hỏi Trợ lý: ${fu.label}`}
+                            onClick={() => sendQuery(fu.query)}
+                            className="rounded-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            <ChevronRight
+                              aria-hidden="true"
+                              className="size-4"
+                            />
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          key={fu.query}
+                          type="button"
+                          onClick={() => sendQuery(fu.query)}
+                          className="rounded-md border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
+                        >
+                          {fu.label}
+                        </button>
+                      ),
+                    )}
                   </div>
                 )}
 

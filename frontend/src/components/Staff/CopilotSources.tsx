@@ -1,7 +1,10 @@
 import { Link } from "@tanstack/react-router"
 import { ArrowUpRight, BookText, ChevronDown, Globe } from "lucide-react"
 
+import { Fragment } from "react"
+
 import type { ChatCitation } from "@/client"
+import { LegalSourceLink } from "@/components/References/RefText"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -75,12 +78,11 @@ export function CopilotSources({ citations }: { citations: ChatCitation[] }) {
         <div className="flex max-h-80 flex-col overflow-y-auto">
           {items.map((item, idx) => {
             const linked = Boolean(
-              ((item.external || item.lawReader) && item.href) ||
-                item.internalTo,
+              ((item.external || item.legal) && item.href) || item.internalTo,
             )
             const markKind = item.external
               ? "external"
-              : item.internalTo || item.lawReader
+              : item.internalTo || item.legal
                 ? "internal"
                 : "plain"
 
@@ -104,22 +106,30 @@ export function CopilotSources({ citations }: { citations: ChatCitation[] }) {
               </>
             )
 
-            if ((item.external || item.lawReader) && item.href) {
+            if ((item.external || item.legal) && item.href) {
               return (
-                <DropdownMenuItem
-                  key={`${item.href}-${idx}`}
-                  asChild
-                  className="p-0"
-                >
-                  <a
-                    href={item.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 outline-none"
-                  >
-                    {inner}
-                  </a>
-                </DropdownMenuItem>
+                <Fragment key={`${item.href}-${idx}`}>
+                  <DropdownMenuItem asChild className="p-0">
+                    <a
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 outline-none"
+                      aria-label={item.legal?.path}
+                    >
+                      {inner}
+                    </a>
+                  </DropdownMenuItem>
+                  {item.legal && (
+                    <DropdownMenuItem asChild>
+                      <LegalSourceLink
+                        legal={item.legal}
+                        label="Xem bản gốc"
+                        className="ml-10 text-xs"
+                      />
+                    </DropdownMenuItem>
+                  )}
+                </Fragment>
               )
             }
 

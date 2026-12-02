@@ -1,12 +1,9 @@
 import { Link } from "@tanstack/react-router"
 import { ArrowUpRight } from "lucide-react"
-
+import { LegalRef, RefText, RuleRef } from "@/components/References/RefText"
+import type { References } from "@/components/References/references"
 import { cn } from "@/lib/utils"
-import { LegalRef } from "./CopilotLegalRef"
-import { RuleRef, RuleText } from "./CopilotRuleRef"
 import {
-  type CitedLegalInfo,
-  type CitedRuleInfo,
   type InlineNode,
   parseInlineNodes,
   parseMarkdownBlocks,
@@ -19,7 +16,13 @@ function currentOrigin(): string | undefined {
 const LINK_CLASS =
   "inline-flex items-baseline gap-0.5 underline underline-offset-4 hover:text-muted-foreground"
 
-function InlineNodes({ nodes }: { nodes: InlineNode[] }) {
+function InlineNodes({
+  nodes,
+  refs,
+}: {
+  nodes: InlineNode[]
+  refs?: References
+}) {
   return (
     <>
       {nodes.map((node, i) => {
@@ -27,14 +30,14 @@ function InlineNodes({ nodes }: { nodes: InlineNode[] }) {
         if (node.kind === "bold") {
           return (
             <strong key={key} className="font-semibold text-foreground">
-              <InlineNodes nodes={node.children} />
+              <InlineNodes nodes={node.children} refs={refs} />
             </strong>
           )
         }
         if (node.kind === "italic") {
           return (
             <em key={key} className="italic text-muted-foreground">
-              <InlineNodes nodes={node.children} />
+              <InlineNodes nodes={node.children} refs={refs} />
             </em>
           )
         }
@@ -50,19 +53,7 @@ function InlineNodes({ nodes }: { nodes: InlineNode[] }) {
               key={key}
               className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
             >
-              {node.segments
-                ? node.segments.map((seg, sIdx) =>
-                    seg.kind === "rule" ? (
-                      <RuleRef
-                        key={`${seg.rule.ruleId}-${sIdx}`}
-                        rule={seg.rule}
-                        className="text-xs"
-                      />
-                    ) : (
-                      <span key={`cs-${sIdx}`}>{seg.value}</span>
-                    ),
-                  )
-                : node.value}
+              <RefText text={node.value} refs={refs} />
             </code>
           )
         }
@@ -77,7 +68,7 @@ function InlineNodes({ nodes }: { nodes: InlineNode[] }) {
                 className={LINK_CLASS}
               >
                 <span>
-                  <InlineNodes nodes={node.children} />
+                  <InlineNodes nodes={node.children} refs={refs} />
                 </span>
                 <ArrowUpRight
                   aria-hidden="true"
@@ -95,7 +86,7 @@ function InlineNodes({ nodes }: { nodes: InlineNode[] }) {
               className={LINK_CLASS}
             >
               <span>
-                <InlineNodes nodes={node.children} />
+                <InlineNodes nodes={node.children} refs={refs} />
               </span>
             </Link>
           )
@@ -109,13 +100,11 @@ function InlineNodes({ nodes }: { nodes: InlineNode[] }) {
 /** Safe in-house Markdown renderer: no raw HTML, links restricted to `https:` and same-origin, cited rule ids linked via `RuleRef`. */
 export function CopilotMarkdown({
   content,
-  citedRules,
-  citedLegal,
+  refs,
   className,
 }: {
   content: string
-  citedRules?: ReadonlyMap<string, CitedRuleInfo>
-  citedLegal?: ReadonlyMap<string, CitedLegalInfo>
+  refs?: References
   className?: string
 }) {
   const blocks = parseMarkdownBlocks(content)
@@ -141,11 +130,12 @@ export function CopilotMarkdown({
               )}
             >
               <InlineNodes
+                refs={refs}
                 nodes={parseInlineNodes(
                   block.text,
                   origin,
-                  citedRules,
-                  citedLegal,
+                  refs?.citedRules,
+                  refs?.citedLegal,
                 )}
               />
             </Tag>
@@ -160,11 +150,12 @@ export function CopilotMarkdown({
               {block.lines.map((line, lIdx) => (
                 <p key={`${key}-${lIdx}`}>
                   <InlineNodes
+                    refs={refs}
                     nodes={parseInlineNodes(
                       line,
                       origin,
-                      citedRules,
-                      citedLegal,
+                      refs?.citedRules,
+                      refs?.citedLegal,
                     )}
                   />
                 </p>
@@ -179,7 +170,7 @@ export function CopilotMarkdown({
               className="overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs text-foreground"
             >
               <code>
-                <RuleText text={block.code} citedRules={citedRules} />
+                <RefText text={block.code} refs={refs} />
               </code>
             </pre>
           )
@@ -205,11 +196,12 @@ export function CopilotMarkdown({
                   className="marker:text-muted-foreground"
                 >
                   <InlineNodes
+                    refs={refs}
                     nodes={parseInlineNodes(
                       item.text,
                       origin,
-                      citedRules,
-                      citedLegal,
+                      refs?.citedRules,
+                      refs?.citedLegal,
                     )}
                   />
                 </li>
@@ -220,11 +212,12 @@ export function CopilotMarkdown({
         return (
           <p key={key}>
             <InlineNodes
+              refs={refs}
               nodes={parseInlineNodes(
                 block.text,
                 origin,
-                citedRules,
-                citedLegal,
+                refs?.citedRules,
+                refs?.citedLegal,
               )}
             />
           </p>

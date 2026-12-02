@@ -10,6 +10,11 @@ import type {
   ChatSeriesBlock,
   ChatTableBlock,
 } from "@/client"
+import { LegalRef, RefText } from "@/components/References/RefText"
+import {
+  humanizeLegalRef,
+  type References,
+} from "@/components/References/references"
 import {
   Table,
   TableBody,
@@ -19,14 +24,11 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
-import { RuleText } from "./CopilotRuleRef"
 import {
   buildLegalQuery,
   type CellFormat,
-  type CitedRuleInfo,
   formatCellValue,
   formatIsoDay,
-  humanizeLegalRef,
   percentBarValue,
   RULE_CATEGORY_LABEL,
   RULE_PARAM_LABEL,
@@ -37,7 +39,7 @@ import {
 type ChatBlock = NonNullable<ChatResponse["blocks"]>[number]
 type BlockProps<T> = {
   block: T
-  citedRules: ReadonlyMap<string, CitedRuleInfo>
+  refs: References
 }
 
 function safeExternalUrl(raw: string | null | undefined): {
@@ -53,7 +55,7 @@ function safeExternalUrl(raw: string | null | undefined): {
   }
 }
 
-function KpiBlockCard({ block, citedRules }: BlockProps<ChatKpiBlock>) {
+function KpiBlockCard({ block, refs }: BlockProps<ChatKpiBlock>) {
   const cols =
     block.items.length <= 2
       ? "grid-cols-2"
@@ -66,7 +68,7 @@ function KpiBlockCard({ block, citedRules }: BlockProps<ChatKpiBlock>) {
   return (
     <section className="overflow-hidden rounded-md border bg-card">
       <h3 className="border-b bg-muted/35 px-4 py-2 text-xs font-medium text-muted-foreground">
-        <RuleText text={block.title} citedRules={citedRules} />
+        <RefText text={block.title} refs={refs} />
       </h3>
       <div className={cn("grid -mr-px -mb-px bg-card", cols)}>
         {block.items.map((item) => (
@@ -83,15 +85,18 @@ function KpiBlockCard({ block, citedRules }: BlockProps<ChatKpiBlock>) {
                 />
               )}
               <span className="truncate">
-                <RuleText text={item.label} citedRules={citedRules} />
+                <RefText text={item.label} refs={refs} />
               </span>
             </div>
             <div className="flex flex-wrap items-baseline gap-2">
               <span className="text-base font-semibold tabular-nums text-foreground">
-                {formatCellValue(
-                  item.value,
-                  (item.format ?? "text") as CellFormat,
-                )}
+                <RefText
+                  text={formatCellValue(
+                    item.value,
+                    (item.format ?? "text") as CellFormat,
+                  )}
+                  refs={refs}
+                />
               </span>
               {item.delta_pct !== null && item.delta_pct !== undefined && (
                 <span className="text-xs tabular-nums text-muted-foreground">
@@ -102,7 +107,7 @@ function KpiBlockCard({ block, citedRules }: BlockProps<ChatKpiBlock>) {
             </div>
             {item.note && (
               <div className="text-xs text-muted-foreground">
-                <RuleText text={item.note} citedRules={citedRules} />
+                <RefText text={item.note} refs={refs} />
               </div>
             )}
           </div>
@@ -117,14 +122,14 @@ const shortDay = (iso: string) =>
     ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
     : iso
 
-function SeriesBlockCard({ block }: { block: ChatSeriesBlock }) {
+function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
   const fmt = (block.metric_format ?? "int") as CellFormat
 
   if (block.points.length === 0) {
     return (
       <section className="overflow-hidden rounded-md border bg-card">
         <h3 className="border-b bg-muted/35 px-4 py-2 text-xs font-medium text-muted-foreground">
-          {block.title}
+          <RefText text={block.title} refs={refs} />
         </h3>
         <p className="px-4 py-4 text-xs text-muted-foreground">
           Không có điểm dữ liệu.
@@ -144,7 +149,7 @@ function SeriesBlockCard({ block }: { block: ChatSeriesBlock }) {
       <section className="overflow-hidden rounded-md border bg-card">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b bg-muted/35 px-4 py-2">
           <h3 className="text-xs font-medium text-muted-foreground">
-            {block.title}
+            <RefText text={block.title} refs={refs} />
           </h3>
           {block.threshold !== null && block.threshold !== undefined && (
             <span className="text-xs tabular-nums text-muted-foreground">
@@ -164,8 +169,12 @@ function SeriesBlockCard({ block }: { block: ChatSeriesBlock }) {
                 className="grid grid-cols-[minmax(0,7.5rem)_1fr_auto] items-center gap-3 text-xs sm:grid-cols-[10rem_1fr_auto]"
               >
                 <span className="break-words tabular-nums text-muted-foreground">
-                  {shortDay(p.label)}
-                  {p.group && ` · ${p.group}`}
+                  <RefText
+                    text={[shortDay(p.label), p.group]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    refs={refs}
+                  />
                 </span>
                 <div className="h-2 overflow-hidden rounded-sm bg-muted">
                   <div
@@ -212,10 +221,10 @@ function SeriesBlockCard({ block }: { block: ChatSeriesBlock }) {
     <section className="overflow-hidden rounded-md border bg-card">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b bg-muted/35 px-4 py-2">
         <h3 className="text-xs font-medium text-muted-foreground">
-          {block.title}
+          <RefText text={block.title} refs={refs} />
         </h3>
         <span className="text-xs tabular-nums text-muted-foreground">
-          {block.metric_label}
+          <RefText text={block.metric_label} refs={refs} />
           {block.threshold !== null && block.threshold !== undefined
             ? ` · Ngưỡng ${formatCellValue(block.threshold, fmt)}`
             : ""}
@@ -316,7 +325,7 @@ function SeriesBlockCard({ block }: { block: ChatSeriesBlock }) {
   )
 }
 
-function TableBlockCard({ block, citedRules }: BlockProps<ChatTableBlock>) {
+function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
   const headingId = useId()
 
   return (
@@ -327,11 +336,11 @@ function TableBlockCard({ block, citedRules }: BlockProps<ChatTableBlock>) {
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b bg-muted/35 px-4 py-2 text-xs">
         <div className="flex flex-col gap-0.5">
           <h3 id={headingId} className="font-medium text-muted-foreground">
-            <RuleText text={block.title} citedRules={citedRules} />
+            <RefText text={block.title} refs={refs} />
           </h3>
           {block.subtitle && (
             <span className="text-xs text-muted-foreground/80">
-              <RuleText text={block.subtitle} citedRules={citedRules} />
+              <RefText text={block.subtitle} refs={refs} />
             </span>
           )}
         </div>
@@ -352,7 +361,7 @@ function TableBlockCard({ block, citedRules }: BlockProps<ChatTableBlock>) {
                     col.align === "right" && "text-right",
                   )}
                 >
-                  {col.label}
+                  <RefText text={col.label} refs={refs} />
                 </TableHead>
               ))}
             </TableRow>
@@ -404,7 +413,7 @@ function TableBlockCard({ block, citedRules }: BlockProps<ChatTableBlock>) {
                             <span>{formatted}</span>
                           </span>
                         ) : fmt === "text" || fmt === "code" ? (
-                          <RuleText text={formatted} citedRules={citedRules} />
+                          <RefText text={formatted} refs={refs} />
                         ) : (
                           formatted
                         )}
@@ -421,7 +430,7 @@ function TableBlockCard({ block, citedRules }: BlockProps<ChatTableBlock>) {
   )
 }
 
-function RuleBlockCard({ block, citedRules }: BlockProps<ChatRuleBlock>) {
+function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
   const safeRefs = (block.references ?? [])
     .map((ref) => {
       const checked = safeExternalUrl(ref.url)
@@ -433,8 +442,10 @@ function RuleBlockCard({ block, citedRules }: BlockProps<ChatRuleBlock>) {
     <section className="flex flex-col gap-3 rounded-md border bg-card p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5">
         <div className="flex flex-wrap items-baseline gap-2.5">
-          <RuleText text={block.rule_id} citedRules={citedRules} />
-          <h3 className="font-medium text-foreground">{block.name_vi}</h3>
+          <RefText text={block.rule_id} refs={refs} />
+          <h3 className="font-medium text-foreground">
+            <RefText text={block.name_vi} refs={refs} />
+          </h3>
         </div>
         <span className="text-xs text-muted-foreground">
           {RULE_CATEGORY_LABEL[block.category] ?? block.category} ·{" "}
@@ -442,7 +453,7 @@ function RuleBlockCard({ block, citedRules }: BlockProps<ChatRuleBlock>) {
         </span>
       </div>
       <p className="text-sm leading-relaxed break-words text-foreground">
-        <RuleText text={block.exact_logic} citedRules={citedRules} />
+        <RefText text={block.exact_logic} refs={refs} />
       </p>
       {block.parameters && block.parameters.length > 0 && (
         <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 rounded-md border bg-muted/25 px-3 py-2.5 text-xs">
@@ -456,7 +467,7 @@ function RuleBlockCard({ block, citedRules }: BlockProps<ChatRuleBlock>) {
                   {label ?? kv.key}
                 </dt>
                 <dd className="text-right font-mono font-medium tabular-nums text-foreground">
-                  <RuleText text={kv.value} citedRules={citedRules} />
+                  <RefText text={kv.value} refs={refs} />
                 </dd>
               </div>
             )
@@ -465,7 +476,7 @@ function RuleBlockCard({ block, citedRules }: BlockProps<ChatRuleBlock>) {
       )}
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
         <span>
-          <RuleText text={block.reviewer_guidance} citedRules={citedRules} />
+          <RefText text={block.reviewer_guidance} refs={refs} />
         </span>
         <span className="font-medium text-foreground">
           Không tự khoá tài khoản
@@ -497,7 +508,7 @@ function RuleBlockCard({ block, citedRules }: BlockProps<ChatRuleBlock>) {
 
 function LegalBlockCard({
   block,
-  citedRules,
+  refs,
   onAsk,
 }: BlockProps<ChatLegalBlock> & {
   onAsk: (q: string) => void
@@ -506,11 +517,11 @@ function LegalBlockCard({
     <section className="flex flex-col gap-3">
       {block.entries.length > 1 && block.title && (
         <h3 className="text-xs font-medium text-muted-foreground">
-          {block.title}
+          <RefText text={block.title} refs={refs} />
         </h3>
       )}
       {block.entries.map((entry) => {
-        const ext = safeExternalUrl(entry.url)
+        const legal = refs.citedLegal?.get(entry.ref.toLowerCase())
         return (
           <article
             key={entry.ref}
@@ -519,11 +530,22 @@ function LegalBlockCard({
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5">
               <div className="flex flex-col gap-0.5">
                 <h3 className="font-medium text-foreground">
-                  {humanizeLegalRef(entry.heading)}
+                  {legal ? (
+                    <LegalRef
+                      legal={legal}
+                      label={humanizeLegalRef(entry.heading)}
+                      sourceLabel="bản gốc"
+                    />
+                  ) : (
+                    <RefText
+                      text={humanizeLegalRef(entry.heading)}
+                      refs={refs}
+                    />
+                  )}
                 </h3>
                 {entry.document_title && (
                   <span className="text-xs text-muted-foreground">
-                    {entry.document_title}
+                    <RefText text={entry.document_title} refs={refs} />
                   </span>
                 )}
               </div>
@@ -533,37 +555,30 @@ function LegalBlockCard({
               </span>
             </div>
             <p className="max-w-prose text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground">
-              <RuleText text={entry.text} citedRules={citedRules} />
+              <RefText text={entry.text} refs={refs} />
             </p>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs text-muted-foreground">
-              <span>{humanizeLegalRef(entry.ref)}</span>
-              {ext && (
-                <a
-                  href={ext.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
-                >
-                  <span>Văn bản gốc{ext.host ? ` (${ext.host})` : ""}</span>
-                  <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                </a>
-              )}
-            </div>
             {entry.parts && entry.parts.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 <span className="text-xs text-muted-foreground">
                   Khoản / điểm:
                 </span>
-                {entry.parts.map((part) => (
-                  <button
-                    key={part}
-                    type="button"
-                    onClick={() => onAsk(buildLegalQuery(part))}
-                    className="rounded-md border bg-muted/30 px-2 py-0.5 text-xs text-foreground transition-colors hover:bg-muted"
-                  >
-                    {humanizeLegalRef(part)}
-                  </button>
-                ))}
+                {entry.parts.map((part) => {
+                  const legal = refs.citedLegal?.get(part.toLowerCase())
+                  return legal ? (
+                    <span key={part} className="text-xs">
+                      <LegalRef legal={legal} />
+                    </span>
+                  ) : (
+                    <button
+                      key={part}
+                      type="button"
+                      onClick={() => onAsk(buildLegalQuery(part))}
+                      className="rounded-md border bg-muted/30 px-2 py-0.5 text-xs text-foreground transition-colors hover:bg-muted"
+                    >
+                      {humanizeLegalRef(part)}
+                    </button>
+                  )
+                })}
               </div>
             )}
           </article>
@@ -575,7 +590,7 @@ function LegalBlockCard({
 
 function GlossaryBlockCard({
   block,
-  citedRules,
+  refs,
   onAsk,
 }: BlockProps<ChatGlossaryBlock> & {
   onAsk: (q: string) => void
@@ -590,69 +605,70 @@ function GlossaryBlockCard({
   return (
     <section className="flex flex-col gap-2.5 rounded-md border bg-card p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5">
-        <h3 className="font-medium text-foreground">{block.term_vi}</h3>
+        <h3 className="font-medium text-foreground">
+          <RefText text={block.term_vi} refs={refs} />
+        </h3>
         {block.term_en && (
-          <span className="text-xs text-muted-foreground">{block.term_en}</span>
+          <span className="text-xs text-muted-foreground">
+            <RefText text={block.term_en} refs={refs} />
+          </span>
         )}
       </div>
       <p className="max-w-prose leading-relaxed break-words text-foreground">
-        <RuleText text={block.definition_vi} citedRules={citedRules} />
+        <RefText text={block.definition_vi} refs={refs} />
       </p>
       {block.relevance_in_system && (
         <p className="text-xs leading-relaxed text-muted-foreground">
           <span className="font-medium text-foreground">Trong hệ thống: </span>
-          <RuleText text={block.relevance_in_system} citedRules={citedRules} />
+          <RefText text={block.relevance_in_system} refs={refs} />
         </p>
       )}
       {block.related_rule_ids && block.related_rule_ids.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-muted-foreground">Quy chuẩn liên quan:</span>
           {block.related_rule_ids.map((rid) => (
-            <RuleText key={rid} text={rid} citedRules={citedRules} />
+            <RefText key={rid} text={rid} refs={refs} />
           ))}
         </div>
       )}
       {block.legal_refs && block.legal_refs.length > 0 && (
         <div className="flex flex-col gap-1 border-t pt-2 text-xs">
-          {block.legal_refs.map((ref, idx) => {
-            const ext = safeExternalUrl(ref.url)
-            const articleRef = ref.article_ref
+          {block.legal_refs.map((ref) => {
+            const id = ref.article_ref
+            const legal = id
+              ? refs.citedLegal?.get(id.toLowerCase())
+              : undefined
+            const label = id
+              ? humanizeLegalRef(id)
+              : [ref.doc_number, ref.article].filter(Boolean).join(" · ")
             return (
               <div
-                key={`${ref.doc_number}-${ref.article}-${idx}`}
+                key={id ?? label}
                 className="flex flex-wrap items-center justify-between gap-2"
               >
                 <span className="text-muted-foreground">
-                  <span className="font-medium text-foreground">
-                    {humanizeLegalRef(ref.doc_number)}
-                  </span>
-                  {ref.article ? ` · ${humanizeLegalRef(ref.article)}` : ""}
+                  {legal ? (
+                    <LegalRef
+                      legal={legal}
+                      label={label}
+                      sourceLabel="bản gốc"
+                    />
+                  ) : (
+                    label
+                  )}
                   {ref.effective_from
                     ? ` (hiệu lực ${formatIsoDay(ref.effective_from)})`
                     : ""}
                 </span>
-                <div className="flex items-center gap-3">
-                  {articleRef && (
-                    <button
-                      type="button"
-                      onClick={() => onAsk(buildLegalQuery(articleRef))}
-                      className="text-xs underline underline-offset-4 hover:text-foreground"
-                    >
-                      Đọc {humanizeLegalRef(articleRef)}
-                    </button>
-                  )}
-                  {ext && (
-                    <a
-                      href={ext.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-muted-foreground underline underline-offset-4 hover:text-foreground"
-                    >
-                      Nguồn{" "}
-                      <ArrowUpRight aria-hidden="true" className="size-3" />
-                    </a>
-                  )}
-                </div>
+                {id && (
+                  <button
+                    type="button"
+                    onClick={() => onAsk(buildLegalQuery(id))}
+                    className="text-xs underline underline-offset-4 hover:text-foreground"
+                  >
+                    Hỏi Trợ lý
+                  </button>
+                )}
               </div>
             )
           })}
@@ -685,23 +701,18 @@ function GlossaryBlockCard({
 
 export function ChatBlockView({
   block,
-  citedRules,
+  refs,
   onAsk,
 }: BlockProps<ChatBlock> & {
   onAsk: (q: string) => void
 }) {
-  if (block.kind === "kpi")
-    return <KpiBlockCard block={block} citedRules={citedRules} />
+  if (block.kind === "kpi") return <KpiBlockCard block={block} refs={refs} />
   if (block.kind === "table")
-    return <TableBlockCard block={block} citedRules={citedRules} />
-  if (block.kind === "series") return <SeriesBlockCard block={block} />
-  if (block.kind === "rule")
-    return <RuleBlockCard block={block} citedRules={citedRules} />
+    return <TableBlockCard block={block} refs={refs} />
+  if (block.kind === "series")
+    return <SeriesBlockCard block={block} refs={refs} />
+  if (block.kind === "rule") return <RuleBlockCard block={block} refs={refs} />
   if (block.kind === "legal")
-    return (
-      <LegalBlockCard block={block} citedRules={citedRules} onAsk={onAsk} />
-    )
-  return (
-    <GlossaryBlockCard block={block} citedRules={citedRules} onAsk={onAsk} />
-  )
+    return <LegalBlockCard block={block} refs={refs} onAsk={onAsk} />
+  return <GlossaryBlockCard block={block} refs={refs} onAsk={onAsk} />
 }

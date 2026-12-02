@@ -1,5 +1,5 @@
 // Pure helpers for the reviewer copilot: safe Markdown parsing and URL validation,
-// cited rule reference tokenization, format-aware cell formatting, context & suggestion
+// format-aware cell formatting, context & suggestion
 // builders, tool step formatting, scope summaries, rule labels (shared with /rules),
 // citation formatting, and the persisted conversation state reducer.
 
@@ -12,6 +12,19 @@ import type {
   ChatToolCall,
   CopilotContext,
 } from "@/client"
+
+import {
+  buildCitedLegalMap,
+  buildCitedRuleMap,
+  type CitedLegalInfo,
+  type CitedRuleInfo,
+  humanizeLegalRef,
+  namesLegalRef,
+  officialPdfUrl,
+  type RefSegment,
+  tokenizeRefs,
+  tokenizeRuleRefs,
+} from "@/components/References/references"
 
 // ------------------------------------------------------------------ URL safety
 
@@ -79,218 +92,14 @@ export function sanitizeMarkdownHref(
   return null
 }
 
-// ------------------------------------------------------------------ cited AML rule refs
-
-const VALID_RULE_ID = /^[A-Za-z0-9_]+$/
-const RULE_LIKE_LABEL = /^[A-Z][A-Z\d_]*[_\d][A-Z\d_]*$/
-
-export interface CitedRuleInfo {
-  ruleId: string
-  href: string
-  nameVi: string | null
-}
-
-export type RuleTextSegment =
-  | { kind: "text"; value: string }
-  | { kind: "rule"; rule: CitedRuleInfo }
-
-/**
- * Build the lookup map of linkable AML rule ids for ONE copilot response.
- * Only `citations` with `source_type === "aml_rule"` and a valid rule id `source_id` are
- * included; `href` is always derived from `citation.source_id`, never from answer text.
- */
-export function buildCitedRuleMap(
-  citations: readonly ChatCitation[],
-  blocks?: ChatResponse["blocks"],
-): Map<string, CitedRuleInfo> {
-  const blockNames = new Map<string, string>()
-  for (const block of blocks ?? []) {
-    if (block.kind === "rule" && block.name_vi.trim()) {
-      blockNames.set(block.rule_id, block.name_vi.trim())
-    }
-  }
-
-  const out = new Map<string, CitedRuleInfo>()
-  for (const citation of citations) {
-    if (citation.source_type !== "aml_rule") continue
-    const ruleId = citation.source_id
-    if (!VALID_RULE_ID.test(ruleId)) continue
-    if (out.has(ruleId)) continue
-    const nameVi = blockNames.get(ruleId) || citation.label.trim() || null
-    out.set(ruleId, {
-      ruleId,
-      href: `/rules#${encodeURIComponent(ruleId)}`,
-      nameVi,
-    })
-  }
-  return out
-}
-
-/**
- * Tokenize plain text into text segments and whole-token cited AML rule references.
- * Partial tokens (`PASS_THROUGH_DAYS`) and uncited rule-like tokens stay plain text.
- */
-export function tokenizeRuleRefs(
-  text: string,
-  citedRules?: ReadonlyMap<string, CitedRuleInfo>,
-): RuleTextSegment[] {
-  if (!text || !citedRules || citedRules.size === 0) {
-    return text ? [{ kind: "text", value: text }] : []
-  }
-
-  const segments: RuleTextSegment[] = []
-  let plainStart = 0
-  for (const match of text.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)) {
-    const token = match[0]
-    const rule = citedRules.get(token)
-    if (rule) {
-      if (match.index > plainStart) {
-        segments.push({
-          kind: "text",
-          value: text.slice(plainStart, match.index),
-        })
-      }
-      segments.push({ kind: "rule", rule })
-      plainStart = match.index + token.length
-    }
-  }
-
-  if (plainStart < text.length) {
-    segments.push({ kind: "text", value: text.slice(plainStart) })
-  }
-
-  return segments
-}
-
-export interface CitedLegalInfo {
-  ref: string
-  href: string
-  sourceUrl: string
-  path: string
-}
-
-const LEGAL_ID =
-  /^[A-Z][A-Z0-9_]+(?:\/(?:C[IVXLCDM]+(?:\/M\d+)?|D\d+[a-z]?(?:\/K\d+[a-z]?(?:\/P(?:dd|[a-z]))?)?))?$/
-const PDF_HOSTS = new Set(["datafiles.chinhphu.vn", "congbaocdn.chinhphu.vn"])
-const RAW_LEGAL = String.raw`[A-Z][A-Z0-9_]+\/(?:C[IVXLCDM]+(?:\/M\d+)?|D\d+[a-z]?(?:\/K\d+[a-z]?(?:\/P(?:dd|[a-z]))?)?)`
-const DOC_NAME = String.raw`(?:Luật\s+(?:PCRT(?:\s+2022)?|Phòng,?\s+chống\s+rửa\s+tiền)|14/2022/QH15|(?:Thông\s+tư\s+|TT\s+)?27/2025(?:/TT-NHNN)?|(?:Quyết\s+định\s+|QĐ\s+)?11/2023(?:/QĐ-TTg)?)`
-const PROVISION = String.raw`(?:(?:điểm\s+(?<rp>[a-zđ])\s+)?khoản\s+(?<rk>\d+[a-z]?)\s+điều\s+(?<rd>\d+[a-z]?)|điều\s+(?<d>\d+[a-z]?)(?:[\s,]+khoản\s+(?<k>\d+[a-z]?)(?:[\s,]+điểm\s+(?<p>[a-zđ]))?)?)`
-const LEGAL_MENTION = new RegExp(
-  String.raw`(?<![\p{L}\p{M}\p{N}_/])(?:(?<raw>${RAW_LEGAL})|(?:(?<before>${DOC_NAME})[\s,]+)?${PROVISION}(?:[\s,]+(?<after>${DOC_NAME}))?)(?![\p{L}\p{M}\p{N}_/])`,
-  "giu",
-)
-
-function pdfUrl(href: string | null | undefined): URL | null {
-  try {
-    const url = new URL(href ?? "")
-    return url.protocol === "https:" &&
-      PDF_HOSTS.has(url.hostname) &&
-      !url.username &&
-      !url.password &&
-      !url.port &&
-      url.pathname.endsWith(".pdf")
-      ? url
-      : null
-  } catch {
-    return null
-  }
-}
-
-export function buildCitedLegalMap(
-  citations: readonly ChatCitation[],
-): Map<string, CitedLegalInfo> {
-  const result = new Map<string, CitedLegalInfo>()
-  for (const citation of citations) {
-    if (citation.source_type !== "legal_document") continue
-    const ref = citation.source_id
-    const doc = ref.split("/")[0]
-    const href = citation.reference
-    const source = pdfUrl(citation.source_url)
-    if (
-      !LEGAL_ID.test(ref) ||
-      href !== `/laws/${doc}#${ref}` ||
-      !source ||
-      !/^#page=[1-9]\d*$/.test(source.hash)
-    )
-      continue
-    result.set(ref.toLowerCase(), {
-      ref,
-      href,
-      sourceUrl: source.href,
-      path: citation.label,
-    })
-  }
-  return result
-}
-
-export type LegalTextSegment =
-  | { kind: "text"; value: string }
-  | { kind: "legalRef"; value: string; legal: CitedLegalInfo }
-
-function namedDocument(name: string | undefined): string | undefined {
-  if (!name) return undefined
-  if (name.includes("27/2025")) return "tt27_2025"
-  if (name.includes("11/2023")) return "qd11_2023"
-  return "lpcrt_2022"
-}
-
-export function tokenizeLegalRefs(
-  text: string,
-  citedLegal?: ReadonlyMap<string, CitedLegalInfo>,
-): LegalTextSegment[] {
-  const segments: LegalTextSegment[] = []
-  let cursor = 0
-  if (citedLegal?.size) {
-    for (const match of text.matchAll(LEGAL_MENTION)) {
-      const { raw, before, after, rd, rk, rp, d, k, p } = match.groups ?? {}
-      let legal: CitedLegalInfo | undefined
-      if (raw) {
-        legal = citedLegal.get(raw.toLowerCase())
-      } else {
-        const firstDoc = namedDocument(before)
-        const lastDoc = namedDocument(after)
-        if (firstDoc && lastDoc && firstDoc !== lastDoc) continue
-        const doc = firstDoc ?? lastDoc
-        if (
-          !doc &&
-          /^\s+(?:Luật|Thông tư|Quyết định|Nghị định)(?![\p{L}\p{M}\p{N}_])/iu.test(
-            text.slice(match.index + match[0].length),
-          )
-        ) {
-          continue
-        }
-        const clause = rk ?? k
-        const point = (rp ?? p)?.toLowerCase()
-        const suffix =
-          `/d${rd ?? d}${clause ? `/k${clause}` : ""}${point ? `/p${point === "đ" ? "dd" : point}` : ""}`.toLowerCase()
-        if (doc) {
-          legal = citedLegal.get(doc + suffix)
-        } else {
-          const matches = [...citedLegal.entries()].filter(([ref]) =>
-            ref.endsWith(suffix),
-          )
-          if (matches.length === 1) legal = matches[0][1]
-        }
-      }
-      if (!legal) continue
-      if (cursor < match.index)
-        segments.push({ kind: "text", value: text.slice(cursor, match.index) })
-      segments.push({ kind: "legalRef", value: match[0], legal })
-      cursor = match.index + match[0].length
-    }
-  }
-  if (cursor < text.length)
-    segments.push({ kind: "text", value: text.slice(cursor) })
-  return segments
-}
+const RULE_LIKE_LABEL =
+  /(?<![\p{L}\p{M}\p{N}_])[A-Z][A-Z\d_]*[_\d][A-Z\d_]*(?![\p{L}\p{M}\p{N}_])/u
 
 // ------------------------------------------------------------------ safe Markdown
 
 export type InlineNode =
-  | Extract<LegalTextSegment, { kind: "legalRef" }>
-  | { kind: "text"; value: string }
-  | { kind: "code"; value: string; segments?: RuleTextSegment[] }
-  | { kind: "ruleRef"; rule: CitedRuleInfo }
+  | RefSegment
+  | { kind: "code"; value: string }
   | { kind: "bold"; children: InlineNode[] }
   | { kind: "italic"; children: InlineNode[] }
   | { kind: "link"; href: string; external: boolean; children: InlineNode[] }
@@ -323,22 +132,9 @@ export function parseInlineNodes(
 
   const flushPlain = (end: number) => {
     if (end <= plainStart) return
-    for (const legal of tokenizeLegalRefs(
-      line.slice(plainStart, end),
-      citedLegal,
-    )) {
-      if (legal.kind === "legalRef") {
-        nodes.push(legal)
-      } else {
-        for (const segment of tokenizeRuleRefs(legal.value, citedRules)) {
-          nodes.push(
-            segment.kind === "rule"
-              ? { kind: "ruleRef", rule: segment.rule }
-              : segment,
-          )
-        }
-      }
-    }
+    nodes.push(
+      ...tokenizeRefs(line.slice(plainStart, end), { citedRules, citedLegal }),
+    )
   }
 
   while (i < line.length) {
@@ -347,17 +143,15 @@ export function parseInlineNodes(
       if (close > i + 1) {
         flushPlain(i)
         const codeValue = line.slice(i + 1, close)
-        const legal = tokenizeLegalRefs(codeValue, citedLegal)
-        const segments = tokenizeRuleRefs(codeValue, citedRules)
-        if (legal.length === 1 && legal[0].kind === "legalRef") {
-          nodes.push(legal[0])
-        } else if (segments.length === 1 && segments[0].kind === "rule") {
-          nodes.push({ kind: "ruleRef", rule: segments[0].rule })
-        } else if (segments.some((segment) => segment.kind === "rule")) {
-          nodes.push({ kind: "code", value: codeValue, segments })
-        } else {
-          nodes.push({ kind: "code", value: codeValue })
-        }
+        const [first, ...rest] = tokenizeRefs(codeValue, {
+          citedRules,
+          citedLegal,
+        })
+        nodes.push(
+          first.kind !== "text" && rest.length === 0
+            ? first
+            : { kind: "code", value: codeValue },
+        )
         i = close + 1
         plainStart = i
         continue
@@ -389,10 +183,8 @@ export function parseInlineNodes(
           safe &&
           destination &&
           !containsRule &&
-          !Array.from(
-            parsedLink.label.replace(/[`*]/g, "").matchAll(LEGAL_MENTION),
-          ).length &&
-          !pdfUrl(safe.href) &&
+          !namesLegalRef(parsedLink.label.replace(/[`*]/g, "")) &&
+          !officialPdfUrl(safe.href) &&
           !/^\/laws(?:[/?#]|$)/i.test(decodeLinkPart(safe.href)) &&
           !RULE_LIKE_LABEL.test(parsedLink.label.trim().replace(/[`*]/g, ""))
         ) {
@@ -941,25 +733,6 @@ const REVIEW_STATUS_LABEL: Record<string, string> = {
   decided: "đã quyết định",
 }
 
-const DOC_LABEL = new Map([
-  ["LPCRT_2022", "Luật PCRT 2022"],
-  ["TT27_2025", "Thông tư 27/2025"],
-  ["QD11_2023", "Quyết định 11/2023"],
-])
-
-/** Humanize an internal legal ref (`LPCRT_2022/D28/K1`) into readable Vietnamese. */
-export function humanizeLegalRef(ref: string): string {
-  const m = ref.match(
-    /^([A-Z0-9_]+)\/D(\d+[A-Za-z]?)(?:\/K(\d+[A-Za-z]?))?(?:\/P([A-Za-z0-9]+))?$/,
-  )
-  if (!m) return DOC_LABEL.get(ref) ?? ref
-  const doc = DOC_LABEL.get(m[1]) ?? "Văn bản pháp lý"
-  const parts = [`Điều ${m[2]}`]
-  if (m[3]) parts.push(`Khoản ${m[3]}`)
-  if (m[4]) parts.push(`Điểm ${m[4] === "dd" ? "đ" : m[4]}`)
-  return `${doc}, ${parts.join(", ")}`
-}
-
 /** Build a natural Vietnamese question from an internal legal ref. */
 export function buildLegalQuery(ref: string): string {
   return `${humanizeLegalRef(ref)} quy định gì?`
@@ -1045,7 +818,7 @@ interface SourceDisplay {
   siteHost: string | null
   internalTo?: InternalRoute
   internalHash?: string
-  lawReader?: boolean
+  legal?: CitedLegalInfo
 }
 
 const INTERNAL_SUBTITLE: Record<InternalRoute, string> = {
@@ -1062,10 +835,9 @@ const PLAIN_SOURCE_SUBTITLE: Record<string, string> = {
 
 function resolveCitationHref(citation: ChatCitation): string | null {
   if (citation.source_type === "aml_rule") {
-    const ruleId = citation.source_id
-    return VALID_RULE_ID.test(ruleId)
-      ? `/rules#${encodeURIComponent(ruleId)}`
-      : "/rules"
+    return (
+      buildCitedRuleMap([citation]).get(citation.source_id)?.href ?? "/rules"
+    )
   }
   if (citation.source_type === "db_analytics") {
     const sid = citation.source_id
@@ -1097,7 +869,7 @@ export function formatSourceDisplay(citation: ChatCitation): SourceDisplay {
       href: legal.href,
       external: false,
       siteHost: null,
-      lawReader: true,
+      legal,
     }
   }
   const href = resolveCitationHref(citation)

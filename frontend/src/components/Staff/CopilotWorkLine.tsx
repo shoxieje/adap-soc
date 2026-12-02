@@ -2,6 +2,8 @@ import { ChevronDown, ChevronRight } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import type { ChatToolCall } from "@/client"
+import { RefText } from "@/components/References/RefText"
+import type { References } from "@/components/References/references"
 import { cn } from "@/lib/utils"
 import {
   describeToolStep,
@@ -59,9 +61,11 @@ function ElapsedSeconds({ since }: { since: number }) {
 export function CopilotWorkLine({
   tools = [],
   pendingSince,
+  refs,
 }: {
   tools?: ChatToolCall[]
   pendingSince?: number | null
+  refs?: References
 }) {
   const [open, setOpen] = useState(false)
 
@@ -84,41 +88,45 @@ export function CopilotWorkLine({
 
   return (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md py-0.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <StatusDot tone={issueStep?.status.tone ?? "ok"} />
-        <span className="truncate">
-          {steps.length === 1 ? (
-            <>
-              <span className="text-foreground/85">{first.label}</span>
-              {first.target && <span> · {first.target}</span>}
-              {first.status.tone !== "ok" && (
-                <span> · {first.status.label}</span>
-              )}
-            </>
-          ) : (
-            <>
-              <span className="text-foreground/85">
-                Đã tra cứu {steps.length} bước
-              </span>
-              {issueStep && (
-                <span> · có mục {issueStep.status.label.toLowerCase()}</span>
-              )}
-            </>
-          )}
-        </span>
-        <span className="shrink-0 tabular-nums text-muted-foreground/80">
-          · {formatDuration(totalMs)}
-        </span>
-        <Caret
-          aria-hidden="true"
-          className="size-3.5 shrink-0 text-muted-foreground"
-        />
-      </button>
+      <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md py-0.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <StatusDot tone={issueStep?.status.tone ?? "ok"} />
+          <span className="truncate">
+            {steps.length === 1 ? (
+              <>
+                <span className="text-foreground/85">{first.label}</span>
+                {first.status.tone !== "ok" && (
+                  <span> · {first.status.label}</span>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="text-foreground/85">
+                  Đã tra cứu {steps.length} bước
+                </span>
+                {issueStep && (
+                  <span> · có mục {issueStep.status.label.toLowerCase()}</span>
+                )}
+              </>
+            )}
+          </span>
+          <span className="shrink-0 tabular-nums text-muted-foreground/80">
+            · {formatDuration(totalMs)}
+          </span>
+          <Caret
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+        </button>
+        {!open && steps.length === 1 && first.target && (
+          <RefText text={first.target} refs={refs} />
+        )}
+      </div>
 
       {open && (
         <ol className="flex flex-col gap-1.5 border-l border-border pl-3.5 text-xs">
@@ -135,7 +143,7 @@ export function CopilotWorkLine({
                 {step.target && (
                   <span className="text-muted-foreground">
                     {" "}
-                    · {step.target}
+                    · <RefText text={step.target} refs={refs} />
                   </span>
                 )}
               </span>
