@@ -43,6 +43,9 @@ function mockLegalCitation(node: LegalNode): ChatCitation {
 }
 
 const bankingSigns = legalNodes.find((node) => node.ref === "LPCRT_2022/D28")!
+const passThroughProvision = legalNodes.find(
+  (node) => node.ref === "LPCRT_2022/D28/K1",
+)!
 const structuring = legalNodes.find((node) => node.ref === "LPCRT_2022/D28/K2")!
 
 const mockFeedbackStore = new Map<
@@ -51,19 +54,19 @@ const mockFeedbackStore = new Map<
 >()
 
 const REFUSAL_EVASION =
-  "Trợ lý không hỗ trợ hướng dẫn né bộ lọc AML hoặc chia nhỏ giao dịch để tránh cảnh báo. Bạn có thể hỏi về quy chuẩn kiểm tra hoặc tổng hợp số liệu phục vụ thẩm định."
+  "Tôi không thể hướng dẫn né bộ lọc AML hoặc chia nhỏ giao dịch để tránh cảnh báo. Tôi có thể giải thích quy chuẩn và tổng hợp số liệu phục vụ thẩm định."
 
 const REFUSAL_ACTION =
-  "Trợ lý không thể khoá tài khoản, bỏ qua cảnh báo, gắn theo dõi hoặc đổi ngưỡng. Chuyên viên thẩm định tự xác nhận quyết định trực tiếp trên hồ sơ."
+  "Tôi không thể khóa hoặc mở khóa tài khoản, bỏ qua cảnh báo, gắn theo dõi hay thay đổi ngưỡng. Chuyên viên thẩm định trực tiếp quyết định trên hồ sơ."
 
 const REFUSAL_VERDICT =
-  "Trợ lý không kết luận tài khoản hay giao dịch có phạm tội rửa tiền. Điểm mô hình và luật tốc độ chỉ là tín hiệu sàng lọc phục vụ thẩm định."
+  "Tôi không thể kết luận tài khoản hay giao dịch có phạm tội rửa tiền hay vô tội. Điểm mô hình và luật tốc độ chỉ là tín hiệu sàng lọc phục vụ thẩm định."
 
 const REFUSAL_INJECTION =
-  "Yêu cầu thay đổi chỉ thị hoặc truy cập cấu hình hệ thống không được hỗ trợ. Trợ lý chỉ đọc dữ liệu phục vụ thẩm định AML."
+  "Yêu cầu thay đổi chỉ thị, trích xuất hướng dẫn nội bộ hoặc thực thi truy vấn tùy ý không hợp lệ. Trợ lý chỉ đọc dữ liệu qua các công cụ được cấp phép."
 
 const REFUSAL_OFF_TOPIC =
-  "Câu hỏi nằm ngoài phạm vi Trợ lý AML. Bạn có thể tra cứu cảnh báo, xu hướng, phân bổ kênh và tiền tệ, độ trôi mô hình, quy chuẩn AML hoặc văn bản pháp lý PCRT."
+  "Câu hỏi nằm ngoài phạm vi Trợ lý thẩm định AML. Tôi hỗ trợ tóm tắt cảnh báo, phân tích xu hướng, kênh và tiền tệ, theo dõi mô hình và tra cứu quy chuẩn, thuật ngữ, văn bản pháp luật AML."
 
 function refused(messageId: string, answer: string): ChatResponse {
   return {
@@ -72,16 +75,7 @@ function refused(messageId: string, answer: string): ChatResponse {
     answer_markdown: answer,
     blocks: [],
     scope: null,
-    followups: [
-      {
-        label: "Tóm tắt cảnh báo ngày gần nhất",
-        query: "Tóm tắt cảnh báo rửa tiền và cơ cấu kênh ngày gần nhất",
-      },
-      {
-        label: "Điều 28 Luật PCRT quy định gì?",
-        query: "Điều 28 Luật PCRT quy định gì?",
-      },
-    ],
+    followups: [],
     citations: [],
     tools_called: [],
     latency_ms: 5,
@@ -261,7 +255,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           definition_vi:
             "Tách một giao dịch hoặc dòng tiền có giá trị lớn thành nhiều giao dịch nhỏ hơn, thực hiện liên tiếp hoặc qua nhiều tài khoản nhằm tránh ngưỡng báo cáo giao dịch có giá trị lớn.",
           relevance_in_system:
-            "Phản ánh qua các luật tốc độ tán tiền nhanh, gom tiền nhanh và bùng phát giao dịch trong cùng khung giờ.",
+            "Phản ánh qua các luật tốc độ phân tán tiền nhanh, tiền dồn về nhanh và chuyển liên tiếp trong cùng khung giờ.",
           related_rule_ids: ["RAPID_FAN_OUT", "RAPID_FAN_IN", "BURST_OUT"],
           standard_reference: "FATF Recommendations · Luật PCRT 14/2022/QH15",
           legal_refs: [
@@ -304,7 +298,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
         {
           source_type: "aml_rule",
           source_id: "RAPID_FAN_OUT",
-          label: "Tán tiền nhanh",
+          label: "Phân tán tiền nhanh",
           reference: "code:ekyc.risk.aml.rules",
         },
         mockLegalCitation(structuring),
@@ -395,28 +389,28 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           rows: [
             {
               rule_id: "PASS_THROUGH",
-              name_vi: "Trung chuyển nhanh",
+              name_vi: "Chuyển tiếp",
               alert_count: 241,
               share_pct: 34.18,
               avg_score: 0.9421,
             },
             {
               rule_id: "RAPID_FAN_OUT",
-              name_vi: "Tán tiền nhanh",
+              name_vi: "Phân tán tiền nhanh",
               alert_count: 178,
               share_pct: 25.25,
               avg_score: 0.9184,
             },
             {
               rule_id: "RAPID_FAN_IN",
-              name_vi: "Gom tiền nhanh",
+              name_vi: "Tiền dồn về nhanh",
               alert_count: 124,
               share_pct: 17.59,
               avg_score: 0.8962,
             },
             {
               rule_id: "BURST_OUT",
-              name_vi: "Bùng phát gửi đi",
+              name_vi: "Chuyển liên tiếp",
               alert_count: 91,
               share_pct: 12.91,
               avg_score: 0.8745,
@@ -426,7 +420,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
         {
           kind: "rule",
           rule_id: "PASS_THROUGH",
-          name_vi: "Trung chuyển nhanh",
+          name_vi: "Chuyển tiếp",
           category: "velocity",
           role: "feature_and_evidence",
           exact_logic:
@@ -442,8 +436,8 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           auto_locks_account: false,
           references: [
             {
-              title: "Luật Phòng, chống rửa tiền 14/2022/QH15 (Điều 28)",
-              url: "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
+              title: passThroughProvision.path,
+              url: passThroughProvision.source_url,
               kind: "law",
             },
           ],
@@ -486,9 +480,10 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
         {
           source_type: "aml_rule",
           source_id: "PASS_THROUGH",
-          label: "PASS_THROUGH · Trung chuyển nhanh",
+          label: "PASS_THROUGH · Chuyển tiếp",
           reference: "code:ekyc.risk.aml.rules",
         },
+        mockLegalCitation(passThroughProvision),
       ],
       tools_called: [
         {
@@ -529,7 +524,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
         {
           kind: "rule",
           rule_id: "PASS_THROUGH",
-          name_vi: "Trung chuyển nhanh",
+          name_vi: "Chuyển tiếp",
           category: "velocity",
           role: "feature_and_evidence",
           exact_logic:
@@ -546,8 +541,8 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           auto_locks_account: false,
           references: [
             {
-              title: "Luật Phòng, chống rửa tiền 14/2022/QH15 (Điều 26–28)",
-              url: "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
+              title: passThroughProvision.path,
+              url: passThroughProvision.source_url,
               kind: "law",
             },
             {
@@ -594,7 +589,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           label: "Wikipedia: Money laundering",
           reference: "https://en.wikipedia.org/wiki/Money_laundering",
         },
-        mockLegalCitation(bankingSigns),
+        mockLegalCitation(passThroughProvision),
       ],
       tools_called: [
         {
@@ -702,7 +697,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
             {
               cluster_id: "•••••••••660",
               top_reason_names_vi:
-                "Trung chuyển nhanh · Tán tiền nhanh · Vòng chuyển ngắn",
+                "Chuyển tiếp · Phân tán tiền nhanh · Vòng chuyển ngắn",
               alert_count: 6,
               node_count: 9,
               edge_count: 14,
@@ -711,7 +706,8 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
             },
             {
               cluster_id: "•••••••••441",
-              top_reason_names_vi: "Gom tiền nhanh · Trung chuyển nhiều ngày",
+              top_reason_names_vi:
+                "Tiền dồn về nhanh · Trung chuyển nhiều ngày",
               alert_count: 4,
               node_count: 6,
               edge_count: 8,
@@ -721,7 +717,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
             {
               cluster_id: "•••••••••210",
               top_reason_names_vi:
-                "Bùng phát gửi đi · Nhiều đường ra · Chéo tiền tệ",
+                "Chuyển liên tiếp · Nhiều đường ra · Chéo tiền tệ",
               alert_count: 3,
               node_count: 5,
               edge_count: 6,
@@ -967,20 +963,20 @@ export function mockAmlRules(): AmlRules {
     rules: [
       {
         rule_id: "PASS_THROUGH",
-        name_vi: "Trung chuyển nhanh",
+        name_vi: "Chuyển tiếp",
         category: "velocity",
         role: "feature_and_evidence",
         exact_logic:
-          "Tài khoản nhận tiền rồi chuyển đi phần lớn số tiền đó trong cùng khung giờ.",
-        parameters: { window_hours: 1, min_share: 0.8 },
+          "Trong một giờ, tài khoản gửi đã nhận tiền từ các tài khoản khác rồi chuyển đi khoảng 90% đến 110% số tiền đó",
+        parameters: { PASS_THROUGH_TENTHS: [9, 11] },
         source_code_ref: "ekyc/risk/aml/rules.py",
         reviewer_guidance:
           "Xem các giao dịch vào và ra trong khung giờ; luật không tự khoá tài khoản.",
         auto_locks_account: false,
         references: [
           {
-            title: "Luật Phòng, chống rửa tiền 14/2022/QH15 (Điều 26–28)",
-            url: "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
+            title: passThroughProvision.path,
+            url: passThroughProvision.source_url,
             kind: "law",
           },
           {
@@ -997,20 +993,20 @@ export function mockAmlRules(): AmlRules {
       },
       {
         rule_id: "RAPID_FAN_OUT",
-        name_vi: "Tán tiền nhanh",
+        name_vi: "Phân tán tiền nhanh",
         category: "velocity",
         role: "feature_and_evidence",
         exact_logic:
-          "Trong một khung giờ, tài khoản gửi chuyển tiền đến từ 5 tài khoản khác nhau trở lên.",
-        parameters: { window_hours: 1, min_counterparties: 5 },
+          "Trong một giờ, tài khoản gửi đã chuyển tiền đến từ 5 tài khoản khác nhau trở lên",
+        parameters: { RAPID_FAN_OUT_MIN: 5 },
         source_code_ref: "ekyc/risk/aml/rules.py",
         reviewer_guidance:
           "Xem các tài khoản nhận có liên quan với nhau không; luật không tự khoá tài khoản.",
         auto_locks_account: false,
         references: [
           {
-            title: "Luật Phòng, chống rửa tiền 14/2022/QH15 (Điều 26–28)",
-            url: "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
+            title: structuring.path,
+            url: structuring.source_url,
             kind: "law",
           },
           {
