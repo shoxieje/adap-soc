@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react"
 import { getAmlRules } from "@/api/ekyc"
 import type { RuleDetail } from "@/client"
 import { PageHeader } from "@/components/Common/PageHeader"
-import { LegalRef, RefText, RuleRef } from "@/components/References/RefText"
+import { LegalRef, RefText } from "@/components/References/RefText"
 import { buildLegalMap, buildRuleMap } from "@/components/References/references"
 import {
   RULE_CATEGORY_LABEL,
@@ -43,7 +43,6 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
   ])
   const citedLegal = buildLegalMap(rule.legal_refs ?? [])
   const refs = { citedRules, citedLegal }
-  const self = citedRules.get(rule.rule_id)
   return (
     <article
       id={rule.rule_id}
@@ -57,7 +56,7 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5">
         <div className="flex flex-wrap items-baseline gap-2.5">
           <h3 className="font-mono text-sm font-semibold text-foreground">
-            {self ? <RuleRef rule={self} label={rule.rule_id} /> : rule.rule_id}
+            {rule.rule_id}
           </h3>
           <span className="text-sm font-medium text-foreground">
             <RefText text={rule.name_vi} refs={refs} />

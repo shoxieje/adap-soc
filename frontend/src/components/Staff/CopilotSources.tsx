@@ -110,15 +110,26 @@ export function CopilotSources({ citations }: { citations: ChatCitation[] }) {
               return (
                 <Fragment key={`${item.href}-${idx}`}>
                   <DropdownMenuItem asChild className="p-0">
-                    <a
-                      href={item.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 outline-none"
-                      aria-label={item.legal?.path}
-                    >
-                      {inner}
-                    </a>
+                    {item.legal ? (
+                      <Link
+                        to="/laws/$docId"
+                        params={{ docId: item.legal.ref.split("/")[0] }}
+                        hash={item.legal.ref}
+                        className="group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 outline-none"
+                        aria-label={item.legal.path}
+                      >
+                        {inner}
+                      </Link>
+                    ) : (
+                      <a
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 outline-none"
+                      >
+                        {inner}
+                      </a>
+                    )}
                   </DropdownMenuItem>
                   {item.legal && (
                     <DropdownMenuItem asChild>

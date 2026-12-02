@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { ArrowUpRight } from "lucide-react"
 import { useId } from "react"
 
@@ -665,15 +666,15 @@ function LegalEntryCard({
         )}
       </div>
       {isLong && legal && (
-        <a
+        <Link
           className={cn(REFERENCE_LINK_CLASS, "w-fit text-sm")}
-          href={legal.href}
-          target="_blank"
-          rel="noopener noreferrer"
+          to="/laws/$docId"
+          params={{ docId: legal.ref.split("/")[0] }}
+          hash={legal.ref}
         >
           Xem toàn bộ{" "}
           {articleLabel ?? (provision?.label.toLowerCase() || "điều khoản")}
-        </a>
+        </Link>
       )}
     </article>
   )

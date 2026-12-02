@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { ArrowUpRight } from "lucide-react"
 import { type ComponentProps, Fragment } from "react"
 
@@ -25,11 +26,10 @@ export function RuleRef({
   const nameVi = label && label !== rule.ruleId ? label : rule.nameVi
   const name = nameVi ? `${rule.ruleId} · ${nameVi}` : rule.ruleId
   return (
-    <a
-      href={rule.href}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`Quy chuẩn ${name} (mở trong tab mới)`}
+    <Link
+      to="/rules"
+      hash={rule.ruleId}
+      aria-label={`Quy chuẩn ${name}`}
       title={name}
       className={cn(
         REFERENCE_LINK_CLASS,
@@ -38,7 +38,7 @@ export function RuleRef({
       )}
     >
       {label ?? rule.ruleId}
-    </a>
+    </Link>
   )
 }
 
@@ -85,16 +85,16 @@ export function LegalRef({
 }) {
   return (
     <>
-      <a
-        href={legal.href}
-        target="_blank"
-        rel="noopener noreferrer"
+      <Link
+        to="/laws/$docId"
+        params={{ docId: legal.ref.split("/")[0] }}
+        hash={legal.ref}
         title={legal.path}
-        aria-label={`${legal.path} (mở trong tab mới)`}
+        aria-label={legal.path}
         className={REFERENCE_LINK_CLASS}
       >
         {label}
-      </a>
+      </Link>
       {showSource && (
         <LegalSourceLink legal={legal} label="" className="ml-1" />
       )}
