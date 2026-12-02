@@ -63,7 +63,10 @@ def missing_facts(text: str, facts: Sequence[Fact]) -> list[str]:
 def unsupported_numbers(
     text: str, tool_outputs: Sequence[object], user_turns: Sequence[str]
 ) -> list[str]:
-    unsupported = ungrounded_numbers(text, tool_outputs)
+    # As in the copilot's output guardrail, a date the reviewer wrote may be repeated.
+    unsupported = ungrounded_numbers(
+        text, tool_outputs, user_text="\n".join(user_turns)
+    )
     if tool_outputs or not unsupported:
         return unsupported
     user_numbers = set(ungrounded_numbers("\n".join(user_turns), []))
