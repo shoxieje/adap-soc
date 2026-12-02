@@ -217,34 +217,68 @@ class _Range(_Model):
 
 
 class SummaryParams(_Range):
+    """Read aggregate AML alert totals, monitored transaction counts, CHECK_ERROR counts,
+    risk-score stats, USD volume estimates (fx_v1), per-currency totals, HITL review status
+    breakdown (open/in_review/decided), and reviewer decision outcomes (GREEN_dismiss,
+    AMBER_watch, RED_lock) for a date range. Optionally filter by payment_format, currency,
+    or review_status. Cannot return individual customer PII, unmasked account IDs,
+    is_laundering labels, or future dates."""
+
     payment_format: PaymentFormat | None = None
     currency: str | None = Field(
         default=None,
-        description="Tên loại tiền trả trong fx-v1.json, ví dụ 'US Dollar'.",
+        description="Tên loại tiền trả trong fx-v1.json, ví dụ 'US Dollar', 'Euro', 'Bitcoin'.",
     )
     review_status: ReviewStatusFilter = Field(
         default="all",
-        description="review_case.status; cảnh báo chưa có hồ sơ tính là 'open'.",
+        description="review_case.status ('all', 'open', 'in_review', 'decided'); cảnh báo chưa có hồ sơ tính là 'open'.",
     )
 
 
 class TrendsParams(_Range):
+    """Read daily AML alert time-series, day-over-day delta percentages, PSI drift flags,
+    and period-level change summary (count delta, volume delta, trend direction) across a
+    date range. Use group_by='day' for overall daily trends, group_by='velocity_rule'
+    (with optional rule_id) for one or all velocity rules, group_by='payment_format'
+    (with optional payment_format) for channel trends, or group_by='currency' for currency
+    trends. Cannot forecast future days or return per-customer rows."""
+
     group_by: TrendGroupBy = "day"
     rule_id: VelocityRule | None = None
     payment_format: PaymentFormat | None = None
 
 
 class TopRulesParams(_Range):
+    """Rank the most frequently triggered velocity rules (RAPID_FAN_OUT, RAPID_FAN_IN,
+    BURST_OUT, PASS_THROUGH) and top positive TreeSHAP model reason codes over a date
+    range, with alert counts, shares, average scores, and USD estimates. Use this to see
+    which rules fired most often in replay data; use get_aml_rule_detail for how a rule is
+    defined. Cannot return customer identities or modify rules."""
+
     include_shap_reasons: bool = True
     top_k: int = Field(default=TOP_K_RULES_DEFAULT, ge=1, le=TOP_K_RULES_MAX)
 
 
 class BreakdownParams(_Range):
+    """Break down flagged AML transactions by payment channel (ACH, Wire, Bitcoin, Cash,
+    Cheque, Credit Card, Reinvestment) and by original payment currency (exact native
+    amounts plus fx_v1 USD estimates and shares), together with cross-currency transaction
+    counts and share. Use breakdown_by='both', 'payment_format', or 'currency'. Cannot sum
+    raw amounts across different currencies or return customer PII."""
+
     breakdown_by: BreakdownBy = "both"
     top_k: int = Field(default=TOP_K_BREAKDOWN_DEFAULT, ge=1, le=TOP_K_BREAKDOWN_MAX)
 
 
 class DriftNetworkParams(_Model):
+    """Read daily AML model drift metrics (score PSI, per-feature PSI, PSI threshold, and
+    whether drift was flagged) for played replay days, plus the current run's open alert
+    network cluster summary (total open alerts, cluster count, multi-account clusters, hub
+    exclusion threshold, and top clusters with masked IDs, scores, counts, USD estimates,
+    and top reasons). Leave start_date and end_date unset to read all played drift days;
+    open network clusters always cover all open alerts of the current run. Cannot reveal
+    unmasked account IDs or customer names."""
+
     start_date: date | None = Field(
         default=None, description="Lọc báo cáo drift; bỏ trống là mọi ngày đã chạy."
     )
@@ -532,6 +566,12 @@ class DriftNetworkData(_Model):
 
 
 class ListRulesParams(_Model):
+    """List the AML rule catalog (rule_id, Vietnamese name, category, role, threshold
+    summary, and auto_locks_account=false), optionally filtered by category ('all',
+    'policy', 'velocity', 'drift', 'network', 'model_reason'). Use this when the reviewer
+    asks what rules or categories exist; use get_aml_rule_detail for one specific code.
+    Cannot return replay alert counts or change thresholds."""
+
     category: CategoryFilter = "all"
 
 
@@ -555,6 +595,14 @@ class ListRulesData(_Model):
 
 
 class RuleDetailParams(_Model):
+    """Look up the exact definition, parameters, threshold, source reference, and reviewer
+    guidance for one specific AML rule or SHAP reason code (e.g. 'T1', 'CHECK_ERROR',
+    'RAPID_FAN_OUT', 'RAPID_FAN_IN', 'BURST_OUT', 'PASS_THROUGH', 'PSI_DRIFT_FLAG',
+    'AML_NETWORK_CLUSTER', 'PASS_THROUGH_DAYS', 'SENT_TODAY_SHARE', 'SHORT_CYCLE',
+    'PAYMENT_FORMAT', 'CROSS_CURRENCY', 'AMOUNT_SENT', 'AMOUNT_THIS_TXN', 'FAN_OUT_DAYS').
+    Returns status='not_found' with valid_values when the code is absent from the catalog.
+    Cannot return alert counts for a date range or change thresholds."""
+
     rule_id: str = Field(min_length=1)
 
 
@@ -585,6 +633,15 @@ class RuleDetail(_Model):
 
 
 class LookupTermParams(_Model):
+    """Look up a banking, AML, model-evaluation, or HITL workflow term in the curated
+    glossary (e.g. 'smurfing', 'structuring', 'layering', 'money mule', 'STR',
+    'giao dịch giá trị lớn', 'fx_v1', 'HITL', 'lock', 'watch', 'dismiss', 'PSI',
+    'false alarm rate', 'fan_in', 'fan_out', 'cycle', 'SHAP'). Returns the Vietnamese
+    definition, relevance in this system, related rule codes, standard references, and
+    cited legal articles. Returns status='not_found' (with suggested rule codes or terms)
+    when the term is not in the glossary. Cannot look up live alert counts or give
+    personal legal or investment advice."""
+
     term: str = Field(min_length=1)
 
 
@@ -623,10 +680,18 @@ class GlossaryEntry(_Model):
 
 
 class LegalArticleParams(_Model):
+    """Read the exact verbatim Vietnamese text, heading, document metadata, validity dates,
+    and child clause/point refs for one article, clause, or point in the checked-in AML
+    legal corpus. Format ref as '<doc_id>/D<article>[/K<clause>[/P<point>]]' (use 'Pdd' for
+    Vietnamese point 'đ'), e.g. 'LPCRT_2022/D28', 'LPCRT_2022/D28/K2',
+    'TT27_2025/D9/K1/Pa', 'TT27_2025/D9/K3/Pdd', 'QD11_2023/D3'. Returns status='not_found'
+    with suggested_refs when the ref is absent. Cannot give personal legal advice or draft
+    court filings."""
+
     ref: str = Field(
         min_length=1,
         max_length=64,
-        description="Mã nội bộ, ví dụ LPCRT_2022/D28 (Điều 28) hoặc LPCRT_2022/D28/K2.",
+        description="Mã nội bộ, ví dụ LPCRT_2022/D28 (Điều 28), LPCRT_2022/D28/K2, TT27_2025/D9/K1/Pa, QD11_2023/D3.",
     )
 
 
@@ -650,8 +715,17 @@ class LegalArticleData(_Model):
 
 
 class SearchLegalParams(_Model):
+    """Search the checked-in Vietnamese AML legal corpus (LPCRT_2022, QD11_2023, TT27_2025)
+    by Vietnamese or English topic keywords (e.g. 'giao dịch đáng ngờ', 'chia nhỏ',
+    'tài sản mã hóa', 'chuyển tiền điện tử', 'giá trị lớn'), optionally restricted to one
+    doc_id. Returns matching verbatim legal articles/clauses with refs and effective dates.
+    Cannot search external websites or give personal legal advice."""
+
     query: str = Field(min_length=1, max_length=200)
-    doc_id: str | None = Field(default=None, description="Chỉ tìm trong văn bản này.")
+    doc_id: str | None = Field(
+        default=None,
+        description="Chỉ tìm trong một văn bản: 'LPCRT_2022', 'QD11_2023', hoặc 'TT27_2025'.",
+    )
     limit: int = Field(
         default=LEGAL_SEARCH_LIMIT_DEFAULT, ge=1, le=LEGAL_SEARCH_LIMIT_MAX
     )
@@ -679,6 +753,11 @@ class SearchLegalData(_Model):
 
 
 class ListLegalParams(_Model):
+    """List every official Vietnamese AML legal document loaded in the checked-in corpus
+    (doc_id, official doc_number, title, issuer, issued date, effective date, status notes,
+    and available article refs). Use this when the reviewer asks which legal documents are
+    available. Cannot search external law databases."""
+
     pass
 
 

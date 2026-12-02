@@ -103,6 +103,8 @@ def test_every_tool_has_a_params_and_a_data_schema() -> None:
         assert pair["params"]["type"] == "object", name
         assert "properties" in pair["params"], name  # empty for a tool with no argument
         assert pair["data"]["type"] == "object" and pair["data"]["properties"], name
+        params_model, _ = c.TOOL_MODELS[name]
+        assert params_model.__doc__ and len(params_model.__doc__.strip()) >= 30, name
     json.dumps(schemas)  # plain JSON
 
 
