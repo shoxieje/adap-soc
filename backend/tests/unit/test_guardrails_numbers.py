@@ -344,6 +344,28 @@ def test_series_and_legal_dates_are_grounded_without_inferring_a_range() -> None
     ]
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        {"doc_number": "14/2022/QH15"},
+        {"issued": "2022-11-15"},
+    ],
+)
+def test_legal_document_year_and_effective_date_ground_localized_citation(
+    source: dict[str, str],
+) -> None:
+    evidence = [{"status": "ok", "data": {**source, "effective_from": "2023-03-01"}}]
+    assert (
+        ungrounded_numbers("Luật PCRT 2022 có hiệu lực từ 01/03/2023.", evidence) == []
+    )
+    assert ungrounded_numbers(
+        "Luật PCRT 2021 có hiệu lực từ 02/03/2023.", evidence
+    ) == [
+        "2021",
+        "02/03/2023",
+    ]
+
+
 def test_user_turn_can_ground_a_date_and_cannot_ground_a_count() -> None:
     assert ungrounded_numbers(
         "Không có dữ liệu cho 2024-02-29. Có 29 cảnh báo.",

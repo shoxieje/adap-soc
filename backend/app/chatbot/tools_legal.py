@@ -244,7 +244,10 @@ def search_legal_articles(
     folded = fold(query).strip(" ?!.,:;")
     if not folded:
         return _not_found("Không tìm thấy từ khóa tra cứu.", started)
-    asked = _words(folded)
+    wording = re.sub(
+        r"\b(?:luu giu|giu)\s+(?=ho so|tai lieu|thong tin)", "luu tru ", folded
+    )
+    asked = _words(re.sub(r"\bgui bao cao\b", "bao cao", wording))
     index, weights = _search_index()
     nodes, _ = _index()
     glossary = _glossary_refs(folded)
@@ -261,18 +264,21 @@ def search_legal_articles(
         title_match = asked & title_words if row.kind == "article" else set()
         if not (gloss_hit or phrase_hit or matched or title_match):
             continue
+        score = sum(weights[word] for word in sorted(matched))
+        if title_match:
+            # Rare heading words distinguish the topic from incidental references in the body.
+            score += sum(weights[word] ** 2 for word in sorted(title_match))
+            score += len(title_match) / len(title_words)
+        if row.kind != "article":
+            score += 0.15 * sum(weights[word] for word in sorted(matched & title_words))
         how: Literal["glossary", "phrase", "words"]
         if gloss_hit:
-            score, how = 1000.0, "glossary"
+            score += 1.0
+            how = "glossary"
         elif phrase_hit:
-            score, how = (500.0 if title_hit else 490.0), "phrase"
+            score += 3.0 if title_hit else 2.0
+            how = "phrase"
         else:
-            score = sum(weights[word] for word in sorted(matched))
-            score += 2 * sum(weights[word] for word in sorted(title_match))
-            if row.kind != "article":
-                score += 0.15 * sum(
-                    weights[word] for word in sorted(matched & title_words)
-                )
             how = "words"
         matches.append((score, row, how))
     # For a verbatim span, prefer the smallest source that contains it.

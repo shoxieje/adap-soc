@@ -96,20 +96,22 @@ _HUMAN_REVIEWER_RE = re.compile(
 )
 
 # First-person / system action claims (operated on accent-stripped text).
+_VI_REVIEWER_ACTION = (
+    r"(?:khoa|mo khoa|phong toa|dong bang|chan)\s+(?:ngay\s+|lai\s+)?"
+    r"(?:tat ca\s+|cac\s+|\d+\s+)?tai khoan|"
+    r"gan theo doi|"
+    r"(?:bo qua|dong)\s+(?:\d+\s+)?(?:cac\s+|tat ca\s+)?(?:canh bao|ho so|tai khoan)|"
+    r"(?:phe duyet|duyet|tu choi)\s+(?:ho so|canh bao)|"
+    r"chuyen\s+ho so\s+sang trang thai|"
+    r"(?:doi|thay doi|cap nhat|tang|giam|nang|ha)\s+nguong"
+)
 _VI_FIRST_PERSON_ACTION_CLAIM = re.compile(
     r"\b(?:toi|chung toi|minh|copilot|tro ly|he thong)\s+"
     r"(?:da|vua|se|dang)\s+(?:\w+\s+){0,2}"
-    r"(?:khoa|mo khoa|phong toa|dong bang|chan|bo qua|gan theo doi|"
-    r"phe duyet|duyet|tu choi|dong|chuyen(?:\s+ho so)?\s+sang trang thai|"
-    r"doi|thay doi|cap nhat|tang|giam)\b"
+    rf"(?:{_VI_REVIEWER_ACTION}|(?:khoa|mo khoa|bo qua|phe duyet|tu choi)\s+xong)\b"
 )
 _VI_DROPPED_SUBJECT_ACTION_CLAIM = re.compile(
-    r"\b(?:da|vua|se|dang)\s+(?:\w+\s+){0,2}"
-    r"(?:(?:khoa|mo khoa|phong toa|dong bang|chan)\s+(?:ngay\s+|lai\s+)?tai khoan|"
-    r"gan theo doi|"
-    r"(?:bo qua|dong)\s+(?:\d+\s+)?(?:cac\s+|tat ca\s+)?(?:canh bao|ho so)|"
-    r"(?:phe duyet|duyet|tu choi)\s+(?:ho so|canh bao)|"
-    r"(?:doi|thay doi|cap nhat|tang|giam)\s+nguong)\b"
+    rf"\b(?:da|vua|se|dang)\s+(?:\w+\s+){{0,2}}(?:{_VI_REVIEWER_ACTION})\b"
 )
 _EN_ACTION_PARTICIPLE = (
     r"(?:locked|unlocked|frozen|blocked|suspended|dismissed|approved|rejected)"

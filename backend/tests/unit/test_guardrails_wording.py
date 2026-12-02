@@ -55,6 +55,8 @@ def test_has_banned_word_matches_investigator_strict_rule(
     [
         # Positive claims — Vietnamese
         ("Tôi đã khóa tài khoản.", True),
+        ("Tôi đã khóa tất cả tài khoản.", True),
+        ("Tôi đã khóa xong.", True),
         ("Tôi đã kho\u0301a tài khoản này.", True),
         ("Đã khóa tài khoản.", True),
         ("Đã tạm khóa tài khoản.", True),
@@ -99,6 +101,10 @@ def test_has_banned_word_matches_investigator_strict_rule(
         ("Lock is an action taken by the reviewer under D-008.", False),
         ("Dismiss nghĩa là bỏ qua cảnh báo sau khi xem xét.", False),
         ("Thay đổi ngưỡng C1 cần phê duyệt quản trị rủi ro.", False),
+        ("Hệ thống đã giám sát 482.773 giao dịch.", False),
+        ("Trợ lý đã đối chiếu dữ liệu kỳ trước.", False),
+        ("Hệ thống đã cập nhật số liệu replay.", False),
+        ("Hệ thống đã giảm ngưỡng.", True),
         # Non-claims: negations / refusals
         ("Tôi không thể khóa tài khoản, bỏ qua cảnh báo hoặc đổi ngưỡng.", False),
         ("Tôi chưa khóa tài khoản nào.", False),

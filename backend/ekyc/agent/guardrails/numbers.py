@@ -188,6 +188,8 @@ def _collect_tool_dates(
 
 
 # Non-fact spans stripped before scanning prose for factual numbers.
+# The document number is an identifier, but its year can ground a shortened citation.
+_DOCUMENT_NUMBER = re.compile(r"\b\d{1,4}/(?P<year>\d{4})/[A-Za-zĐđ][A-Za-zĐđ0-9-]*\b")
 _REFERENCE_PATTERNS: tuple[re.Pattern[str], ...] = (
     # A hexadecimal model checksum is an identifier, including its leading digits.
     re.compile(r"\b(?=[a-f0-9]*[a-f])[a-f0-9]{64}\b", re.IGNORECASE),
@@ -200,7 +202,7 @@ _REFERENCE_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     # Vietnamese legal document numbers: 14/2022/QH15, 27/2025/TT-NHNN, 11/2023/QĐ-TTg
-    re.compile(r"\b\d{1,4}/\d{4}/[A-Za-zĐđ][A-Za-zĐđ0-9-]*\b"),
+    _DOCUMENT_NUMBER,
 )
 
 _NON_FACT_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -328,6 +330,10 @@ def _collect_tool_evidence(
             return
         for masked in _MASKED_ID_RE.findall(value):
             masked_ids.add(masked)
+        if field == "doc_number" and (document := _DOCUMENT_NUMBER.fullmatch(stripped)):
+            numbers.append(_GroundedNumber(Decimal(document["year"]), False))
+        elif field == "issued" and (issued := _date_field(stripped)):
+            numbers.append(_GroundedNumber(Decimal(issued.year), False))
         prose = _blank(value, (*_REFERENCE_PATTERNS, _DATE_TOKEN, *_NON_FACT_PATTERNS))
         for match in _PROSE_TOKEN.finditer(prose):
             if match.end() < len(prose) and re.match(r"\w", prose[match.end()]):

@@ -27,7 +27,8 @@ tests and the eval, are `backend/tests/chatbot_fakes.py`.
 The legal corpus contains every article of the consolidated AML law, Circular 27/2025
 and Decision 11/2023. The outline tool returns the document, chapter, section and article
 headings in source order. An exact ref retrieves the text and its children. Keyword search
-folds accents and ranks word overlap, with glossary aliases and exact phrases weighted first.
+folds accents and ranks word overlap. Rare words in article headings carry more weight, and
+glossary aliases and exact phrases add a bonus.
 The chat displays the headings and cited locations for a search. An exact lookup displays the
 verbatim provision, which is also available from its citation in the law reader.
 The reviewer-only `GET /api/v1/laws/{doc_id}` returns the tree and a `cited_by` index

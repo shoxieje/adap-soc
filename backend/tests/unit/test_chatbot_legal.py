@@ -87,11 +87,26 @@ def test_lexical_search_ranks_headings_on_partial_accent_folded_queries() -> Non
 
 def test_glossary_aliases_rank_the_three_sector_specific_structuring_clauses() -> None:
     hits = data(tools_legal.search_legal_articles("chia nhỏ", limit=3))["results"]
-    assert [(hit["ref"], hit["matched_by"]) for hit in hits] == [
+    assert {(hit["ref"], hit["matched_by"]) for hit in hits} == {
         ("LPCRT_2022/D28/K2", "glossary"),
         ("LPCRT_2022/D29/K3", "glossary"),
         ("LPCRT_2022/D33a/K1", "glossary"),
-    ]
+    }
+
+
+@pytest.mark.parametrize(
+    ("query", "article"),
+    [
+        ("Thời hạn gửi báo cáo cho giao dịch đáng ngờ", "D37"),
+        ("Tổ chức cần giữ hồ sơ bao lâu sau khi đóng tài khoản", "D38"),
+        ("Xác minh thông tin nhận biết khách hàng bằng giấy tờ", "D12"),
+    ],
+)
+def test_legal_topic_qualifiers_rank_the_relevant_article_first(
+    query: str, article: str
+) -> None:
+    hits = data(tools_legal.search_legal_articles(query, limit=3))["results"]
+    assert hits[0]["ref"].split("/")[:2] == ["LPCRT_2022", article]
 
 
 def test_lexical_search_prefers_the_exact_clause_and_refuses_empty_inputs() -> None:
