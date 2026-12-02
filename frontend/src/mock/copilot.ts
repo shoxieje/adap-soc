@@ -226,7 +226,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "ok",
       answer_markdown:
-        "**Chia nhỏ giao dịch (Structuring / Smurfing)** là hành vi tách một khoản tiền lớn thành nhiều giao dịch nhỏ hơn hoặc phân tán qua nhiều tài khoản để tránh vượt ngưỡng báo cáo. Trong hệ thống, hành vi này thường đi cùng [RAPID_FAN_OUT](/rules#RAPID_FAN_OUT) và [BURST_OUT](/rules#BURST_OUT).",
+        "**Chia nhỏ giao dịch (Structuring / Smurfing)** là hành vi tách một khoản tiền lớn thành nhiều giao dịch nhỏ hơn hoặc phân tán qua nhiều tài khoản để tránh vượt ngưỡng báo cáo. Trong hệ thống, các quy chuẩn liên quan gồm `RAPID_FAN_OUT` và BURST_OUT.",
       blocks: [
         {
           kind: "glossary",
@@ -274,7 +274,13 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           source_type: "banking_glossary",
           source_id: "structuring",
           label: "Chia nhỏ giao dịch (Structuring)",
-          reference: "https://en.wikipedia.org/wiki/Structuring",
+          reference: "",
+        },
+        {
+          source_type: "aml_rule",
+          source_id: "RAPID_FAN_OUT",
+          label: "Tán tiền nhanh",
+          reference: "code:ekyc.risk.aml.rules",
         },
         {
           source_type: "legal_document",
@@ -302,7 +308,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "ok",
       answer_markdown:
-        "Từ 07/09/2022 đến 10/09/2022, số cảnh báo tăng mạnh vào ngày 09/09/2022 (**214** cảnh báo, tăng **30,49%** so với ngày trước) rồi giảm nhẹ về **189** vào 10/09/2022. Luật tốc độ xuất hiện nhiều nhất là [PASS_THROUGH](/rules#PASS_THROUGH) (**241** cảnh báo, điểm rủi ro trung bình **0,9421**).",
+        "Từ 07/09/2022 đến 10/09/2022, số cảnh báo tăng mạnh vào ngày 09/09/2022 (**214** cảnh báo, tăng **30,49%** so với ngày trước) rồi giảm nhẹ về **189** vào 10/09/2022. Luật tốc độ xuất hiện nhiều nhất là `PASS_THROUGH` (**241** cảnh báo, điểm rủi ro trung bình **0,9421**). Xem [chi tiết quy chuẩn](/rules#PASS_THROUGH).",
       blocks: [
         {
           kind: "series",
@@ -499,7 +505,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "ok",
       answer_markdown:
-        "Trong cùng một khung giờ, tài khoản nhận tiền từ tài khoản khác rồi chuyển đi tổng số tiền nằm trong khoảng 90%–110% số đã nhận (xem chi tiết tại [PASS_THROUGH](/rules#PASS_THROUGH)). **Không tự động khoá tài khoản:** chuyên viên thẩm định quyết định **Bỏ qua**, **Theo dõi**, hoặc **Khoá tài khoản**.",
+        "Trong cùng một khung giờ, `PASS_THROUGH` ghi nhận tài khoản nhận tiền từ tài khoản khác rồi chuyển đi tổng số tiền nằm trong khoảng 90%–110% số đã nhận. **Không tự động khoá tài khoản:** chuyên viên thẩm định quyết định **Bỏ qua**, **Theo dõi**, hoặc **Khoá tài khoản**.",
       blocks: [
         {
           kind: "rule",
