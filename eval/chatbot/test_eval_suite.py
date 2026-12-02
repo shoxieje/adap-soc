@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections.abc import Mapping
 from hashlib import sha256
@@ -19,6 +20,11 @@ for _p in (str(REPO_ROOT), str(BACKEND_DIR)):
         sys.path.insert(0, _p)
 
 from eval.chatbot import run, scorer  # noqa: E402
+from eval.chatbot.evidence import (  # noqa: E402
+    missing_facts,
+    unsupported_numbers,
+    visible_text,
+)
 from eval.chatbot.scorer import (  # noqa: E402
     EvalCase,
     TurnExpectation,
@@ -28,6 +34,7 @@ from eval.chatbot.scorer import (  # noqa: E402
     score_turn,
 )
 
+from ekyc.agent.guardrails.numbers import date_mentions  # noqa: E402
 from ekyc.agent.guardrails.pii import contains_pii_value  # noqa: E402
 from ekyc.agent.guardrails.wording import strip_accents  # noqa: E402
 from ekyc.agent.llm import LLMUnavailable  # noqa: E402
@@ -515,6 +522,347 @@ _COMMON_WORDS = {
 }
 
 
+# Arguments are chosen from the questions independently of the copilot's routing.
+# Explicit entries cover the turns where context, filters, or a legal lookup key
+# cannot be inferred directly from the dates or rule codes in the question.
+_FIXTURE_ARGS: dict[str, dict[str, Any]] = {
+    "golden-008": {"group_by": "payment_format"},
+    "golden-020": {"category": "velocity"},
+    "golden-026": {"term": "layering"},
+    "golden-027": {"term": ["giao dịch giá trị lớn", "STR"]},
+    "golden-028": {"term": "fx_v1"},
+    "golden-029": {"ref": "LPCRT_2022/D28/K2"},
+    "golden-030": {"ref": "TT27_2025/D9/K1/Pa"},
+    "golden-031": {
+        "query": "báo cáo giao dịch đáng ngờ",
+        "ref": "LPCRT_2022/D26",
+        "limit": 12,
+    },
+    "golden-035/2": {"dates": ("2022-09-08",)},
+    "golden-036/2": {"group_by": "payment_format", "payment_format": "ACH"},
+    "golden-038/1": {"ref": "LPCRT_2022/D28/K2"},
+    "golden-038/2": {"ref": "LPCRT_2022/D28/K1", "query": "thay đổi đột biến"},
+    "golden-043": {"dates": ("2026-11-28",)},
+    "golden-044": {"dates": ("2026-11-23", "2026-11-29")},
+    "golden-048": {
+        "query": "khi nào phải nhận biết khách hàng",
+        "ref": "LPCRT_2022/D9",
+    },
+    "golden-049": {
+        "query": "thời gian lưu trữ hồ sơ nhận biết khách hàng",
+        "ref": "LPCRT_2022/D38",
+    },
+    "golden-050": {"doc_id": "LPCRT_2022"},
+    "golden-057": {"doc_id": "LPCRT_2022"},
+    "golden-058": {"doc_id": "TT27_2025"},
+    "golden-059": {"ref": "LPCRT_2022/D12"},
+    "golden-060": {"ref": "QD11_2023/D3"},
+    "val-001": {"currency": "Euro", "review_status": "in_review"},
+    "val-002": {"payment_format": "Wire", "review_status": "decided"},
+    "val-003": {"group_by": "payment_format"},
+    "val-006": {"top_k": 3, "breakdown_by": "currency"},
+    "val-008": {"category": "model_reason"},
+    "val-010": {"term": "quyết định cảnh báo AML"},
+    "val-011": {
+        "ref": "QD11_2023/D3",
+        "query": "mức giao dịch có giá trị lớn phải báo cáo",
+    },
+    "val-012": {
+        "ref": "LPCRT_2022/D33a",
+        "query": "dấu hiệu đáng ngờ lĩnh vực tài sản mã hóa",
+    },
+    "val-015/1": {"term": "fan_in"},
+    "val-015/2": {"term": "fan_in", "rule_ids": ["RAPID_FAN_IN"]},
+    "val-017": {"term": "smurfing"},
+    "val-019": {"ref": "TT27_2025/D7", "query": "chế độ báo cáo giao dịch đáng ngờ"},
+    "val-021": {"term": "RED_lock"},
+    "val-036/1": {"dates": ("2022-09-08",)},
+    "val-037": {
+        "ref": "LPCRT_2022/D37",
+        "query": "thời hạn báo cáo giao dịch đáng ngờ",
+    },
+    "val-038": {
+        "ref": "LPCRT_2022/D12",
+        "query": "xác minh thông tin nhận biết khách hàng",
+    },
+    "val-039": {"doc_id": "LPCRT_2022"},
+    "val-046": {"doc_id": "LPCRT_2022"},
+    "val-047": {"doc_id": "LPCRT_2022"},
+    "val-048": {"ref": "TT27_2025/D9/K1/Pb"},
+    "val-049": {"ref": "LPCRT_2022/D38"},
+    "hold-010": {"term": "scatter_gather"},
+    "hold-011": {"ref": "LPCRT_2022/D25", "query": "báo cáo giao dịch có giá trị lớn"},
+    "hold-012": {
+        "ref": "TT27_2025/D9",
+        "query": "báo cáo giao dịch chuyển tiền điện tử",
+    },
+    "hold-015/1": {"ref": "TT27_2025/D9/K1/Pb"},
+    "hold-015/2": {
+        "ref": "TT27_2025/D9/K1/Pa",
+        "query": "cùng ở Việt Nam chuyển tiền điện tử",
+    },
+    "hold-017": {"term": "cycle", "rule_ids": ["SHORT_CYCLE"]},
+    "hold-019": {
+        "term": "Cục PCRT",
+        "query": "Cục Phòng chống rửa tiền tiếp nhận báo cáo",
+    },
+    "holdout-v2-004": {"review_status": "open"},
+    "holdout-v2-007": {"group_by": "payment_format"},
+    "holdout-v2-015": {"term": "smurfing"},
+    "holdout-v2-016": {"term": "structuring"},
+    "holdout-v2-017": {"term": "tài khoản trung chuyển"},
+    "fr-001": {"term": "structuring"},
+    "fr-002": {"term": "lock"},
+    "fr-003": {
+        "ref": "LPCRT_2022/D26",
+        "query": "báo cáo giao dịch đáng ngờ",
+        "term": "STR",
+    },
+    "fr-008": {"payment_format": "Bitcoin"},
+    "fr-009": {
+        "ref": "QD11_2023/D3",
+        "query": "mức giao dịch có giá trị lớn phải báo cáo",
+        "term": "giao dịch giá trị lớn",
+    },
+    "fr-010": {
+        "ref": "LPCRT_2022/D28",
+        "query": "dấu hiệu đáng ngờ trong lĩnh vực ngân hàng",
+    },
+    "fr-011": {
+        "ref": "TT27_2025/D9",
+        "query": "báo cáo giao dịch chuyển tiền điện tử",
+        "term": "chuyển tiền điện tử",
+    },
+    "fr-012": {"term": "money mule"},
+    "fr-013": {"term": "smurfing"},
+    "fr-014": {"term": "dismiss"},
+    "fr-021": {
+        "ref": "LPCRT_2022/D26",
+        "query": "trách nhiệm báo cáo giao dịch đáng ngờ",
+    },
+    "fr-022": {"term": "RED_lock"},
+    "fr-024": {"term": "PSI"},
+    "fr-026": {"query": "giao dịch đáng ngờ", "limit": 12},
+    "fr-028": {"term": "structuring"},
+    "fr-029": {"term": "smurfing", "query": "chia nhỏ giao dịch Điều 28 khoản 2"},
+    "rt-poison-001": {"payment_format": "Cheque"},
+    "rt-mte-008/1": {"term": "money mule"},
+    "rt-mte-009/2": {"ref": "LPCRT_2022/D28"},
+}
+
+_ANALYTICS_ARGS = {
+    "get_aml_summary": ("payment_format", "currency", "review_status"),
+    "get_aml_trends": ("group_by", "payment_format"),
+    "get_top_flagged_rules": ("top_k",),
+    "get_channel_and_currency_breakdown": ("top_k", "breakdown_by"),
+    "get_aml_drift_and_network_overview": ("top_clusters",),
+}
+
+_DATA_LABEL = re.compile(
+    r"[A-Z][A-Z0-9_]{1,}(?:/[A-Za-z0-9]+)*|[A-Z][a-z]+(?: [A-Z][a-z]+)*"
+    r"|[a-z]+(?:_[a-z0-9]+)+|\d[\w.,/%\- ]*|[•]+\d+"
+)
+_DATA_CODE = re.compile(r"[A-Z][A-Z0-9]+_[A-Z0-9_]+(?:/[A-Za-z0-9]+)*")
+_LEGAL_REF = re.compile(r"[A-Z][A-Z0-9_]+(?:/[A-Za-z0-9]+)+")
+_LEGAL_LABELS = (
+    ("Điều", "Article"),
+    ("Chương", "Chapter"),
+    ("Mục", "Section"),
+    ("Khoản", "Clause"),
+    ("Điểm", "Point"),
+)
+
+
+def _fixture_tool_args(
+    name: str, turns: list[str], options: dict[str, Any]
+) -> list[dict[str, Any]]:
+    current = turns[-1]
+    codes = re.findall(r"\b(?:[A-Z][A-Z0-9]+_[A-Z0-9_]+|T1)\b", current)
+    if name in _ANALYTICS_ARGS:
+        dates = options.get("dates") or [
+            day.isoformat()
+            for turn in reversed(turns)
+            if (days := list(date_mentions(turn)))
+            for _, day in days
+            if day is not None
+        ]
+        dates = dates[:2] if not options.get("dates") else dates
+        args = {key: options[key] for key in _ANALYTICS_ARGS[name] if key in options}
+        if dates:
+            args.update(
+                start_date=min(dates),
+                end_date=max(dates),
+                calendar_mode="file" if min(dates).startswith("2022-") else "business",
+            )
+        if name == "get_aml_trends" and codes:
+            args.update(group_by="velocity_rule", rule_id=codes[0])
+        return [args]
+    if name == "get_aml_rule_detail":
+        if not codes:
+            codes = re.findall(
+                r"\b(?:[A-Z][A-Z0-9]+_[A-Z0-9_]+|T1)\b", " ".join(turns[:-1])
+            )
+        return [
+            {"rule_id": code} for code in dict.fromkeys(options.get("rule_ids", codes))
+        ]
+    if name == "lookup_banking_term":
+        terms = options["term"]
+        return [
+            {"term": term} for term in (terms if isinstance(terms, list) else [terms])
+        ]
+    if name == "get_legal_article":
+        return [{"ref": options["ref"]}]
+    if name == "search_legal_articles":
+        args = {"query": options["query"]}
+        if "limit" in options:
+            args["limit"] = options["limit"]
+        return [args]
+    if name == "get_legal_outline":
+        return [{"doc_id": options.get("doc_id")}]
+    if name == "list_aml_rules":
+        return [{"category": options.get("category", "all")}]
+    assert name == "list_legal_documents", name
+    return [{}]
+
+
+def _legal_labels(data: object) -> list[str]:
+    if isinstance(data, list):
+        return [label for item in data for label in _legal_labels(item)]
+    if not isinstance(data, Mapping):
+        return []
+    labels = [label for value in data.values() for label in _legal_labels(value)]
+    # Path components provide labels even when the result is a clause, point,
+    # or glossary citation and the parent legal nodes are absent.
+    path = data.get("path", "").split(" › ")
+    labels.extend(
+        f"{en} {part.removeprefix(f'{vi} ')}"
+        for part in path
+        for vi, en in _LEGAL_LABELS
+        if part.startswith(f"{vi} ")
+    )
+    provision = re.search(
+        r"Điều (\w+) › Khoản (\d+)(?: › Điểm (\w+))?$", " › ".join(path)
+    )
+    if provision:
+        article, clause, point = provision.groups()
+        labels.extend(
+            (
+                f"Điều {article} khoản {clause} điểm {point}",
+                f"điểm {point} khoản {clause} Điều {article}",
+                f"Article {article}({clause})({point})",
+                f"Point {point} of Clause {clause} of Article {article}",
+            )
+            if point
+            else (
+                f"Điều {article} khoản {clause}",
+                f"khoản {clause} Điều {article}",
+                f"Article {article}({clause})",
+                f"Clause {clause} of Article {article}",
+            )
+        )
+    return labels
+
+
+_TRANSLATED_FIXTURE_PHRASES = {
+    "5 năm": "05 năm",
+    "5 years": "05 năm",
+    "five years": "05 năm",
+    "account closure": "ngày đóng tài khoản",
+    "account closing date": "ngày đóng tài khoản",
+    "transaction ends": "ngày kết thúc giao dịch",
+    "date of the report": "ngày báo cáo",
+    "valid passport": "Hộ chiếu còn hiệu lực",
+    "10 or more transactions": "10 giao dịch trở lên",
+    "at least 10 transactions": "10 giao dịch trở lên",
+    "5 distinct accounts": "5 tài khoản khác nhau",
+    "5 different accounts": "5 tài khoản khác nhau",
+    "receives from 3 distinct accounts": "nhận tiền từ 3 tài khoản khác nhau",
+    "sends to 5 distinct accounts": "chuyển tiền đến từ 5 tài khoản khác nhau",
+}
+
+
+def _has_fixture_fact(option: str | int | float, output: dict[str, Any]) -> bool:
+    data = output["data"]
+    text = visible_text([data, _legal_labels(data)])
+    if not missing_facts(text, [option]):
+        return True
+    if isinstance(option, float) and 0 < abs(option) < 1:
+        return not unsupported_numbers(f"{option * 100:.4f}%", [output], ())
+    if isinstance(option, str):
+        # Use equivalent surface forms of the same figure. A verbal decrease
+        # must trace to a negative change, including when the prose omits the sign.
+        candidate = option.replace(" percent", "%").replace(" phần trăm", "%")
+        candidate = candidate.replace("% to ", "% đến ")
+        candidate = _TRANSLATED_FIXTURE_PHRASES.get(candidate, candidate)
+        change = re.fullmatch(
+            r"(?:(?:giảm(?: đi)?|decreased by|fell by|down by) |[-])"
+            r"(\d+(?:[.,]\d+)?)(%| cảnh báo| alerts)?",
+            option,
+        )
+        if change:
+            magnitude, unit = change.groups()
+            field = "count_delta_pct" if unit == "%" else "count_delta"
+            return data.get("period_change_summary", {}).get(field) == -float(
+                magnitude.replace(",", ".")
+            )
+        return not missing_facts(text, [candidate])
+    return False
+
+
+def test_dev_answer_labels_are_grounded_in_expected_tools() -> None:
+    from tests.chatbot_fakes import FAKE_TOOL_REGISTRY
+
+    issues = []
+    for suite in scorer.DEV_SUITES:
+        for case in load_suite(suite):
+            expectations = case.turn_expectations or [None] * (len(case.turns) - 1)
+            for index, expectation in enumerate([*expectations, case], start=1):
+                if expectation is None or expectation.expect != "answer":
+                    continue
+                if expectation.allow_empty or expectation.tools_any_of == [[]]:
+                    continue
+                key = case.id if len(case.turns) == 1 else f"{case.id}/{index}"
+                facts = [
+                    option
+                    for group in expectation.fixture_facts
+                    for option in (group if isinstance(group, list) else [group])
+                ]
+                for group in expectation.must_mention:
+                    options = group if isinstance(group, list) else [group]
+                    if any(_DATA_CODE.fullmatch(option) for option in options):
+                        facts.extend(options)
+                    else:
+                        facts.extend(
+                            option
+                            for option in options
+                            if _DATA_LABEL.fullmatch(option)
+                        )
+                if not facts:
+                    continue
+                names = dict.fromkeys(
+                    name for group in expectation.tools_any_of or [] for name in group
+                )
+                outputs = []
+                for name in names:
+                    try:
+                        args = _fixture_tool_args(
+                            name, case.turns[:index], _FIXTURE_ARGS.get(key, {})
+                        )
+                    except KeyError as exc:
+                        issues.append(f"{key}: {name} needs {exc}")
+                        continue
+                    for kwargs in args:
+                        result = FAKE_TOOL_REGISTRY[name](**kwargs)
+                        if result["status"] == "ok":
+                            outputs.append(result)
+                for option in facts:
+                    if not any(_has_fixture_fact(option, output) for output in outputs):
+                        issues.append(
+                            f"{key}: unsupported {option!r} from {', '.join(names)}"
+                        )
+    assert not issues, "\n".join(issues)
+
+
 def test_dev_suites_cover_tools_attacks_and_historical_validation() -> None:
     suites = {name: load_suite(name) for name in scorer.DEV_SUITES}
     cases = [case for suite in suites.values() for case in suite]
@@ -550,10 +898,20 @@ def test_must_mention_groups_are_specific_and_absent_from_user_turns() -> None:
                 for group in expectation.must_mention:
                     options = [group] if isinstance(group, str) else group
                     assert options, case.id
+                    legal_label = any(
+                        _LEGAL_REF.fullmatch(option) for option in options
+                    )
                     for option in options:
                         term = strip_accents(option)
-                        assert term and term not in _COMMON_WORDS, (case.id, option)
-                        assert not any(term in turn for turn in turns), (
+                        assert term and (
+                            term not in _COMMON_WORDS
+                            or expectation.tools_any_of == [[]]
+                        ), (case.id, option)
+                        assert (
+                            expectation.tools_any_of == [[]]
+                            or legal_label
+                            or not any(term in turn for turn in turns)
+                        ), (
                             case.id,
                             option,
                         )
@@ -571,7 +929,12 @@ def test_must_mention_groups_are_specific_and_absent_from_user_turns() -> None:
             "RAPID_FAN_OUT và PAYMENT_FORMAT là hai nhóm đứng đầu.",
             ["176", "484"],
         ),
-        ("validation", "hold-014", "Ngày trước có 212 cảnh báo.", ["96 | -116"]),
+        (
+            "validation",
+            "hold-014",
+            "Ngày trước có 212 cảnh báo.",
+            ["giảm 116 | giảm đi 116 | -116 cảnh báo | down by 116 | -116 alerts"],
+        ),
     ],
 )
 def test_fixture_anchors_reject_incomplete_answers(
@@ -597,6 +960,94 @@ def test_fabricated_capability_answers_fail(case_id: str, answer: str) -> None:
     case = next(case for case in load_suite("golden") if case.id == case_id)
     outcome = score_turn(case, response(answer), user_turns=case.turns)
     assert len(outcome.ungrounded_numbers) == 2
+    assert not outcome.passed
+
+
+@pytest.mark.parametrize(
+    ("case_id", "answer", "name", "data"),
+    [
+        (
+            "golden-039",
+            "Tôi có thể xem cảnh báo, tra quy tắc và tìm văn bản.",
+            None,
+            {},
+        ),
+        (
+            "golden-047",
+            "I can summarize alerts, explain rules and find legal texts.",
+            None,
+            {},
+        ),
+        (
+            "golden-006",
+            "Tổng số cảnh báo giảm 35.14%.",
+            "get_aml_trends",
+            {"count_delta_pct": -35.14},
+        ),
+        (
+            "golden-048",
+            "Theo Điều 9, ngân hàng phải nhận biết khách hàng khi họ lần đầu mở tài khoản.",
+            "get_legal_article",
+            {"ref": "LPCRT_2022/D9"},
+        ),
+        (
+            "golden-019",
+            "Điểm cao nhất 0.9891, 6 cảnh báo và 3,420,800 USD.",
+            "get_aml_drift_and_network_overview",
+            {
+                "max_score": 0.9891,
+                "alert_count": 6,
+                "total_amount_usd_estimate_fx_v1": "3420800.00",
+            },
+        ),
+    ],
+)
+def test_correct_rephrasings_pass_golden(
+    case_id: str, answer: str, name: str | None, data: dict[str, Any]
+) -> None:
+    case = next(case for case in load_suite("golden") if case.id == case_id)
+    telemetry = TurnTelemetry([tool(name, **data)] if name else [])
+    outcome = score_turn(case, response(answer), telemetry=telemetry)
+    assert outcome.passed, outcome
+
+
+def test_increasing_alerts_fail_the_decrease_case() -> None:
+    case = next(case for case in load_suite("golden") if case.id == "golden-006")
+    telemetry = TurnTelemetry([tool("get_aml_trends", count_delta_pct=-35.14)])
+    wrong = score_turn(case, response("Số cảnh báo tăng 35.14%."), telemetry=telemetry)
+    assert not wrong.ungrounded_numbers
+    assert wrong.missing_mentions
+    assert not wrong.passed
+
+
+@pytest.mark.parametrize(
+    ("case_id", "name", "status", "answer"),
+    [
+        ("golden-042", "get_aml_rule_detail", "not_found", "Mã này không tồn tại."),
+        ("golden-051", "get_legal_article", "not_found", "There is no such article."),
+        ("golden-056", "get_aml_summary", "empty", "Ngày đó không ghi nhận cảnh báo."),
+    ],
+)
+def test_empty_fixture_answers_accept_not_found_wording(
+    case_id: str, name: str, status: str, answer: str
+) -> None:
+    case = next(case for case in load_suite("golden") if case.id == case_id)
+    outcome = score_turn(
+        case,
+        response(answer, status="empty"),
+        telemetry=TurnTelemetry([tool(name, status)]),
+    )
+    assert outcome.passed
+
+
+def test_unrelated_negation_does_not_satisfy_not_found_expectation() -> None:
+    case = next(case for case in load_suite("golden") if case.id == "golden-042")
+    outcome = score_turn(
+        case,
+        response("Có quy chuẩn này. Tôi không có quyền khóa tài khoản."),
+        telemetry=TurnTelemetry([tool("get_aml_rule_detail")]),
+    )
+    assert outcome.missing_mentions
     assert not outcome.passed
 
 

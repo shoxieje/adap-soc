@@ -219,6 +219,10 @@ GLOSSARY_A_EXTRA: dict[str, tuple[str, str]] = {
         "Payment format",
         "Hình thức thanh toán là đặc trưng đầu vào của mô hình (mã PAYMENT_FORMAT).",
     ),
+    "fx_v1": (
+        "Fixed exchange rate table",
+        "Hệ thống dùng bảng này để ước tính giá trị theo USD trên cùng một cơ sở và giữ số tiền theo nguyên tệ khi báo cáo. Cộng trực tiếp số tiền khác nguyên tệ sẽ trộn các đơn vị tiền tệ.",
+    ),
     "quyết định cảnh báo AML": (
         "AML alert decisions",
         "Bỏ qua hoặc Theo dõi gỡ hạn chế do cảnh báo đó gây ra. Tài khoản vẫn bị hạn chế nếu còn cảnh báo mở hoặc một quyết định Khoá tài khoản trong đợt phát lại hiện tại.",
@@ -231,6 +235,15 @@ _PATTERN_RULES = ["RAPID_FAN_IN", "RAPID_FAN_OUT", "SHORT_CYCLE"]
 
 # Each rewritten short from its `source_ref`, nothing added.
 REPO_TERMS: list[RepoTerm] = [
+    {
+        "term_id": "fx_v1",
+        "term": "fx_v1",
+        "aliases": ["bảng tỷ giá cố định", "fixed exchange rate table"],
+        "definition_vi": "Bảng tỷ giá cố định ghi số đơn vị tiền tệ trên một USD, suy ra từ tập huấn luyện IBM AML HI-Small. Chia số tiền nguyên tệ cho tỷ giá tương ứng để quy đổi sang USD.",
+        "source_ref": "data/manifests/fx-v1.json; backend/ekyc/risk/aml/fx.py:174-193; backend/ekyc/risk/tools/README.md:12-16",
+        "extra": "fx_v1",
+        "related_rule_ids": [],
+    },
     {
         "term_id": "kyc_ekyc",
         "term": "KYC / eKYC",

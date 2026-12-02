@@ -63,6 +63,17 @@ def test_a_term_is_found_by_its_name_or_an_alias(asked: str, term_id: str) -> No
     assert found(asked) == term_id
 
 
+def test_fx_v1_explains_the_basis_of_usd_estimates() -> None:
+    result = look("fx_v1")
+    assert result["status"] == "ok"
+    entry = GlossaryEntry.model_validate(result["data"])
+    assert entry.term_id == "fx_v1"
+    assert "số đơn vị tiền tệ trên một USD" in entry.definition_vi
+    assert "ước tính" in entry.relevance_in_system
+    assert "data/manifests/fx-v1.json" in entry.standard_reference
+    assert entry.legal_refs == []
+
+
 @pytest.mark.parametrize(
     "asked",
     [
@@ -265,7 +276,6 @@ def test_no_glossary_text_holds_a_placeholder() -> None:
         "far_frr",
         "recall_precision",
         "SHAP",
-        "fx_v1",
         "HITL",
     ],
 )
