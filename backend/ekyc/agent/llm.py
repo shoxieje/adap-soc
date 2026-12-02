@@ -83,8 +83,8 @@ def _step_input_is_allowed(messages: Sequence[Message]) -> bool:
     result and every replayed tool-call argument dict.
     """
     return not any(
-        _contains_sensitive_field(message.result)
-        or any(_contains_sensitive_field(call.arguments) for call in message.tool_calls)
+        contains_sensitive_field(message.result)
+        or any(contains_sensitive_field(call.arguments) for call in message.tool_calls)
         for message in messages
     )
 
