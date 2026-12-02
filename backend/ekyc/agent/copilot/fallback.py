@@ -32,12 +32,17 @@ _ARTICLE: Final = re.compile(r"\b(?:dieu|article)\s+(\d{1,3}[a-z]?)\b")
 _CLAUSE: Final = re.compile(r"\b(?:khoan|clause|paragraph)\s+(\d{1,3})\b")
 _POINT: Final = re.compile(r"\b(?:điểm|diem|point)\s+([a-zđ])\b", re.IGNORECASE)
 _EXPLICIT_RULE: Final = re.compile(
-    r"\b(?:ma quy chuan(?: aml)?|quy chuan aml|luat aml|ma ly do|aml rule(?: code| id)?|"
-    r"rule code(?: named)?|rule id|reason code)(?:\s*[:#]\s*|\s+)([a-z][a-z0-9_-]{1,63})(?![\w-])"
+    r"\b(?:ma quy chuan(?: aml)?|quy chuan aml|luat aml|ma ly do|"
+    r"(?:aml )?rule(?: code| id)?(?: named)?|reason code)"
+    r"(?:\s*[:#]\s*|\s+)([a-z][a-z0-9_-]{1,63})(?![\w-])"
+)
+_EXPLICIT_RULE_SKIP: Final[frozenset[str]] = frozenset(
+    {"shap", "aml", "nao", "cua", "va", "hay", "cho", "trong", "code", "id", "named"}
 )
 _LIST_RULES: Final = re.compile(
     r"\b(?:liet ke|danh sach|danh muc|tat ca|toan bo|list|catalog(?:ue)?|categories)\b.{0,50}"
-    r"\b(?:quy chuan|luat toc do|aml rules?|rule codes?|rule categories|ma ly do)\b"
+    r"\b(?:quy chuan|luat toc do|aml rules?|rule codes?|rule categories|ma ly do)\b|"
+    r"\b(?:what|which)\b.{0,25}\baml rule(?:s|\s+categories)\b"
 )
 _LIST_LEGAL: Final = re.compile(
     r"\b(?:van ban phap ly|van ban phap luat|legal documents?|legal texts?)\b"
@@ -116,6 +121,7 @@ _ANALYTICS_KEYWORDS: Final[tuple[tuple[str, tuple[str, ...], bool], ...]] = (
             "may alert",
             "canh bao aml",
             "canh bao rua tien",
+            "check_error",
             "co du lieu canh bao",
             "ho so dang mo",
             "aml alerts",
@@ -312,8 +318,9 @@ def plan_fallback(
         if explicit := _EXPLICIT_RULE.search(text):
             token = explicit[1]
             code = token.upper()
-            if re.search(r"[_0-9-]", token) or re.search(
-                rf"(?<![\w-]){re.escape(code)}(?![\w-])", query
+            if token not in _EXPLICIT_RULE_SKIP and (
+                re.search(r"[_0-9-]", token)
+                or re.search(rf"(?<![\w-]){re.escape(code)}(?![\w-])", query)
             ):
                 rule_ids.append(code)
 
@@ -395,7 +402,9 @@ def _render_one(name: str, result: ToolResponse) -> str:
         return " ".join(parts)
 
     if result.status == "not_found":
-        msg = str(data.get("error") or "Không tìm thấy mục phù hợp trong danh mục.")
+        msg = "Không tìm thấy mục phù hợp trong danh mục."
+        if name == "get_aml_rule_detail" and isinstance(data.get("error"), str):
+            msg = data["error"]
         refs = data.get("suggested_refs")
         if isinstance(refs, list) and refs:
             msg += f" Gợi ý gần nhất: {', '.join(str(r) for r in refs[:3])}."

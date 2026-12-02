@@ -61,6 +61,19 @@ def _catalog() -> CopilotCatalog:
         ("Hệ thống có những văn bản pháp luật nào?", "list_legal_documents"),
         ("Tìm điều khoản về chia nhỏ giao dịch", "search_legal_articles"),
         ("Liệt kê toàn bộ quy chuẩn AML", "list_aml_rules"),
+        ("What AML rule categories and rules exist in this system?", "list_aml_rules"),
+        (
+            "Check whether there is an AML rule code named ZZ42 in the catalog.",
+            "get_aml_rule_detail",
+        ),
+        (
+            "Trong ngày 2022-09-09 có cảnh báo CHECK_ERROR nào không?",
+            "get_aml_summary",
+        ),
+        (
+            "Trong 4 ngày replay từ 2022-09-07 đến 2022-09-10, luật tốc độ nào và mã lý do SHAP nào xuất hiện nhiều nhất?",
+            "get_top_flagged_rules",
+        ),
         ("Tóm tắt cảnh báo AML ngày 2022-09-08", "get_aml_summary"),
         ("Xu hướng cảnh báo từ 2022-09-07 đến 2022-09-10", "get_aml_trends"),
         ("Luật tốc độ nào xuất hiện nhiều nhất?", "get_top_flagged_rules"),
