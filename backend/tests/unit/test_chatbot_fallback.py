@@ -12,6 +12,7 @@ from ekyc.agent.copilot.fallback import (
     plan_fallback,
     render_fallback_answer,
 )
+from ekyc.agent.copilot.memory import ConversationMemory
 from ekyc.agent.guardrails.numbers import ungrounded_numbers
 from ekyc.agent.guardrails.pii import contains_pii
 from ekyc.contracts.chatbot import CalendarMode, ToolResponse
@@ -60,6 +61,12 @@ def _catalog() -> CopilotCatalog:
         ("TT27_2025/D9/K1/Pa", "get_legal_article"),
         ("Hệ thống có những văn bản pháp luật nào?", "list_legal_documents"),
         ("Tìm điều khoản về chia nhỏ giao dịch", "search_legal_articles"),
+        (
+            "Tổ chức phải giữ hồ sơ bao lâu sau khi đóng tài khoản?",
+            "search_legal_articles",
+        ),
+        ("How many accounts did the reviewer lock yesterday?", "get_aml_summary"),
+        ("Hôm qua chuyên viên đã quyết định khóa bao nhiêu hồ sơ?", "get_aml_summary"),
         ("Liệt kê toàn bộ quy chuẩn AML", "list_aml_rules"),
         ("What AML rule categories and rules exist in this system?", "list_aml_rules"),
         (
@@ -198,6 +205,37 @@ def test_fallback_renderer_produces_grounded_pii_free_prose_for_every_tool() -> 
         ), (name, rendered)
 
 
+def test_fallback_names_the_legal_provision_and_its_location() -> None:
+    article = ToolResponse.model_validate(
+        FAKE_TOOL_REGISTRY["get_legal_article"](ref="LPCRT_2022/D37/K2")
+    )
+    outline = ToolResponse.model_validate(
+        FAKE_TOOL_REGISTRY["get_legal_outline"](doc_id="LPCRT_2022")
+    )
+    rendered = render_fallback_answer(
+        [("get_legal_outline", outline), ("get_legal_article", article)]
+    )
+    assert all(
+        label in rendered
+        for label in ("Điều 37 khoản 2 Luật PCRT", "Chương II", "Mục 2")
+    )
+    assert "LPCRT_2022/" not in rendered
+
+
+def test_fallback_trend_names_daily_counts_in_english() -> None:
+    trends = ToolResponse.model_validate(
+        FAKE_TOOL_REGISTRY["get_aml_trends"](
+            start_date="2022-09-07", end_date="2022-09-08", calendar_mode="file"
+        )
+    )
+    rendered = render_fallback_answer(
+        [("get_aml_trends", trends)], query="Show the day-by-day AML pattern."
+    )
+    assert "Daily alert counts" in rendered
+    assert "2022-09-07" in rendered and "148" in rendered
+    assert "2022-09-08" in rendered and "164" in rendered
+
+
 def test_date_uses_file_calendar_when_only_its_window_covers_the_day() -> None:
     calls = plan_fallback(
         "How many alerts on 8 September 2022?",
@@ -227,3 +265,33 @@ def test_a_reporting_date_label_does_not_specify_a_replay_period() -> None:
         "start_date": "2026-11-29",
         "end_date": "2026-11-29",
     }
+
+
+@pytest.mark.parametrize(
+    "query", ["Còn ngày hôm sau?", "Hôm sau thì sao?", "And the following day?"]
+)
+def test_next_replay_day_uses_the_previous_turns_date(query: str) -> None:
+    prior = ConversationMemory().append(
+        user_text="Có bao nhiêu cảnh báo vào 07/09/2022?",
+        assistant_text="Có 148 cảnh báo.",
+    )
+    calls = plan_fallback(query, LAST_DAYS, FIRST_FILE_DAY, _catalog(), memory=prior)
+    assert isinstance(calls, list)
+    assert calls[0].name == "get_aml_summary"
+    assert calls[0].arguments == {
+        "calendar_mode": "file",
+        "start_date": "2022-09-08",
+        "end_date": "2022-09-08",
+    }
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["Đếm cảnh báo trong toàn bộ replay.", "How many alerts across the whole replay?"],
+)
+def test_whole_replay_selects_the_full_window(query: str) -> None:
+    calls = plan_fallback(query, LAST_DAYS, FIRST_FILE_DAY, _catalog())
+    assert isinstance(calls, list)
+    assert calls[0].name == "get_aml_summary"
+    assert calls[0].arguments["start_date"] == "2026-11-26"
+    assert calls[0].arguments["end_date"] == "2026-11-29"

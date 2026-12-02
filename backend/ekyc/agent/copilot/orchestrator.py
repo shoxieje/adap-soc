@@ -13,8 +13,12 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from ekyc.agent.copilot.catalog import CopilotCatalog
-from ekyc.agent.copilot.dates import available_replay_dates
-from ekyc.agent.copilot.fallback import plan_fallback, render_fallback_answer
+from ekyc.agent.copilot.dates import available_replay_dates, mentions_replay_period
+from ekyc.agent.copilot.fallback import (
+    fallback_refusal,
+    plan_fallback,
+    render_fallback_answer,
+)
 from ekyc.agent.copilot.guardrails import (
     REFUSAL_TEXTS,
     DeclineParams,
@@ -392,11 +396,30 @@ def converse(
             # The rejected draft can contain sensitive data. Send only the issue descriptions.
             messages.append(Message(role="user", text=retry_feedback(checked)))
 
+        historical_plan = None
+        if decline_reason == "future_data" and mentions_replay_period(request.query):
+            candidate = plan_fallback(
+                request.query, last_days, first_file_day, catalog, memory=previous
+            )
+            if (
+                isinstance(candidate, list)
+                and candidate
+                and all(
+                    (end := call.arguments.get("end_date")) is not None
+                    and date.fromisoformat(end) <= last_days["business"]
+                    for call in candidate
+                )
+            ):
+                historical_plan = candidate
+                decline_reason = None
+
         if decline_reason is None and not final_answer:
             used_fallback = True
             # A rejected draft can be replaced using the evidence already gathered.
-            if not (executed and audit_issues):
-                plan = plan_fallback(
+            if executed and audit_issues and historical_plan is None:
+                decline_reason = fallback_refusal(request.query)
+            else:
+                plan = historical_plan or plan_fallback(
                     request.query,
                     last_days=last_days,
                     first_file_day=first_file_day,
@@ -438,7 +461,7 @@ def converse(
                             )
             if decline_reason is None:
                 final_answer = render_fallback_answer(
-                    [(c.name, c.response) for c in executed]
+                    [(c.name, c.response) for c in executed], query=request.query
                 )
 
         if decline_reason is not None:

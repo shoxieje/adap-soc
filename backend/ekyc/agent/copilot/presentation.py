@@ -200,13 +200,15 @@ def _summary_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
     add_int(
         data.get("total_alerts"),
         "Số cảnh báo",
-        note=f"Tỷ lệ {alert_rate}%" if alert_rate is not None else None,
+        note=f"Tỷ lệ {alert_rate}%".replace(".", ",")
+        if alert_rate is not None
+        else None,
     )
     txn_rate = data.get("flagged_txn_rate_pct")
     add_int(
         data.get("flagged_transaction_count"),
         "GD bị gắn cờ",
-        note=f"Tỷ lệ {txn_rate}%" if txn_rate is not None else None,
+        note=f"Tỷ lệ {txn_rate}%".replace(".", ",") if txn_rate is not None else None,
     )
     add_int(data.get("unique_flagged_accounts"), "Tài khoản gắn cờ")
     if isinstance(usd := data.get("flagged_volume_usd_estimate_fx_v1"), str) and usd:
@@ -407,7 +409,9 @@ def _breakdown_blocks(data: Mapping[str, Any]) -> list[ChatBlock]:
                 label="GD chéo tiền tệ",
                 value=cross,
                 format="int",
-                note=f"Tỷ trọng {share}%" if share is not None else None,
+                note=f"Tỷ trọng {share}%".replace(".", ",")
+                if share is not None
+                else None,
             )
         )
     if (share_f := _as_float(data.get("cross_currency_share_pct"))) is not None:

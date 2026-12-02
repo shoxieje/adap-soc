@@ -6,17 +6,23 @@ from datetime import date, timedelta
 from typing import NamedTuple
 
 from ekyc.agent.guardrails.numbers import date_mentions
+from ekyc.agent.guardrails.wording import strip_accents
 from ekyc.contracts.chatbot import CalendarMode
 
 _CALENDAR = re.compile(
     r"\b(?:(?P<file>lich file|file calendar|file dates?)|"
     r"(?P<business>lich nghiep vu|business calendar|business dates?))\b"
 )
+_CONTEXT_DAY = (
+    r"(?P<previous>hom truoc|ngay (?:lien )?truoc|previous day|day before)|"
+    r"(?P<following>(?:ngay )?hom sau|(?:the )?(?:next|following) day)"
+)
+CONTEXT_DAY = re.compile(rf"\b(?:{_CONTEXT_DAY})\b")
 _RELATIVE = re.compile(
     r"\b(?:(?P<today>hom nay|today)(?:'s)?|(?P<yesterday>hom qua|yesterday)(?:'s)?|"
     r"(?P<week>tuan nay|this week)|(?P<last_week>tuan truoc|last week)|"
     r"(?P<days>(?P<vi>\d+) ngay qua|last (?P<en>\d+) days?)|"
-    r"(?P<previous>hom truoc|ngay (?:lien )?truoc|previous day|day before))\b"
+    rf"(?P<whole>toan bo (?:luot )?replay|(?:whole|entire|full) replay)|{_CONTEXT_DAY})\b"
 )
 _UNRESOLVED = re.compile(
     r"\b(?:hom kia|"
@@ -42,6 +48,13 @@ class ReplayPeriod(NamedTuple):
     calendar: CalendarMode
     start: date | None = None
     end: date | None = None
+
+
+def mentions_replay_period(text: str) -> bool:
+    """Distinguish an explicit period from the planner's default replay day."""
+    return _RELATIVE.search(strip_accents(text).replace("’", "'")) is not None or any(
+        day is not None for _, day in date_mentions(text)
+    )
 
 
 def available_replay_dates(
@@ -77,7 +90,7 @@ def replay_period(
 
     calendar: CalendarMode = "business"
     relative = relatives[0] if relatives else None
-    prior_day = relative is not None and relative.lastgroup == "previous"
+    prior_day = relative is not None and relative.lastgroup in {"previous", "following"}
     if modes:
         calendar = "file" if "file" in modes else "business"
     elif dates and (first := dates[0][1]):
@@ -133,14 +146,17 @@ def replay_period(
                 if not 1 <= count <= anchor.toordinal():
                     raise ValueError("invalid number of days")
                 start = anchor - timedelta(days=count - 1)
-            case "previous":
+            case "whole":
+                if first_file_day is not None:
+                    start = first_file_day + (anchor - last_days["file"])
+            case "previous" | "following":
                 if (
                     "end_date" not in previous
                     or previous.get("calendar_mode") != calendar
                 ):
                     raise ValueError("no previous replay period")
-                start = end = date.fromisoformat(previous["end_date"]) - timedelta(
-                    days=1
+                start = end = date.fromisoformat(previous["end_date"]) + timedelta(
+                    days=-1 if relative.lastgroup == "previous" else 1
                 )
         prefix = _DATE_INTRO.sub("", text[: relative.start()])
         text = prefix + " " + text[relative.end() :]

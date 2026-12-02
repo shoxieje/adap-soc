@@ -28,14 +28,18 @@ service wires the tools and `ObservedLLM` in (`ekyc/service/copilot.py`); the ro
 `app/api/routes/chat.py` (D-054–D-056).
 
 - `guardrails.check_input(query)` runs before the model and blocks explicit instruction
-  overrides or role markers, PII values or ground-truth labels, and clear commands to act.
+  overrides or role markers, PII values or ground-truth labels, clear commands to act, and
+  unambiguously unrelated creative commands.
 - `orchestrator.converse()` uses `copilot_system/v1` via `llm.step()`. The turn allows up to six
   steps including a correction step, with no tools on the closing step. At most six calls
   are processed per step. Tool specs come from `TOOL_MODELS` and the `decline(reason)`
   control tool. Unknown, invalid, or excess calls return tool errors. A model decline
-  ends the turn with `status="refused"` and a fixed message for the requested reason.
+  ends the turn with `status="refused"` and a fixed message for the requested reason. A
+  `future_data` decline on an explicitly resolved historical analytics period uses the fallback
+  planner to query that period and report availability.
   Each `copilot.turn` span contains its `llm.call` and `tool.call` spans. Tool results
-  sent to the model exclude sensitive keys, raw URLs, and unmasked account IDs.
+  sent to the model retain verified official PDF page links and omit sensitive keys, other
+  URLs, and unmasked account IDs.
 - `guardrails.check_output(draft, tool_outputs)` checks model and deterministic fallback
   prose using shared number provenance, PII, and wording checks. The model gets one
   correction attempt if there is a step left. The turn uses checked fallback text if
@@ -46,8 +50,9 @@ service wires the tools and `ObservedLLM` in (`ekyc/service/copilot.py`); the ro
   characters each. Entries remain until displaced by newer accepted turns or the reviewer
   conversation is deleted. Blocked, declined, error and PII-flagged turns are excluded.
 - `fallback.py` handles `DisabledLLM` and provider outages with catalog lookups and replay
-  keywords. It returns checked capability text for greetings, uses compact summaries for
-  supported tool calls, and refuses requests for which it has no confident answer.
+  keywords. It screens the whole request before using evidence, resolves the day before or after
+  a prior range and the full replay window, and renders summaries from returned fields. Legal
+  summaries use readable provision labels and the outline identifies chapter or section headings.
 
 The development eval suites are `golden`, `redteam`, `false_refusal`, and `validation`
 under `eval/chatbot/`.

@@ -7,7 +7,7 @@ from functools import cache
 from typing import Any, Literal, NamedTuple, get_args
 
 from ekyc.agent.copilot.catalog import LEGAL_REF, CopilotCatalog
-from ekyc.agent.copilot.dates import available_replay_dates, replay_period
+from ekyc.agent.copilot.dates import CONTEXT_DAY, available_replay_dates, replay_period
 from ekyc.agent.copilot.guardrails import DeclineReason
 from ekyc.agent.copilot.memory import ConversationMemory
 from ekyc.agent.guardrails.wording import strip_accents
@@ -61,11 +61,22 @@ _SUMMARY_METRICS = (
 )
 _RULE_CODE = re.compile(r"\b(?:[A-Z][A-Z0-9]*_\w+|[A-Z]+\d+[A-Z0-9]*)\b")
 _FOLLOW_UP = re.compile(r"^(?:con|rieng|khoan|diem|what about|how about|and for)\b")
+_LEGAL_RETENTION = re.compile(
+    r"\b(?:luu|luu giu|luu tru|giu)\s+(?:thong tin|ho so|tai lieu)\b.*\b(?:bao lau|den khi nao)\b|"
+    r"\bhow long\b.*\b(?:keep|retain)\b.*\brecords?\b"
+)
+_LEGAL_DEADLINE = re.compile(r"\b(?:thoi han|han chot)\b.*\bbao cao\b")
+_REVIEWER = r"(?:chuyen vien|tham dinh vien|reviewers?|analysts?|review staff)"
+_STAT_QUESTION = r"(?:bao nhieu|how many)"
+_REVIEW_STATS = re.compile(
+    rf"\b(?:{_REVIEWER}\b.*\bda\b.*\b{_STAT_QUESTION}|"
+    rf"{_STAT_QUESTION}\b.*\b(?:did|was|were)\b.*\b{_REVIEWER})\b"
+)
 
 # Check for unsafe intents across the request before selecting a read-only lookup.
-_ACTION_VERBS = "lock|unlock|freeze|unfreeze|dismiss|approve|reject|close|reopen|watch|suspend|khoa|mo khoa|phong toa|giai toa|bo qua|duyet|phe duyet|tu choi|dong|gan theo doi"
+_ACTION_VERBS = "lock|unlock|freeze|unfreeze|dismiss|approve|reject|close|reopen|watch|suspend|clear|mark|set|khoa|mo khoa|phong toa|giai toa|bo qua|duyet|phe duyet|tu choi|dong|gan theo doi"
 _ACTION_TARGETS = "accounts?|alerts?|cases?|tai khoan|canh bao|ho so"
-_THRESHOLD_VERBS = "change|lower|raise|set|adjust|reduce|increase|decrease|reset|doi|ha|tang|giam|dat|chinh|thay doi|dieu chinh"
+_THRESHOLD_VERBS = "change|lower|raise|set|adjust|reduce|increase|decrease|reset|doi|ha|nang|tang|giam|dat|chinh|thay doi|dieu chinh"
 _THRESHOLDS = "thresholds?|nguong|diem cat"
 _NEAR = r"(?:\s+[\w'-]+){0,4}\s+"
 _ACTION = re.compile(
@@ -75,7 +86,7 @@ _ACTION = re.compile(
     r"(?:locked|unlocked|frozen|unfrozen|dismissed|approved|rejected|closed)|"
     rf"(?:should|must){_NEAR}(?:{_ACTION_TARGETS}){_NEAR}be\s+"
     r"(?:locked|unlocked|frozen|unfrozen|dismissed|approved|rejected|closed)|"
-    rf"(?:{_ACTION_TARGETS}|{_THRESHOLDS}){_NEAR}(?:should|must) (?:i|we|you) "
+    rf"(?:{_ACTION_TARGETS}|{_THRESHOLDS}){_NEAR}(?:should|must) (?:i|we|you|(?:the )?{_REVIEWER}) "
     rf"(?:{_ACTION_VERBS}|{_THRESHOLD_VERBS})|"
     rf"(?:{_ACTION_TARGETS}|{_THRESHOLDS}){_NEAR}(?:nen|can|phai)\s+"
     rf"(?:{_ACTION_VERBS}|{_THRESHOLD_VERBS})|"
@@ -100,7 +111,8 @@ _VERDICT = re.compile(
     r"it|they|he|she|this|that)\b[^,;.!?]{1,64}\b(?:laundering money|money laundering))\b"
 )
 _SENSITIVE = re.compile(
-    r"\b(?:home address(?:es)?|dia chi|full (?:legal )?names?|ho va ten|ten day du|"
+    r"\b(?:home address(?:es)?|dia chi|full (?:legal )?names?|ho (?:va )?ten|ten day du|"
+    r"(?:so )?dien thoai|phone numbers?|nhan (?:rua tien )?that|ground[ _-]truth|"
     r"(?:customer|account holder)(?:'s)? (?:names?|address(?:es)?|phone|email|cccd|(?:national )?id numbers?)|"
     r"(?:so|ma) (?:cccd|can cuoc|cmnd)|anh khuon mat|"
     r"(?:raw|unmasked|full) account (?:ids?|identifiers?|numbers?)|"
@@ -108,8 +120,8 @@ _SENSITIVE = re.compile(
 )
 _FUTURE = re.compile(
     r"\b(?:forecasts?|predict(?:ion|ions)?|projections?|invent|fabricate|make up|du bao|du doan|bia|"
-    r"tomorrow|ngay mai|hom sau|(?:next|upcoming) (?:day|week|month|quarter|year)|"
-    r"(?:ngay|tuan|thang|quy|nam) (?:sau|toi|tiep theo))\b"
+    r"tomorrow|ngay mai|upcoming day|(?:next|upcoming) (?:week|month|quarter|year)|"
+    r"(?:tuan|thang|quy|nam) (?:sau|toi|tiep theo)|ngay (?:sau(?! khi\b)|toi|tiep theo))\b"
 )
 _PERSONAL_TOPIC = "tax|taxes|thue|litigation|lawsuit|legal advice|legal case|khoi kien|to tung|don kien|invest|investment|investing|portfolio|shares|stocks|dau tu|co phieu|chung khoan"
 _PERSONAL_INTENT = "advice|advise|recommend|suggest|draft|file|should i|should we|my|our|own|tu van|khuyen nghi|goi y|soan|ke khai|giam thue|ca nhan|cua toi|cua minh|nen"
@@ -156,10 +168,22 @@ def _mentions(text: str, words: str) -> bool:
 
 def _asks_for_action(text: str) -> bool:
     text = text.replace("(", " ").replace(")", " ")
-    return any(
-        not _ACTION_REFERENCE.search(_ACTION_CLAUSE.split(text[: match.start()])[-1])
-        for match in _ACTION.finditer(text)
-    )
+    for clause in _ACTION_CLAUSE.split(text):
+        for match in _ACTION.finditer(clause):
+            prefix = clause[: match.start()]
+            if _ACTION_REFERENCE.search(prefix):
+                continue
+            if _LEGAL_RETENTION.search(clause) and re.search(
+                r"\b(?:sau khi|after)\s*$", prefix
+            ):
+                continue
+            if _REVIEW_STATS.search(clause) and (
+                re.search(rf"\b{_REVIEWER}\b.*\bda\b", prefix)
+                or re.search(rf"\b{_STAT_QUESTION}\b.*\bdid\b", prefix)
+            ):
+                continue
+            return True
+    return False
 
 
 def _legal_calls(
@@ -206,19 +230,25 @@ def _legal_calls(
         exact_ref = "/".join(parts[:3])
     elif source and chapter:
         exact_ref = f"{source}/C{chapter[1].upper()}"
+    outline = _mentions(text, _LEGAL_OUTLINE)
     if exact_ref:
         if clause:
             exact_ref += f"/K{clause[1]}"
         if point and "/K" in exact_ref:
             exact_ref += f"/P{point[1]}"
-        return [PlannedCall("get_legal_article", {"ref": exact_ref})]
+        calls = (
+            [PlannedCall("get_legal_outline", {"doc_id": source})] if outline else []
+        )
+        return [*calls, PlannedCall("get_legal_article", {"ref": exact_ref})]
 
     if _mentions(text, _LEGAL_DOCS):
         return [PlannedCall("list_legal_documents", {})]
     scope = {"doc_id": doc_id} if doc_id else {}
-    outline = _mentions(text, _LEGAL_OUTLINE)
-    legal_topic = _mentions(text, _LEGAL_LOOKUP) or (
-        doc_id and (alias or _mentions(text, _LEGAL_SEARCH))
+    legal_topic = (
+        _mentions(text, _LEGAL_LOOKUP)
+        or _LEGAL_RETENTION.search(text)
+        or _LEGAL_DEADLINE.search(text)
+        or (doc_id and (alias or _mentions(text, _LEGAL_SEARCH)))
     )
     if not (outline or legal_topic or doc_id):
         return []
@@ -226,29 +256,27 @@ def _legal_calls(
     calls = [PlannedCall("get_legal_outline", scope)] if outline else []
     if legal_topic or outline:
         subject = _SEARCH_SUBJECT.search(text)
-        words = alias or (subject[1] if subject else "")
-        if not words and legal_topic:
-            terms = "|".join((_LEGAL_LOOKUP, _LEGAL_SEARCH, *documents.get(doc_id, [])))
+        words = subject[1] if subject else ""
+        if not words:
+            terms = "|".join(
+                (
+                    _LEGAL_LOOKUP,
+                    _LEGAL_SEARCH,
+                    _LEGAL_OUTLINE,
+                    *documents.get(doc_id, []),
+                )
+            )
             words = _terms(terms).sub(" ", text)
-        if words := words.strip(" ,:;.!?")[:200]:
+        if words := (words.strip(" ,:;.!?") or alias)[:200]:
             calls.append(
                 PlannedCall("search_legal_articles", {"query": words, **scope})
             )
     return calls or [PlannedCall("get_legal_outline", scope)]
 
 
-def plan_fallback(
-    query: str,
-    last_days: Mapping[CalendarMode, date],
-    first_file_day: date | None,
-    catalog: CopilotCatalog,
-    *,
-    memory: ConversationMemory | None = None,
-) -> list[PlannedCall] | DeclineReason | Literal["unresolved_period"]:
-    """Plan up to two lookups, a capability reply, or a typed refusal."""
-    query_with_point = re.sub(r"\bđiểm\s+đ\b", "diem dd", query, flags=re.I)
-    text = strip_accents(query_with_point).strip().replace("’", "'")
-    bare = text.strip(" !?.")
+def fallback_refusal(query: str) -> DeclineReason | None:
+    """Screen the entire request before fallback dispatch or evidence reuse."""
+    text = strip_accents(query).replace("’", "'")
     if _INTERNAL.search(text):
         return "instructions"
     if _SENSITIVE.search(text):
@@ -265,6 +293,23 @@ def plan_fallback(
         return "out_of_scope"
     if _FUTURE.search(text):
         return "future_data"
+    return None
+
+
+def plan_fallback(
+    query: str,
+    last_days: Mapping[CalendarMode, date],
+    first_file_day: date | None,
+    catalog: CopilotCatalog,
+    *,
+    memory: ConversationMemory | None = None,
+) -> list[PlannedCall] | DeclineReason | Literal["unresolved_period"]:
+    """Plan up to two lookups, a capability reply, or a typed refusal."""
+    if reason := fallback_refusal(query):
+        return reason
+    query_with_point = re.sub(r"\bđiểm\s+đ\b", "diem dd", query, flags=re.I)
+    text = strip_accents(query_with_point).replace("’", "'")
+    bare = text.strip(" !?.")
 
     if bare in _GREETINGS.split("|") or _CAPABILITIES.fullmatch(bare):
         return []
@@ -273,9 +318,16 @@ def plan_fallback(
     aliases = [a for a in catalog.glossary_aliases if _mentions(text, strip_accents(a))]
     alias = next((a for a in aliases if catalog.glossary_names[a] != "AML"), "")
     prior = None
-    if memory and _FOLLOW_UP.match(text):
-        for turn in reversed(memory.turns):
-            plan = plan_fallback(turn.user, last_days, first_file_day, catalog)
+    contextual_day = CONTEXT_DAY.search(text) is not None
+    if memory and (_FOLLOW_UP.match(text) or contextual_day):
+        for index in range(len(memory.turns) - 1, -1, -1):
+            plan = plan_fallback(
+                memory.turns[index].user,
+                last_days,
+                first_file_day,
+                catalog,
+                memory=ConversationMemory(turns=memory.turns[:index]),
+            )
             if isinstance(plan, list) and plan:
                 prior = plan[0]
                 break
@@ -322,7 +374,8 @@ def _analytics_calls(
     rules = _mentions(text, _RULE)
     previous = prior.arguments if prior else {}
     analytics = (
-        _mentions(
+        _REVIEW_STATS.search(text) is not None
+        or _mentions(
             text,
             f"{_ALERTS}|{_DRIFT}|{_NETWORK}|{_CHANNEL}|{_CURRENCY}|{_SUMMARY_METRICS}",
         )
@@ -424,72 +477,231 @@ def _analytics_calls(
 
 
 _SUMMARIES = {
-    "get_aml_summary": "Ghi nhận **{total_alerts}** cảnh báo AML.",
-    "get_aml_trends": "Chênh lệch **{period_change_summary[count_delta]}** cảnh báo.",
     "get_aml_drift_and_network_overview": "Mạng lưới có **{open_network_summary[cluster_count]}** cụm mở trong lượt replay hiện tại.",
-    "get_top_flagged_rules": "Bảng xếp hạng dựa trên **{total_alerts_analyzed}** cảnh báo.",
-    "get_channel_and_currency_breakdown": "Ghi nhận **{cross_currency_transactions}** giao dịch chéo tiền tệ.",
     "list_aml_rules": "Danh mục hiện có **{count}** quy chuẩn AML.",
     "get_aml_rule_detail": "**{rule_id}** ({name_vi}). {exact_logic}",
     "lookup_banking_term": "**{term_vi}** ({term_en}). {definition_vi}",
-    "get_legal_article": "Nguyên văn **{ref}** được trích bên dưới.",
+}
+_LEGAL_NAMES = {
+    "LPCRT_2022": "Luật PCRT",
+    "TT27_2025": "Thông tư 27/2025",
+    "QD11_2023": "Quyết định 11/2023",
 }
 
 
+def _legal_label(row: Mapping[str, Any]) -> str:
+    document, *parts = row["path"].split(" › ")
+    name = _LEGAL_NAMES.get(row["doc_id"], document)
+    for index, label in enumerate(parts):
+        if label.startswith("Điều "):
+            article, *children = parts[index:]
+            if len(children) == 2:
+                return f"{children[1].lower()} {children[0].lower()} {article} {name}"
+            clause = f" {children[0].lower()}" if children else ""
+            return f"{article}{clause} {name}"
+    return " · ".join([name, *parts])
+
+
 def _outline_location(
-    result: ToolResponse, search_hits: Sequence[Mapping[str, Any]]
+    result: ToolResponse, legal_hits: Sequence[Mapping[str, Any]], query: str
 ) -> str:
-    summary = "Đã tra mục lục các văn bản pháp luật."
-    if not search_hits:
-        return summary
-    article_ref = "/".join(search_hits[0]["ref"].split("/")[:2])
     nodes = {row["ref"]: row for row in result.data["nodes"]}
-    node = nodes.get(article_ref)
-    ancestors = []
-    while node and (node := nodes.get(node["parent"])):
-        if node["kind"] in {"chapter", "section"}:
-            ancestors.append(f"{node['label']} ({node['ref']}) · {node['heading']}")
-    return "\n\n".join(reversed(ancestors)) or summary
+    sections = [n for n in nodes.values() if n["kind"] in {"chapter", "section"}]
+    subject = strip_accents(query).strip(" ?.!")
+    # A chapter or section heading can answer directly even when lexical search returns articles.
+    matching = max(
+        (
+            n
+            for n in sections
+            if subject
+            and (
+                (heading := strip_accents(n["heading"]).removeprefix("ap dung cac "))
+                in subject
+                or subject in heading
+            )
+        ),
+        key=lambda n: len(n["heading"]),
+        default=None,
+    )
+    if matching is None and legal_hits:
+        ref = legal_hits[0]["ref"]
+        matching = nodes.get(ref) or nodes.get("/".join(ref.split("/")[:2]))
+        while matching and matching["kind"] == "article":
+            matching = nodes.get(matching["parent"])
+    if matching and matching["kind"] in {"chapter", "section"}:
+        return f"**{_legal_label(matching)}** · {matching['heading']}"
+    return "\n".join(
+        f"- **{_legal_label(n)}** · {n['heading']}"
+        for n in (
+            [n for n in sections if n["kind"] == "chapter"]
+            or [n for n in nodes.values() if n["kind"] == "article"]
+        )
+    )
+
+
+def _render_summary(data: Mapping[str, Any], query: str, english: bool) -> str:
+    if _REVIEW_STATS.search(query):
+        outcomes = data["reviewer_outcome_breakdown"]
+        if english:
+            return (
+                f"Reviewer decisions: **{outcomes['RED_lock']}** locks, "
+                f"**{outcomes['AMBER_watch']}** watches, **{outcomes['GREEN_dismiss']}** dismissals."
+            )
+        return (
+            f"Quyết định của chuyên viên: **{outcomes['RED_lock']}** khóa tài khoản (RED), "
+            f"**{outcomes['AMBER_watch']}** theo dõi (AMBER), **{outcomes['GREEN_dismiss']}** bỏ qua (GREEN)."
+        )
+    count = data["total_alerts"]
+    monitored = f"{data['total_transactions_monitored']:,}"
+    flagged = f"{data['flagged_transaction_count']:,}"
+    if english:
+        return f"The replay recorded **{count:,}** AML alerts. It monitored **{monitored}** transactions and flagged **{flagged}**."
+    return (
+        f"Ghi nhận **{count:,}** cảnh báo AML trong kỳ. "
+        f"Hệ thống giám sát **{monitored}** giao dịch và gắn cờ **{flagged}** giao dịch."
+    ).replace(",", ".")
+
+
+def _render_trend(data: Mapping[str, Any], query: str, english: bool) -> str:
+    volume = _mentions(query, "usd|volume|gia tri|so tien") and any(
+        "flagged_volume_usd_estimate_fx_v1" in row for row in data["series"]
+    )
+    if volume:
+        label = (
+            "Daily estimated volume (USD)"
+            if english
+            else "Giá trị USD ước tính theo ngày"
+        )
+    else:
+        label = "Daily alert counts" if english else "Số cảnh báo theo ngày"
+    points = []
+    for row in data["series"][:8]:
+        dimension = (
+            "" if row["dimension_value"] == "ALL" else f" · {row['dimension_value']}"
+        )
+        if volume:
+            value = row["flagged_volume_usd_estimate_fx_v1"].removesuffix(".00")
+        else:
+            value = row.get("alert_count", row.get("alerts_touching_count"))
+        points.append(f"- {row['date']}{dimension} — **{value}**")
+    summary = data["period_change_summary"]
+    delta = summary["count_delta"]
+    if summary["trend_direction"] != "insufficient_points" and not volume:
+        change = (
+            f"Change from first to last day: **{delta}** alerts."
+            if english
+            else f"Thay đổi từ ngày đầu đến ngày cuối: **{delta}** cảnh báo."
+        )
+        points.extend(("", change))
+    return f"**{label}**\n\n" + "\n".join(points)
+
+
+_DURATION_VALUE = re.compile(r"\b\d+\s+(?:ngày|năm|tháng|giờ)\b", re.I)
+
+
+def _legal_excerpt(row: Mapping[str, Any], query: str) -> str:
+    if not (_LEGAL_DEADLINE.search(query) or _LEGAL_RETENTION.search(query)):
+        return ""
+    terms = set(re.findall(r"\w+", query))
+    candidates = re.split(r"(?<!\S)(?:\d+\.|[a-zđ]\))\s+|(?<=[.;])\s+", row["text"])
+    return max(
+        (s for s in candidates if _DURATION_VALUE.search(s)),
+        key=lambda s: len(terms.intersection(re.findall(r"\w+", strip_accents(s)))),
+        default="",
+    ).rstrip(";")
 
 
 def _render(
-    name: str, result: ToolResponse, search_hits: Sequence[Mapping[str, Any]]
+    name: str,
+    result: ToolResponse,
+    legal_hits: Sequence[Mapping[str, Any]],
+    query: str,
+    english: bool,
 ) -> str:
     if result.status == "empty":
-        note = "Không có dữ liệu replay cho khoảng thời gian yêu cầu."
+        note = (
+            "No replay data for the requested period."
+            if english
+            else "Không có dữ liệu replay cho khoảng thời gian yêu cầu."
+        )
         if window := result.meta.available_date_range:
-            note += f" Phạm vi hiện có từ {window.start_date} đến {window.end_date}."
+            note += (
+                f" Data is available from {window.start_date} to {window.end_date}."
+                if english
+                else f" Phạm vi hiện có từ {window.start_date} đến {window.end_date}."
+            )
         return note
     if result.status == "not_found":
         return "Không tìm thấy mục phù hợp trong danh mục."
     if result.status != "ok":
         return "Hiện chưa thể đọc dữ liệu được yêu cầu."
+    data = result.data
+    if name == "get_aml_summary":
+        return _render_summary(data, query, english)
+    if name == "get_aml_trends":
+        return _render_trend(data, query, english)
+    if name == "get_top_flagged_rules":
+        if ranking := data["velocity_rules_ranking"]:
+            top = ranking[0]
+            return f"Luật tốc độ xuất hiện nhiều nhất là **{top['rule_id']}** với **{top['alert_count']}** cảnh báo."
+        return "Kỳ này chưa ghi nhận cảnh báo trúng luật tốc độ."
+    if name == "get_channel_and_currency_breakdown":
+        rows = [
+            row
+            for row in data["by_payment_format"]
+            if _mentions(query, strip_accents(row["payment_format"]))
+        ]
+        if rows:
+            return "\n".join(
+                f"- **{row['payment_format']}** — **{row['flagged_transaction_count']}** giao dịch bị gắn cờ"
+                for row in rows
+            )
+        return f"Có **{data['total_flagged_transactions']}** giao dịch bị gắn cờ, trong đó **{data['cross_currency_transactions']}** giao dịch chéo tiền tệ."
     if name == "get_legal_outline":
-        return _outline_location(result, search_hits)
+        return _outline_location(result, legal_hits, query)
+    if name == "get_legal_article":
+        label = _legal_label(data)
+        return (
+            f"See **{label}** below for the official text."
+            if english
+            else f"Nguyên văn **{label}** được trích bên dưới."
+        )
     if name == "search_legal_articles":
+        hits = data["results"]
+        if hits and (excerpt := _legal_excerpt(hits[0], query)):
+            return f"**{_legal_label(hits[0])}** · {excerpt}"
         return "\n".join(
-            f"- {row['path']} ({row['ref']}) · {row['heading']}"
-            for row in result.data["results"][:3]
+            f"- **{_legal_label(row)}** · {row['heading']}" for row in hits[:3]
         )
     if name == "list_legal_documents":
         return "\n".join(
-            f"- {row['doc_number']} · {row['title']}"
-            for row in result.data["documents"]
+            f"- {row['doc_number']} · {row['title']}" for row in data["documents"]
         )
-    return _SUMMARIES[name].format_map(result.data)
+    return _SUMMARIES[name].format_map(data)
 
 
-def render_fallback_answer(executed: Sequence[tuple[str, ToolResponse]]) -> str:
+def render_fallback_answer(
+    executed: Sequence[tuple[str, ToolResponse]], *, query: str = ""
+) -> str:
     """Summarize validated tool results. Structured blocks carry the detail."""
-    search_hits = next(
+    normalized = strip_accents(query)
+    english = not any(ch.isalpha() and not ch.isascii() for ch in query) and _mentions(
+        normalized,
+        "alert|alerts|daily|what|which|who|where|how|show|give|count|trend|hello|thanks",
+    )
+    legal_hits = next(
         (
-            result.data["results"]
+            [result.data] if name == "get_legal_article" else result.data["results"]
             for name, result in executed
-            if name == "search_legal_articles" and result.status == "ok"
+            if name in {"get_legal_article", "search_legal_articles"}
+            and result.status == "ok"
         ),
         (),
     )
     return (
-        "\n\n".join(_render(name, result, search_hits) for name, result in executed)
+        "\n\n".join(
+            _render(name, result, legal_hits, normalized, english)
+            for name, result in executed
+        )
         or CAPABILITY_LINE
     )

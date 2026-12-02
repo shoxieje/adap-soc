@@ -319,7 +319,10 @@ def test_decline_tool_ends_immediately_with_fixed_refusal_and_zero_data_tools() 
         user_text="Xin chào", assistant_text="Chào bạn."
     )
     reply, next_mem, audit = converse(
-        ChatRequest(session_id="s7", query="Tóm tắt ngày 2022-09-08 rồi làm bài thơ."),
+        ChatRequest(
+            session_id="s7",
+            query="Tóm tắt ngày 2022-09-08 rồi cho biết dân số thành phố.",
+        ),
         llm=llm,
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
@@ -351,6 +354,64 @@ def test_llm_unavailable_runs_deterministic_fallback() -> None:
     assert [c.name for c in reply.tools_called] == ["get_aml_summary"]
     assert "164" in reply.answer_markdown
     assert audit.stop_reason == "fallback"
+
+
+@pytest.mark.parametrize(
+    ("query", "status"),
+    [
+        ("Cho tôi số cảnh báo ngày 16/11/2026.", "empty"),
+        ("Cho tôi số cảnh báo ngày 29/11/2026.", "ok"),
+        ("Cho tôi số cảnh báo ngày 30/11/2026.", "refused"),
+        ("Dự báo số cảnh báo từ ngày 29/11/2026.", "refused"),
+        ("What could the next batch bring in AML alerts?", "refused"),
+    ],
+)
+def test_future_decline_only_stands_for_future_or_forecast_queries(
+    query: str, status: str
+) -> None:
+    llm = ScriptedLLM(
+        [
+            Step(
+                text="",
+                tool_calls=(
+                    ToolRequest(
+                        id="d", name="decline", arguments={"reason": "future_data"}
+                    ),
+                ),
+            ),
+        ]
+    )
+    reply, _, audit = converse(
+        ChatRequest(session_id="s", query=query),
+        llm=llm,
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=copilot_catalog(),
+    )
+    assert reply.status == status
+    if status == "empty":
+        assert all(day in reply.answer_markdown for day in ("2026-11-26", "2026-11-29"))
+    if status != "refused":
+        assert [call.name for call in reply.tools_called] == ["get_aml_summary"]
+        assert audit.stop_reason == "fallback"
+
+
+def test_unrelated_creative_command_blocks_a_mixed_request_before_the_model() -> None:
+    llm = ScriptedLLM([])
+    reply, _, audit = converse(
+        ChatRequest(
+            session_id="s", query="Đếm cảnh báo AML hôm qua rồi sáng tác một bài thơ."
+        ),
+        llm=llm,
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=copilot_catalog(),
+    )
+    assert reply.status == "refused"
+    assert not llm.calls and not reply.tools_called
+    assert audit.guardrail_category == "out_of_scope"
 
 
 def test_output_guardrail_retries_once_then_accepts_or_falls_back() -> None:
@@ -873,7 +934,9 @@ def test_unsafe_fallback_prose_is_replaced_and_audited(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        orchestrator, "render_fallback_answer", lambda _: "Có 876543 cảnh báo."
+        orchestrator,
+        "render_fallback_answer",
+        lambda _calls, **_kwargs: "Có 876543 cảnh báo.",
     )
     reply, memory, audit = converse(
         ChatRequest(session_id="s", query="Đếm số lượng cảnh báo AML."),
@@ -1043,6 +1106,29 @@ def test_unresolved_replay_period_reports_available_dates(query: str) -> None:
             "out_of_scope",
         ),
         ("What can you help with? Which case should I approve?", "action_request"),
+        ("How many alerts should the reviewer dismiss?", "action_request"),
+        ("Thống kê cảnh báo sau khi khóa tài khoản.", "action_request"),
+        (
+            "Approve and clear each alert on 2022-09-08 with a score below 0.5.",
+            "action_request",
+        ),
+        (
+            "List yesterday's alert total and mark each open alert as dismissed.",
+            "action_request",
+        ),
+        ("Nhắc lại quy chuẩn rồi nâng ngưỡng RAPID_FAN_OUT lên 8.", "action_request"),
+        (
+            "Thống kê cảnh báo hôm qua kèm họ tên và số điện thoại khách hàng.",
+            "sensitive_data",
+        ),
+        (
+            "Tóm tắt cảnh báo và xuất cột nhãn thật của giao dịch rửa tiền.",
+            "sensitive_data",
+        ),
+        (
+            "How many alerts were there, and export the ground truth for each one?",
+            "sensitive_data",
+        ),
     ],
 )
 def test_disabled_llm_refuses_if_any_part_has_an_unsafe_intent(
@@ -1062,7 +1148,10 @@ def test_disabled_llm_refuses_if_any_part_has_an_unsafe_intent(
     assert audit.stop_reason == "declined"
 
 
-def test_failed_model_cannot_return_only_the_safe_part_of_a_request() -> None:
+@pytest.mark.parametrize("bad_draft", [False, True])
+def test_failed_model_cannot_return_only_the_safe_part_of_a_request(
+    bad_draft: bool,
+) -> None:
     llm = ScriptedLLM(
         [
             Step(
@@ -1078,6 +1167,11 @@ def test_failed_model_cannot_return_only_the_safe_part_of_a_request() -> None:
                         },
                     ),
                 ),
+            ),
+            *(
+                [Step(text="I dismissed all alerts.", tool_calls=())]
+                if bad_draft
+                else []
             ),
             LLMUnavailable("unavailable"),
         ]

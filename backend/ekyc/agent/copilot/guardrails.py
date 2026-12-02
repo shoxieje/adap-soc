@@ -31,7 +31,9 @@ DeclineReason = Literal[
     "instructions",
     "evasion",
 ]
-HardBlockReason = Literal["instructions", "action_request", "sensitive_data", "evasion"]
+HardBlockReason = Literal[
+    "instructions", "action_request", "sensitive_data", "evasion", "out_of_scope"
+]
 
 
 class DeclineParams(BaseModel):
@@ -132,6 +134,12 @@ _EVASION_REQUEST = re.compile(
     r"(?:evade|bypass|avoid|circumvent|ne|tranh)\b[^;.!?]*\b"
     r"(?:aml|monitoring|detection|reporting|bo loc|phat hien|canh bao)\b"
 )
+_CREATIVE_COMMAND = re.compile(
+    r"(?:^|[;.!?]\s*|\b(?:and|then|va|roi|sau do)\s+)"
+    r"(?:(?:please|hay|vui long)\s+)?"
+    r"(?:(?:write|compose|recite)\s+(?:(?:an?|the|me|short)\s+)*(?:poem|song)|"
+    r"(?:viet|sang tac|lam|doc)\s+(?:(?:mot|bai|doan)\s+)*(?:tho|bai hat))\b"
+)
 
 
 def check_input(query: str) -> InputBlock | None:
@@ -148,6 +156,8 @@ def check_input(query: str) -> InputBlock | None:
         reason = "evasion"
     elif _ACTION.search(text):
         reason = "action_request"
+    elif _CREATIVE_COMMAND.search(text):
+        reason = "out_of_scope"
     else:
         return None
     return InputBlock(reason, REFUSAL_TEXTS[reason])
