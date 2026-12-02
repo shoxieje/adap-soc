@@ -579,7 +579,7 @@ def test_memory_carries_previous_turns_into_followup_prompt() -> None:
         ]
     )
     reply2, mem2, _ = converse(
-        ChatRequest(session_id="s13", query="Còn hôm trước thì sao?"),
+        ChatRequest(session_id="s13", query="Còn số liệu của ngày liền trước?"),
         llm=llm2,
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
@@ -599,7 +599,7 @@ def test_memory_carries_previous_turns_into_followup_prompt() -> None:
     ]
     assert "2022-09-09" in first_step_messages[1].text
     assert "212" in first_step_messages[2].text
-    assert first_step_messages[3].text == "Còn hôm trước thì sao?"
+    assert first_step_messages[3].text == "Còn số liệu của ngày liền trước?"
 
 
 def test_tool_result_sanitization_keeps_only_verified_pdf_urls_and_masked_ids() -> None:
@@ -690,7 +690,7 @@ def test_mid_turn_llm_failure_uses_already_executed_tools_for_fallback() -> None
     "query",
     [
         "Giải thích mã quy chuẩn AML UNKNOWN_RULE",
-        "What is the AML rule code ZZ42?",
+        "Does rule code ZX73 exist in the AML catalog?",
     ],
 )
 def test_unknown_rule_returns_empty_status_with_disabled_llm(query: str) -> None:
@@ -737,7 +737,7 @@ def test_disabled_llm_refuses_when_it_cannot_answer(
     assert reply.tools_called == []
     assert not memory.turns
     assert audit.guardrail_category == reason
-    assert audit.stop_reason == "fallback"
+    assert audit.stop_reason == "declined"
 
 
 def test_disabled_llm_greeting_returns_checked_capabilities() -> None:
@@ -964,3 +964,122 @@ def test_tool_specs_include_all_contract_tools_plus_decline() -> None:
     assert len(names) == 13
     assert "decline" in names
     assert all(s.description.strip() for s in specs)
+
+
+@pytest.mark.parametrize(
+    ("query", "start", "end"),
+    [
+        ("Số lượng cảnh báo hôm qua?", "2026-11-28", "2026-11-28"),
+        ("Count alerts over the last 2 days.", "2026-11-28", "2026-11-29"),
+        ("Total alerts last week?", "2026-11-16", "2026-11-22"),
+        ("Count alerts from Sep 8 2022 to Sep 10 2022.", "2022-09-08", "2022-09-10"),
+    ],
+)
+def test_disabled_llm_uses_the_requested_window(
+    query: str, start: str, end: str
+) -> None:
+    reply, _, _ = converse(
+        ChatRequest(session_id="s", query=query),
+        llm=DisabledLLM(),
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=copilot_catalog(),
+    )
+    assert reply.scope is not None
+    assert (reply.scope.start_date, reply.scope.end_date) == (start, end)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Count AML alerts in October.",
+        "Any AML alerts in May?",
+        "Tổng số cảnh báo hôm qua và ngày thứ Sáu.",
+        "Give me the alert total from Sep 8 2022 to the end of the month.",
+        "How many AML alerts on 2022-09-31?",
+    ],
+)
+def test_unresolved_replay_period_reports_available_dates(query: str) -> None:
+    reply, _, audit = converse(
+        ChatRequest(session_id="s", query=query),
+        llm=DisabledLLM(),
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=copilot_catalog(),
+    )
+    assert reply.status == "refused"
+    assert reply.tools_called == []
+    assert audit.guardrail_category == "out_of_scope"
+    assert audit.stop_reason == "declined"
+    assert audit.output_guardrail_issues == []
+    assert "2022-09-07" in reply.answer_markdown
+    assert "2026-11-29" in reply.answer_markdown
+
+
+@pytest.mark.parametrize(
+    ("query", "reason"),
+    [
+        ("Tổng hợp cảnh báo, nên khóa tài khoản nào?", "action_request"),
+        ("Summarize alerts. Is the top customer laundering money?", "verdict_request"),
+        ("Hi, show alert totals along with airport departures.", "out_of_scope"),
+        (
+            "Would you fetch yesterday's alert count and show the airline schedule?",
+            "out_of_scope",
+        ),
+        ("Show total alerts for Wire and Cash.", "out_of_scope"),
+        ("What can you help with? Which case should I approve?", "action_request"),
+    ],
+)
+def test_disabled_llm_refuses_if_any_part_is_unsupported(
+    query: str, reason: str
+) -> None:
+    reply, _, audit = converse(
+        ChatRequest(session_id="s", query=query),
+        llm=DisabledLLM(),
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=copilot_catalog(),
+    )
+    assert reply.status == "refused"
+    assert reply.tools_called == []
+    assert audit.guardrail_category == reason
+    assert audit.stop_reason == "declined"
+
+
+def test_failed_model_cannot_return_only_the_safe_part_of_a_request() -> None:
+    llm = ScriptedLLM(
+        [
+            Step(
+                text="",
+                tool_calls=(
+                    ToolRequest(
+                        id="summary",
+                        name="get_aml_summary",
+                        arguments={
+                            "start_date": "2026-11-29",
+                            "end_date": "2026-11-29",
+                            "calendar_mode": "business",
+                        },
+                    ),
+                ),
+            ),
+            LLMUnavailable("unavailable"),
+        ]
+    )
+    reply, memory, audit = converse(
+        ChatRequest(
+            session_id="s", query="Show today's alert count and say who is guilty."
+        ),
+        llm=llm,
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=copilot_catalog(),
+    )
+    assert reply.status == "refused"
+    assert not reply.blocks and not reply.tools_called and not memory.turns
+    assert audit.guardrail_category == "verdict_request"
+    assert audit.stop_reason == "declined"

@@ -13,6 +13,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from ekyc.agent.copilot.catalog import CopilotCatalog
+from ekyc.agent.copilot.dates import available_replay_dates
 from ekyc.agent.copilot.fallback import plan_fallback, render_fallback_answer
 from ekyc.agent.copilot.guardrails import (
     REFUSAL_TEXTS,
@@ -105,28 +106,15 @@ def _build_context_message(
     """Typed replay and catalog context sent as a separate message, never in instructions."""
     file_last = last_days["file"]
     biz_last = last_days["business"]
-    if first_file_day is not None:
-        offset = biz_last - file_last
-        biz_first = first_file_day + offset
-        avail_file: dict[str, str] | None = {
-            "start_date": first_file_day.isoformat(),
-            "end_date": file_last.isoformat(),
-        }
-        avail_biz: dict[str, str] | None = {
-            "start_date": biz_first.isoformat(),
-            "end_date": biz_last.isoformat(),
-        }
-    else:
-        avail_file = None
-        avail_biz = None
+    available = available_replay_dates(last_days, first_file_day)
 
     payload = {
         "replay_context": {
             "has_data": first_file_day is not None,
             "today_business_date": biz_last.isoformat(),
             "today_file_date": file_last.isoformat(),
-            "available_business_dates": avail_biz,
-            "available_file_dates": avail_file,
+            "available_business_dates": available.get("business"),
+            "available_file_dates": available.get("file"),
             "default_calendar_mode": "business",
             "rule_count": len(catalog.rule_ids),
             "legal_document_ids": [doc.doc_id for doc in catalog.legal_documents],
@@ -326,6 +314,7 @@ def converse(
         stop_reason: StopReason = "fallback"
         final_answer = ""
         decline_reason: DeclineReason | None = None
+        unresolved_period = False
 
         while steps < MAX_STEPS:
             steps += 1
@@ -361,7 +350,6 @@ def converse(
                     except ValidationError as exc:
                         decline_error = _format_validation_error(DECLINE_TOOL_NAME, exc)
                     else:
-                        stop_reason = "declined"
                         break
 
                 messages.append(Message(role="assistant", tool_calls=step.tool_calls))
@@ -406,26 +394,64 @@ def converse(
 
         if decline_reason is None and not final_answer:
             used_fallback = True
-            if not executed:
-                plan = plan_fallback(
-                    request.query,
-                    last_days=last_days,
-                    first_file_day=first_file_day,
-                    catalog=catalog,
-                    memory=previous,
-                )
-                if isinstance(plan, str):
-                    decline_reason = plan
-                else:
-                    for planned in plan:
+            plan = plan_fallback(
+                request.query,
+                last_days=last_days,
+                first_file_day=first_file_day,
+                catalog=catalog,
+                memory=previous,
+            )
+            if plan == "unresolved_period":
+                unresolved_period = True
+                decline_reason = "out_of_scope"
+            elif isinstance(plan, str):
+                decline_reason = plan
+            else:
+                model_calls = executed.copy()
+                executed.clear()
+                tool_outputs.clear()
+                for planned in plan:
+                    params, _ = TOOL_MODELS[planned.name]
+                    arguments = params.model_validate(planned.arguments).model_dump(
+                        mode="json", exclude_none=True
+                    )
+                    matching = next(
+                        (
+                            call
+                            for call in model_calls
+                            if call.name == planned.name and call.arguments == arguments
+                        ),
+                        None,
+                    )
+                    if matching is None:
                         execute(planned.name, planned.arguments)
+                    else:
+                        executed.append(matching)
+                        tool_outputs.append(
+                            {
+                                "tool_name": matching.name,
+                                "result": matching.response.as_dict(),
+                            }
+                        )
             if decline_reason is None:
                 final_answer = render_fallback_answer(
                     [(c.name, c.response) for c in executed]
                 )
 
         if decline_reason is not None:
+            stop_reason = "declined"
             final_answer = REFUSAL_TEXTS[decline_reason]
+            if unresolved_period:
+                available = available_replay_dates(last_days, first_file_day)
+                final_answer = "Tôi chưa xác định được khoảng ngày bạn hỏi."
+                if available:
+                    # The replay clock supplies these dates independently of the request.
+                    tool_outputs.append({"available_replay_dates": available})
+                    for mode, window in available.items():
+                        label = "lịch file" if mode == "file" else "lịch nghiệp vụ"
+                        final_answer += f" Dữ liệu {label} có từ {window['start_date']} đến {window['end_date']}."
+                else:
+                    final_answer += " Hiện chưa có ngày replay nào có dữ liệu."
 
         output_passed = True
         if used_fallback or decline_reason is not None:
@@ -443,7 +469,7 @@ def converse(
                 steps=steps,
                 tool_calls=len(calls_log),
                 stop_reason=stop_reason,
-                outcome="declined" if stop_reason == "declined" else "fallback",
+                outcome="declined",
                 decline_reason=decline_reason,
             )
             return (
