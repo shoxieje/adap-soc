@@ -42,7 +42,8 @@ def _turn(**change: Any) -> dict[str, Any]:
         "message_id": "m-1",
         "session_id": "s-1",
         "guardrail_allowed": True,
-        "guardrail_category": "ALLOWED_DATA_SUMMARY",
+        "guardrail_category": "allowed",
+        "stop_reason": "answered",
         "response_status": "ok",
         "tools_called": [{"name": "get_aml_summary", "status": "ok", "latency_ms": 12}],
         "output_guardrail_passed": True,
@@ -66,7 +67,10 @@ def test_a_turn_is_added_and_flushed_never_committed() -> None:
     assert fake.calls == ["add", "flush"]
     assert fake.rows["m-1"] is row
     assert (row.role, row.reviewer_id, row.trace_id) == ("reviewer", REVIEWER, "abc123")
-    assert "query" not in ChatTurn.model_fields  # the question is not kept (D-055)
+    assert row.stop_reason == "answered"
+    assert (
+        "query" not in ChatTurn.model_fields
+    )  # D-055 stores questions in conversation context
     assert row.tools_called[0]["name"] == "get_aml_summary"
     assert row.pii_redacted is False
     assert row.feedback_rating is None and row.feedback_at is None

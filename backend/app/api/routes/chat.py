@@ -167,6 +167,7 @@ def chat(
             guardrail_allowed=audit.guardrail_allowed,
             guardrail_category=audit.guardrail_category,
             response_status=reply.status,
+            stop_reason=audit.stop_reason,
             tools_called=[call.model_dump(mode="json") for call in reply.tools_called],
             output_guardrail_passed=audit.output_guardrail_passed,
             output_guardrail_issues=list(audit.output_guardrail_issues),

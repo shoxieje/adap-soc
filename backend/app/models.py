@@ -740,9 +740,8 @@ class ChatConversation(SQLModel, table=True):
 
 
 class ChatTurn(SQLModel, table=True):
-    """One answered copilot turn and the reviewer's feedback on it. The reviewer's question
-    is not kept (D-055); `trace_id` is the turn's trace, `pii_redacted` marks an answer or a
-    comment stored as a fixed marker because it held personal data."""
+    """One copilot turn and its feedback. D-055 keeps question text in bounded conversation
+    context only. `trace_id` identifies the turn's trace and `pii_redacted` marks redaction."""
 
     __tablename__ = "chat_turn"
     __table_args__ = (
@@ -750,6 +749,10 @@ class ChatTurn(SQLModel, table=True):
         CheckConstraint(
             "response_status IN ('ok', 'empty', 'refused', 'error')",
             name="ck_chat_turn_response_status",
+        ),
+        CheckConstraint(
+            "stop_reason IN ('blocked', 'declined', 'answered', 'step_cap', 'fallback')",
+            name="ck_chat_turn_stop_reason",
         ),
         CheckConstraint(
             "feedback_rating IN ('up', 'down')",
@@ -770,6 +773,9 @@ class ChatTurn(SQLModel, table=True):
     guardrail_allowed: bool
     guardrail_category: str = Field(max_length=64, index=True)
     response_status: str = Field(max_length=16)
+    stop_reason: str | None = Field(
+        max_length=16
+    )  # null on turns recorded before the field
     tools_called: list[dict[str, Any]] = Field(
         default_factory=list,
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),

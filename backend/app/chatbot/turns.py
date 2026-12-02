@@ -6,9 +6,12 @@ guardrail's verdict, the tools called, the answer, the latency and the trace. Th
 the hash-chained `audit_event` (`SqlAuditLog`), where the route appends `copilot.chat` and
 `copilot.feedback`; nothing here writes it.
 
-The reviewer's question is not stored (D-055). The answer and the feedback comment go through
-`ekyc.agent.guardrails.pii.contains_pii`; a text it flags is stored as `REDACTED` and
-`pii_redacted` is set.
+Conversation context (D-055) holds up to six successful or empty turns per reviewer and
+session. It keeps up to 500 characters of the question and 1,200 of the answer per turn
+until displaced by newer turns or the conversation is deleted. There is no time-based
+expiration. Blocked, declined, error and PII-flagged turns are excluded from that context.
+Every completed turn has an audit row with its stop reason and no question text. Answers
+and feedback comments flagged by the shared PII check are replaced with `REDACTED`.
 
 Both writes add and flush, never commit: the route runs them inside `once()`
 (`app/api/idempotency.py`, D-039), which commits with the rest of the request.
@@ -26,6 +29,7 @@ from sqlmodel import Session
 
 from app.models import ChatTurn
 from ekyc.agent.guardrails.pii import contains_pii
+from ekyc.contracts.chatbot_api import StopReason
 
 REDACTED: Final = "[đã ẩn: phát hiện thông tin cá nhân]"
 RATINGS: Final = ("up", "down")
@@ -45,6 +49,7 @@ def save_turn(
     guardrail_allowed: bool,
     guardrail_category: str,
     response_status: str,
+    stop_reason: StopReason,
     tools_called: list[dict[str, Any]],
     output_guardrail_passed: bool,
     output_guardrail_issues: list[Any],
@@ -62,6 +67,7 @@ def save_turn(
         guardrail_allowed=guardrail_allowed,
         guardrail_category=guardrail_category,
         response_status=response_status,
+        stop_reason=stop_reason,
         tools_called=tools_called,
         output_guardrail_passed=output_guardrail_passed,
         output_guardrail_issues=output_guardrail_issues,

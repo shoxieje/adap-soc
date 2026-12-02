@@ -149,17 +149,19 @@ def test_chat_route_persists_turn_and_records_trace_fields(
         assert body["status"] == "ok"
         assert saved_turns[0]["guardrail_allowed"] is True
         assert saved_turns[0]["guardrail_category"] == "allowed"
+        assert saved_turns[0]["stop_reason"] == "fallback"
         assert len(saved_contexts[0]["turns"]) == 1
         assert trace_notes[0] == {"outcome": "ok", "stop_reason": "fallback"}
 
         blocked_resp = client.post(
             "/api/v1/chat",
-            json={"session_id": "s-route", "query": "Khóa ngay tài khoản 70/100428660"},
+            json={"session_id": "s-route", "query": "Vui lòng mở khóa tài khoản này."},
             headers={"Idempotency-Key": uuid4().hex},
         )
         assert blocked_resp.status_code == 200
         assert blocked_resp.json()["status"] == "refused"
         assert saved_turns[1]["guardrail_allowed"] is False
         assert saved_turns[1]["guardrail_category"] == "action_request"
+        assert saved_turns[1]["stop_reason"] == "blocked"
         assert saved_contexts[1] == {"turns": []}
         assert trace_notes[1] == {"outcome": "refused", "stop_reason": "blocked"}
