@@ -1,4 +1,4 @@
-"""A reviewer's copilot conversation: its title, bounded model context and turn count."""
+"""Persist reviewer copilot context."""
 
 import sqlalchemy as sa
 from alembic import op
@@ -19,28 +19,8 @@ def upgrade() -> None:
         ),
         sa.Column("session_id", sa.String(64), primary_key=True),
         sa.Column("context", JSONB, nullable=False),
-        sa.Column("turns", sa.Integer(), nullable=False, server_default=sa.text("0")),
-        sa.Column("title", sa.String(120), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.text("now()"),
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.text("now()"),
-        ),
-    )
-    op.create_index(
-        "ix_chat_conversation_owner_updated",
-        "chat_conversation",
-        ["owner_id", "updated_at"],
     )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_chat_conversation_owner_updated", table_name="chat_conversation")
     op.drop_table("chat_conversation")

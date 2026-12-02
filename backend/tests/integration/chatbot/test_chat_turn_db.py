@@ -19,7 +19,7 @@ from app.models import ChatTurn, User
 from tests.integration.utils.user import create_random_user
 
 BACKEND = Path(__file__).resolve().parents[3]
-BEFORE = "b4c5d6e7f809"  # the conversation table, the head this migration follows
+BEFORE = "d7e8f9a0b112"  # the prior head this migration follows
 COLUMNS = {
     "message_id",
     "session_id",
@@ -196,7 +196,26 @@ def test_the_migration_goes_down_and_up(db: Session) -> None:
     db.commit()
     db.close()
     command.downgrade(_alembic(), BEFORE)
-    names = set(inspect(engine).get_table_names())
+    inspector = inspect(engine)
+    names = set(inspector.get_table_names())
     assert "chat_turn" not in names and "chat_conversation" in names
+    assert {"chatbot_audit_logs", "legal_document", "legal_article"} <= names
+    assert {c["name"] for c in inspector.get_columns("chat_conversation")} == {
+        "owner_id",
+        "session_id",
+        "context",
+    }
     command.upgrade(_alembic(), "head")
-    assert "chat_turn" in set(inspect(engine).get_table_names())
+    inspector = inspect(engine)
+    names = set(inspector.get_table_names())
+    assert "chat_turn" in names
+    assert {"chatbot_audit_logs", "legal_document", "legal_article"}.isdisjoint(names)
+    assert {c["name"] for c in inspector.get_columns("chat_conversation")} == {
+        "owner_id",
+        "session_id",
+        "context",
+        "turns",
+        "title",
+        "created_at",
+        "updated_at",
+    }
