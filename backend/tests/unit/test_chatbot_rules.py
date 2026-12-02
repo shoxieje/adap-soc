@@ -204,6 +204,9 @@ def test_with_guidance_a_code_has_the_contract_detail(rule_id: str) -> None:
     assert d.rule_id == rule_id
     assert d.reviewer_guidance == rule_texts.REVIEWER_GUIDANCE[rule_id]
     assert out["data"]["auto_locks_account"] is False
+    assert d.references and all(
+        r.url.startswith("https://") and r.title for r in d.references
+    )
     for key in ("name_vi", "category", "role", "exact_logic", "source_code_ref"):
         assert isinstance(out["data"][key], str) and out["data"][key]
     s = summary(rule_id)

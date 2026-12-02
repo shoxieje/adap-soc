@@ -394,12 +394,13 @@ def test_trend_presentation_populates_count_and_change(group: str) -> None:
             )
         ]
     )
-    _, table, _ = present(
+    _, blocks, _, _ = present(
         lines, [ChatToolCall(name=name, status="ok", latency_ms=0)], ["fixture"]
     )
+    table = next((b for b in blocks if b.kind == "table"), None)
     assert table is not None
-    assert table.rows[0][count] == "5"
-    assert table.rows[0][change] == "12.5%"
+    assert table.rows[0][count] == 5
+    assert table.rows[0][change] == 12.5
 
 
 def test_semantic_classifier_masks_unknown_text_and_preserves_hard_vetoes() -> None:

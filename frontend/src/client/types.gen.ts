@@ -617,7 +617,7 @@ export type ChatCitation = {
     /**
      * Source Type
      */
-    source_type: 'db_analytics' | 'aml_rule' | 'banking_glossary' | 'legal_document';
+    source_type: 'db_analytics' | 'aml_rule' | 'banking_glossary' | 'legal_document' | 'external_reference';
     /**
      * Source Id
      */
@@ -630,6 +630,48 @@ export type ChatCitation = {
      * Reference
      */
     reference: string;
+};
+
+/**
+ * ChatDataScope
+ */
+export type ChatDataScope = {
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+    /**
+     * Calendar Mode
+     */
+    calendar_mode?: 'business' | 'file' | null;
+    /**
+     * Start Date
+     */
+    start_date?: string | null;
+    /**
+     * End Date
+     */
+    end_date?: string | null;
+    /**
+     * Available Start Date
+     */
+    available_start_date?: string | null;
+    /**
+     * Available End Date
+     */
+    available_end_date?: string | null;
+    /**
+     * Fx Version
+     */
+    fx_version?: string | null;
+    /**
+     * Usd Basis
+     */
+    usd_basis?: 'estimate' | null;
+    /**
+     * Is Mock
+     */
+    is_mock?: boolean;
 };
 
 /**
@@ -665,6 +707,218 @@ export type ChatFeedbackResponse = {
 };
 
 /**
+ * ChatFollowup
+ */
+export type ChatFollowup = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Query
+     */
+    query: string;
+};
+
+/**
+ * ChatGlossaryBlock
+ */
+export type ChatGlossaryBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'glossary';
+    /**
+     * Term Id
+     */
+    term_id: string;
+    /**
+     * Term Vi
+     */
+    term_vi: string;
+    /**
+     * Term En
+     */
+    term_en: string;
+    /**
+     * Definition Vi
+     */
+    definition_vi: string;
+    /**
+     * Relevance In System
+     */
+    relevance_in_system: string;
+    /**
+     * Related Rule Ids
+     */
+    related_rule_ids?: Array<string>;
+    /**
+     * Standard Reference
+     */
+    standard_reference: string;
+    /**
+     * Legal Refs
+     */
+    legal_refs?: Array<ChatLegalRefItem>;
+    /**
+     * External Refs
+     */
+    external_refs?: Array<ExternalReference>;
+};
+
+/**
+ * ChatKeyValue
+ */
+export type ChatKeyValue = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
+ * ChatKpiBlock
+ */
+export type ChatKpiBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'kpi';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Items
+     */
+    items: Array<ChatKpiItem>;
+};
+
+/**
+ * ChatKpiItem
+ */
+export type ChatKpiItem = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Value
+     */
+    value: string | number | number;
+    /**
+     * Format
+     */
+    format?: 'text' | 'int' | 'decimal' | 'pct' | 'usd' | 'score';
+    /**
+     * Delta Pct
+     */
+    delta_pct?: number | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Tone
+     */
+    tone?: 'neutral' | 'green' | 'amber' | 'red';
+};
+
+/**
+ * ChatLegalBlock
+ */
+export type ChatLegalBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'legal';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Entries
+     */
+    entries: Array<ChatLegalEntry>;
+};
+
+/**
+ * ChatLegalEntry
+ */
+export type ChatLegalEntry = {
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * Doc Number
+     */
+    doc_number: string;
+    /**
+     * Document Title
+     */
+    document_title?: string | null;
+    /**
+     * Heading
+     */
+    heading: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Url
+     */
+    url?: string | null;
+    /**
+     * Parts
+     */
+    parts?: Array<string>;
+    /**
+     * Matched By
+     */
+    matched_by?: string | null;
+};
+
+/**
+ * ChatLegalRefItem
+ */
+export type ChatLegalRefItem = {
+    /**
+     * Doc Number
+     */
+    doc_number: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Article
+     */
+    article: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+    /**
+     * Url
+     */
+    url?: string | null;
+    /**
+     * Article Ref
+     */
+    article_ref?: string | null;
+};
+
+/**
  * ChatRequest
  */
 export type ChatRequest = {
@@ -694,7 +948,27 @@ export type ChatResponse = {
      * Answer Markdown
      */
     answer_markdown: string;
-    structured_table: ChatStructuredTable | null;
+    /**
+     * Blocks
+     */
+    blocks?: Array<({
+        kind: 'kpi';
+    } & ChatKpiBlock) | ({
+        kind: 'table';
+    } & ChatTableBlock) | ({
+        kind: 'series';
+    } & ChatSeriesBlock) | ({
+        kind: 'rule';
+    } & ChatRuleBlock) | ({
+        kind: 'legal';
+    } & ChatLegalBlock) | ({
+        kind: 'glossary';
+    } & ChatGlossaryBlock)>;
+    scope?: ChatDataScope | null;
+    /**
+     * Followups
+     */
+    followups?: Array<ChatFollowup>;
     /**
      * Citations
      */
@@ -710,13 +984,127 @@ export type ChatResponse = {
 };
 
 /**
- * ChatStructuredTable
+ * ChatRuleBlock
  */
-export type ChatStructuredTable = {
+export type ChatRuleBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'rule';
+    /**
+     * Rule Id
+     */
+    rule_id: string;
+    /**
+     * Name Vi
+     */
+    name_vi: string;
+    /**
+     * Category
+     */
+    category: 'policy' | 'velocity' | 'drift' | 'network' | 'model_reason';
+    /**
+     * Role
+     */
+    role: 'alert_trigger' | 'error_flag' | 'feature_and_evidence' | 'monitoring_flag' | 'network_grouping' | 'shap_reason_code';
+    /**
+     * Exact Logic
+     */
+    exact_logic: string;
+    /**
+     * Parameters
+     */
+    parameters?: Array<ChatKeyValue>;
+    /**
+     * Reviewer Guidance
+     */
+    reviewer_guidance: string;
+    /**
+     * Source Code Ref
+     */
+    source_code_ref: string;
+    /**
+     * References
+     */
+    references?: Array<ExternalReference>;
+    /**
+     * Auto Locks Account
+     */
+    auto_locks_account?: false;
+};
+
+/**
+ * ChatSeriesBlock
+ */
+export type ChatSeriesBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'series';
     /**
      * Title
      */
     title: string;
+    /**
+     * Metric Label
+     */
+    metric_label: string;
+    /**
+     * Metric Format
+     */
+    metric_format?: 'text' | 'int' | 'decimal' | 'pct' | 'usd' | 'score';
+    /**
+     * Threshold
+     */
+    threshold?: number | null;
+    /**
+     * Points
+     */
+    points: Array<ChatSeriesPoint>;
+};
+
+/**
+ * ChatSeriesPoint
+ */
+export type ChatSeriesPoint = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Group
+     */
+    group?: string | null;
+    /**
+     * Delta Pct
+     */
+    delta_pct?: number | null;
+    /**
+     * Flagged
+     */
+    flagged?: boolean;
+};
+
+/**
+ * ChatTableBlock
+ */
+export type ChatTableBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'table';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Subtitle
+     */
+    subtitle?: string | null;
     /**
      * Columns
      */
@@ -742,6 +1130,10 @@ export type ChatTableColumn = {
      */
     label: string;
     /**
+     * Format
+     */
+    format?: 'text' | 'int' | 'decimal' | 'pct' | 'usd' | 'score' | 'bool' | 'code' | 'date';
+    /**
      * Align
      */
     align?: 'left' | 'right';
@@ -763,6 +1155,10 @@ export type ChatToolCall = {
      * Latency Ms
      */
     latency_ms: number;
+    /**
+     * Args Summary
+     */
+    args_summary?: string | null;
 };
 
 /**
@@ -878,6 +1274,44 @@ export type ClusterReason = {
 };
 
 /**
+ * CopilotContext
+ */
+export type CopilotContext = {
+    /**
+     * Has Data
+     */
+    has_data: boolean;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+    /**
+     * Business Start
+     */
+    business_start?: string | null;
+    /**
+     * Business End
+     */
+    business_end?: string | null;
+    /**
+     * File Start
+     */
+    file_start?: string | null;
+    /**
+     * File End
+     */
+    file_end?: string | null;
+    /**
+     * Rule Count
+     */
+    rule_count: number;
+    /**
+     * Legal Doc Count
+     */
+    legal_doc_count: number;
+};
+
+/**
  * Decision
  *
  * Produced ONLY by policy/ or a reviewer.
@@ -949,6 +1383,24 @@ export type ErasePublic = {
      * Erased
      */
     erased: number;
+};
+
+/**
+ * ExternalReference
+ */
+export type ExternalReference = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Kind
+     */
+    kind: 'law' | 'wikipedia' | 'standard';
 };
 
 /**
@@ -1712,6 +2164,10 @@ export type RuleDetail = {
      * Reviewer Guidance
      */
     reviewer_guidance: string;
+    /**
+     * References
+     */
+    references?: Array<ExternalReference>;
     /**
      * Auto Locks Account
      *
@@ -3464,6 +3920,22 @@ export type copilotAmlRulesResponses = {
 };
 
 export type copilotAmlRulesResponse = copilotAmlRulesResponses[keyof copilotAmlRulesResponses];
+
+export type copilotCopilotContextData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/copilot/context';
+};
+
+export type copilotCopilotContextResponses = {
+    /**
+     * Successful Response
+     */
+    200: CopilotContext;
+};
+
+export type copilotCopilotContextResponse = copilotCopilotContextResponses[keyof copilotCopilotContextResponses];
 
 export type demoListSamplesData = {
     body?: never;

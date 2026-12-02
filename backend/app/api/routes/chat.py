@@ -38,6 +38,7 @@ from ekyc.contracts.chatbot_api import (
     ChatFeedbackResponse,
     ChatRequest,
     ChatResponse,
+    CopilotContext,
 )
 from ekyc.risk.aml.fx import load_fx
 from ekyc.service.copilot import run_chat
@@ -255,4 +256,23 @@ def aml_rules(_: ReviewerUser) -> AmlRules:
             RuleDetail.model_validate(get_aml_rule_detail(row["rule_id"])["data"])
             for row in list_aml_rules()["data"]["rules"]
         ]
+    )
+
+
+@router.get("/copilot/context")
+def copilot_context(session: SessionDep, _: ReviewerUser) -> CopilotContext:
+    """Loaded replay window and catalog counts for the reviewer copilot."""
+    catalog = routing_catalog()
+    clock = snapshot_from_session(session)
+    file_range = clock.available_date_range("file") if clock is not None else None
+    biz_range = clock.available_date_range("business") if clock is not None else None
+    return CopilotContext(
+        has_data=file_range is not None,
+        run_id=clock.run_id if clock is not None and file_range is not None else None,
+        business_start=biz_range.start_date.isoformat() if biz_range else None,
+        business_end=biz_range.end_date.isoformat() if biz_range else None,
+        file_start=file_range.start_date.isoformat() if file_range else None,
+        file_end=file_range.end_date.isoformat() if file_range else None,
+        rule_count=len(catalog.rule_ids),
+        legal_doc_count=len(catalog.legal_documents),
     )

@@ -51,6 +51,7 @@ from app.chatbot.legal_corpus import cited_ref, load_corpus
 from ekyc.contracts.chatbot import (
     CATEGORIES,
     Category,
+    ExternalReference,
     GlossaryEntry,
     LegalRefOut,
     RefusalData,
@@ -89,6 +90,10 @@ class _Entry:
 
     def detail(self, guidance: str) -> RuleDetail:
         s = self.summary
+        refs = [
+            ExternalReference(title=title, url=url, kind=kind)
+            for title, url, kind in rule_texts.RULE_REFERENCES.get(s.rule_id, ())
+        ]
         return RuleDetail(
             rule_id=s.rule_id,
             name_vi=s.name_vi,
@@ -98,6 +103,7 @@ class _Entry:
             parameters=self.parameters,
             source_code_ref=self.source_code_ref,
             reviewer_guidance=guidance,
+            references=refs,
             auto_locks_account=False,
         )
 
@@ -339,6 +345,13 @@ def _article_ref(doc: str, article: str) -> str | None:
     return ref if ref in {a.ref for a in corpus.articles} else None
 
 
+def _external_refs(term_id: str) -> list[ExternalReference]:
+    return [
+        ExternalReference(title=title, url=url, kind=kind)
+        for title, url, kind in glossary_texts.EXTERNAL_REFS.get(term_id, ())
+    ]
+
+
 def _legal_term(term: glossary_texts.LegalTerm) -> GlossaryTerm:
     extra = glossary_texts.GLOSSARY_B_EXTRA[term["term_id"]]
     refs = [
@@ -365,6 +378,7 @@ def _legal_term(term: glossary_texts.LegalTerm) -> GlossaryTerm:
         related_rule_ids=term["related_rule_ids"],
         standard_reference=reference,
         legal_refs=refs,
+        external_refs=_external_refs(term["term_id"]),
         aliases=tuple(term["aliases"]),
     )
 
@@ -380,6 +394,7 @@ def _repo_term(term: glossary_texts.RepoTerm) -> GlossaryTerm:
         related_rule_ids=term["related_rule_ids"],
         standard_reference=f"Nguồn trong repo: {term['source_ref']}",
         legal_refs=[],
+        external_refs=_external_refs(term["term_id"]),
         aliases=tuple(term["aliases"]),
     )
 

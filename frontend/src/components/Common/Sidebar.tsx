@@ -14,7 +14,9 @@ type StaffRoute =
   | "/accounts"
   | "/transactions"
   | "/network"
+  | "/copilot"
   | "/model"
+  | "/rules"
   | "/pipeline"
   | "/admin"
 
@@ -39,6 +41,7 @@ export function Sidebar() {
       items: [
         { to: "/dashboard", label: "Mở tài khoản" },
         { to: "/network", label: "Rửa tiền" },
+        { to: "/copilot", label: "Trợ lý AML" },
       ],
     },
     {
@@ -53,6 +56,7 @@ export function Sidebar() {
       label: "Hệ thống",
       items: [
         { to: "/model", label: "Mô hình" },
+        { to: "/rules", label: "Quy chuẩn AML" },
         ...(isAdmin(user)
           ? ([
               { to: "/pipeline", label: "Vận hành" },

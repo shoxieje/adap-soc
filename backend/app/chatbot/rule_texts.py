@@ -15,6 +15,7 @@ AML_NETWORK_CLUSTER), the threshold summaries, and `REVIEWER_GUIDANCE`.
 from typing import Final
 
 from app.aml_network import HUB, TOP_FEATURES
+from ekyc.contracts.chatbot import ReferenceKind
 from ekyc.risk.aml.rules import (
     BURST_OUT_MIN,
     PASS_THROUGH_TENTHS,
@@ -159,6 +160,98 @@ REVIEWER_GUIDANCE: dict[str, str] = {
     "AMOUNT_THIS_TXN": "Đo số tiền của chính giao dịch được chấm điểm. Đối chiếu với các giao dịch thường ngày của tài khoản cùng loại tiền.",
     "PAYMENT_FORMAT": "Cho biết hình thức thanh toán của giao dịch, một trong những yếu tố mô hình dựa vào nhiều nhất. Đánh giá cùng các lý do khác, không kết luận chỉ dựa vào hình thức thanh toán.",
 }
+_LAW_LPCRT_URL: Final = (
+    "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/10/159-vbhn-vpqh.signed.pdf"
+)
+_CIRCULAR_27_URL: Final = (
+    "https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/9/46268/"
+    "59074-1-20251413-141427-2025-tt-nhnn.pdf"
+)
+_FATF_URL: Final = (
+    "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/"
+    "Fatf-recommendations.html"
+)
+_WIKI_AML: Final = (
+    "Wikipedia: Money laundering",
+    "https://en.wikipedia.org/wiki/Money_laundering",
+    "wikipedia",
+)
+_WIKI_STRUCTURING: Final = (
+    "Wikipedia: Structuring (smurfing)",
+    "https://en.wikipedia.org/wiki/Structuring",
+    "wikipedia",
+)
+_WIKI_MULE: Final = (
+    "Wikipedia: Money mule",
+    "https://en.wikipedia.org/wiki/Money_mule",
+    "wikipedia",
+)
+_WIKI_DRIFT: Final = (
+    "Wikipedia: Concept drift",
+    "https://en.wikipedia.org/wiki/Concept_drift",
+    "wikipedia",
+)
+_WIKI_GRAPH: Final = (
+    "Wikipedia: Connected component (graph theory)",
+    "https://en.wikipedia.org/wiki/Component_(graph_theory)",
+    "wikipedia",
+)
+_WIKI_SHAP: Final = (
+    "Wikipedia: Shapley value",
+    "https://en.wikipedia.org/wiki/Shapley_value",
+    "wikipedia",
+)
+_WIKI_FAILSAFE: Final = (
+    "Wikipedia: Fail-safe",
+    "https://en.wikipedia.org/wiki/Fail-safe",
+    "wikipedia",
+)
+_LAW_STR: Final = (
+    "Luật Phòng, chống rửa tiền 14/2022/QH15 (Điều 26–28)",
+    _LAW_LPCRT_URL,
+    "law",
+)
+_LAW_TT27: Final = ("Thông tư 27/2025/TT-NHNN", _CIRCULAR_27_URL, "law")
+_STD_FATF: Final = ("FATF Recommendations", _FATF_URL, "standard")
+
+RefSpec = tuple[str, str, ReferenceKind]
+
+RULE_REFERENCES: Final[dict[str, tuple[RefSpec, ...]]] = {
+    "T1": (_LAW_STR, _STD_FATF, _WIKI_AML),
+    "CHECK_ERROR": (_WIKI_FAILSAFE, _LAW_TT27),
+    "RAPID_FAN_OUT": (_LAW_STR, _WIKI_STRUCTURING),
+    "RAPID_FAN_IN": (_LAW_STR, _WIKI_MULE, _WIKI_STRUCTURING),
+    "BURST_OUT": (_LAW_STR, _WIKI_STRUCTURING),
+    "PASS_THROUGH": (_LAW_STR, _WIKI_AML, _WIKI_MULE),
+    "PSI_DRIFT_FLAG": (_WIKI_DRIFT, _STD_FATF),
+    "AML_NETWORK_CLUSTER": (_WIKI_GRAPH, _WIKI_AML, _LAW_STR),
+    "TXN_COUNT": (_WIKI_SHAP, _LAW_STR),
+    "FAN_OUT_COUNTERPARTIES": (_WIKI_SHAP, _WIKI_STRUCTURING),
+    "FAN_IN_COUNTERPARTIES": (_WIKI_SHAP, _WIKI_MULE),
+    "MANY_COUNTERPARTIES": (_WIKI_SHAP, _WIKI_AML),
+    "MULTI_CURRENCY": (_WIKI_SHAP, _WIKI_AML),
+    "CROSS_CURRENCY": (_WIKI_SHAP, _WIKI_AML, _LAW_STR),
+    "MULTI_PAYMENT_FORMAT": (_WIKI_SHAP, _WIKI_AML),
+    "AMOUNT_SENT": (_WIKI_SHAP, _LAW_STR),
+    "AMOUNT_RECEIVED": (_WIKI_SHAP, _LAW_STR),
+    "REACH_IN_TWO_STEPS": (_WIKI_GRAPH, _WIKI_SHAP),
+    "REACH_OUT_TWO_STEPS": (_WIKI_GRAPH, _WIKI_SHAP),
+    "MANY_PATHS_IN": (_WIKI_GRAPH, _WIKI_SHAP),
+    "MANY_PATHS_OUT": (_WIKI_GRAPH, _WIKI_SHAP),
+    "TXN_COUNT_DAYS": (_WIKI_SHAP, _LAW_STR),
+    "FAN_OUT_DAYS": (_WIKI_SHAP, _WIKI_STRUCTURING),
+    "FAN_IN_DAYS": (_WIKI_SHAP, _WIKI_MULE),
+    "COUNTERPARTIES_DAYS": (_WIKI_SHAP, _WIKI_AML),
+    "ACTIVE_DAYS": (_WIKI_SHAP, _LAW_STR),
+    "AMOUNT_SENT_DAYS": (_WIKI_SHAP, _LAW_STR),
+    "AMOUNT_RECEIVED_DAYS": (_WIKI_SHAP, _LAW_STR),
+    "PASS_THROUGH_DAYS": (_WIKI_SHAP, _WIKI_AML, _WIKI_MULE),
+    "SENT_TODAY_SHARE": (_WIKI_SHAP, _WIKI_AML),
+    "SHORT_CYCLE": (_WIKI_GRAPH, _WIKI_AML, _WIKI_SHAP),
+    "AMOUNT_THIS_TXN": (_WIKI_SHAP, _LAW_STR),
+    "PAYMENT_FORMAT": (_WIKI_SHAP, _LAW_TT27),
+}
+
 """Bản nháp v2 (30/11/2026): reason code viết trung tính vì SHAP có thể tăng hoặc giảm
 điểm; chiều tác động lấy từ reasons().direction. Do M3 soạn ngày 30/11/2026 – chờ anh
 phụ trách duyệt. Chỉ gợi ý điều cần kiểm tra, không gợi ý kết luận; không chứa số (ngưỡng

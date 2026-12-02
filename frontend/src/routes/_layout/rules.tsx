@@ -1,12 +1,21 @@
 import { useQuery } from "@tanstack/react-query"
-import { createFileRoute } from "@tanstack/react-router"
-import { useEffect } from "react"
+import { createFileRoute, Link } from "@tanstack/react-router"
+import { ArrowUpRight, Search } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
 
 import { getAmlRules } from "@/api/ekyc"
 import type { RuleDetail } from "@/client"
 import { PageHeader } from "@/components/Common/PageHeader"
+import {
+  RULE_CATEGORY_LABEL,
+  RULE_PARAM_LABEL,
+  RULE_ROLE_LABEL,
+} from "@/components/Staff/copilotState"
 import { Section } from "@/components/Staff/Section"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { requireApp } from "@/lib/role"
+import { cn } from "@/lib/utils"
 
 // Every AML rule code with its logic, parameters and source, as the copilot explains them. A
 // rule citation in the copilot opens this page at the rule (`/rules#<rule_id>`).
@@ -16,88 +25,241 @@ export const Route = createFileRoute("/_layout/rules")({
   head: () => ({ meta: [{ title: "Quy chuẩn AML · Agentic KYC/AML" }] }),
 })
 
-const CATEGORIES: { key: RuleDetail["category"]; title: string }[] = [
-  { key: "policy", title: "Chính sách và ngưỡng" },
-  { key: "velocity", title: "Luật tốc độ" },
-  { key: "drift", title: "Độ trôi mô hình" },
-  { key: "network", title: "Mạng lưới" },
-  { key: "model_reason", title: "Lý do của mô hình" },
+type CategoryKey = RuleDetail["category"]
+
+const CATEGORIES: CategoryKey[] = [
+  "policy",
+  "velocity",
+  "drift",
+  "network",
+  "model_reason",
 ]
 
-const ROLE: Record<RuleDetail["role"], string> = {
-  alert_trigger: "Mở cảnh báo",
-  error_flag: "Cờ lỗi kiểm tra",
-  feature_and_evidence: "Đặc trưng và bằng chứng",
-  monitoring_flag: "Cờ giám sát",
-  network_grouping: "Gom cụm mạng lưới",
-  shap_reason_code: "Lý do SHAP",
-}
-
-function value(v: unknown): string {
+function formatParamValue(v: unknown): string {
+  if (typeof v === "boolean") return v ? "Có" : "Không"
+  if (Array.isArray(v)) {
+    return v
+      .map((item) =>
+        typeof item === "object" && item !== null
+          ? JSON.stringify(item)
+          : String(item),
+      )
+      .join(", ")
+  }
   return typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)
 }
 
-function Rule({ rule }: { rule: RuleDetail }) {
+function RuleCard({ rule }: { rule: RuleDetail }) {
   const params = Object.entries(rule.parameters)
   return (
     <article
       id={rule.rule_id}
-      className="scroll-mt-6 flex flex-col gap-2 rounded-md border p-4 target:border-foreground"
+      className="scroll-mt-6 flex flex-col gap-3 rounded-md border bg-card p-4 target:border-foreground"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-mono text-sm font-semibold">{rule.rule_id}</h3>
-        <span className="text-xs text-muted-foreground">{ROLE[rule.role]}</span>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5">
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <h3 className="font-mono text-sm font-semibold text-foreground">
+            {rule.rule_id}
+          </h3>
+          <span className="text-sm font-medium text-foreground">
+            {rule.name_vi}
+          </span>
+        </div>
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span>{RULE_ROLE_LABEL[rule.role] ?? rule.role}</span>
+          <Link
+            to="/copilot"
+            search={{ q: `Giải thích quy chuẩn ${rule.rule_id}` }}
+            className="underline underline-offset-4 hover:text-foreground"
+          >
+            Hỏi Trợ lý
+          </Link>
+        </div>
       </div>
-      <p className="text-sm font-medium">{rule.name_vi}</p>
-      <p className="text-sm">{rule.exact_logic}</p>
+
+      <p className="text-sm leading-relaxed text-foreground">
+        {rule.exact_logic}
+      </p>
+
       {params.length > 0 && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 rounded-md border bg-muted/25 px-3 py-2.5 text-xs">
           {params.map(([k, v]) => (
             <div key={k} className="contents">
-              <dt className="font-mono text-muted-foreground">{k}</dt>
-              <dd className="font-mono break-all">{value(v)}</dd>
+              <dt className="text-muted-foreground">
+                {RULE_PARAM_LABEL[k] ?? k}{" "}
+                <span className="font-mono text-[11px] opacity-75">({k})</span>
+              </dt>
+              <dd className="text-right font-mono font-medium break-all tabular-nums text-foreground">
+                {formatParamValue(v)}
+              </dd>
             </div>
           ))}
         </dl>
       )}
-      <p className="text-xs text-muted-foreground">{rule.reviewer_guidance}</p>
-      <p className="font-mono text-[11px] text-muted-foreground">
-        {rule.source_code_ref}
-      </p>
+
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
+        <span>{rule.reviewer_guidance}</span>
+        <span className="font-mono text-[11px]">{rule.source_code_ref}</span>
+      </div>
+
+      {rule.references && rule.references.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-2 text-xs">
+          <span className="text-muted-foreground">Tài liệu tham chiếu:</span>
+          {rule.references.map((ref) => {
+            let host = ""
+            try {
+              host = new URL(ref.url).hostname
+            } catch {
+              host = ""
+            }
+            return (
+              <a
+                key={ref.url}
+                href={ref.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-muted-foreground"
+              >
+                <span>
+                  {ref.title}
+                  {host ? ` (${host})` : ""}
+                </span>
+                <ArrowUpRight className="size-3" />
+              </a>
+            )
+          })}
+        </div>
+      )}
     </article>
   )
 }
 
 function Rules() {
-  const rules = useQuery({ queryKey: ["aml-rules"], queryFn: getAmlRules })
+  const rulesQuery = useQuery({ queryKey: ["aml-rules"], queryFn: getAmlRules })
+  const [search, setSearch] = useState("")
+  const [category, setCategory] = useState<CategoryKey | "all">("all")
 
-  // The rules arrive after the first paint: scroll to the cited one once they are there.
+  const allRules = rulesQuery.data?.rules ?? []
+
+  // Scroll smoothly to any cited rule hash once the rules load.
   useEffect(() => {
     const id = decodeURIComponent(window.location.hash.slice(1))
-    if (rules.data && id) document.getElementById(id)?.scrollIntoView()
-  }, [rules.data])
+    if (rulesQuery.data && id) {
+      setCategory("all")
+      setSearch("")
+      requestAnimationFrame(() => {
+        document.getElementById(id)?.scrollIntoView({ behavior: "smooth" })
+      })
+    }
+  }, [rulesQuery.data])
+
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase()
+    return allRules.filter((r) => {
+      if (category !== "all" && r.category !== category) return false
+      if (!needle) return true
+      return (
+        r.rule_id.toLowerCase().includes(needle) ||
+        r.name_vi.toLowerCase().includes(needle) ||
+        r.exact_logic.toLowerCase().includes(needle) ||
+        r.reviewer_guidance.toLowerCase().includes(needle)
+      )
+    })
+  }, [allRules, category, search])
+
+  const counts = useMemo(() => {
+    const map = new Map<CategoryKey, number>()
+    for (const r of allRules) {
+      map.set(r.category, (map.get(r.category) ?? 0) + 1)
+    }
+    return map
+  }, [allRules])
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-8">
       <PageHeader
         title="Quy chuẩn AML"
-        description="Không quy chuẩn nào tự khoá tài khoản."
+        description="Danh mục quy tắc, ngưỡng mô hình và chỉ số giám sát. Không quy chuẩn nào tự khoá tài khoản (D-008)."
+        actions={
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/copilot" search={{}}>
+              Mở Trợ lý AML
+            </Link>
+          </Button>
+        }
       />
-      {rules.isError && (
+
+      <div className="flex flex-col gap-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Tìm theo mã quy chuẩn (vd: PASS_THROUGH, T1), tên hoặc logic..."
+            className="pl-9 text-sm"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCategory("all")}
+            className={cn(
+              "rounded-md border px-3 py-1 text-xs font-medium transition-colors",
+              category === "all"
+                ? "border-foreground bg-foreground text-background"
+                : "bg-background text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Tất cả ({allRules.length})
+          </button>
+          {CATEGORIES.map((key) => {
+            const count = counts.get(key) ?? 0
+            if (count === 0) return null
+            const active = category === key
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setCategory(key)}
+                className={cn(
+                  "rounded-md border px-3 py-1 text-xs font-medium transition-colors",
+                  active
+                    ? "border-foreground bg-foreground text-background"
+                    : "bg-background text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {RULE_CATEGORY_LABEL[key] ?? key} ({count})
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {rulesQuery.isError && (
         <p className="text-sm text-muted-foreground">
           Không tải được danh mục quy chuẩn.
         </p>
       )}
-      {CATEGORIES.map(({ key, title }) => {
-        const inCategory = (rules.data?.rules ?? []).filter(
-          (r) => r.category === key,
-        )
+
+      {rulesQuery.isSuccess && filtered.length === 0 && (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          Không tìm thấy quy chuẩn nào phù hợp.
+        </p>
+      )}
+
+      {CATEGORIES.map((key) => {
+        const inCategory = filtered.filter((r) => r.category === key)
         if (inCategory.length === 0) return null
         return (
-          <Section key={key} title={title} note={`${inCategory.length} mã`}>
+          <Section
+            key={key}
+            title={RULE_CATEGORY_LABEL[key] ?? key}
+            note={`${inCategory.length} mã`}
+          >
             <div className="grid gap-3">
               {inCategory.map((rule) => (
-                <Rule key={rule.rule_id} rule={rule} />
+                <RuleCard key={rule.rule_id} rule={rule} />
               ))}
             </div>
           </Section>

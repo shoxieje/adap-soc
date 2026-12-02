@@ -16,6 +16,8 @@ The words of the chatbot's banking glossary (`lookup_banking_term`), and nothing
 
 from typing import NotRequired, TypedDict
 
+from ekyc.contracts.chatbot import ReferenceKind
+
 
 class LegalRef(TypedDict):
     doc_number: str
@@ -530,3 +532,74 @@ REPO_TERMS: list[RepoTerm] = [
         "related_rule_ids": ["PAYMENT_FORMAT"],
     },
 ]
+
+ExternalRefSpec = tuple[str, str, ReferenceKind]
+
+_WIKI_KYC: ExternalRefSpec = (
+    "Wikipedia: Know your customer",
+    "https://en.wikipedia.org/wiki/Know_your_customer",
+    "wikipedia",
+)
+_WIKI_AML: ExternalRefSpec = (
+    "Wikipedia: Money laundering",
+    "https://en.wikipedia.org/wiki/Money_laundering",
+    "wikipedia",
+)
+_WIKI_STRUCTURING: ExternalRefSpec = (
+    "Wikipedia: Structuring",
+    "https://en.wikipedia.org/wiki/Structuring",
+    "wikipedia",
+)
+_WIKI_MULE: ExternalRefSpec = (
+    "Wikipedia: Money mule",
+    "https://en.wikipedia.org/wiki/Money_mule",
+    "wikipedia",
+)
+_WIKI_SHAP: ExternalRefSpec = (
+    "Wikipedia: Shapley value",
+    "https://en.wikipedia.org/wiki/Shapley_value",
+    "wikipedia",
+)
+_WIKI_PSI: ExternalRefSpec = (
+    "Wikipedia: Concept drift",
+    "https://en.wikipedia.org/wiki/Concept_drift",
+    "wikipedia",
+)
+_WIKI_HITL: ExternalRefSpec = (
+    "Wikipedia: Human-in-the-loop",
+    "https://en.wikipedia.org/wiki/Human-in-the-loop",
+    "wikipedia",
+)
+_WIKI_PR: ExternalRefSpec = (
+    "Wikipedia: Precision and recall",
+    "https://en.wikipedia.org/wiki/Precision_and_recall",
+    "wikipedia",
+)
+_WIKI_FATF: ExternalRefSpec = (
+    "Wikipedia: Financial Action Task Force",
+    "https://en.wikipedia.org/wiki/Financial_Action_Task_Force",
+    "wikipedia",
+)
+_FATF_REC: ExternalRefSpec = (
+    "FATF Recommendations",
+    "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/Fatf-recommendations.html",
+    "standard",
+)
+
+EXTERNAL_REFS: dict[str, list[ExternalRefSpec]] = {
+    "kyc_ekyc": [_WIKI_KYC],
+    "aml": [_WIKI_AML, _FATF_REC],
+    "hitl": [_WIKI_HITL],
+    "nut_quyet_dinh_hitl": [_WIKI_HITL],
+    "shap": [_WIKI_SHAP],
+    "psi": [_WIKI_PSI],
+    "recall_precision": [_WIKI_PR],
+    "kieu_gom_tien": [_WIKI_AML, _WIKI_MULE],
+    "kieu_phan_tan_tien": [_WIKI_AML, _WIKI_STRUCTURING],
+    "kieu_chuyen_vong": [_WIKI_AML],
+    "kieu_phan_tan_roi_gom": [_WIKI_AML],
+    "chia_nho_giao_dich": [_WIKI_STRUCTURING],
+    "phan_lop": [_WIKI_AML],
+    "tai_khoan_trung_chuyen": [_WIKI_MULE],
+    "fatf": [_FATF_REC, _WIKI_FATF],
+}

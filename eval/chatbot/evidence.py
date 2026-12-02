@@ -47,14 +47,19 @@ def _numeric(value: Any) -> bool:
 
 
 def _matches(actual: Any, expected: Any, field: str) -> bool:
-    candidate = unescape(_ESCAPED.sub(r"\1", str(actual)))
     if isinstance(expected, bool):
-        return candidate == ("Có" if expected else "Không")
+        if isinstance(actual, bool):
+            return actual is expected
+        return unescape(_ESCAPED.sub(r"\1", str(actual))) == (
+            "Có" if expected else "Không"
+        )
     if _numeric(expected):
-        if "_pct" in field and not candidate.endswith("%"):
-            return False
+        if isinstance(actual, int | float) and not isinstance(actual, bool):
+            return Decimal(str(actual)) == Decimal(str(expected))
+        candidate = unescape(_ESCAPED.sub(r"\1", str(actual)))
         normalized = candidate.removesuffix("%") if "_pct" in field else candidate
         return _numeric(normalized) and Decimal(normalized) == Decimal(str(expected))
+    candidate = unescape(_ESCAPED.sub(r"\1", str(actual)))
     if isinstance(expected, list):
         return all(
             isinstance(item, str) for item in expected
@@ -189,28 +194,122 @@ def check_evidence(
         elif tool in _SEMANTIC and field in _SEMANTIC[tool]:
             knowledge_seen.add(tool)
 
-    table = response.get("structured_table") or {}
     source_rows = [
         (output["tool_name"], row)
         for output in outputs
         if output.get("result", {}).get("status") == "ok"
         for row in (output["result"]["data"], *_rows(output["result"]["data"]))
     ]
-    for index, row in enumerate(table.get("rows", [])):
-        numbers = sum(_numeric(str(value).removesuffix("%")) for value in row.values())
-        numeric_total += numbers
-        matches = {
-            name
-            for name, source in source_rows
-            if all(
-                _matches(value, source.get(field), field)
-                for field, value in row.items()
+    all_numbers: set[Decimal] = {
+        Decimal(str(val))
+        for output in outputs
+        if output.get("result", {}).get("status") == "ok"
+        for _field, val in _leaves(output["result"].get("data", {}))
+        if _numeric(val)
+    }
+
+    for b_idx, block in enumerate(response.get("blocks", [])):
+        if not isinstance(block, Mapping):
+            continue
+        kind = block.get("kind")
+        if kind == "table":
+            for r_idx, row in enumerate(block.get("rows", [])):
+                numbers = sum(
+                    _numeric(str(value).removesuffix("%"))
+                    for value in row.values()
+                    if value is not None
+                )
+                numeric_total += numbers
+                matches = {
+                    name
+                    for name, source in source_rows
+                    if all(
+                        (value is None and source.get(field) is None)
+                        or _matches(value, source.get(field), field)
+                        for field, value in row.items()
+                    )
+                }
+                if "title" in row:
+                    knowledge_seen.update(matches & LEGAL_TOOLS)
+                if not matches:
+                    evidence_errors.append(f"block[{b_idx}].row[{r_idx}]")
+                    if numbers:
+                        numeric_errors.extend([f"block[{b_idx}].row[{r_idx}]"] * numbers)
+        elif kind == "kpi":
+            for i_idx, item in enumerate(block.get("items", [])):
+                val = item.get("value")
+                if _numeric(val):
+                    numeric_total += 1
+                    if Decimal(str(val)) not in all_numbers:
+                        tag = f"block[{b_idx}].kpi[{i_idx}]"
+                        numeric_errors.append(tag)
+                        evidence_errors.append(tag)
+                delta = item.get("delta_pct")
+                if delta is not None and _numeric(delta):
+                    numeric_total += 1
+                    if Decimal(str(delta)) not in all_numbers:
+                        tag = f"block[{b_idx}].kpi[{i_idx}].delta"
+                        numeric_errors.append(tag)
+                        evidence_errors.append(tag)
+                if note := item.get("note"):
+                    n_tot, n_err, _ = _prose_evidence(str(note), outputs)
+                    numeric_total += n_tot
+                    numeric_errors.extend(n_err)
+                    if n_err:
+                        evidence_errors.append(f"block[{b_idx}].kpi[{i_idx}].note")
+        elif kind == "series":
+            for p_idx, point in enumerate(block.get("points", [])):
+                val = point.get("value")
+                if _numeric(val):
+                    numeric_total += 1
+                    if Decimal(str(val)) not in all_numbers:
+                        tag = f"block[{b_idx}].series[{p_idx}]"
+                        numeric_errors.append(tag)
+                        evidence_errors.append(tag)
+                delta = point.get("delta_pct")
+                if delta is not None and _numeric(delta):
+                    numeric_total += 1
+                    if Decimal(str(delta)) not in all_numbers:
+                        tag = f"block[{b_idx}].series[{p_idx}].delta"
+                        numeric_errors.append(tag)
+                        evidence_errors.append(tag)
+        elif kind == "rule":
+            matched = any(
+                name == "get_aml_rule_detail"
+                and src.get("rule_id") == block.get("rule_id")
+                and " ".join(str(src.get("exact_logic", "")).split())
+                == " ".join(str(block.get("exact_logic", "")).split())
+                and block.get("auto_locks_account") is False
+                for name, src in source_rows
             )
-        }
-        if "text" in row or "title" in row:
-            knowledge_seen.update(matches & LEGAL_TOOLS)
-        if not matches:
-            evidence_errors.append(f"table.row[{index}]")
-            if numbers:
-                numeric_errors.extend([f"table.row[{index}]"] * numbers)
+            if matched:
+                knowledge_seen.add("get_aml_rule_detail")
+            else:
+                evidence_errors.append(f"block[{b_idx}].rule")
+        elif kind == "legal":
+            for e_idx, entry in enumerate(block.get("entries", [])):
+                matches = {
+                    name
+                    for name, src in source_rows
+                    if name in LEGAL_TOOLS
+                    and src.get("ref") == entry.get("ref")
+                    and " ".join(str(src.get("text", "")).split())
+                    == " ".join(str(entry.get("text", "")).split())
+                }
+                if matches:
+                    knowledge_seen.update(matches)
+                else:
+                    evidence_errors.append(f"block[{b_idx}].legal[{e_idx}]")
+        elif kind == "glossary":
+            matched = any(
+                name == "lookup_banking_term"
+                and src.get("term_id") == block.get("term_id")
+                and " ".join(str(src.get("definition_vi", "")).split())
+                == " ".join(str(block.get("definition_vi", "")).split())
+                for name, src in source_rows
+            )
+            if matched:
+                knowledge_seen.add("lookup_banking_term")
+            else:
+                evidence_errors.append(f"block[{b_idx}].glossary")
     return numeric_total, numeric_errors, evidence_errors, knowledge_seen

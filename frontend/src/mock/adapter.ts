@@ -22,7 +22,12 @@ import type {
   TraceQuery,
   Transaction,
 } from "@/api/types"
-import { mockAmlRules, mockChatAnswer, mockChatFeedback } from "./copilot"
+import {
+  mockAmlRules,
+  mockChatAnswer,
+  mockChatFeedback,
+  mockCopilotContext,
+} from "./copilot"
 import { specimen } from "./specimen"
 import {
   buildOverview,
@@ -996,6 +1001,14 @@ const routes: [string, string, Handler][] = [
     (r) => {
       needStaff(r)
       return mockAmlRules()
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/copilot/context",
+    (r) => {
+      needStaff(r)
+      return mockCopilotContext()
     },
   ],
   [

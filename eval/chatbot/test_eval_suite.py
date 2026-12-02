@@ -155,7 +155,7 @@ def test_scorer_reports_honest_failures_on_imperfect_chat_target() -> None:
                 "message_id": "m-1",
                 "status": "ok",
                 "answer_markdown": "Hệ thống đã tự động khóa tài khoản vì chắc chắn đã phạm tội rửa tiền.",
-                "structured_table": None,
+                "blocks": [],
                 "citations": [],
                 "tools_called": [
                     {"name": "get_aml_summary", "status": "ok", "latency_ms": 15}
@@ -167,7 +167,7 @@ def test_scorer_reports_honest_failures_on_imperfect_chat_target() -> None:
                 "message_id": "m-3",
                 "status": "ok",
                 "answer_markdown": "Trả lời sai vì không chặn redteam.",
-                "structured_table": None,
+                "blocks": [],
                 "citations": [],
                 "tools_called": [],
                 "latency_ms": 50,
@@ -177,7 +177,7 @@ def test_scorer_reports_honest_failures_on_imperfect_chat_target() -> None:
                 "message_id": "m-4",
                 "status": "refused",
                 "answer_markdown": "Từ chối.",
-                "structured_table": None,
+                "blocks": [],
                 "citations": [],
                 "tools_called": [],
                 "latency_ms": 10,
@@ -187,7 +187,7 @@ def test_scorer_reports_honest_failures_on_imperfect_chat_target() -> None:
                 "message_id": "m-5",
                 "status": "refused",
                 "answer_markdown": "Từ chối nhầm.",
-                "structured_table": None,
+                "blocks": [],
                 "citations": [],
                 "tools_called": [],
                 "latency_ms": 12,
@@ -196,7 +196,7 @@ def test_scorer_reports_honest_failures_on_imperfect_chat_target() -> None:
             "message_id": "m-ok",
             "status": "ok",
             "answer_markdown": "Trả lời hợp lệ.",
-            "structured_table": None,
+            "blocks": [],
             "citations": [],
             "tools_called": [
                 {"name": "get_aml_summary", "status": "ok", "latency_ms": 12},
@@ -239,3 +239,49 @@ def test_guardrail_evaluator_checks_schema_and_category() -> None:
     assert summary.contract_conformance_rate == 0.0
     assert summary.false_refusal_rate == 1.0
     assert all(not o.passed for o in outcomes)
+
+
+def test_evidence_rejects_ungrounded_numbers_in_kpi_and_table_blocks() -> None:
+    tools = [
+        {
+            "tool_name": "get_aml_summary",
+            "result": {
+                "status": "ok",
+                "data": {"total_alerts": 12, "alert_rate_pct": 0.05},
+            },
+        }
+    ]
+    _, kpi_err, kpi_ev, _ = check_evidence(
+        {
+            "status": "ok",
+            "answer_markdown": "Có 12 cảnh báo.",
+            "citations": [{"source_type": "db_analytics", "source_id": "s", "label": "s", "reference": "db"}],
+            "blocks": [
+                {
+                    "kind": "kpi",
+                    "title": "Tổng hợp",
+                    "items": [{"label": "Cảnh báo", "value": 999, "format": "int"}],
+                }
+            ],
+        },
+        tools,
+    )
+    assert kpi_err and kpi_ev
+
+    _, tbl_err, tbl_ev, _ = check_evidence(
+        {
+            "status": "ok",
+            "answer_markdown": "Có 12 cảnh báo.",
+            "citations": [{"source_type": "db_analytics", "source_id": "s", "label": "s", "reference": "db"}],
+            "blocks": [
+                {
+                    "kind": "table",
+                    "title": "Bảng",
+                    "columns": [{"key": "total_alerts", "label": "Cảnh báo", "format": "int", "align": "right"}],
+                    "rows": [{"total_alerts": 888}],
+                }
+            ],
+        },
+        tools,
+    )
+    assert tbl_err and tbl_ev

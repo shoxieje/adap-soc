@@ -18,6 +18,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAccountsRouteImport } from './routes/_layout/accounts'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
+import { Route as LayoutCopilotRouteImport } from './routes/_layout/copilot'
 import { Route as LayoutDashboardRouteImport } from './routes/_layout/dashboard'
 import { Route as LayoutHomeRouteImport } from './routes/_layout/home'
 import { Route as LayoutLogRouteImport } from './routes/_layout/log'
@@ -75,6 +76,11 @@ const LayoutAccountsRoute = LayoutAccountsRouteImport.update({
 const LayoutAdminRoute = LayoutAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutCopilotRoute = LayoutCopilotRouteImport.update({
+  id: '/copilot',
+  path: '/copilot',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutDashboardRoute = LayoutDashboardRouteImport.update({
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/accounts': typeof LayoutAccountsRoute
   '/admin': typeof LayoutAdminRoute
+  '/copilot': typeof LayoutCopilotRoute
   '/dashboard': typeof LayoutDashboardRouteWithChildren
   '/home': typeof LayoutHomeRoute
   '/log': typeof LayoutLogRoute
@@ -181,6 +188,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/accounts': typeof LayoutAccountsRoute
   '/admin': typeof LayoutAdminRoute
+  '/copilot': typeof LayoutCopilotRoute
   '/home': typeof LayoutHomeRoute
   '/log': typeof LayoutLogRoute
   '/model': typeof LayoutModelRoute
@@ -206,6 +214,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/_layout/accounts': typeof LayoutAccountsRoute
   '/_layout/admin': typeof LayoutAdminRoute
+  '/_layout/copilot': typeof LayoutCopilotRoute
   '/_layout/dashboard': typeof LayoutDashboardRouteWithChildren
   '/_layout/home': typeof LayoutHomeRoute
   '/_layout/log': typeof LayoutLogRoute
@@ -233,6 +242,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/accounts'
     | '/admin'
+    | '/copilot'
     | '/dashboard'
     | '/home'
     | '/log'
@@ -256,6 +266,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/accounts'
     | '/admin'
+    | '/copilot'
     | '/home'
     | '/log'
     | '/model'
@@ -280,6 +291,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/_layout/accounts'
     | '/_layout/admin'
+    | '/_layout/copilot'
     | '/_layout/dashboard'
     | '/_layout/home'
     | '/_layout/log'
@@ -369,6 +381,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof LayoutAdminRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/copilot': {
+      id: '/_layout/copilot'
+      path: '/copilot'
+      fullPath: '/copilot'
+      preLoaderRoute: typeof LayoutCopilotRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/dashboard': {
@@ -489,6 +508,7 @@ const LayoutDashboardRouteWithChildren = LayoutDashboardRoute._addFileChildren(
 interface LayoutRouteChildren {
   LayoutAccountsRoute: typeof LayoutAccountsRoute
   LayoutAdminRoute: typeof LayoutAdminRoute
+  LayoutCopilotRoute: typeof LayoutCopilotRoute
   LayoutDashboardRoute: typeof LayoutDashboardRouteWithChildren
   LayoutHomeRoute: typeof LayoutHomeRoute
   LayoutLogRoute: typeof LayoutLogRoute
@@ -507,6 +527,7 @@ interface LayoutRouteChildren {
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAccountsRoute: LayoutAccountsRoute,
   LayoutAdminRoute: LayoutAdminRoute,
+  LayoutCopilotRoute: LayoutCopilotRoute,
   LayoutDashboardRoute: LayoutDashboardRouteWithChildren,
   LayoutHomeRoute: LayoutHomeRoute,
   LayoutLogRoute: LayoutLogRoute,

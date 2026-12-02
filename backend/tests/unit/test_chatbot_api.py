@@ -118,3 +118,34 @@ def test_latest_replay_days_follow_the_current_clock(
         first_file_day,
     )
     assert calendar == "business"
+
+
+def test_copilot_context_reads_replay_window_and_catalog_counts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import date
+
+    from app.chatbot._common import ClockSnapshot
+
+    monkeypatch.setattr(chat, "snapshot_from_session", lambda _session: None)
+    with Session() as session:
+        empty_ctx = chat.copilot_context(session, None)  # type: ignore[arg-type]
+    assert empty_ctx.has_data is False
+    assert empty_ctx.run_id is None
+    assert empty_ctx.rule_count == 33
+    assert empty_ctx.legal_doc_count >= 3
+
+    d1, d2, d3 = date(2022, 9, 7), date(2022, 9, 8), date(2022, 9, 9)
+    clock = ClockSnapshot(
+        run_id="run-123",
+        offset_days=10,
+        last_day=d2,
+        replay_days=(d1, d2, d3),
+    )
+    monkeypatch.setattr(chat, "snapshot_from_session", lambda _session: clock)
+    with Session() as session:
+        ctx = chat.copilot_context(session, None)  # type: ignore[arg-type]
+    assert ctx.has_data is True
+    assert ctx.run_id == "run-123"
+    assert (ctx.file_start, ctx.file_end) == ("2022-09-07", "2022-09-08")
+    assert (ctx.business_start, ctx.business_end) == ("2022-09-17", "2022-09-18")

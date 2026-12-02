@@ -157,13 +157,25 @@ function Network() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-lg font-semibold">Rửa tiền</h1>
         {net.data && (
           <span className="text-sm tabular-nums text-muted-foreground">
             {n(net.data.alerts)} cảnh báo · {n(all.length)} nhóm
           </span>
         )}
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link
+              to="/copilot"
+              search={{
+                q: "Kiểm tra độ trôi mô hình (PSI > 0.2) và các cụm mạng lưới đang mở",
+              }}
+            >
+              Hỏi Trợ lý AML
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <div

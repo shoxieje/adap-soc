@@ -13,16 +13,21 @@ violating `S-13-llm-layer`.
 
 from __future__ import annotations
 
-from typing import Any, Final, Literal, Self
+from typing import Annotated, Any, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ekyc.contracts.chatbot import (
     TOOL_MODELS,
+    CalendarMode,
+    Category,
+    ExternalReference,
     RefusalData,
+    Role,
     RuleDetail,
     Status,
     ToolResponse,
+    UsdBasis,
 )
 
 AllowedCategory = Literal[
@@ -126,21 +131,154 @@ class OutputGuardrailOut(_Frozen):
     final_answer: str = Field(min_length=1)
 
 
+ColumnFormat = Literal[
+    "text", "int", "decimal", "pct", "usd", "score", "bool", "code", "date"
+]
+KpiFormat = Literal["text", "int", "decimal", "pct", "usd", "score"]
+KpiTone = Literal["neutral", "green", "amber", "red"]
+
+
 class ChatTableColumn(_Frozen):
     key: str
     label: str
+    format: ColumnFormat = "text"
     align: Literal["left", "right"] = "left"
 
 
-class ChatStructuredTable(_Frozen):
+class ChatKpiItem(_Frozen):
+    label: str
+    value: str | int | float
+    format: KpiFormat = "text"
+    delta_pct: float | None = None
+    note: str | None = None
+    tone: KpiTone = "neutral"
+
+
+class ChatKpiBlock(_Frozen):
+    kind: Literal["kpi"] = "kpi"
     title: str
+    items: list[ChatKpiItem]
+
+
+class ChatTableBlock(_Frozen):
+    kind: Literal["table"] = "table"
+    title: str
+    subtitle: str | None = None
     columns: list[ChatTableColumn]
     rows: list[dict[str, str | int | float | bool | None]]
 
 
+class ChatSeriesPoint(_Frozen):
+    label: str
+    value: float
+    group: str | None = None
+    delta_pct: float | None = None
+    flagged: bool = False
+
+
+class ChatSeriesBlock(_Frozen):
+    kind: Literal["series"] = "series"
+    title: str
+    metric_label: str
+    metric_format: KpiFormat = "int"
+    threshold: float | None = None
+    points: list[ChatSeriesPoint]
+
+
+class ChatKeyValue(_Frozen):
+    key: str
+    value: str
+
+
+class ChatRuleBlock(_Frozen):
+    kind: Literal["rule"] = "rule"
+    rule_id: str
+    name_vi: str
+    category: Category
+    role: Role
+    exact_logic: str
+    parameters: list[ChatKeyValue] = Field(default_factory=list)
+    reviewer_guidance: str
+    source_code_ref: str
+    references: list[ExternalReference] = Field(default_factory=list)
+    auto_locks_account: Literal[False] = False
+
+
+class ChatLegalEntry(_Frozen):
+    ref: str
+    doc_number: str
+    document_title: str | None = None
+    heading: str
+    effective_from: str
+    text: str
+    url: str | None = None
+    parts: list[str] = Field(default_factory=list)
+    matched_by: str | None = None
+
+
+class ChatLegalBlock(_Frozen):
+    kind: Literal["legal"] = "legal"
+    title: str
+    entries: list[ChatLegalEntry]
+
+
+class ChatLegalRefItem(_Frozen):
+    doc_number: str
+    title: str
+    article: str
+    effective_from: str
+    url: str | None = None
+    article_ref: str | None = None
+
+
+class ChatGlossaryBlock(_Frozen):
+    kind: Literal["glossary"] = "glossary"
+    term_id: str
+    term_vi: str
+    term_en: str
+    definition_vi: str
+    relevance_in_system: str
+    related_rule_ids: list[str] = Field(default_factory=list)
+    standard_reference: str
+    legal_refs: list[ChatLegalRefItem] = Field(default_factory=list)
+    external_refs: list[ExternalReference] = Field(default_factory=list)
+
+
+ChatBlock = Annotated[
+    ChatKpiBlock
+    | ChatTableBlock
+    | ChatSeriesBlock
+    | ChatRuleBlock
+    | ChatLegalBlock
+    | ChatGlossaryBlock,
+    Field(discriminator="kind"),
+]
+
+
+class ChatDataScope(_Frozen):
+    run_id: str | None = None
+    calendar_mode: CalendarMode | None = None
+    start_date: str | None = None
+    end_date: str | None = None
+    available_start_date: str | None = None
+    available_end_date: str | None = None
+    fx_version: str | None = None
+    usd_basis: UsdBasis | None = None
+    is_mock: bool = False
+
+
+class ChatFollowup(_Frozen):
+    label: str
+    query: str
+
+
 class ChatCitation(_Frozen):
     source_type: Literal[
-        "db_analytics", "aml_rule", "banking_glossary", "legal_document"
+        "db_analytics",
+        "aml_rule",
+        "banking_glossary",
+        "legal_document",
+        "external_reference",
     ]
     source_id: str
     label: str
@@ -151,6 +289,7 @@ class ChatToolCall(_Frozen):
     name: str
     status: Status
     latency_ms: int = Field(ge=0)
+    args_summary: str | None = None
 
 
 class ChatRequest(_Frozen):
@@ -162,10 +301,23 @@ class ChatResponse(_Frozen):
     message_id: str = Field(min_length=1)
     status: Literal["ok", "empty", "refused", "error"]
     answer_markdown: str = Field(min_length=1)
-    structured_table: ChatStructuredTable | None
+    blocks: list[ChatBlock] = Field(default_factory=list)
+    scope: ChatDataScope | None = None
+    followups: list[ChatFollowup] = Field(default_factory=list)
     citations: list[ChatCitation]
     tools_called: list[ChatToolCall]
     latency_ms: int = Field(ge=0)
+
+
+class CopilotContext(_Frozen):
+    has_data: bool
+    run_id: str | None = None
+    business_start: str | None = None
+    business_end: str | None = None
+    file_start: str | None = None
+    file_end: str | None = None
+    rule_count: int = Field(ge=0)
+    legal_doc_count: int = Field(ge=0)
 
 
 class ChatFeedbackRequest(_Frozen):

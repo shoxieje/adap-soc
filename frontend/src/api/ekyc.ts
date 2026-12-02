@@ -8,6 +8,7 @@ import type {
   ChatFeedbackResponse,
   ChatRequest,
   ChatResponse,
+  CopilotContext,
   PipelineStatus,
 } from "@/client"
 import { client } from "@/client/client.gen"
@@ -299,6 +300,10 @@ export const advanceReplayClock = async () =>
 
 /** Every AML rule code as the copilot explains it (the rules page a rule citation opens). */
 export const getAmlRules = () => get<AmlRules>("/api/v1/aml-rules")
+
+/** Loaded replay window and catalog counts for the reviewer copilot. */
+export const getCopilotContext = () =>
+  get<CopilotContext>("/api/v1/copilot/context")
 
 /** Send a question to the reviewer copilot (idempotent write via sendOnce, D-039). */
 export const sendChatMessage = (body: ChatRequest) =>

@@ -90,7 +90,7 @@ def test_a_wrong_id_digit_is_still_caught() -> None:
 def test_the_answer_with_the_model_off_passes() -> None:
     outputs = _outputs()
     lines = evidence_lines(outputs)
-    draft, _table, _citations = present(
+    draft, _blocks, _citations, _followups = present(
         lines,
         [ChatToolCall(name=TOOL, status="ok", latency_ms=1)],
         [outputs[0]["result"]["meta"]["source"]],

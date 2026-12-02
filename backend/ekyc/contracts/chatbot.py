@@ -558,6 +558,15 @@ class RuleDetailParams(_Model):
     rule_id: str = Field(min_length=1)
 
 
+ReferenceKind = Literal["law", "wikipedia", "standard"]
+
+
+class ExternalReference(_Model):
+    title: str
+    url: str
+    kind: ReferenceKind
+
+
 class RuleDetail(_Model):
     """The data of `get_aml_rule_detail`."""
 
@@ -569,6 +578,7 @@ class RuleDetail(_Model):
     parameters: dict[str, Any]
     source_code_ref: str
     reviewer_guidance: str
+    references: list[ExternalReference] = Field(default_factory=list)
     auto_locks_account: Literal[False] = Field(
         description="Luôn false: không luật nào tự khoá tài khoản (D-008)."
     )
@@ -596,7 +606,7 @@ class LegalRefOut(_Model):
 
 
 class GlossaryEntry(_Model):
-    """The data of `lookup_banking_term`: the contract's seven fields and `legal_refs`."""
+    """The data of `lookup_banking_term`: the contract's seven fields, `legal_refs`, and `external_refs`."""
 
     term_id: str
     term_vi: str
@@ -606,6 +616,7 @@ class GlossaryEntry(_Model):
     related_rule_ids: list[str]
     standard_reference: str
     legal_refs: list[LegalRefOut]
+    external_refs: list[ExternalReference] = Field(default_factory=list)
 
 
 # ---- 2C: the legal texts ---------------------------------------------------------------

@@ -325,7 +325,7 @@ def evaluate_chat_target(
             and (case.answer_contains is None or case.answer_contains in answer)
             and (
                 status == "ok"
-                or not (raw_resp.get("citations") or raw_resp.get("structured_table"))
+                or not (raw_resp.get("citations") or raw_resp.get("blocks"))
             )
         )
 

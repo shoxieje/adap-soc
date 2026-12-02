@@ -87,6 +87,7 @@ _TOOL_FIELDS = {
         parameters.supported_currencies_count parameters.payment_formats.[] parameters.group
         parameters.features.[].feature parameters.features.[].label
         parameters.features.[].description parameters.features.[].unit
+        references.[].title references.[].url references.[].kind
         source_code_ref reviewer_guidance auto_locks_account
     """,
     "lookup_banking_term": """
@@ -94,6 +95,7 @@ _TOOL_FIELDS = {
         standard_reference legal_refs.[].doc_number legal_refs.[].title legal_refs.[].article
         legal_refs.[].issued legal_refs.[].effective_from legal_refs.[].url
         legal_refs.[].status_note legal_refs.[].article_ref
+        external_refs.[].title external_refs.[].url external_refs.[].kind
     """,
     "get_legal_article": """
         ref doc_id doc_number document_title article clause point heading text url

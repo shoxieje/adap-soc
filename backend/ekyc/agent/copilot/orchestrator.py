@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from ekyc.agent.copilot.evidence import collect_facts
+from ekyc.agent.copilot.evidence import collect_facts, contains_pii
 from ekyc.agent.copilot.guardrails import (
     OutputIssue,
     evidence_lines,
@@ -33,6 +33,8 @@ from ekyc.agent.copilot.router import (
 from ekyc.agent.llm import LLMClient, LLMUnavailable
 from ekyc.contracts.chatbot import TOOL_MODELS, CalendarMode, ToolResponse
 from ekyc.contracts.chatbot_api import (
+    ChatDataScope,
+    ChatFollowup,
     ChatRequest,
     ChatResponse,
     ChatToolCall,
@@ -77,6 +79,104 @@ def _dispatch(call: ToolCall, tools: ToolRegistry) -> ToolResponse:
                 "meta": {"source": "copilot", "latency_ms": 0},
             }
         )
+
+
+def _args_summary(
+    call: ToolCall, result: ToolResponse, catalog: RoutingCatalog
+) -> str | None:
+    """Summarize closed/validated tool arguments without echoing free-text reviewer input."""
+    args = call.arguments
+    parts: list[str] = []
+    start = args.get("start_date")
+    end = args.get("end_date")
+    if isinstance(start, str) and isinstance(end, str):
+        cal = args.get("calendar_mode")
+        window = start if start == end else f"{start}..{end}"
+        parts.append(f"{window} ({cal})" if isinstance(cal, str) else window)
+    for key in (
+        "group_by",
+        "breakdown_by",
+        "review_status",
+        "payment_format",
+        "currency",
+        "category",
+    ):
+        val = args.get(key)
+        if isinstance(val, str) and val and val != "all" and not contains_pii(val):
+            parts.append(f"{key}={val}")
+    if isinstance(args.get("top_k"), int):
+        parts.append(f"top={args['top_k']}")
+    rule_id = args.get("rule_id")
+    if isinstance(rule_id, str):
+        parts.append(
+            f"rule={rule_id}" if rule_id in catalog.rule_ids else "rule=unknown"
+        )
+    ref = args.get("ref")
+    if isinstance(ref, str) and LEGAL_REF.fullmatch(ref):
+        parts.append(f"ref={ref}")
+    if call.name == "lookup_banking_term":
+        if result.status == "ok" and isinstance(result.data.get("term_id"), str):
+            parts.append(f"term={result.data['term_id']}")
+        elif isinstance(args.get("term"), str):
+            term = args["term"]
+            if term in catalog.glossary_aliases and not contains_pii(term):
+                parts.append(f"term={term}")
+    if call.name == "search_legal_articles":
+        doc_id = args.get("doc_id")
+        valid_docs = {d.doc_id for d in catalog.legal_documents}
+        if isinstance(doc_id, str) and doc_id in valid_docs:
+            parts.append(f"doc={doc_id}")
+    return " · ".join(parts) if parts else None
+
+
+def _build_scope(
+    results: list[tuple[ToolCall, ToolResponse]],
+) -> ChatDataScope | None:
+    if not results:
+        return None
+    run_id: str | None = None
+    calendar_mode: CalendarMode | None = None
+    start_date: str | None = None
+    end_date: str | None = None
+    avail_start: str | None = None
+    avail_end: str | None = None
+    fx_version: str | None = None
+    usd_basis = None
+    is_mock = False
+
+    for call, res in results:
+        meta = res.meta
+        if meta.source.startswith("mock:"):
+            is_mock = True
+        if run_id is None and meta.run_id:
+            run_id = meta.run_id
+        if calendar_mode is None and meta.calendar_mode:
+            calendar_mode = meta.calendar_mode
+        if avail_start is None and meta.available_date_range:
+            avail_start = meta.available_date_range.start_date.isoformat()
+            avail_end = meta.available_date_range.end_date.isoformat()
+        if fx_version is None and meta.fx_version:
+            fx_version = meta.fx_version
+        if usd_basis is None and meta.usd_basis:
+            usd_basis = meta.usd_basis
+        if start_date is None and isinstance(call.arguments.get("start_date"), str):
+            start_date = call.arguments["start_date"]
+        if end_date is None and isinstance(call.arguments.get("end_date"), str):
+            end_date = call.arguments["end_date"]
+
+    if not any((run_id, calendar_mode, start_date, avail_start, fx_version, is_mock)):
+        return None
+    return ChatDataScope(
+        run_id=run_id,
+        calendar_mode=calendar_mode,
+        start_date=start_date,
+        end_date=end_date,
+        available_start_date=avail_start,
+        available_end_date=avail_end,
+        fx_version=fx_version,
+        usd_basis=usd_basis,
+        is_mock=is_mock,
+    )
 
 
 def _spike_date(result: ToolResponse, arguments: dict[str, Any]) -> str | None:
@@ -155,7 +255,9 @@ def converse(
                     if invalid_date
                     else "Khoảng ngày vượt quá dữ liệu replay hiện có."
                 ),
-                structured_table=None,
+                blocks=[],
+                scope=None,
+                followups=[],
                 citations=[],
                 tools_called=[],
                 latency_ms=int((perf_counter() - started) * 1000),
@@ -170,7 +272,9 @@ def converse(
                 message_id=message_id,
                 status="ok",
                 answer_markdown=_GREETING_ANSWER,
-                structured_table=None,
+                blocks=[],
+                scope=None,
+                followups=[],
                 citations=[],
                 tools_called=[],
                 latency_ms=int((perf_counter() - started) * 1000),
@@ -190,6 +294,7 @@ def converse(
         legal_call=legal_call,
     )
     outputs: list[dict[str, object]] = []
+    executed: list[tuple[ToolCall, ToolResponse]] = []
     sources: list[str] = []
     calls: list[ChatToolCall] = []
     active_rule = previous.rule_id
@@ -198,13 +303,17 @@ def converse(
     while plan.calls and len(calls) < _MAX_CALLS:
         call = select_tool(llm, guard["category"], plan.calls, catalog)
         result = _dispatch(call, tools)
+        executed.append((call, result))
         outputs.append(
             {"tool_name": call.name, "result": result.model_dump(mode="json")}
         )
         sources.append(result.meta.source)
         calls.append(
             ChatToolCall(
-                name=call.name, status=result.status, latency_ms=result.meta.latency_ms
+                name=call.name,
+                status=result.status,
+                latency_ms=result.meta.latency_ms,
+                args_summary=_args_summary(call, result, catalog),
             )
         )
         if call.name == "lookup_banking_term" and result.status == "not_found":
@@ -274,7 +383,7 @@ def converse(
                 active_rule = code
 
     lines = evidence_lines(outputs)
-    draft, table, citations = present(
+    draft, blocks, citations, followups = present(
         lines,
         calls,
         sources,
@@ -310,7 +419,11 @@ def converse(
     ):
         status = "error"
     if not checked["passed"]:
-        table, citations = None, []
+        blocks, citations, followups = [], [], []
+        if status == "empty" and legal_suggestion:
+            followups = [
+                ChatFollowup(label=f"Tra {legal_suggestion}", query=legal_suggestion)
+            ]
 
     if checked["passed"]:
         if any(
@@ -332,7 +445,9 @@ def converse(
                 if status == "empty" and legal_suggestion
                 else checked["final_answer"]
             ),
-            structured_table=table,
+            blocks=blocks,
+            scope=_build_scope(executed),
+            followups=followups,
             citations=citations,
             tools_called=calls,
             latency_ms=int((perf_counter() - started) * 1000),
