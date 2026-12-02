@@ -16,79 +16,36 @@ from typing import Protocol
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import to_json
 
+from ekyc.agent.guardrails.wording import (
+    ACTION_WORDS,
+    BANNED,
+    CAUSAL_WORDS,
+    CURRENCY_NAMES,
+    SUSPICION_WORDS,
+    VERDICT_WORDS,
+    has_banned_word,
+)
+from ekyc.agent.guardrails.wording import fold as _fold
 from ekyc.agent.llm import LLMClient, LLMInvalidOutput, LLMUnavailable
 
 PROMPT_ID = "investigator_system/v1"
 
-# A score is not a finding: no verdict, and no cause (SHAP says how the model scored, not why)
-VERDICT_WORDS = (
-    "rửa tiền",
-    "phạm tội",
-    "tội phạm",
-    "gian lận",
-    "lừa đảo",
-    "đáng ngờ",
-    "bất hợp pháp",
-    "money laundering",
-    "laundering",
-    "fraud",
-    "criminal",
-    "guilty",
-)
-CAUSAL_WORDS = (
-    "gây ra",
-    "dẫn đến",
-    "khiến",
-    "vì vậy",
-    "do đó",
-    "bởi vì",
-    "nguyên nhân",
-)
-# The note says what the model scored, never what to do (S-8): no action, no advice
-ACTION_WORDS = (
-    "khóa",
-    "khoá",
-    "phong tỏa",
-    "phong toả",
-    "đóng băng",
-    "chặn",
-    "đề xuất",
-    "đề nghị",
-    "kiến nghị",
-    "khuyến nghị",
-    "phê duyệt",
-    "từ chối",
-    "nên",
-    "lock",
-    "freeze",
-    "block",
-    "suspend",
-    "approve",
-    "reject",
-    "recommend",
-    "should",
-)
-SUSPICION_WORDS = ("nghi ngờ", "đáng nghi", "khả nghi", "suspicious")
-BANNED = VERDICT_WORDS + CAUSAL_WORDS + ACTION_WORDS + SUSPICION_WORDS
+# Re-exported for callers/tests reading the investigator's banned lists.
+__all__ = [
+    "ACTION_WORDS",
+    "BANNED",
+    "CAUSAL_WORDS",
+    "CURRENCY_NAMES",
+    "PROMPT_ID",
+    "SUSPICION_WORDS",
+    "VERDICT_WORDS",
+    "Call",
+    "Wording",
+    "numbers_come_from_tools",
+    "problem",
+    "reword",
+]
 
-# The currencies as the IBM AML data spells them (data/manifests/fx-v1.json), not ISO codes
-CURRENCY_NAMES = (
-    "Australian Dollar",
-    "Bitcoin",
-    "Brazil Real",
-    "Canadian Dollar",
-    "Euro",
-    "Mexican Peso",
-    "Ruble",
-    "Rupee",
-    "Saudi Riyal",
-    "Shekel",
-    "Swiss Franc",
-    "UK Pound",
-    "US Dollar",
-    "Yen",
-    "Yuan",
-)
 # A number keeps its sign, its thousands marks and its percent sign: "-53.00", "1,234.5", "5%"
 _NUMBER = re.compile(r"(?:(?<![\w.,])[-+\u2212])?\d+(?:[.,]\d+)*%?")
 _CURRENCY = re.compile(
@@ -115,11 +72,6 @@ class Wording(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
 
 
-def _fold(text: str) -> str:
-    """Lower case in one Unicode form, so "khóa" typed with a combining accent is still "khóa"."""
-    return unicodedata.normalize("NFC", text).casefold()
-
-
 def numbers_come_from_tools(text: str, calls: Sequence[Call]) -> bool:
     """Whether every number in `text` appears in the results of `calls` (S-3), spelled the same."""
     seen = {n for call in calls for n in _NUMBER.findall(to_json(call.result).decode())}
@@ -143,7 +95,7 @@ def problem(candidate: str, template: str, calls: Sequence[Call]) -> str:
         return "currency"  # an amount moved to another currency
     if set(_ACCOUNT.findall(candidate)) != set(_ACCOUNT.findall(template)):
         return "account"
-    if any(re.search(rf"(?<!\w){re.escape(word)}(?!\w)", low) for word in BANNED):
+    if has_banned_word(candidate):
         return "banned_word"
     if Counter(_NEGATION.findall(low)) != Counter(_NEGATION.findall(base)):
         return "negation"  # one added, or one dropped: "không có dữ liệu" must stay so

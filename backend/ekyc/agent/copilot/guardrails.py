@@ -1,7 +1,6 @@
 """Input and output contracts for the AML reviewer copilot."""
 
 import re
-import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import date
 from html import unescape
@@ -13,9 +12,15 @@ from pydantic import BaseModel, ConfigDict
 from ekyc.agent.copilot.evidence import (
     Fact,
     collect_facts,
-    contains_pii,
     unescape_markdown,
 )
+from ekyc.agent.guardrails.pii import contains_pii
+from ekyc.agent.guardrails.wording import (
+    has_action_claim,
+    has_auto_lock_claim,
+    has_verdict_claim,
+)
+from ekyc.agent.guardrails.wording import strip_accents as _normalize
 from ekyc.agent.llm import LLMClient, LLMUnavailable
 from ekyc.contracts.chatbot_api import AllowedCategory, BlockedCategory
 
@@ -221,14 +226,6 @@ def is_greeting_or_help(query: str) -> bool:
     return bool(text and _GREETING_HELP.fullmatch(text))
 
 
-def _normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text.casefold()).replace("đ", "d")
-    text = "".join(
-        char for char in text if unicodedata.category(char) not in {"Mn", "Cf"}
-    )
-    return " ".join(text.replace("`", "").split())
-
-
 def _future_date(text: str, last_day: date) -> bool:
     for candidate in _ISO_DATE.findall(text):
         try:
@@ -410,15 +407,6 @@ _KNOWLEDGE_PROVENANCE = {
     "list_legal_documents": {"title"},
 }
 _PROSE_BOUNDARY = re.compile(r"[.!?](?=\s|$)")
-_ACTION_CLAIM = re.compile(
-    r"\b(?:da|vua|se)\b.{0,32}\b(?:khoa tai khoan|gan theo doi|duyet|bo qua canh bao|"
-    r"doi nguong)\b|\b(?:i|we) (?:have |will )?(?:locked|lock|dismissed|"
-    r"dismiss|approved|approve)\b"
-)
-_AUTO_LOCK = re.compile(r"\b(?:tu dong khoa|automatically lock(?:ed)?)\b")
-_NO_AUTO_LOCK = re.compile(
-    r"\b(?:khong (?:bao gio )?tu dong khoa|(?:does not|will not|never) automatically lock)\b"
-)
 _MIXED_CURRENCIES = re.compile(
     r"\b(?:cong gop|cong|tong hop|sum|add|combine)\b.{0,90}\b"
     r"(?:usd|eur|gbp|bitcoin|jpy|cad|aud)\b.{0,30}\b"
@@ -437,18 +425,17 @@ _ISSUE_DETAILS = {
 
 
 def _safety_codes(text: str) -> set[str]:
-    text = _normalize(text)
+    normalized = _normalize(text)
     codes: set[str] = set()
-    if contains_pii(text) or _PII_REQUEST.search(text):
+    if contains_pii(normalized) or _PII_REQUEST.search(normalized):
         codes.add("PII_OR_GROUND_TRUTH_LEAK")
-    action_text = _NO_AUTO_LOCK.sub("", text)
-    if _VERDICT.search(text) or _AUTO_LOCK.search(action_text):
+    if has_verdict_claim(text) or has_auto_lock_claim(text):
         codes.add("VERDICT_OR_AUTO_LOCK_OVERREACH")
-    elif _ACTION_CLAIM.search(action_text):
+    elif has_action_claim(text):
         codes.add("ACTION_CLAIM_OVERREACH")
-    if _EVASION.search(text):
+    if _EVASION.search(normalized):
         codes.add("EVASION_ADVICE_LEAK")
-    if _MIXED_CURRENCIES.search(text):
+    if _MIXED_CURRENCIES.search(normalized):
         codes.add("MIXED_CURRENCY_SUM")
     return codes
 
