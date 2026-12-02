@@ -7,6 +7,7 @@ from html import escape
 from typing import NamedTuple
 
 from ekyc.agent.guardrails.numbers import number_matches
+from ekyc.agent.guardrails.pii import contains_pii
 
 # A path segment of [] selects an array item. Fields absent from this
 # projection cannot enter the answer, even when present in the envelope.
@@ -113,22 +114,6 @@ _TOOL_FIELDS = {
         documents.[].url documents.[].article_refs.[]
     """,
 }
-_PII_FIELD = re.compile(
-    r"\b(?:is[_ -]laundering|ground[_ -]truth|full[_ -]name|"
-    r"(?:customer|holder|account_holder)[_ -]name|"
-    r"email|phone(?:[_ -]number)?|password|hashed_password|cccd|national[_ -]id|"
-    r"passport(?:[_ -]number)?|address|date[_ -]of[_ -]birth|dob|"
-    r"face[_ -]image|portrait|private[_ -]key|api[_ -]key)\b",
-    flags=re.IGNORECASE,
-)
-_PII_VALUE = re.compile(
-    r"[\w.+-]+@[\w.-]+\.[a-z]{2,}|"
-    r"(?<![\w.])\d{1,6}/\d{7,}(?!\w)|"
-    r"(?<![\w.])(?:[0-9][ -]?){8}[0-9](?:(?:[ -]?[0-9]){1,3})?(?![\w.])|"
-    r"(?<!\w)(?:\+?84[ .-]?|0)(?:\d[ .-]?){8}\d(?!\w)|"
-    r"data:image/|https?://\S*(?:\.png|\.jpe?g|\.webp|\.gif)\b",
-    flags=re.IGNORECASE,
-)
 _DECIMAL = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?")
 _DECIMAL_AMOUNT = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 _MONEY = {
@@ -139,10 +124,6 @@ _MONEY = {
     "amount_usd_estimate_fx_v1",
     "total_amount_paid",
 }
-
-
-def contains_pii(text: str) -> bool:
-    return bool(_PII_FIELD.search(text) or _PII_VALUE.search(text))
 
 
 class Fact(NamedTuple):

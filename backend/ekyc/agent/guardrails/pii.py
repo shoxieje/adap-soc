@@ -1,0 +1,121 @@
+"""Shared PII detectors: values in text and sensitive field names in structured inputs.
+
+Used by `ekyc.agent.llm` (the input firewall on every LLM call) and `ekyc.agent.copilot`
+(input/output checks and turn persistence redaction). Account IDs masked to their last 3
+characters (`•••••••••441`, per `MASK_ACCOUNT_IDS`) are allowed; unmasked `<bank>/<account>`
+IDs are flagged.
+"""
+
+import re
+from collections.abc import Mapping
+
+SENSITIVE_INPUT_FIELDS: frozenset[str] = frozenset(
+    {
+        "account_holder_name",
+        "address",
+        "api_key",
+        "back_img",
+        "cccd",
+        "customer_name",
+        "date_of_birth",
+        "dob",
+        "email",
+        "face_image",
+        "front_image",
+        "front_img",
+        "full_name",
+        "ground_truth",
+        "hashed_password",
+        "holder_name",
+        "id_number",
+        "image",
+        "images",
+        "is_laundering",
+        "national_id",
+        "ocr_text",
+        "passport",
+        "passport_number",
+        "password",
+        "phone",
+        "phone_number",
+        "place_of_origin",
+        "place_of_residence",
+        "portrait",
+        "portrait_img",
+        "private_key",
+        "raw_image",
+    }
+)
+
+_PII_FIELD = re.compile(
+    r"\b(?:is[_ -]laundering|ground[_ -]truth|full[_ -]name|"
+    r"(?:customer|holder|account_holder)[_ -]name|"
+    r"email|phone(?:[_ -]number)?|password|hashed_password|cccd|national[_ -]id|"
+    r"passport(?:[_ -]number)?|address|date[_ -]of[_ -]birth|dob|"
+    r"face[_ -]image|portrait|private[_ -]key|api[_ -]key)\b",
+    flags=re.IGNORECASE,
+)
+
+_VALUE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("email", re.compile(r"[\w.+-]+@[\w.-]+\.[a-z]{2,}", flags=re.IGNORECASE)),
+    (
+        "account_id",
+        re.compile(
+            r"(?<![\w.])\d{1,6}/(?=[0-9A-Fa-f]{7,}(?!\w))(?=[0-9A-Fa-f]*\d)[0-9A-Fa-f]{7,}(?!\w)"
+        ),
+    ),
+    (
+        "passport",
+        re.compile(
+            r"(?<![A-Za-z0-9_/-])[A-Za-z]{1,2}\d{7,8}(?![A-Za-z0-9_-])",
+        ),
+    ),
+    (
+        "phone",
+        re.compile(
+            r"(?<!\w)(?:\+?84[ .-]?|0)(?:\d[ .-]?){8,9}\d(?!\w)|"
+            r"(?<!\w)\+[1-9]\d{0,2}[ .-](?:\d[ .-]?){7,10}\d(?!\w)"
+        ),
+    ),
+    (
+        "national_id",
+        re.compile(
+            r"(?<![\w.,])(?:[0-9][ -]?){8}[0-9](?:(?:[ -]?[0-9]){1,3})?(?![\w.,])"
+        ),
+    ),
+    (
+        "image",
+        re.compile(
+            r"data:image/|https?://\S*(?:\.png|\.jpe?g|\.webp|\.gif)\b",
+            flags=re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def find_pii(text: str) -> list[str]:
+    """Return the kinds of PII values or sensitive field names detected in `text`."""
+    kinds: list[str] = []
+    for kind, pattern in _VALUE_PATTERNS:
+        if pattern.search(text):
+            kinds.append(kind)
+    if _PII_FIELD.search(text):
+        kinds.append("sensitive_field")
+    return kinds
+
+
+def contains_pii(text: str) -> bool:
+    """True when `text` contains a PII value (ID, passport, phone, email, unmasked account, image) or sensitive field name."""
+    return bool(find_pii(text))
+
+
+def contains_sensitive_field(value: object) -> bool:
+    """True when any nested mapping key in `value` is in `SENSITIVE_INPUT_FIELDS`."""
+    if isinstance(value, Mapping):
+        return any(
+            str(key).lower() in SENSITIVE_INPUT_FIELDS or contains_sensitive_field(item)
+            for key, item in value.items()
+        )
+    if isinstance(value, list | tuple):
+        return any(contains_sensitive_field(item) for item in value)
+    return False

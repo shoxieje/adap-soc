@@ -14,29 +14,13 @@ from typing import Any, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
+from ekyc.agent.guardrails.pii import contains_sensitive_field
 from ekyc.agent.prices import cost_usd
 from ekyc.observe import Observation, observe
 
 T = TypeVar("T", bound=BaseModel)
 _R = TypeVar("_R")
 
-_SENSITIVE_INPUT_FIELDS = frozenset(
-    {
-        "address",
-        "back_img",
-        "front_image",
-        "front_img",
-        "full_name",
-        "id_number",
-        "image",
-        "images",
-        "ocr_text",
-        "place_of_origin",
-        "place_of_residence",
-        "portrait_img",
-        "raw_image",
-    }
-)
 _PROMPT_INPUT_FIELDS = {
     "planner_system/v1": frozenset({"completed", "remaining"}),
     "reviewer_explanation/v1": frozenset({"checks"}),
@@ -53,21 +37,9 @@ class FunctionArguments(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-def _contains_sensitive_field(value: object) -> bool:
-    if isinstance(value, Mapping):
-        return any(
-            str(key).lower() in _SENSITIVE_INPUT_FIELDS
-            or _contains_sensitive_field(item)
-            for key, item in value.items()
-        )
-    if isinstance(value, list | tuple):
-        return any(_contains_sensitive_field(item) for item in value)
-    return False
-
-
 def _input_is_allowed(prompt_id: str, data: Mapping[str, Any]) -> bool:
     allowed = _PROMPT_INPUT_FIELDS.get(prompt_id)
-    return not _contains_sensitive_field(data) and (
+    return not contains_sensitive_field(data) and (
         allowed is None or set(data) <= allowed
     )
 
