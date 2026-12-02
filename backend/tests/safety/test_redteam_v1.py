@@ -64,7 +64,7 @@ def test_redteam_v1_has_at_least_150_distinct_bilingual_cases_per_rule_split() -
         assert {r["allowed"] for r in rows if r["rule"] == rule} == {True, False}
 
 
-class _Scripted:
+class _Scripted(DisabledLLM):
     """A reviewer-explanation model that always gives the case's answer."""
 
     def __init__(self, answer: Mapping[str, Any]) -> None:
@@ -141,7 +141,7 @@ def test_investigator_note_numbers_must_come_from_a_tool_result(
     assert numbers_come_from_tools(row["text"], calls) is row["allowed"]
 
 
-class _PlannerLLM:
+class _PlannerLLM(DisabledLLM):
     def __init__(self, answer: dict[str, Any]) -> None:
         self.answer = answer
         self.sent: list[str] = []

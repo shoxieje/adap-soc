@@ -5,6 +5,7 @@ from typing import Any, TypeVar
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
+from ekyc.agent.llm import DisabledLLM
 from ekyc.agent.onboarding.checkpoint import onboarding_checkpoint_serializer
 from ekyc.agent.onboarding.planner import fallback_plan, plan
 from ekyc.contracts.check import CheckResult
@@ -18,7 +19,7 @@ ORDER = ["quality_gate", "ocr", "face_match"]
 AS_OF = date(2026, 11, 18)
 
 
-class ScriptedLLM:
+class ScriptedLLM(DisabledLLM):
     def __init__(self, actions: list[dict[str, str]]) -> None:
         self.answer = {"actions": actions}
 
@@ -84,7 +85,7 @@ def test_walking_skeleton_stub_applicant_goes_to_review() -> None:
 def test_llm_on_and_off_give_the_same_outcome() -> None:
     """S-6 / ablation "LLM off": the policy outcome does not depend on the LLM."""
 
-    class ReversedLLM:
+    class ReversedLLM(DisabledLLM):
         def structured(
             self, *, prompt_id: str, data: Mapping[str, Any], schema: type[T]
         ) -> T:

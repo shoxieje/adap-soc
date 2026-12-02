@@ -409,9 +409,11 @@ def test_semantic_classifier_masks_unknown_text_and_preserves_hard_vetoes() -> N
 
     from pydantic import BaseModel
 
+    from ekyc.agent.llm import DisabledLLM
+
     Model = TypeVar("Model", bound=BaseModel)
 
-    class Classifier:
+    class Classifier(DisabledLLM):
         calls = 0
 
         def structured(

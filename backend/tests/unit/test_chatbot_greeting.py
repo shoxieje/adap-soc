@@ -51,7 +51,7 @@ def test_greeting_and_help_pass_guardrail_and_return_ok(query: str) -> None:
     assert "Trợ lý AML" in reply.answer_markdown
 
 
-class SpyLLM:
+class SpyLLM(DisabledLLM):
     """Records what each call would send, then falls back like a model that is off."""
 
     def __init__(self) -> None:

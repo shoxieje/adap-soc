@@ -27,7 +27,7 @@ def _face_result() -> CheckResult:
     )
 
 
-class ScriptedLLM:
+class ScriptedLLM(DisabledLLM):
     def __init__(self, *answers: dict[str, Any]) -> None:
         self.answers = iter(answers)
         self.calls = 0
@@ -99,7 +99,7 @@ def test_a_corrected_second_attempt_is_allowed() -> None:
 
 
 def test_invalid_output_retries_once_and_uses_valid_second_answer() -> None:
-    class RetryingLLM:
+    class RetryingLLM(DisabledLLM):
         def __init__(self) -> None:
             self.calls = 0
 

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from ekyc.agent.llm import LLMUnavailable, T
+from ekyc.agent.llm import DisabledLLM, LLMUnavailable, T
 from ekyc.agent.onboarding.explainer import explain_review
 from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.decision import Decision
@@ -38,7 +38,7 @@ def test_ocr_injection_is_not_sent_to_ai_and_does_not_change_policy(
     }
     seen_prompts: set[str] = set()
 
-    class InspectLLM:
+    class InspectLLM(DisabledLLM):
         def structured(
             self, *, prompt_id: str, data: Mapping[str, Any], schema: type[T]
         ) -> T:
