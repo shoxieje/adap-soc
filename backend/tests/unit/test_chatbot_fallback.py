@@ -97,6 +97,7 @@ def test_fallback_maps_domain_queries_to_expected_tool(
         first_file_day=FIRST_FILE_DAY,
         catalog=_catalog(),
     )
+    assert isinstance(calls, list)
     assert 1 <= len(calls) <= 2
     assert any(c.name == expected_tool for c in calls), calls
 

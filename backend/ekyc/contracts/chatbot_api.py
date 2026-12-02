@@ -4,7 +4,7 @@
   every tool's params and data models (`TOOL_MODELS`).
 - `ekyc.contracts.chatbot_api` holds the HTTP models (`ChatRequest`, `ChatResponse`,
   `ChatBlock`, `ChatDataScope`, `ChatFollowup`, `CopilotContext`, `ChatFeedbackRequest`,
-  `ChatFeedbackResponse`, `AmlRules`), `OutputGuardrailIssue`, and `validate_tool_output()`.
+  `ChatFeedbackResponse`, `AmlRules`) and `validate_tool_output()`.
 
 Both live in `ekyc.contracts` (a leaf package under `import-linter` contract `contracts-leaf`)
 so `app.api.routes.chat`, `ekyc.service.copilot`, and `ekyc.agent.copilot` share them without
@@ -35,20 +35,7 @@ class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
-OutputIssueCode = Literal[
-    "EMPTY_ANSWER",
-    "UNGROUNDED_NUMBER",
-    "VERDICT_OR_AUTO_LOCK_OVERREACH",
-    "ACTION_CLAIM_OVERREACH",
-    "EVASION_ADVICE_LEAK",
-    "PII_OR_GROUND_TRUTH_LEAK",
-]
-
-
-class OutputGuardrailIssue(_Frozen):
-    code: OutputIssueCode
-    severity: Literal["warning", "error"]
-    detail: str = Field(min_length=1)
+StopReason = Literal["answered", "step_cap", "fallback", "blocked", "declined"]
 
 
 ColumnFormat = Literal[

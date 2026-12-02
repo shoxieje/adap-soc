@@ -6,8 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
-from ekyc.agent.copilot.catalog import CopilotCatalog
-from ekyc.agent.copilot.fallback import LEGAL_REF
+from ekyc.agent.copilot.catalog import LEGAL_REF, CopilotCatalog
 from ekyc.agent.guardrails.pii import contains_pii
 from ekyc.contracts.chatbot import (
     CalendarMode,

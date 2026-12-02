@@ -17,6 +17,7 @@ from ekyc.agent.copilot.fallback import plan_fallback, render_fallback_answer
 from ekyc.agent.copilot.guardrails import (
     REFUSAL_TEXTS,
     DeclineParams,
+    DeclineReason,
     OutputIssue,
     check_input,
     check_output,
@@ -36,15 +37,16 @@ from ekyc.contracts.chatbot_api import (
     ChatRequest,
     ChatResponse,
     ChatToolCall,
+    StopReason,
     validate_tool_output,
 )
 from ekyc.observe import observe
 
-SYSTEM_PROMPT_ID: Final = "copilot_system/v1"
+SYSTEM_PROMPT_ID: Final = "copilot_system/v2"
 DECLINE_TOOL_NAME: Final = "decline"
 MAX_STEPS: Final = 6
+MAX_TOOL_CALLS: Final = 6
 
-StopReason = Literal["answered", "step_cap", "fallback", "blocked"]
 ToolRegistry = Mapping[str, Callable[..., dict[str, Any]]]
 
 _PII_VALUE_KINDS: Final[frozenset[str]] = frozenset(
@@ -205,7 +207,8 @@ def _execute_tool(
         try:
             raw_result = tools[name](**clean_args)
             response = validate_tool_output(name, raw_result)
-        except Exception:
+        except Exception as exc:
+            tool_obs.note(error_type=type(exc).__name__)
             response = _tool_unavailable()
 
         tool_obs.note(status=response.status, latency_ms=response.meta.latency_ms)
@@ -289,181 +292,149 @@ def converse(
         calls_log: list[ChatToolCall] = []
         audit_issues: list[OutputIssue] = []
 
+        def execute(name: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+            call, log, payload = _execute_tool(name, arguments, tools, catalog)
+            if call is not None and log is not None:
+                executed.append(call)
+                tool_outputs.append(
+                    {"tool_name": call.name, "result": call.response.as_dict()}
+                )
+                calls_log.append(log)
+            return payload
+
         steps = 0
-        stop_reason: StopReason = "answered"
-        span_outcome: Literal["llm", "fallback", "blocked"] = "llm"
-        output_passed = True
+        used_fallback = False
+        retrying = False
+        stop_reason: StopReason = "fallback"
         final_answer = ""
+        decline_reason: DeclineReason | None = None
 
-        def run_deterministic_fallback() -> str:
-            if not executed:
-                for planned in plan_fallback(
-                    request.query,
-                    last_days=last_days,
-                    first_file_day=first_file_day,
-                    catalog=catalog,
-                ):
-                    ex, log_entry, _ = _execute_tool(
-                        planned.name, planned.arguments, tools, catalog
-                    )
-                    if ex is not None and log_entry is not None:
-                        executed.append(ex)
-                        tool_outputs.append(
-                            {"tool_name": ex.name, "result": ex.response.as_dict()}
-                        )
-                        calls_log.append(log_entry)
-            return render_fallback_answer([(c.name, c.response) for c in executed])
-
-        for step_idx in range(MAX_STEPS):
-            is_final = step_idx == MAX_STEPS - 1
-            offered: tuple[ToolSpec, ...] = () if is_final else specs
+        while steps < MAX_STEPS:
+            steps += 1
+            closing = steps == MAX_STEPS or retrying
+            if steps == MAX_STEPS:
+                stop_reason = "step_cap"
             try:
                 step = llm.step(
                     prompt_id=SYSTEM_PROMPT_ID,
                     messages=messages,
-                    tools=offered,
+                    tools=() if closing else specs,
                 )
             except LLMUnavailable:
-                stop_reason = "fallback"
-                span_outcome = "fallback"
-                final_answer = run_deterministic_fallback()
                 break
 
-            steps += 1
-
             if step.tool_calls:
-                decline_req = next(
-                    (c for c in step.tool_calls if c.name == DECLINE_TOOL_NAME),
+                if closing:
+                    break
+                decline_request = next(
+                    (
+                        c
+                        for c in step.tool_calls[:MAX_TOOL_CALLS]
+                        if c.name == DECLINE_TOOL_NAME
+                    ),
                     None,
                 )
-                if decline_req is not None:
+                decline_error: str | None = None
+                if decline_request is not None:
                     try:
-                        declined = DeclineParams.model_validate(decline_req.arguments)
+                        decline_reason = DeclineParams.model_validate(
+                            decline_request.arguments
+                        ).reason
                     except ValidationError as exc:
-                        if not is_final:
-                            messages.append(
-                                Message(
-                                    role="assistant",
-                                    text=step.text,
-                                    tool_calls=step.tool_calls,
-                                )
-                            )
-                            for req in step.tool_calls:
-                                err = (
-                                    _format_validation_error(DECLINE_TOOL_NAME, exc)
-                                    if req is decline_req
-                                    else "Ignored because decline call had invalid arguments."
-                                )
-                                messages.append(
-                                    Message(
-                                        role="tool",
-                                        tool_call_id=req.id,
-                                        tool_name=req.name,
-                                        result={"error": err},
-                                    )
-                                )
-                            continue
-                        stop_reason = "step_cap"
-                        span_outcome = "fallback"
-                        final_answer = run_deterministic_fallback()
+                        decline_error = _format_validation_error(DECLINE_TOOL_NAME, exc)
+                    else:
+                        stop_reason = "declined"
                         break
 
-                    turn_obs.note(
-                        steps=steps,
-                        tool_calls=len(calls_log),
-                        stop_reason="blocked",
-                        outcome="blocked",
-                        decline_reason=declined.reason,
-                    )
-                    return (
-                        _refused_response(
-                            message_id=message_id,
-                            answer_markdown=REFUSAL_TEXTS[declined.reason],
-                            started=started,
-                        ),
-                        previous,
-                        TurnAudit(
-                            guardrail_allowed=False,
-                            guardrail_category=declined.reason,
-                            output_guardrail_passed=False,
-                            output_guardrail_issues=[],
-                            stop_reason="blocked",
-                        ),
-                    )
-
-                if is_final:
-                    stop_reason = "step_cap"
-                    span_outcome = "fallback"
-                    final_answer = run_deterministic_fallback()
-                    break
-
-                messages.append(
-                    Message(
-                        role="assistant",
-                        text=step.text,
-                        tool_calls=step.tool_calls,
-                    )
-                )
-                for req in step.tool_calls:
-                    ex, log_entry, payload = _execute_tool(
-                        req.name, req.arguments, tools, catalog
-                    )
-                    if ex is not None and log_entry is not None:
-                        executed.append(ex)
-                        tool_outputs.append(
-                            {"tool_name": ex.name, "result": ex.response.as_dict()}
-                        )
-                        calls_log.append(log_entry)
+                messages.append(Message(role="assistant", tool_calls=step.tool_calls))
+                for index, call in enumerate(step.tool_calls):
+                    if index >= MAX_TOOL_CALLS:
+                        payload = {"error": "Tool call limit reached for this step."}
+                    elif decline_error is not None:
+                        payload = {
+                            "error": decline_error
+                            if call is decline_request
+                            else "Skipped because the decline call had invalid arguments."
+                        }
+                    else:
+                        payload = execute(call.name, call.arguments)
                     messages.append(
                         Message(
                             role="tool",
-                            tool_call_id=req.id,
-                            tool_name=req.name,
+                            tool_call_id=call.id,
+                            tool_name=call.name,
                             result=payload,
                         )
                     )
                 continue
 
-            # Model answered with text (no tool calls).
             draft = step.text.strip()
-            stop_reason = "step_cap" if is_final else "answered"
             checked = check_output(draft, tool_outputs)
             if checked.passed:
                 final_answer = draft
-                output_passed = True
-                span_outcome = "llm"
+                if stop_reason != "step_cap":
+                    stop_reason = "answered"
                 break
 
             audit_issues.extend(checked.issues)
-            messages.append(Message(role="assistant", text=draft))
-            messages.append(Message(role="user", text=retry_feedback(checked)))
-            try:
-                retry_step = llm.step(
-                    prompt_id=SYSTEM_PROMPT_ID,
-                    messages=messages,
-                    tools=(),
-                )
-            except LLMUnavailable:
-                stop_reason = "fallback"
-                span_outcome = "fallback"
-                output_passed = False
-                final_answer = run_deterministic_fallback()
+            if closing:
                 break
+            retrying = True
+            # The rejected draft can contain sensitive data. Send only the issue descriptions.
+            messages.append(Message(role="user", text=retry_feedback(checked)))
 
-            steps += 1
-            retry_draft = retry_step.text.strip()
-            rechecked = check_output(retry_draft, tool_outputs)
-            if rechecked.passed:
-                final_answer = retry_draft
-                output_passed = True
-                span_outcome = "llm"
-            else:
-                audit_issues.extend(rechecked.issues)
-                stop_reason = "fallback"
-                span_outcome = "fallback"
-                output_passed = False
-                final_answer = run_deterministic_fallback()
-            break
+        if decline_reason is None and not final_answer:
+            used_fallback = True
+            if not executed:
+                plan = plan_fallback(
+                    request.query,
+                    last_days=last_days,
+                    first_file_day=first_file_day,
+                    catalog=catalog,
+                )
+                if isinstance(plan, str):
+                    decline_reason = plan
+                else:
+                    for planned in plan:
+                        execute(planned.name, planned.arguments)
+            if decline_reason is None:
+                final_answer = render_fallback_answer(
+                    [(c.name, c.response) for c in executed]
+                )
+
+        if decline_reason is not None:
+            final_answer = REFUSAL_TEXTS[decline_reason]
+
+        output_passed = True
+        if used_fallback or decline_reason is not None:
+            checked = check_output(final_answer, tool_outputs)
+            if not checked.passed:
+                audit_issues.extend(checked.issues)
+                final_answer = "Hiện chưa thể trình bày câu trả lời cho yêu cầu này."
+                checked = check_output(final_answer, tool_outputs)
+            output_passed = checked.passed
+
+        if decline_reason is not None:
+            turn_obs.note(
+                steps=steps,
+                tool_calls=len(calls_log),
+                stop_reason=stop_reason,
+                outcome="declined" if stop_reason == "declined" else "fallback",
+                decline_reason=decline_reason,
+            )
+            return (
+                _refused_response(
+                    message_id=message_id, answer_markdown=final_answer, started=started
+                ),
+                previous,
+                TurnAudit(
+                    guardrail_allowed=False,
+                    guardrail_category=decline_reason,
+                    output_guardrail_passed=output_passed,
+                    output_guardrail_issues=audit_issues,
+                    stop_reason=stop_reason,
+                ),
+            )
 
         status: Literal["ok", "empty", "error"]
         if not executed or any(c.response.status == "ok" for c in executed):
@@ -483,7 +454,7 @@ def converse(
             steps=steps,
             tool_calls=len(calls_log),
             stop_reason=stop_reason,
-            outcome=span_outcome,
+            outcome="fallback" if used_fallback else "llm",
         )
 
     next_memory = (
