@@ -1,16 +1,108 @@
-// Pure helpers for the reviewer copilot: recursive safe Markdown parsing, format-aware
-// cell formatting, tool/rule labels, scope summaries, and citation links. Kept apart from React for bun test.
+// Pure helpers for the reviewer copilot: safe Markdown parsing and URL validation,
+// format-aware cell formatting, context & suggestion builders, tool step formatting,
+// scope summaries, rule labels (shared with /rules), and citation formatting.
 
-import type { ChatDataScope } from "@/client"
+import type {
+  ChatCitation,
+  ChatDataScope,
+  ChatToolCall,
+  CopilotContext,
+} from "@/client"
+
+// ------------------------------------------------------------------ URL safety
+
+interface SafeHref {
+  href: string
+  external: boolean
+}
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
+interface OriginConstructor {
+  from: (value: string) => { isSameOrigin: (other: unknown) => boolean }
+}
+
+function isSameOriginUrl(url: URL, currentOrigin: string): boolean {
+  try {
+    const originApi = (globalThis as { Origin?: OriginConstructor }).Origin
+    if (originApi?.from) {
+      return originApi
+        .from(url.href)
+        .isSameOrigin(originApi.from(currentOrigin))
+    }
+    const base = new URL(currentOrigin)
+    return (
+      url.origin !== "null" &&
+      base.origin !== "null" &&
+      url.origin === base.origin
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Validate a link target for Markdown and tool references.
+ * Allows only `https:` external links and same-origin paths/anchors; rejects
+ * `javascript:`, `data:`, `http:` (cross-origin), protocol-relative `//`, and control chars.
+ */
+export function sanitizeMarkdownHref(
+  rawUrl: string | null | undefined,
+  currentOrigin?: string,
+): SafeHref | null {
+  if (!rawUrl) return null
+  const trimmed = rawUrl.trim()
+  if (!trimmed || hasControlChar(trimmed)) return null
+  if (trimmed.startsWith("//")) return null
+
+  if (trimmed.startsWith("#")) {
+    return trimmed.length > 1 ? { href: trimmed, external: false } : null
+  }
+  if (trimmed.startsWith("/")) {
+    return { href: trimmed, external: false }
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    return null
+  }
+
+  if (currentOrigin && isSameOriginUrl(parsed, currentOrigin)) {
+    return {
+      href: `${parsed.pathname}${parsed.search}${parsed.hash}` || "/",
+      external: false,
+    }
+  }
+
+  if (parsed.protocol === "https:" && parsed.hostname) {
+    return { href: parsed.href, external: true }
+  }
+
+  return null
+}
+
+// ------------------------------------------------------------------ safe Markdown
 
 export type InlineNode =
   | { kind: "text"; value: string }
   | { kind: "code"; value: string }
   | { kind: "bold"; children: InlineNode[] }
   | { kind: "italic"; children: InlineNode[] }
+  | { kind: "link"; href: string; external: boolean; children: InlineNode[] }
 
-/** Parse inline `code`, **bold**, and *italic* recursively without HTML injection. */
-export function parseInlineNodes(line: string): InlineNode[] {
+/** Parse inline `code`, `[label](url)`, `**bold**`, and `*italic*` without HTML injection. */
+export function parseInlineNodes(
+  line: string,
+  currentOrigin?: string,
+): InlineNode[] {
   const nodes: InlineNode[] = []
   let i = 0
   let plainStart = 0
@@ -33,13 +125,35 @@ export function parseInlineNodes(line: string): InlineNode[] {
       }
     }
 
+    if (line[i] === "[") {
+      const parsedLink = readMarkdownLink(line, i)
+      if (parsedLink) {
+        flushPlain(i)
+        const children = parseInlineNodes(parsedLink.label, currentOrigin)
+        const safe = sanitizeMarkdownHref(parsedLink.url, currentOrigin)
+        if (safe) {
+          nodes.push({
+            kind: "link",
+            href: safe.href,
+            external: safe.external,
+            children,
+          })
+        } else {
+          nodes.push(...children)
+        }
+        i = parsedLink.nextIndex
+        plainStart = i
+        continue
+      }
+    }
+
     if (line.startsWith("**", i)) {
       const close = findClosingMarker(line, "**", i + 2)
       if (close > i + 2) {
         flushPlain(i)
         nodes.push({
           kind: "bold",
-          children: parseInlineNodes(line.slice(i + 2, close)),
+          children: parseInlineNodes(line.slice(i + 2, close), currentOrigin),
         })
         i = close + 2
         plainStart = i
@@ -53,7 +167,7 @@ export function parseInlineNodes(line: string): InlineNode[] {
         flushPlain(i)
         nodes.push({
           kind: "italic",
-          children: parseInlineNodes(line.slice(i + 1, close)),
+          children: parseInlineNodes(line.slice(i + 1, close), currentOrigin),
         })
         i = close + 1
         plainStart = i
@@ -66,6 +180,42 @@ export function parseInlineNodes(line: string): InlineNode[] {
 
   flushPlain(line.length)
   return nodes.length > 0 ? nodes : [{ kind: "text", value: line }]
+}
+
+function readMarkdownLink(
+  line: string,
+  start: number,
+): { label: string; url: string; nextIndex: number } | null {
+  let i = start + 1
+  let bracketDepth = 1
+  while (i < line.length && bracketDepth > 0) {
+    if (line[i] === "`") {
+      const codeClose = line.indexOf("`", i + 1)
+      if (codeClose !== -1) {
+        i = codeClose + 1
+        continue
+      }
+    }
+    if (line[i] === "[") bracketDepth += 1
+    else if (line[i] === "]") bracketDepth -= 1
+    i += 1
+  }
+  if (bracketDepth !== 0) return null
+  const labelEnd = i - 1
+  if (labelEnd <= start + 1 || line[labelEnd + 1] !== "(") return null
+
+  let j = labelEnd + 2
+  let parenDepth = 1
+  while (j < line.length && parenDepth > 0) {
+    if (line[j] === "(") parenDepth += 1
+    else if (line[j] === ")") parenDepth -= 1
+    j += 1
+  }
+  if (parenDepth !== 0) return null
+
+  const label = line.slice(start + 1, labelEnd)
+  const url = line.slice(labelEnd + 2, j - 1)
+  return { label, url, nextIndex: j }
 }
 
 function findClosingMarker(line: string, marker: string, from: number): number {
@@ -111,28 +261,40 @@ function findClosingSingleStar(line: string, from: number): number {
   return -1
 }
 
-export interface MarkdownListItem {
+interface MarkdownListItem {
   text: string
   level: number
 }
 
-export type MarkdownBlock =
+type MarkdownBlock =
   | { kind: "heading"; level: 1 | 2 | 3; text: string }
   | { kind: "list"; ordered: boolean; items: MarkdownListItem[] }
+  | { kind: "blockquote"; lines: string[] }
+  | { kind: "code"; language: string; code: string }
   | { kind: "paragraph"; text: string }
 
-/** Parse headings, ordered/nested bullet lists, and paragraphs safely into blocks. */
+/** Parse headings, ordered/nested lists, blockquotes, fenced code, and paragraphs safely. */
 export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = []
   const lines = markdown.replace(/\r\n/g, "\n").split("\n")
   let listItems: MarkdownListItem[] = []
   let listOrdered = false
+  let quoteLines: string[] = []
   let paraLines: string[] = []
+  let inFence = false
+  let fenceLang = ""
+  let fenceLines: string[] = []
 
   const flushList = () => {
     if (listItems.length > 0) {
       blocks.push({ kind: "list", ordered: listOrdered, items: listItems })
       listItems = []
+    }
+  }
+  const flushQuote = () => {
+    if (quoteLines.length > 0) {
+      blocks.push({ kind: "blockquote", lines: quoteLines })
+      quoteLines = []
     }
   }
   const flushPara = () => {
@@ -141,24 +303,64 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
       paraLines = []
     }
   }
+  const flushAll = () => {
+    flushList()
+    flushQuote()
+    flushPara()
+  }
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim()
-    if (!trimmed) {
-      flushList()
-      flushPara()
+
+    if (inFence) {
+      if (trimmed.startsWith("```")) {
+        blocks.push({
+          kind: "code",
+          language: fenceLang,
+          code: fenceLines.join("\n"),
+        })
+        inFence = false
+        fenceLang = ""
+        fenceLines = []
+      } else {
+        fenceLines.push(rawLine)
+      }
       continue
     }
-    const heading = trimmed.match(/^(#{1,3})\s+(.*)$/)
+
+    const fenceOpen = trimmed.match(/^```([A-Za-z0-9_-]*)\s*$/)
+    if (fenceOpen) {
+      flushAll()
+      inFence = true
+      fenceLang = fenceOpen[1] ?? ""
+      fenceLines = []
+      continue
+    }
+
+    if (!trimmed) {
+      flushAll()
+      continue
+    }
+
+    const heading = trimmed.match(/^(#{1,6})\s+(.*)$/)
     if (heading) {
-      flushList()
-      flushPara()
+      flushAll()
       const level = Math.min(heading[1].length, 3) as 1 | 2 | 3
       blocks.push({ kind: "heading", level, text: heading[2].trim() })
       continue
     }
+
+    const quote = trimmed.match(/^>\s?(.*)$/)
+    if (quote) {
+      flushList()
+      flushPara()
+      quoteLines.push(quote[1].trim())
+      continue
+    }
+
     const listMatch = rawLine.match(/^(\s*)(?:([-*])|(\d+)\.)\s+(.*)$/)
     if (listMatch) {
+      flushQuote()
       flushPara()
       const ordered = Boolean(listMatch[3])
       if (listItems.length > 0 && listOrdered !== ordered) {
@@ -170,12 +372,31 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
       listItems.push({ text: listMatch[4].trim(), level })
       continue
     }
+
     flushList()
+    flushQuote()
     paraLines.push(trimmed)
   }
-  flushList()
-  flushPara()
+
+  if (inFence) {
+    blocks.push({
+      kind: "code",
+      language: fenceLang,
+      code: fenceLines.join("\n"),
+    })
+  }
+  flushAll()
   return blocks
+}
+
+// ------------------------------------------------------------------ formatting
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** Format an ISO `YYYY-MM-DD` date into Vietnamese `dd/mm/yyyy`. */
+export function formatIsoDay(iso: string): string {
+  const m = iso.match(ISO_DATE)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
 }
 
 export type CellFormat =
@@ -210,6 +431,9 @@ export function formatCellValue(
     if (typeof value === "boolean") return value ? "Có" : "Không"
     return value === "Có" || value === "true" ? "Có" : "Không"
   }
+  if (format === "date" && typeof value === "string") {
+    return formatIsoDay(value)
+  }
   if (
     format === "int" ||
     format === "usd" ||
@@ -231,9 +455,6 @@ export function formatCellValue(
       if (format === "pct") {
         return `${num.toLocaleString("vi-VN", { maximumFractionDigits: 4 })}%`
       }
-      if (format === "score") {
-        return num.toLocaleString("vi-VN", { maximumFractionDigits: 4 })
-      }
       return num.toLocaleString("vi-VN", { maximumFractionDigits: 4 })
     }
   }
@@ -241,145 +462,104 @@ export function formatCellValue(
   return String(value)
 }
 
-export type ToolCategory = "analytics" | "knowledge" | "other"
-
-export interface ToolDescriptor {
-  title: string
-  purpose: string
-  category: ToolCategory
-}
-
-const TOOL_CATALOG: Record<string, ToolDescriptor> = {
-  get_aml_summary: {
-    title: "Tổng hợp cảnh báo & khối lượng AML",
-    purpose:
-      "Đọc tổng số giao dịch giám sát, số cảnh báo, tỷ lệ cảnh báo, tổng tiền nguyên tệ kèm ước tính USD (fx_v1) và tiến độ thẩm định HITL.",
-    category: "analytics",
-  },
-  get_aml_trends: {
-    title: "Phân tích xu hướng theo thời gian",
-    purpose:
-      "So sánh chuỗi biến động số cảnh báo, mức tăng/giảm so với ngày trước theo ngày, kênh thanh toán, luật tốc độ hoặc loại tiền tệ.",
-    category: "analytics",
-  },
-  get_top_flagged_rules: {
-    title: "Xếp hạng quy chuẩn & lý do nổi bật",
-    purpose:
-      "Thống kê các luật tốc độ và mã lý do SHAP xuất hiện nhiều nhất cùng điểm rủi ro trung bình trong khoảng ngày yêu cầu.",
-    category: "analytics",
-  },
-  get_channel_and_currency_breakdown: {
-    title: "Phân bổ kênh thanh toán & nguyên tệ",
-    purpose:
-      "Phân rã giao dịch bị gắn cờ theo 7 kênh thanh toán (ACH, Wire, Bitcoin...) và 15 nguyên tệ kèm tỷ trọng giao dịch xuyên tiền tệ.",
-    category: "analytics",
-  },
-  get_aml_drift_and_network_overview: {
-    title: "Giám sát trôi mô hình (PSI) & cụm mạng lưới",
-    purpose:
-      "Kiểm tra chỉ số trôi phân phối mô hình (PSI > 0.2) theo ngày và tổng quan các cụm tài khoản đang có cảnh báo mở.",
-    category: "analytics",
-  },
-  list_aml_rules: {
-    title: "Liệt kê danh mục quy chuẩn AML",
-    purpose:
-      "Đọc danh mục 33 quy chuẩn AML thật trong mã nguồn theo nhóm (policy, velocity, drift, network, model_reason).",
-    category: "knowledge",
-  },
-  get_aml_rule_detail: {
-    title: "Tra cứu chi tiết quy chuẩn & ngưỡng",
-    purpose:
-      "Đọc công thức, ngưỡng kích hoạt thực tế từ mã nguồn hệ thống và hướng dẫn thẩm định viên (không tự khóa tài khoản).",
-    category: "knowledge",
-  },
-  lookup_banking_term: {
-    title: "Tra cứu từ điển nghiệp vụ & pháp lý AML",
-    purpose:
-      "Tra cứu định nghĩa thuật ngữ ngân hàng/AML chuẩn hóa, liên hệ trong hệ thống và trích dẫn văn bản pháp lý liên quan.",
-    category: "knowledge",
-  },
-  get_legal_article: {
-    title: "Đọc nguyên văn điều khoản pháp lý",
-    purpose:
-      "Truy xuất nguyên văn điều, khoản hoặc điểm của văn bản pháp luật phòng chống rửa tiền Việt Nam cùng hiệu lực áp dụng.",
-    category: "knowledge",
-  },
-  search_legal_articles: {
-    title: "Tìm kiếm điều khoản trong kho luật AML",
-    purpose:
-      "Tìm các điều, khoản phù hợp theo từ khóa hoặc cụm từ trong kho văn bản pháp quy PCRT (Luật 14/2022/QH15, Nghị định, Thông tư).",
-    category: "knowledge",
-  },
-  list_legal_documents: {
-    title: "Liệt kê văn bản pháp lý PCRT",
-    purpose:
-      "Hiển thị danh mục các văn bản luật, nghị định, thông tư PCRT trong kho luật kèm tình trạng hiệu lực và nguồn gốc.",
-    category: "knowledge",
-  },
-}
-
-/** Human-readable Vietnamese title and purpose explaining what each AML tool does. */
-export function describeCopilotTool(name: string): ToolDescriptor {
-  return (
-    TOOL_CATALOG[name] ?? {
-      title: name,
-      purpose: "Truy vấn dữ liệu chỉ đọc từ công cụ AML đã cấp phép.",
-      category: "other",
-    }
-  )
-}
-
-export interface ToolStatusMeta {
-  label: string
-  tone: "ok" | "empty" | "not_found" | "error"
-}
-
-export function describeToolStatus(
-  status: "ok" | "empty" | "not_found" | "error",
-): ToolStatusMeta {
-  if (status === "ok") return { label: "Hoàn tất", tone: "ok" }
-  if (status === "empty") return { label: "Không có dữ liệu", tone: "empty" }
-  if (status === "not_found")
-    return { label: "Không tìm thấy", tone: "not_found" }
-  return { label: "Lỗi công cụ", tone: "error" }
-}
-
 /** Format latency concisely in ms (<1s) or Vietnamese decimal seconds (>=1s). */
 export function formatDuration(ms: number): string {
   const safe = Math.max(0, Math.round(ms))
   if (safe < 1000) return `${safe} ms`
-  return `${(Math.round(safe / 100) / 10).toFixed(1).replace(".", ",")}s`
+  return `${(Math.round(safe / 100) / 10).toFixed(1).replace(".", ",")} s`
 }
 
-/** A citation's link: a rule opens `/rules#<rule_id>`, analytics opens its staff screen,
- * and a legal/glossary/external reference opens its `https://` address. */
-export function resolveCitationHref(citation: {
-  source_type: string
-  source_id: string
-  reference: string
-}): string | null {
-  if (citation.source_type === "aml_rule") {
-    const ruleId = citation.source_id.trim()
-    return /^[A-Za-z0-9_]+$/.test(ruleId)
-      ? `/rules#${encodeURIComponent(ruleId)}`
-      : "/rules"
-  }
-  if (citation.source_type === "db_analytics") {
-    const sid = citation.source_id
-    if (sid.startsWith("get_top_flagged_rules")) return "/rules"
-    if (sid.startsWith("get_aml_drift")) return "/model"
-    return "/network"
-  }
-  if (
-    (citation.source_type === "banking_glossary" ||
-      citation.source_type === "legal_document" ||
-      citation.source_type === "external_reference") &&
-    citation.reference.startsWith("https://")
-  ) {
-    return citation.reference
-  }
-  return null
+// ------------------------------------------------------------------ empty state & scope
+
+interface CopilotSuggestion {
+  label: string
+  query: string
 }
+
+const DATA_SUGGESTIONS: readonly CopilotSuggestion[] = [
+  {
+    label: "Tóm tắt cảnh báo ngày gần nhất",
+    query: "Tóm tắt cảnh báo rửa tiền và cơ cấu kênh ngày gần nhất",
+  },
+  {
+    label: "Xu hướng và luật tốc độ nổi bật",
+    query:
+      "So sánh xu hướng cảnh báo các ngày gần nhất và giải thích luật tốc độ nổi bật nhất",
+  },
+  {
+    label: "Độ trôi mô hình và mạng lưới",
+    query: "Kiểm tra độ trôi mô hình và các cụm mạng lưới đang mở",
+  },
+  {
+    label: "Điều 28 Luật PCRT quy định gì?",
+    query: "Điều 28 Luật PCRT quy định gì?",
+  },
+]
+
+const CATALOG_ONLY_SUGGESTIONS: readonly CopilotSuggestion[] = [
+  {
+    label: "Danh mục quy chuẩn AML",
+    query: "Liệt kê các quy chuẩn AML đang áp dụng",
+  },
+  {
+    label: "Giải thích quy chuẩn PASS_THROUGH",
+    query: "Giải thích quy chuẩn PASS_THROUGH",
+  },
+  {
+    label: "Điều 28 Luật PCRT quy định gì?",
+    query: "Điều 28 Luật PCRT quy định gì?",
+  },
+  {
+    label: "Structuring là gì?",
+    query: "Structuring là gì trong phòng chống rửa tiền?",
+  },
+]
+
+/** Suggestions for the empty state: no hardcoded dates; adapts when no replay data is loaded. */
+export function buildSuggestions(
+  ctx?: CopilotContext,
+): readonly CopilotSuggestion[] {
+  if (ctx && !ctx.has_data) return CATALOG_ONLY_SUGGESTIONS
+  return DATA_SUGGESTIONS
+}
+
+/** One short line summarizing what data, rules, and legal documents are available. */
+export function formatContextLine(ctx?: CopilotContext): string | null {
+  if (!ctx) return null
+  const catalog = `${ctx.rule_count.toLocaleString("vi-VN")} quy chuẩn AML và ${ctx.legal_doc_count.toLocaleString("vi-VN")} văn bản pháp lý PCRT`
+  if (ctx.has_data && ctx.file_start && ctx.file_end) {
+    const start = formatIsoDay(ctx.file_start)
+    const end = formatIsoDay(ctx.file_end)
+    const range = start === end ? start : `${start} – ${end}`
+    return `Tra cứu cảnh báo (${range}), ${catalog}.`
+  }
+  return `Tra cứu ${catalog} (chưa có dữ liệu giao dịch).`
+}
+
+export function formatScopeSummary(
+  scope: ChatDataScope | null | undefined,
+): string | null {
+  if (!scope) return null
+  const parts: string[] = []
+  if (scope.start_date && scope.end_date) {
+    const start = formatIsoDay(scope.start_date)
+    const end = formatIsoDay(scope.end_date)
+    parts.push(start === end ? start : `${start} – ${end}`)
+  } else if (scope.available_start_date && scope.available_end_date) {
+    const start = formatIsoDay(scope.available_start_date)
+    const end = formatIsoDay(scope.available_end_date)
+    parts.push(`Dữ liệu sẵn có: ${start === end ? start : `${start} – ${end}`}`)
+  }
+  if (scope.fx_version) {
+    parts.push("USD ước tính")
+  }
+  if (scope.is_mock) {
+    parts.push("Dữ liệu mô phỏng")
+  }
+  return parts.length > 0 ? parts.join(" · ") : null
+}
+
+// ------------------------------------------------------------------ rule labels (shared with /rules)
 
 export const RULE_CATEGORY_LABEL: Record<string, string> = {
   policy: "Chính sách và ngưỡng",
@@ -420,49 +600,35 @@ export const RULE_PARAM_LABEL: Record<string, string> = {
   flag: "Mã cờ",
 }
 
-export function formatScopeSummary(
-  scope: ChatDataScope | null | undefined,
-): string | null {
-  if (!scope) return null
-  const parts: string[] = []
-  if (scope.start_date && scope.end_date) {
-    const window =
-      scope.start_date === scope.end_date
-        ? scope.start_date
-        : `${scope.start_date} – ${scope.end_date}`
-    const cal =
-      scope.calendar_mode === "file"
-        ? "lịch file"
-        : scope.calendar_mode === "business"
-          ? "lịch nghiệp vụ"
-          : null
-    parts.push(cal ? `${window} (${cal})` : window)
-  } else if (scope.available_start_date && scope.available_end_date) {
-    parts.push(
-      `Dữ liệu sẵn có: ${scope.available_start_date} – ${scope.available_end_date}`,
-    )
-  }
-  if (scope.fx_version) {
-    parts.push(`USD ước tính (${scope.fx_version})`)
-  }
-  if (scope.is_mock) {
-    parts.push("Dữ liệu mô phỏng")
-  }
-  return parts.length > 0 ? parts.join(" · ") : null
+// ------------------------------------------------------------------ work line / tool steps
+
+export interface ToolStatusMeta {
+  label: string
+  tone: "ok" | "empty" | "not_found" | "error"
 }
 
-const TOOL_STEP_VERB: Record<string, string> = {
-  get_aml_summary: "Đã tổng hợp cảnh báo AML",
-  get_aml_trends: "Đã xem xu hướng cảnh báo",
-  get_top_flagged_rules: "Đã xếp hạng quy chuẩn nổi bật",
-  get_channel_and_currency_breakdown: "Đã phân tích kênh và nguyên tệ",
-  get_aml_drift_and_network_overview: "Đã kiểm tra độ trôi và mạng lưới",
-  list_aml_rules: "Đã xem danh mục quy chuẩn",
-  get_aml_rule_detail: "Đã tra quy chuẩn",
-  lookup_banking_term: "Đã tra từ điển nghiệp vụ",
-  get_legal_article: "Đã đọc điều khoản pháp lý",
-  search_legal_articles: "Đã tìm điều khoản pháp lý",
-  list_legal_documents: "Đã xem danh mục văn bản pháp lý",
+export function describeToolStatus(
+  status: ChatToolCall["status"],
+): ToolStatusMeta {
+  if (status === "ok") return { label: "Hoàn tất", tone: "ok" }
+  if (status === "empty") return { label: "Không có dữ liệu", tone: "empty" }
+  if (status === "not_found")
+    return { label: "Không tìm thấy", tone: "not_found" }
+  return { label: "Lỗi", tone: "error" }
+}
+
+const TOOL_STEP_LABEL: Record<string, string> = {
+  get_aml_summary: "Tổng hợp cảnh báo AML",
+  get_aml_trends: "Phân tích xu hướng cảnh báo",
+  get_top_flagged_rules: "Xếp hạng quy chuẩn nổi bật",
+  get_channel_and_currency_breakdown: "Phân bổ kênh và nguyên tệ",
+  get_aml_drift_and_network_overview: "Kiểm tra độ trôi và mạng lưới",
+  list_aml_rules: "Danh mục quy chuẩn AML",
+  get_aml_rule_detail: "Tra cứu quy chuẩn AML",
+  lookup_banking_term: "Tra cứu từ điển nghiệp vụ",
+  get_legal_article: "Đọc điều khoản pháp lý",
+  search_legal_articles: "Tìm điều khoản pháp lý",
+  list_legal_documents: "Danh mục văn bản pháp lý",
 }
 
 const GROUP_BY_LABEL: Record<string, string> = {
@@ -473,6 +639,7 @@ const GROUP_BY_LABEL: Record<string, string> = {
 }
 
 const BREAKDOWN_BY_LABEL: Record<string, string> = {
+  both: "kênh và tiền tệ",
   payment_format: "kênh thanh toán",
   currency: "tiền tệ",
 }
@@ -489,8 +656,17 @@ const DOC_LABEL: Record<string, string> = {
   QD11_2023: "Quyết định 11/2023",
 }
 
-const formatIsoDay = (iso: string) =>
-  `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
+function humanizeLegalRef(ref: string): string {
+  const m = ref.match(
+    /^([A-Z0-9_]+)\/D(\d+)(?:\/K(\d+))?(?:\/P([A-Za-z0-9]+))?$/,
+  )
+  if (!m) return ref
+  const doc = DOC_LABEL[m[1]] ?? m[1]
+  const parts = [`Điều ${m[2]}`]
+  if (m[3]) parts.push(`Khoản ${m[3]}`)
+  if (m[4]) parts.push(`Điểm ${m[4]}`)
+  return `${doc} (${parts.join(", ")})`
+}
 
 function humanizeArgsSummary(raw: string | null | undefined): string {
   if (!raw) return ""
@@ -525,6 +701,8 @@ function humanizeArgsSummary(raw: string | null | undefined): string {
       out.push(RULE_CATEGORY_LABEL[val] ?? val)
     } else if (key === "doc") {
       out.push(DOC_LABEL[val] ?? val)
+    } else if (key === "ref") {
+      out.push(humanizeLegalRef(val))
     } else if (key === "term") {
       out.push(val.replace(/_/g, " "))
     } else {
@@ -534,30 +712,30 @@ function humanizeArgsSummary(raw: string | null | undefined): string {
   return out.join(" · ")
 }
 
-export interface ToolStepCopy {
-  verb: string
-  object: string
+interface ToolStepView {
+  label: string
+  target: string
+  status: ToolStatusMeta
+  duration: string
+  latencyMs: number
 }
 
-/** Human-readable one-line copy for a tool execution step (no raw snake_case names or key= prefixes). */
-export function describeToolStep(call: {
-  name: string
-  status: string
-  args_summary?: string | null
-}): ToolStepCopy {
-  const verb = TOOL_STEP_VERB[call.name] ?? "Đã tra cứu dữ liệu"
-  const parts: string[] = []
-  const humanArgs = humanizeArgsSummary(call.args_summary)
-  if (humanArgs) parts.push(humanArgs)
-  if (call.status === "empty") parts.push("không có dữ liệu")
-  else if (call.status === "not_found") parts.push("không tìm thấy")
-  else if (call.status === "error") parts.push("không thành công")
-  return { verb, object: parts.join(" · ") }
+/** Readable Vietnamese description of one real tool step: label, target, status, and latency. */
+export function describeToolStep(call: ChatToolCall): ToolStepView {
+  return {
+    label: TOOL_STEP_LABEL[call.name] ?? "Tra cứu dữ liệu",
+    target: humanizeArgsSummary(call.args_summary),
+    status: describeToolStatus(call.status),
+    duration: formatDuration(call.latency_ms),
+    latencyMs: Math.max(0, Math.round(call.latency_ms)),
+  }
 }
 
-export type InternalRoute = "/rules" | "/network" | "/model"
+// ------------------------------------------------------------------ sources / citations
 
-export interface SourceDisplay {
+type InternalRoute = "/rules" | "/network" | "/model"
+
+interface SourceDisplay {
   title: string
   subtitle: string
   href: string | null
@@ -568,18 +746,41 @@ export interface SourceDisplay {
 }
 
 const INTERNAL_SUBTITLE: Record<InternalRoute, string> = {
-  "/rules": "Agentic KYC/AML · Quy chuẩn AML",
-  "/network": "Agentic KYC/AML · Rửa tiền",
-  "/model": "Agentic KYC/AML · Mô hình",
+  "/rules": "Quy chuẩn AML",
+  "/network": "Rửa tiền",
+  "/model": "Mô hình",
 }
 
-/** User-facing source entry: always resolves to either our website or an external website. */
-export function formatSourceDisplay(citation: {
+function resolveCitationHref(citation: {
   source_type: string
   source_id: string
-  label: string
   reference: string
-}): SourceDisplay {
+}): string | null {
+  if (citation.source_type === "aml_rule") {
+    const ruleId = citation.source_id.trim()
+    return /^[A-Za-z0-9_]+$/.test(ruleId)
+      ? `/rules#${encodeURIComponent(ruleId)}`
+      : "/rules"
+  }
+  if (citation.source_type === "db_analytics") {
+    const sid = citation.source_id
+    if (sid.startsWith("get_top_flagged_rules")) return "/rules"
+    if (sid.startsWith("get_aml_drift")) return "/model"
+    return "/network"
+  }
+  if (
+    citation.source_type === "banking_glossary" ||
+    citation.source_type === "legal_document" ||
+    citation.source_type === "external_reference"
+  ) {
+    const safe = sanitizeMarkdownHref(citation.reference)
+    return safe?.external ? safe.href : null
+  }
+  return null
+}
+
+/** User-facing source entry: resolves to either an internal staff screen or an `https:` external site. */
+export function formatSourceDisplay(citation: ChatCitation): SourceDisplay {
   const href = resolveCitationHref(citation)
   if (href?.startsWith("https://")) {
     let host: string | null = null
@@ -623,4 +824,18 @@ export function formatSourceDisplay(citation: {
     internalTo,
     internalHash,
   }
+}
+
+/** Deduplicate formatted sources by destination and title while preserving order. */
+export function dedupeSources(citations: ChatCitation[]): SourceDisplay[] {
+  const seen = new Set<string>()
+  const out: SourceDisplay[] = []
+  for (const citation of citations) {
+    const item = formatSourceDisplay(citation)
+    const key = `${item.href ?? item.internalTo ?? ""}::${item.title}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  return out
 }

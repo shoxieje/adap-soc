@@ -2,11 +2,14 @@
 import { describe, expect, test } from "bun:test"
 
 import {
-  describeCopilotTool,
+  buildSuggestions,
+  dedupeSources,
   describeToolStatus,
   describeToolStep,
   formatCellValue,
+  formatContextLine,
   formatDuration,
+  formatIsoDay,
   formatScopeSummary,
   formatSourceDisplay,
   parseInlineNodes,
@@ -14,18 +17,74 @@ import {
   RULE_CATEGORY_LABEL,
   RULE_PARAM_LABEL,
   RULE_ROLE_LABEL,
-  resolveCitationHref,
+  sanitizeMarkdownHref,
 } from "./copilotState"
 
+describe("URL sanitization for safe Markdown and citations", () => {
+  test("allows https and same-origin paths while blocking unsafe schemes", () => {
+    expect(
+      sanitizeMarkdownHref("https://datafiles.chinhphu.vn/doc.pdf"),
+    ).toEqual({
+      href: "https://datafiles.chinhphu.vn/doc.pdf",
+      external: true,
+    })
+    expect(sanitizeMarkdownHref("/rules#PASS_THROUGH")).toEqual({
+      href: "/rules#PASS_THROUGH",
+      external: false,
+    })
+    expect(sanitizeMarkdownHref("#section-1")).toEqual({
+      href: "#section-1",
+      external: false,
+    })
+    expect(
+      sanitizeMarkdownHref(
+        "https://app.example.com/rules#T1",
+        "https://app.example.com",
+      ),
+    ).toEqual({
+      href: "/rules#T1",
+      external: false,
+    })
+    expect(
+      sanitizeMarkdownHref(
+        "http://localhost:5173/network",
+        "http://localhost:5173",
+      ),
+    ).toEqual({
+      href: "/network",
+      external: false,
+    })
+
+    // Blocked schemes and spoofing vectors
+    expect(sanitizeMarkdownHref("javascript:alert(1)")).toBeNull()
+    expect(sanitizeMarkdownHref("JAVASCRIPT:alert(1)")).toBeNull()
+    expect(
+      sanitizeMarkdownHref("data:text/html,<script>alert(1)</script>"),
+    ).toBeNull()
+    expect(sanitizeMarkdownHref("vbscript:msgbox(1)")).toBeNull()
+    expect(sanitizeMarkdownHref("http://insecure.example.com/doc")).toBeNull()
+    expect(sanitizeMarkdownHref("//evil.example.com/phish")).toBeNull()
+    expect(sanitizeMarkdownHref("mailto:user@example.com")).toBeNull()
+    expect(sanitizeMarkdownHref("https://example.com/\u0000bad")).toBeNull()
+    expect(sanitizeMarkdownHref("")).toBeNull()
+  })
+})
+
 describe("safe Markdown parser", () => {
-  test("parses headings, nested/ordered lists, and paragraphs", () => {
+  test("parses headings, nested/ordered lists, blockquotes, fenced code, and paragraphs", () => {
     const md = [
       "### Tổng hợp cảnh báo AML",
       "",
       "- **Số cảnh báo:** 164",
-      "  - Kênh `ACH` chiếm 82.66%",
+      "  - Kênh `ACH` chiếm 82,66%",
       "1. Bước một",
       "2. Bước hai",
+      "",
+      "> Trích Điều 28 Luật PCRT",
+      "",
+      "```",
+      "PASS_THROUGH",
+      "```",
       "",
       "*Lưu ý: chế độ chỉ đọc.*",
     ].join("\n")
@@ -38,7 +97,7 @@ describe("safe Markdown parser", () => {
         ordered: false,
         items: [
           { text: "**Số cảnh báo:** 164", level: 0 },
-          { text: "Kênh `ACH` chiếm 82.66%", level: 1 },
+          { text: "Kênh `ACH` chiếm 82,66%", level: 1 },
         ],
       },
       {
@@ -49,16 +108,34 @@ describe("safe Markdown parser", () => {
           { text: "Bước hai", level: 0 },
         ],
       },
+      { kind: "blockquote", lines: ["Trích Điều 28 Luật PCRT"] },
+      { kind: "code", language: "", code: "PASS_THROUGH" },
       { kind: "paragraph", text: "*Lưu ý: chế độ chỉ đọc.*" },
     ])
   })
 
-  test("parses nested bold with code and italic without leaking backticks", () => {
+  test("parses nested bold, italic, code, and safe links while disarming unsafe links", () => {
     const nodes = parseInlineNodes(
-      "Quyết định **Bỏ qua (`dismiss`)**, **Theo dõi (*watch*)**, và `PASS_THROUGH`.",
+      "Xem [PASS_THROUGH](/rules#PASS_THROUGH), [Luật PCRT](https://chinhphu.vn/a.pdf), [bẫy](javascript:alert(1)), **Bỏ qua (`dismiss`)**, và *ghi chú*.",
     )
     expect(nodes).toEqual([
-      { kind: "text", value: "Quyết định " },
+      { kind: "text", value: "Xem " },
+      {
+        kind: "link",
+        href: "/rules#PASS_THROUGH",
+        external: false,
+        children: [{ kind: "text", value: "PASS_THROUGH" }],
+      },
+      { kind: "text", value: ", " },
+      {
+        kind: "link",
+        href: "https://chinhphu.vn/a.pdf",
+        external: true,
+        children: [{ kind: "text", value: "Luật PCRT" }],
+      },
+      { kind: "text", value: ", " },
+      { kind: "text", value: "bẫy" },
+      { kind: "text", value: ", " },
       {
         kind: "bold",
         children: [
@@ -67,27 +144,35 @@ describe("safe Markdown parser", () => {
           { kind: "text", value: ")" },
         ],
       },
-      { kind: "text", value: ", " },
-      {
-        kind: "bold",
-        children: [
-          { kind: "text", value: "Theo dõi (" },
-          { kind: "italic", children: [{ kind: "text", value: "watch" }] },
-          { kind: "text", value: ")" },
-        ],
-      },
       { kind: "text", value: ", và " },
-      { kind: "code", value: "PASS_THROUGH" },
+      { kind: "italic", children: [{ kind: "text", value: "ghi chú" }] },
       { kind: "text", value: "." },
     ])
   })
 
-  test("formats numbers and backend numeric strings cleanly across all formats", () => {
+  test("keeps raw HTML as plain text tokens without interpreting tags", () => {
+    const payload = '<script>alert("xss")</script><img src=x onerror=alert(1)>'
+    expect(parseInlineNodes(payload)).toEqual([
+      { kind: "text", value: payload },
+    ])
+  })
+})
+
+describe("formatting, empty state context, and suggestions", () => {
+  test("formats dates, durations, and numeric cells in Vietnamese locale", () => {
+    expect(formatIsoDay("2022-09-08")).toBe("08/09/2022")
+    expect(formatIsoDay("not-a-date")).toBe("not-a-date")
+
+    expect(formatDuration(0)).toBe("0 ms")
+    expect(formatDuration(245)).toBe("245 ms")
+    expect(formatDuration(1450)).toBe("1,5 s")
+
     expect(formatCellValue(null)).toBe("–")
     expect(formatCellValue(undefined)).toBe("–")
     expect(formatCellValue(true, "bool")).toBe("Có")
     expect(formatCellValue(false, "bool")).toBe("Không")
     expect(formatCellValue("Có", "bool")).toBe("Có")
+    expect(formatCellValue("2022-09-08", "date")).toBe("08/09/2022")
     expect(formatCellValue(482773, "int")).toBe("482.773")
     expect(formatCellValue("164", "int")).toBe("164")
     expect(formatCellValue("14820450.00", "usd")).toBe("14.820.450,00 USD")
@@ -96,90 +181,56 @@ describe("safe Markdown parser", () => {
     expect(formatCellValue(0.9891, "score")).toBe("0,9891")
     expect(formatCellValue("0.236", "score")).toBe("0,236")
   })
-})
 
-describe("agent thinking stages and tool metadata", () => {
-  test("describes all 11 AML & legal tools with Vietnamese title and purpose", () => {
-    const tools = [
-      "get_aml_summary",
-      "get_aml_trends",
-      "get_top_flagged_rules",
-      "get_channel_and_currency_breakdown",
-      "get_aml_drift_and_network_overview",
-      "list_aml_rules",
-      "get_aml_rule_detail",
-      "lookup_banking_term",
-      "get_legal_article",
-      "search_legal_articles",
-      "list_legal_documents",
-    ]
-    for (const name of tools) {
-      const info = describeCopilotTool(name)
-      expect(info.title).not.toBe(name)
-      expect(info.purpose.length).toBeGreaterThan(20)
-      expect(["analytics", "knowledge"]).toContain(info.category)
-    }
-
-    const unknown = describeCopilotTool("custom_future_tool")
-    expect(unknown.title).toBe("custom_future_tool")
-    expect(unknown.category).toBe("other")
-  })
-
-  test("maps tool statuses, duration formatting and citation links", () => {
-    expect(describeToolStatus("ok")).toEqual({ label: "Hoàn tất", tone: "ok" })
-    expect(describeToolStatus("empty").tone).toBe("empty")
-    expect(describeToolStatus("not_found").tone).toBe("not_found")
-    expect(describeToolStatus("error").tone).toBe("error")
-
-    expect(formatDuration(0)).toBe("0 ms")
-    expect(formatDuration(245)).toBe("245 ms")
-    expect(formatDuration(1450)).toBe("1,5s")
-
+  test("builds empty state context line with replay days, rule count, and legal doc count", () => {
+    expect(formatContextLine(undefined)).toBeNull()
     expect(
-      resolveCitationHref({
-        source_type: "aml_rule",
-        source_id: "PASS_THROUGH",
-        reference: "code:ekyc.risk.aml.rules",
-      }),
-    ).toBe("/rules#PASS_THROUGH")
-
-    expect(
-      resolveCitationHref({
-        source_type: "aml_rule",
-        source_id: "list_aml_rules[0]",
-        reference: "code:ekyc.risk.aml.rules",
-      }),
-    ).toBe("/rules")
-
-    expect(
-      resolveCitationHref({
-        source_type: "legal_document",
-        source_id: "LPCRT_2022/D28",
-        reference:
-          "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
+      formatContextLine({
+        has_data: true,
+        run_id: "run_1",
+        file_start: "2022-09-07",
+        file_end: "2022-09-10",
+        rule_count: 33,
+        legal_doc_count: 3,
       }),
     ).toBe(
-      "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
+      "Tra cứu cảnh báo (07/09/2022 – 10/09/2022), 33 quy chuẩn AML và 3 văn bản pháp lý PCRT.",
     )
-
     expect(
-      resolveCitationHref({
-        source_type: "db_analytics",
-        source_id: "get_aml_summary[0]",
-        reference: "db:alert",
+      formatContextLine({
+        has_data: false,
+        rule_count: 33,
+        legal_doc_count: 3,
       }),
-    ).toBe("/network")
-
-    expect(
-      resolveCitationHref({
-        source_type: "external_reference",
-        source_id: "PASS_THROUGH",
-        reference: "https://en.wikipedia.org/wiki/Money_laundering",
-      }),
-    ).toBe("https://en.wikipedia.org/wiki/Money_laundering")
+    ).toBe(
+      "Tra cứu 33 quy chuẩn AML và 3 văn bản pháp lý PCRT (chưa có dữ liệu giao dịch).",
+    )
   })
 
-  test("formats data scope summary and maps rule labels", () => {
+  test("empty state suggestions carry no hardcoded dates and adapt when data is absent", () => {
+    const withData = buildSuggestions({
+      has_data: true,
+      file_start: "2022-09-07",
+      file_end: "2022-09-10",
+      rule_count: 33,
+      legal_doc_count: 3,
+    })
+    const withoutData = buildSuggestions({
+      has_data: false,
+      rule_count: 33,
+      legal_doc_count: 3,
+    })
+    expect(withData.length).toBe(4)
+    expect(withoutData.length).toBe(4)
+    for (const s of [...withData, ...withoutData]) {
+      expect(s.label).not.toMatch(/\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}/)
+      expect(s.query).not.toMatch(/\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}/)
+    }
+    expect(withData[0].query).toContain("ngày gần nhất")
+    expect(withoutData[0].query).not.toContain("ngày gần nhất")
+  })
+
+  test("formats data scope summary in Vietnamese without internal jargon", () => {
     expect(formatScopeSummary(null)).toBeNull()
     expect(
       formatScopeSummary({
@@ -189,54 +240,94 @@ describe("agent thinking stages and tool metadata", () => {
         fx_version: "fx_v1",
         is_mock: true,
       }),
-    ).toBe(
-      "2022-09-07 – 2022-09-10 (lịch file) · USD ước tính (fx_v1) · Dữ liệu mô phỏng",
-    )
+    ).toBe("07/09/2022 – 10/09/2022 · USD ước tính · Dữ liệu mô phỏng")
     expect(
       formatScopeSummary({
         calendar_mode: "business",
         start_date: "2026-11-29",
         end_date: "2026-11-29",
       }),
-    ).toBe("2026-11-29 (lịch nghiệp vụ)")
+    ).toBe("29/11/2026")
     expect(RULE_CATEGORY_LABEL.velocity).toBe("Luật tốc độ")
     expect(RULE_ROLE_LABEL.feature_and_evidence).toBe("Đặc trưng và bằng chứng")
     expect(RULE_PARAM_LABEL.PSI_FLAG_THRESHOLD).toBe("Ngưỡng cảnh báo PSI")
   })
+})
 
-  test("formats Adap-style human tool steps and clean sources", () => {
+describe("tool steps and citations", () => {
+  test("describes real tool steps with Vietnamese label, target, status, and latency", () => {
+    expect(describeToolStatus("ok")).toEqual({ label: "Hoàn tất", tone: "ok" })
+    expect(describeToolStatus("empty").tone).toBe("empty")
+    expect(describeToolStatus("not_found").tone).toBe("not_found")
+    expect(describeToolStatus("error")).toEqual({ label: "Lỗi", tone: "error" })
+
     expect(
       describeToolStep({
         name: "get_aml_trends",
         status: "ok",
+        latency_ms: 34,
         args_summary: "2022-09-07..2022-09-10 (file) · group_by=payment_format",
       }),
     ).toEqual({
-      verb: "Đã xem xu hướng cảnh báo",
-      object: "07/09/2022 – 10/09/2022 · theo kênh thanh toán",
+      label: "Phân tích xu hướng cảnh báo",
+      target: "07/09/2022 – 10/09/2022 · theo kênh thanh toán",
+      status: { label: "Hoàn tất", tone: "ok" },
+      duration: "34 ms",
+      latencyMs: 34,
+    })
+
+    expect(
+      describeToolStep({
+        name: "get_legal_article",
+        status: "ok",
+        latency_ms: 1200,
+        args_summary: "ref=LPCRT_2022/D28/K1",
+      }),
+    ).toEqual({
+      label: "Đọc điều khoản pháp lý",
+      target: "Luật PCRT 2022 (Điều 28, Khoản 1)",
+      status: { label: "Hoàn tất", tone: "ok" },
+      duration: "1,2 s",
+      latencyMs: 1200,
     })
 
     expect(
       describeToolStep({
         name: "get_aml_rule_detail",
         status: "not_found",
+        latency_ms: 4,
         args_summary: "rule=unknown",
       }),
     ).toEqual({
-      verb: "Đã tra quy chuẩn",
-      object: "không tìm thấy",
+      label: "Tra cứu quy chuẩn AML",
+      target: "",
+      status: { label: "Không tìm thấy", tone: "not_found" },
+      duration: "4 ms",
+      latencyMs: 4,
     })
 
+    // Unknown tool falls back cleanly without leaking snake_case
+    expect(
+      describeToolStep({
+        name: "some_new_tool",
+        status: "ok",
+        latency_ms: 9,
+        args_summary: null,
+      }).label,
+    ).toBe("Tra cứu dữ liệu")
+  })
+
+  test("formats and deduplicates internal and external sources safely", () => {
     expect(
       formatSourceDisplay({
         source_type: "db_analytics",
         source_id: "get_aml_summary[0]",
         label: "Tổng hợp cảnh báo AML",
-        reference: "postgres:alert,review_case,decision,drift_report",
+        reference: "postgres:alert,review_case",
       }),
     ).toEqual({
       title: "Tổng hợp cảnh báo AML",
-      subtitle: "Agentic KYC/AML · Rửa tiền",
+      subtitle: "Rửa tiền",
       href: "/network",
       external: false,
       siteHost: null,
@@ -253,7 +344,7 @@ describe("agent thinking stages and tool metadata", () => {
       }),
     ).toEqual({
       title: "Chi tiết quy chuẩn AML",
-      subtitle: "Agentic KYC/AML · Quy chuẩn AML · PASS_THROUGH",
+      subtitle: "Quy chuẩn AML · PASS_THROUGH",
       href: "/rules#PASS_THROUGH",
       external: false,
       siteHost: null,
@@ -276,5 +367,31 @@ describe("agent thinking stages and tool metadata", () => {
       external: true,
       siteHost: "datafiles.chinhphu.vn",
     })
+
+    // Unsafe external citation URL is not exposed as an external href
+    const unsafe = formatSourceDisplay({
+      source_type: "external_reference",
+      source_id: "bad",
+      label: "Link lỗi",
+      reference: "javascript:alert(1)",
+    })
+    expect(unsafe.external).toBe(false)
+    expect(unsafe.href).toBeNull()
+
+    const deduped = dedupeSources([
+      {
+        source_type: "aml_rule",
+        source_id: "PASS_THROUGH",
+        label: "PASS_THROUGH",
+        reference: "code:rules",
+      },
+      {
+        source_type: "aml_rule",
+        source_id: "PASS_THROUGH",
+        label: "PASS_THROUGH",
+        reference: "code:rules",
+      },
+    ])
+    expect(deduped).toHaveLength(1)
   })
 })
