@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { isAxiosError } from "axios"
-import { ArrowDown, ChevronRight, History, Plus } from "lucide-react"
+import { ArrowDown, History, Plus } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod"
 
@@ -11,12 +11,10 @@ import {
   listConversations,
   sendChatMessage,
 } from "@/api/ekyc"
-import { RefText } from "@/components/References/RefText"
 import {
   buildCitedLegalMap,
   buildCitedRuleMap,
   tokenizeLegalRefs,
-  tokenizeRefs,
 } from "@/components/References/references"
 import { ChatBlockView } from "@/components/Staff/CopilotBlocks"
 import {
@@ -36,8 +34,8 @@ import {
   copilotReducer,
   createInitialCopilotState,
   formatContextLine,
-  formatCopilotFollowup,
   formatScopeSummary,
+  visibleFollowups,
 } from "@/components/Staff/copilotState"
 import { AI_LABEL } from "@/components/Staff/labels"
 import { Button } from "@/components/ui/button"
@@ -190,13 +188,16 @@ function CopilotWorkbench() {
   )
 
   const sendQuery = useCallback(
-    (query: string) =>
-      startTurn({
+    (query: string) => {
+      // Asking always shows the new turn, wherever the reviewer had scrolled.
+      nearBottom.current = true
+      return startTurn({
         type: "send",
         query,
         userTurnId: `u-${crypto.randomUUID()}`,
         now: Date.now(),
-      }),
+      })
+    },
     [startTurn],
   )
 
@@ -296,7 +297,7 @@ function CopilotWorkbench() {
   )
 
   return (
-    <div className="-mx-6 -my-8 flex h-svh min-h-0">
+    <div className="-mx-4 -my-6 flex h-[calc(100svh-3rem)] min-h-0 md:-mx-6 md:-my-8 md:h-svh">
       <aside className="hidden w-60 shrink-0 flex-col border-r lg:flex">
         <div className="flex h-12 shrink-0 items-center border-b px-4 text-sm text-foreground">
           Lịch sử
@@ -520,47 +521,18 @@ function CopilotWorkbench() {
                               />
                             ))}
 
-                            {res.followups && res.followups.length > 0 && (
+                            {visibleFollowups(res).length > 0 && (
                               <div className="flex flex-wrap gap-2">
-                                {res.followups
-                                  .map(formatCopilotFollowup)
-                                  .map((fu) =>
-                                    tokenizeRefs(fu.label, refs).some(
-                                      (part) => part.kind !== "text",
-                                    ) ? (
-                                      <span
-                                        key={fu.query}
-                                        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs text-foreground"
-                                      >
-                                        <span>
-                                          <RefText
-                                            text={fu.label}
-                                            refs={refs}
-                                          />
-                                        </span>
-                                        <button
-                                          type="button"
-                                          aria-label={`Hỏi Trợ lý: ${fu.label}`}
-                                          onClick={() => sendQuery(fu.query)}
-                                          className="rounded-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-                                        >
-                                          <ChevronRight
-                                            aria-hidden="true"
-                                            className="size-4"
-                                          />
-                                        </button>
-                                      </span>
-                                    ) : (
-                                      <button
-                                        key={fu.query}
-                                        type="button"
-                                        onClick={() => sendQuery(fu.query)}
-                                        className="rounded-md border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
-                                      >
-                                        {fu.label}
-                                      </button>
-                                    ),
-                                  )}
+                                {visibleFollowups(res).map((fu) => (
+                                  <button
+                                    key={fu.query}
+                                    type="button"
+                                    onClick={() => sendQuery(fu.query)}
+                                    className="rounded-md border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
+                                  >
+                                    {fu.label}
+                                  </button>
+                                ))}
                               </div>
                             )}
 

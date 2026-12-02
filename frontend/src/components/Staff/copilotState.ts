@@ -705,6 +705,25 @@ export function buildLegalQuery(ref: string): string {
   return `${humanizeLegalRef(ref)} quy định gì?`
 }
 
+/** Follow-ups to show under an answer: readable labels, and no clause the answer already shows. */
+export function visibleFollowups(res: {
+  followups?: ChatFollowup[] | null
+  blocks?: ReadonlyArray<{
+    kind?: string
+    entries?: ReadonlyArray<{ ref: string }>
+  }> | null
+}): ChatFollowup[] {
+  const shown = (res.blocks ?? []).flatMap((b) =>
+    b.kind === "legal" ? (b.entries ?? []).map((e) => e.ref) : [],
+  )
+  return (res.followups ?? [])
+    .filter(
+      (f) =>
+        !shown.some((ref) => f.query === ref || f.query.startsWith(`${ref}/`)),
+    )
+    .map(formatCopilotFollowup)
+}
+
 export function formatCopilotFollowup(followup: ChatFollowup): ChatFollowup {
   const ref = humanizeLegalRef(followup.query)
   return ref === followup.query

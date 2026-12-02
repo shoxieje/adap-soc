@@ -79,7 +79,7 @@ def t1_threshold_summary(threshold: float | None, model_version: str) -> str:
 
 # Names and logic of the codes `LABELS` has no entry for.
 NAME_VI: Final[dict[str, str]] = {
-    "T1": "Luật mở cảnh báo rửa tiền T1",
+    "T1": "Ngưỡng mở cảnh báo rửa tiền",
     "CHECK_ERROR": "Cờ CHECK_ERROR: mô hình #12 không chấm được điểm",
     "PSI_DRIFT_FLAG": "Cờ trôi phân phối (PSI)",
     "AML_NETWORK_CLUSTER": "Gom cụm mạng lưới cảnh báo",
@@ -88,13 +88,12 @@ NAME_VI: Final[dict[str, str]] = {
 
 def t1_logic(threshold: float | None, model_version: str) -> str:
     """`engine.py:218-249`, `service/monitoring.py:145-210`, D-008."""
-    cut = "chưa đặt" if threshold is None else repr(threshold)
+    cut = "chưa đặt" if threshold is None else f"{threshold:.4g}".replace(".", ",")
     return (
         f"Mở một cảnh báo cho mỗi tài khoản gửi trong một ngày khi điểm AML của mô hình "
-        f"{model_version} cho ít nhất một giao dịch của tài khoản đó lớn hơn hoặc bằng ngưỡng "
-        f"({cut}). Cảnh báo mở một hồ sơ cho thẩm định viên; không tài khoản nào bị khoá tự "
-        "động (D-008). Các luật vận tốc là đặc trưng và bằng chứng, không phải điều kiện mở "
-        "cảnh báo."
+        f"{model_version} cho ít nhất một giao dịch của tài khoản đó đạt ngưỡng {cut} trở "
+        "lên. Cảnh báo mở một hồ sơ cho thẩm định viên. Các luật vận tốc là bằng chứng đi "
+        "kèm, không phải điều kiện mở cảnh báo."
     )
 
 
