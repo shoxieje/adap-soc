@@ -7,7 +7,7 @@ and never approves, rejects or locks anything.
 
 | Path | What |
 |---|---|
-| `llm.py` | The provider-neutral `LLMClient` interface and `DisabledLLM`. Models (D-009): Claude Opus for the demo and the final checkpoint, Gemini for the nightly runs, each member's own choice in development; one adapter module per provider, picked by `LLM_PROVIDER` and `LLM_MODEL` |
+| `llm.py` | The provider-neutral `LLMClient` interface (`structured` and tool-calling `step` with `ToolSpec`, `ToolRequest`, `Message`, `Step`), `ObservedLLM` (input firewall and `llm.call` spans) and `DisabledLLM`. Models (D-009): Claude Opus for the demo and the final checkpoint, Gemini for the nightly runs, each member's own choice in development; one adapter module per provider (e.g. `gemini.py`), picked by `LLM_PROVIDER` and `LLM_MODEL` |
 | `onboarding/` | LangGraph onboarding graph, planner (outputs only a `PlannerPlan` of `PlannerAction`s), explainer |
 | `investigator/` | Alert investigation with registered read-only tools |
 | `copilot/` | The reviewer copilot: question classification, tool planning, evidence-checked answers |
