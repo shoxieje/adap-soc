@@ -813,10 +813,17 @@ def build_presentation(
                     short = p.rsplit("/", 1)[-1]
                     followups.append(ChatFollowup(label=f"Xem {short}", query=p))
         elif call.name == "search_legal_articles":
-            for row in data.get("results") or []:
-                if isinstance(row, Mapping) and (entry := _legal_entry(row)):
-                    legal_entries.append(entry)
-                    fetched_refs.add(entry.ref)
+            if table := _build_table(
+                "Điều khoản phù hợp",
+                _legal_rows(data, "results"),
+                (
+                    ("ref", "Mã điều khoản", "code"),
+                    ("doc_number", "Số hiệu văn bản", "code"),
+                    ("path", "Vị trí", "text"),
+                    ("heading", "Tiêu đề", "text"),
+                ),
+            ):
+                blocks.append(table)
         elif call.name == "list_legal_documents":
             if tbl := _legal_doc_table(data):
                 blocks.append(tbl)

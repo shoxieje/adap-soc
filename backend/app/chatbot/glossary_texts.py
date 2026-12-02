@@ -219,6 +219,10 @@ GLOSSARY_A_EXTRA: dict[str, tuple[str, str]] = {
         "Payment format",
         "Hình thức thanh toán là đặc trưng đầu vào của mô hình (mã PAYMENT_FORMAT).",
     ),
+    "quyết định cảnh báo AML": (
+        "AML alert decisions",
+        "Bỏ qua hoặc Theo dõi gỡ hạn chế do cảnh báo đó gây ra. Tài khoản vẫn bị hạn chế nếu còn cảnh báo mở hoặc một quyết định Khoá tài khoản trong đợt phát lại hiện tại.",
+    ),
 }
 
 _PATTERNS = "kiểu rửa tiền (gom, phân tán, chuyển vòng, phân tán rồi gom…)"
@@ -293,6 +297,25 @@ REPO_TERMS: list[RepoTerm] = [
         "extra": _PATTERNS,
         "related_rule_ids": _PATTERN_RULES,
         "term_en": "scatter_gather",
+    },
+    {
+        "term_id": "nut_quyet_dinh_hitl",
+        "term": "Quyết định cảnh báo AML",
+        "aliases": [
+            "Bỏ qua",
+            "Theo dõi",
+            "Khoá tài khoản",
+            "dismiss",
+            "watch",
+            "lock",
+            "GREEN_dismiss",
+            "AMBER_watch",
+            "RED_lock",
+        ],
+        "definition_vi": "Thẩm định viên chọn Bỏ qua (GREEN) cho giao dịch bình thường, Theo dõi (AMBER) khi cần xem tiếp hoặc Khoá tài khoản (RED) để hạn chế giao dịch. Thẩm định viên phải ghi lý do khi chọn Theo dõi hoặc Khoá tài khoản.",
+        "source_ref": "frontend/src/components/Staff/DecisionForm.tsx:19-33; backend/app/bank.py:132-148",
+        "extra": "quyết định cảnh báo AML",
+        "related_rule_ids": [],
     },
     {
         "term_id": "hinh_thuc_thanh_toan",

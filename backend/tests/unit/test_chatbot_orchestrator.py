@@ -817,6 +817,30 @@ def test_disabled_llm_prefers_the_glossary_subject_over_the_aml_domain() -> None
     assert "Phân lớp dòng tiền" in reply.answer_markdown
 
 
+def test_disabled_llm_legal_search_displays_headings_and_citations() -> None:
+    reply, _, _ = converse(
+        ChatRequest(
+            session_id="s",
+            query="Tra cứu các điều khoản pháp luật về chế độ báo cáo giao dịch đáng ngờ.",
+        ),
+        llm=DisabledLLM(),
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        catalog=copilot_catalog(),
+    )
+    assert reply.status == "ok"
+    assert [call.name for call in reply.tools_called] == ["search_legal_articles"]
+    [results] = reply.blocks
+    assert results.kind == "table"
+    assert any(
+        row["ref"] == "LPCRT_2022/D26" and row["doc_number"] == "14/2022/QH15"
+        for row in results.rows
+    )
+    assert any(
+        cite.reference == "/laws/LPCRT_2022#LPCRT_2022/D26" for cite in reply.citations
+    )
+
+
 @pytest.mark.parametrize(
     "query",
     [

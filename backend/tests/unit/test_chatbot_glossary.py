@@ -56,6 +56,7 @@ def found(term: object) -> str:
         ("structuring", "chia_nho_giao_dich"),
         ("mule account", "tai_khoan_trung_chuyen"),
         ("scatter_gather", "kieu_phan_tan_roi_gom"),
+        ("RED_lock", "nut_quyet_dinh_hitl"),
     ],
 )
 def test_a_term_is_found_by_its_name_or_an_alias(asked: str, term_id: str) -> None:
