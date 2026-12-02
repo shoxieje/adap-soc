@@ -103,14 +103,21 @@ export interface CitedLegalInfo {
   path: string
 }
 
-const LEGAL_ID =
-  /^[A-Z][A-Z0-9_]+(?:\/(?:C[IVXLCDM]+(?:\/M\d+)?|D\d+[a-z]?(?:\/K\d+[a-z]?(?:\/P(?:dd|[a-z]))?)?))?$/
+const LEGAL_PATH = String.raw`(?:C[IVXLCDM]+(?:\/M\d+)?|D\d+[a-z]?(?:\/K\d+[a-z]?(?:\/P(?:dd|[a-z]))?)?)`
+const LEGAL_ID = new RegExp(String.raw`^[A-Z][A-Z0-9_]+(?:\/${LEGAL_PATH})?$`)
 const PDF_HOSTS = new Set(["datafiles.chinhphu.vn", "congbaocdn.chinhphu.vn"])
-const RAW_LEGAL = String.raw`(?:LPCRT_2022|TT27_2025|QD11_2023)(?:\/(?:C[IVXLCDM]+(?:\/M\d+)?|D\d+[a-z]?(?:\/K\d+[a-z]?(?:\/P(?:dd|[a-z]))?)?))?`
+const RAW_LEGAL = String.raw`(?:[A-Z][A-Z0-9_]+\/${LEGAL_PATH}|LPCRT_2022|TT27_2025|QD11_2023)`
 const DOC_NAME = String.raw`(?:Luật\s+(?:PCRT(?:\s+2022)?|Phòng,?\s+chống\s+rửa\s+tiền)|14/2022/QH15|(?:Thông\s+tư\s+|TT\s+)?27/2025(?:/TT-NHNN)?|(?:Quyết\s+định\s+|QĐ\s+)?11/2023(?:/QĐ-TTg)?)`
-const PROVISION = String.raw`(?:(?:điểm\s+(?<rp>[a-zđ])[\s,]+)?khoản\s+(?<rk>\d+[a-z]?)[\s,]+điều\s+(?<rd>\d+[a-z]?)|điều\s+(?<d>\d+[a-z]?)(?:[\s,]+khoản\s+(?<k>\d+[a-z]?))?(?:[\s,]+điểm\s+(?<p>[a-zđ]))?|(?:điểm\s+(?<sp>[a-zđ])(?:[\s,]+khoản\s+(?<sk>\d+[a-z]?))?|khoản\s+(?<ck>\d+[a-z]?)))`
+const PROVISION = [
+  // Point and clause before the article, as in "điểm a khoản 1 Điều 28".
+  String.raw`(?:điểm\s+(?<rp>[a-zđ])[\s,]+)?khoản\s+(?<rk>\d+[a-z]?)[\s,]+điều\s+(?<rd>\d+[a-z]?)`,
+  String.raw`điều\s+(?<d>\d+[a-z]?)(?:[\s,]+khoản\s+(?<k>\d+[a-z]?))?(?:[\s,]+điểm\s+(?<p>[a-zđ]))?`,
+  // A relative reference needs a unique exact match in the object's citations.
+  String.raw`điểm\s+(?<sp>[a-zđ])(?:[\s,]+khoản\s+(?<sk>\d+[a-z]?))?`,
+  String.raw`khoản\s+(?<ck>\d+[a-z]?)`,
+].join("|")
 const LEGAL_MENTION = new RegExp(
-  String.raw`(?<![\p{L}\p{M}\p{N}_/])(?:(?<raw>${RAW_LEGAL})|(?:(?<before>${DOC_NAME})[\s,]+)?${PROVISION}(?:[\s,]+(?:của\s+)?(?<after>${DOC_NAME}))?|(?<document>${DOC_NAME}))(?![\p{L}\p{M}\p{N}_/])`,
+  String.raw`(?<![\p{L}\p{M}\p{N}_/])(?:(?<raw>${RAW_LEGAL})|(?:(?<before>${DOC_NAME})[\s,]+)?(?:${PROVISION})(?:[\s,]+(?:của\s+)?(?<after>${DOC_NAME}))?|(?<document>${DOC_NAME}))(?![\p{L}\p{M}\p{N}_/])`,
   "giu",
 )
 
@@ -205,7 +212,7 @@ export function tokenizeLegalRefs(
         const doc = firstDoc ?? lastDoc
         if (
           !doc &&
-          /^[\s,]+(?:của\s+)?(?:Luật|Thông tư|Quyết định|Nghị định)(?![\p{L}\p{M}\p{N}_])/iu.test(
+          /^[\s,]+(?:của\s+)?(?:Bộ luật|Luật|Thông tư|Quyết định|Nghị quyết|Nghị định)(?![\p{L}\p{M}\p{N}_])/iu.test(
             text.slice(match.index + match[0].length),
           )
         ) {

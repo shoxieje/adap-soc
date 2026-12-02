@@ -30,8 +30,16 @@ headings in source order. An exact ref retrieves the text and its children. Keyw
 folds accents and ranks word overlap, with glossary aliases and exact phrases weighted first.
 The chat displays the headings and cited locations for a search. An exact lookup displays the
 verbatim provision, which is also available from its citation in the law reader.
-The reviewer-only `GET /api/v1/laws/{doc_id}` returns the tree for the law reader. Copilot
-citations pair the reader target with the official PDF page.
+The reviewer-only `GET /api/v1/laws/{doc_id}` returns the tree and a `cited_by` index
+keyed by exact provision ref. The law reader links each cited rule to its highlighted
+catalog card and opens each citing glossary term in the copilot. The index uses the same
+rule and glossary cross-references as the knowledge tools.
+
+The staff app renders inline references from the copilot response's citations, the rule
+card's own `legal_refs`, or the alert's own rule hits and their `rule_legal_refs` from
+`GET /api/v1/cases/{case_id}`. The case response also maps its known SHAP columns to catalog
+`reason_codes`. Legal links open the highlighted provision and offer a second link to the
+official PDF page.
 
 Regenerate the manifest with Poppler (`pdftotext` and `pdftohtml`) using
 `uv run --directory backend python scripts/legal/ingest_legal_texts.py`. The downloaded PDFs go

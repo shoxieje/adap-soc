@@ -11,6 +11,9 @@ import {
   investigateAlert,
 } from "@/api/ekyc"
 import type { AlertAction, AmlAlert } from "@/api/types"
+import { alertReferences } from "@/components/References/alertReferences"
+import { RefText, RuleRef } from "@/components/References/RefText"
+import { buildRuleMap } from "@/components/References/references"
 import {
   ALERT_OPTIONS,
   DecisionForm,
@@ -88,6 +91,7 @@ function AlertView() {
       <p className="text-sm text-muted-foreground">Không tìm thấy cảnh báo.</p>
     )
   const a = query.data
+  const refs = alertReferences(a.rules)
   const spans = a.trace.length > 0 ? a.trace : (traceQuery.data?.spans ?? [])
   const traceDuration = traceQuery.data?.trace.duration_ms ?? traceEnd(spans)
   const who = (id: string | null) =>
@@ -114,7 +118,7 @@ function AlertView() {
         </LoadingButton>
       </div>
 
-      {a.note && <AiNote text={a.note} />}
+      {a.note && <AiNote text={a.note} refs={refs} />}
 
       <div className="grid gap-8 xl:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-8">
@@ -196,14 +200,23 @@ function AlertView() {
               </p>
             ) : (
               <ul className="flex flex-col divide-y border-y">
-                {a.rules.map((r) => (
-                  <li key={r.code} className="flex flex-col gap-0.5 py-2">
-                    <span className="text-sm font-medium">{r.label}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {r.detail}
-                    </span>
-                  </li>
-                ))}
+                {a.rules.map((r) => {
+                  const rule = refs.citedRules.get(r.code)
+                  return (
+                    <li key={r.code} className="flex flex-col gap-0.5 py-2">
+                      <span className="text-sm font-medium">
+                        {rule ? (
+                          <RuleRef rule={rule} label={r.label} />
+                        ) : (
+                          r.label
+                        )}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        <RefText text={r.detail} refs={refs} />
+                      </span>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </Section>
@@ -285,27 +298,37 @@ function Header({ a }: { a: AmlAlert }) {
 
 function Shap({ items }: { items: AmlAlert["shap"] }) {
   const max = Math.max(0.01, ...items.map((s) => Math.abs(s.value)))
+  const rules = buildRuleMap(
+    items.flatMap((item) =>
+      item.code ? [{ ruleId: item.code, nameVi: item.label }] : [],
+    ),
+  )
   return (
     <ul className="flex flex-col divide-y border-y">
-      {items.map((s) => (
-        <li key={s.feature} className="flex flex-col gap-1.5 py-2">
-          <span className="flex items-baseline justify-between gap-3 text-sm">
-            <span>{s.label}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {s.value >= 0 ? "tăng điểm" : "giảm điểm"}
+      {items.map((s) => {
+        const rule = s.code ? rules.get(s.code) : undefined
+        return (
+          <li key={s.feature} className="flex flex-col gap-1.5 py-2">
+            <span className="flex items-baseline justify-between gap-3 text-sm">
+              <span>
+                {rule ? <RuleRef rule={rule} label={s.label} /> : s.label}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {s.value >= 0 ? "tăng điểm" : "giảm điểm"}
+              </span>
             </span>
-          </span>
-          <span className="h-1 rounded-full bg-muted">
-            <span
-              className={cn(
-                "block h-full rounded-full",
-                s.value >= 0 ? "bg-foreground" : "bg-muted-foreground/40",
-              )}
-              style={{ width: `${(Math.abs(s.value) / max) * 100}%` }}
-            />
-          </span>
-        </li>
-      ))}
+            <span className="h-1 rounded-full bg-muted">
+              <span
+                className={cn(
+                  "block h-full rounded-full",
+                  s.value >= 0 ? "bg-foreground" : "bg-muted-foreground/40",
+                )}
+                style={{ width: `${(Math.abs(s.value) / max) * 100}%` }}
+              />
+            </span>
+          </li>
+        )
+      })}
     </ul>
   )
 }

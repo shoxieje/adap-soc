@@ -317,7 +317,18 @@ export function StaffTable<T>({
                   return (
                     <tr
                       key={key}
-                      onClick={hasDetail ? () => openRow(row) : undefined}
+                      onClick={
+                        hasDetail
+                          ? (event) => {
+                              if (
+                                event.target instanceof Element &&
+                                event.target.closest("a, button")
+                              )
+                                return
+                              openRow(row)
+                            }
+                          : undefined
+                      }
                       className={cn(
                         "border-b border-border/60 transition-colors last:border-0",
                         hasDetail && "cursor-pointer hover:bg-muted/50",

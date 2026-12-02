@@ -22,13 +22,13 @@ import type {
   TraceQuery,
   Transaction,
 } from "@/api/types"
+import { mockChatAnswer, mockChatFeedback, mockCopilotContext } from "./copilot"
 import {
-  mockAmlRules,
-  mockChatAnswer,
-  mockChatFeedback,
-  mockCopilotContext,
-  mockReadLaw,
-} from "./copilot"
+  mockLawReader,
+  mockRuleLegalRefs,
+  mockRules,
+  mockShapCodes,
+} from "./references"
 import { specimen } from "./specimen"
 import {
   buildOverview,
@@ -201,8 +201,14 @@ function amlAlert(s: MockState, a: MockAlert): AmlAlert {
     threshold: THRESHOLD,
     opened_at: iso(a.opened_at),
     window: { from: iso(a.from), to: iso(a.to) },
-    rules: a.rules,
-    shap: a.shap,
+    rules: a.rules.map((rule) => ({
+      ...rule,
+      legal_refs: mockRuleLegalRefs(rule.code),
+    })),
+    shap: a.shap.map((item) => ({
+      ...item,
+      code: mockShapCodes[item.feature] ?? null,
+    })),
     transactions: s.txns.filter((x) => a.txns.includes(x.id)).map(txn),
     onward: onward(s, a).map(txn),
     note: a.note,
@@ -1001,7 +1007,7 @@ const routes: [string, string, Handler][] = [
     "/api/v1/aml-rules",
     (r) => {
       needStaff(r)
-      return mockAmlRules()
+      return mockRules()
     },
   ],
   [
@@ -1010,7 +1016,7 @@ const routes: [string, string, Handler][] = [
     (r) => {
       needStaff(r)
       return (
-        mockReadLaw(r.params.doc_id) ??
+        mockLawReader(r.params.doc_id) ??
         fail(404, "Không tìm thấy văn bản pháp luật.")
       )
     },

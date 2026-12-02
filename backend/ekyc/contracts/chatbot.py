@@ -795,9 +795,16 @@ class ListLegalData(_Model):
     documents: list[LegalDocumentOut]
 
 
+class LawBacklink(_Model):
+    kind: Literal["rule", "glossary"]
+    id: str
+    label: str
+
+
 class LegalDocumentTree(_Model):
     document: LegalDocumentOut
     nodes: list[LegalNode]
+    cited_by: dict[str, list[LawBacklink]] = Field(default_factory=dict)
 
 
 # ---- every tool ------------------------------------------------------------------------

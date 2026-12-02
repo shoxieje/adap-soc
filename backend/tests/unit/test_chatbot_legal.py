@@ -144,3 +144,22 @@ def test_every_catalog_cross_reference_resolves() -> None:
         assert [
             cite["ref"] for cite in data(get_aml_rule_detail(rule))["legal_refs"]
         ] == list(refs)
+
+
+def test_law_reader_lists_backlinks_to_the_exact_provision() -> None:
+    from unittest.mock import sentinel
+
+    from app.api.routes.chat import read_law
+
+    tree = read_law("LPCRT_2022", sentinel.reviewer)
+    assert [(item.kind, item.id) for item in tree.cited_by["LPCRT_2022/D28/K1"]] == [
+        ("rule", "T1"),
+        ("rule", "PASS_THROUGH"),
+    ]
+    assert ("glossary", "chia_nho_giao_dich") in {
+        (item.kind, item.id) for item in tree.cited_by["LPCRT_2022/D28/K2"]
+    }
+    assert [(item.kind, item.id) for item in tree.cited_by["LPCRT_2022/D28"]] == [
+        ("glossary", "giao_dich_dang_ngo"),
+    ]
+    assert "TT27_2025/D9" not in tree.cited_by

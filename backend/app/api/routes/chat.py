@@ -10,6 +10,7 @@ same conversation overtook saves nothing and answers 409 `CONVERSATION_BUSY`; th
 it again under a new key.
 """
 
+from collections import defaultdict
 from datetime import UTC, date, datetime
 from functools import cache
 from typing import Any, cast
@@ -24,6 +25,7 @@ from app.chatbot._common import snapshot_from_session
 from app.chatbot.legal_corpus import load_corpus
 from app.chatbot.memory import advance_conversation, read_conversation
 from app.chatbot.registry import build_tool_registry
+from app.chatbot.rule_texts import RULE_LEGAL_REFS
 from app.chatbot.tools_knowledge import get_aml_rule_detail, glossary, list_aml_rules
 from app.chatbot.tools_legal import get_legal_tree
 from app.chatbot.turns import save_feedback, save_turn
@@ -32,7 +34,12 @@ from app.llm import configured_llm
 from app.stores.audit import SqlAuditLog
 from app.traces import record_trace
 from ekyc.agent.copilot.catalog import CopilotCatalog, LegalSource
-from ekyc.contracts.chatbot import CalendarMode, LegalDocumentTree, RuleDetail
+from ekyc.contracts.chatbot import (
+    CalendarMode,
+    LawBacklink,
+    LegalDocumentTree,
+    RuleDetail,
+)
 from ekyc.contracts.chatbot_api import (
     AmlRules,
     ChatFeedbackRequest,
@@ -124,12 +131,36 @@ def _open_session() -> Session:
     return Session(engine)
 
 
+@cache
+def _law_backlinks() -> dict[str, list[LawBacklink]]:
+    index: dict[str, list[LawBacklink]] = defaultdict(list)
+    for rule in list_aml_rules()["data"]["rules"]:
+        code = rule["rule_id"]
+        for ref in RULE_LEGAL_REFS.get(code, ()):
+            index[ref].append(LawBacklink(kind="rule", id=code, label=rule["name_vi"]))
+    for term in glossary():
+        for citation in term.legal_refs:
+            index[citation.ref].append(
+                LawBacklink(kind="glossary", id=term.term_id, label=term.term_vi)
+            )
+    return dict(index)
+
+
 @router.get("/laws/{doc_id}")
 def read_law(doc_id: str, _reviewer: ReviewerUser) -> LegalDocumentTree:
     tree = get_legal_tree(doc_id)
     if tree is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy văn bản pháp luật.")
-    return tree
+    backlinks = _law_backlinks()
+    return LegalDocumentTree(
+        document=tree.document,
+        nodes=tree.nodes,
+        cited_by={
+            node.ref: backlinks[node.ref]
+            for node in tree.nodes
+            if node.ref in backlinks
+        },
+    )
 
 
 @router.post("/chat")

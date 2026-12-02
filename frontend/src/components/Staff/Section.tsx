@@ -1,5 +1,8 @@
 import type { ReactNode } from "react"
 
+import { RefText } from "@/components/References/RefText"
+import type { References } from "@/components/References/references"
+
 import { AI_LABEL } from "./labels"
 
 export function Section({
@@ -23,12 +26,23 @@ export function Section({
 }
 
 /** The explainer / investigator agent's text, read first; its label says it does not decide. */
-export function AiNote({ text }: { text: string }) {
+export function AiNote({
+  text,
+  refs,
+  subject,
+}: {
+  text: string
+  refs?: References
+  subject?: string
+}) {
   return (
     <div className="flex flex-col gap-1.5 border-l-2 border-foreground pl-4">
-      <p className="text-xs font-medium text-muted-foreground">{AI_LABEL}</p>
+      <p className="text-xs font-medium text-muted-foreground">
+        {AI_LABEL}
+        {subject && ` · ${subject}`}
+      </p>
       <p className="max-w-3xl text-[15px] leading-relaxed whitespace-pre-line">
-        {text}
+        <RefText text={text} refs={refs} />
       </p>
     </div>
   )

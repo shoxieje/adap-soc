@@ -1,10 +1,16 @@
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router"
-import { ArrowLeft, ArrowUpRight } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 import { useEffect, useRef } from "react"
 
-import { CopilotService, type LegalNode } from "@/client"
+import { CopilotService, type LawBacklink, type LegalNode } from "@/client"
 import { PageHeader } from "@/components/Common/PageHeader"
+import {
+  LegalSourceLink,
+  REFERENCE_LINK_CLASS,
+  RuleRef,
+} from "@/components/References/RefText"
+import { buildLegalMap, buildRuleMap } from "@/components/References/references"
 import { Button } from "@/components/ui/button"
 import { requireAccount, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
@@ -40,17 +46,58 @@ function nodeText(node: LegalNode, children: LegalNode[]) {
   return start < 0 ? node.text : node.text.slice(0, start).trimEnd()
 }
 
+function Backlinks({ entries }: { entries: LawBacklink[] }) {
+  const rules = buildRuleMap(
+    entries
+      .filter((entry) => entry.kind === "rule")
+      .map(({ id, label }) => ({ ruleId: id, nameVi: label })),
+  )
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+      <span className="text-muted-foreground">Được dẫn bởi</span>
+      <ul className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        {entries.map((entry) => {
+          const rule = rules.get(entry.id)
+          return (
+            <li key={`${entry.kind}:${entry.id}`}>
+              {entry.kind === "glossary" ? (
+                <Link
+                  to="/copilot"
+                  search={{ q: `Thuật ngữ ${entry.label} nghĩa là gì?` }}
+                  className={REFERENCE_LINK_CLASS}
+                  aria-label={`Tra từ điển: ${entry.label}`}
+                >
+                  {entry.label}
+                </Link>
+              ) : rule ? (
+                <RuleRef rule={rule} />
+              ) : (
+                entry.label
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 function Provision({
   node,
   selected,
   childrenByRef,
+  citedBy,
 }: {
   node: LegalNode
   selected: string
   childrenByRef: Map<string, LegalNode[]>
+  citedBy?: Record<string, LawBacklink[]>
 }) {
   const children = childrenByRef.get(node.ref) ?? []
   const text = nodeText(node, children)
+  const backlinks = citedBy?.[node.ref]
+  const citedLegal = buildLegalMap([node])
+  const legal = citedLegal.get(node.ref.toLowerCase())
   const heading =
     node.kind === "document" || node.kind === "chapter"
       ? "h2"
@@ -75,15 +122,13 @@ function Provision({
           <Heading className="font-medium text-foreground">
             {nodeTitle(node)}
           </Heading>
-          <a
-            className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
-            href={node.source_url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Xem bản gốc (trang {node.source_page})
-            <ArrowUpRight aria-hidden="true" className="ml-0.5 inline size-3" />
-          </a>
+          {legal && (
+            <LegalSourceLink
+              legal={legal}
+              label={`Xem bản gốc (trang ${node.source_page})`}
+              className="text-xs"
+            />
+          )}
         </div>
         {targeted && (
           <p className="text-xs text-muted-foreground">
@@ -94,6 +139,7 @@ function Provision({
         {text && text !== node.heading && (
           <p className="text-sm leading-relaxed">{text}</p>
         )}
+        {!!backlinks?.length && <Backlinks entries={backlinks} />}
       </div>
       {children.length > 0 && (
         <div
@@ -108,6 +154,7 @@ function Provision({
               node={child}
               selected={selected}
               childrenByRef={childrenByRef}
+              citedBy={citedBy}
             />
           ))}
         </div>
@@ -225,6 +272,7 @@ function LawReader() {
             node={root}
             selected={selected}
             childrenByRef={childrenByRef}
+            citedBy={tree.cited_by}
           />
         )}
       </div>

@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react"
 import { getAmlRules } from "@/api/ekyc"
 import type { RuleDetail } from "@/client"
 import { PageHeader } from "@/components/Common/PageHeader"
+import { LegalRef, RefText, RuleRef } from "@/components/References/RefText"
+import { buildLegalMap, buildRuleMap } from "@/components/References/references"
 import {
   RULE_CATEGORY_LABEL,
   RULE_PARAM_LABEL,
@@ -51,9 +53,16 @@ function formatParamValue(v: unknown): string {
 
 function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
   const params = Object.entries(rule.parameters)
+  const citedRules = buildRuleMap([
+    { ruleId: rule.rule_id, nameVi: rule.name_vi },
+  ])
+  const citedLegal = buildLegalMap(rule.legal_refs ?? [])
+  const refs = { citedRules, citedLegal }
+  const self = citedRules.get(rule.rule_id)
   return (
     <article
       id={rule.rule_id}
+      tabIndex={targeted ? -1 : undefined}
       className={cn(
         "scroll-mt-6 flex flex-col gap-3 rounded-md border bg-card p-4",
         targeted &&
@@ -63,10 +72,10 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5">
         <div className="flex flex-wrap items-baseline gap-2.5">
           <h3 className="font-mono text-sm font-semibold text-foreground">
-            {rule.rule_id}
+            {self ? <RuleRef rule={self} label={rule.rule_id} /> : rule.rule_id}
           </h3>
           <span className="text-sm font-medium text-foreground">
-            {rule.name_vi}
+            <RefText text={rule.name_vi} refs={refs} />
           </span>
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -82,7 +91,7 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
       </div>
 
       <p className="text-sm leading-relaxed text-foreground">
-        {rule.exact_logic}
+        <RefText text={rule.exact_logic} refs={refs} />
       </p>
 
       {params.length > 0 && (
@@ -94,7 +103,7 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
                 <span className="font-mono text-[11px] opacity-75">({k})</span>
               </dt>
               <dd className="text-right font-mono font-medium break-all tabular-nums text-foreground">
-                {formatParamValue(v)}
+                <RefText text={formatParamValue(v)} refs={refs} />
               </dd>
             </div>
           ))}
@@ -102,9 +111,24 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
       )}
 
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
-        <span>{rule.reviewer_guidance}</span>
-        <span className="font-mono text-[11px]">{rule.source_code_ref}</span>
+        <span>
+          <RefText text={rule.reviewer_guidance} refs={refs} />
+        </span>
+        <span className="font-mono text-[11px]">
+          <RefText text={rule.source_code_ref} refs={refs} />
+        </span>
       </div>
+
+      {citedLegal.size > 0 && (
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t pt-2 text-xs">
+          <span className="text-muted-foreground">Căn cứ pháp lý:</span>
+          {[...citedLegal.values()].map((legal) => (
+            <span key={legal.ref}>
+              <LegalRef legal={legal} sourceLabel="bản gốc" />
+            </span>
+          ))}
+        </div>
+      )}
 
       {rule.references && rule.references.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-2 text-xs">
@@ -153,7 +177,9 @@ function Rules() {
     setCategory("all")
     setSearch("")
     const frame = requestAnimationFrame(() => {
-      document.getElementById(targetId)?.scrollIntoView()
+      const card = document.getElementById(targetId)
+      card?.scrollIntoView()
+      card?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
   }, [rulesQuery.data, targetId])

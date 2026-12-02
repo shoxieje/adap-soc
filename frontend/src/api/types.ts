@@ -1,3 +1,5 @@
+import type { LegalRefOut } from "@/client"
+
 // Contracts for the endpoints the backend does not serve yet (onboarding result, the customer's
 // account, the review queue, AML). They mirror backend/ekyc/contracts where one exists
 // (check.py, decision.py, case.py). When a route lands, regenerate src/client and replace the
@@ -158,10 +160,12 @@ export interface AlertRule {
   code: string
   label: string
   detail: string
+  legal_refs: LegalRefOut[]
 }
 
 export interface ShapItem {
   feature: string
+  code: string | null
   label: string
   value: number // contribution to the score, signed
 }

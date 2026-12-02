@@ -24,10 +24,14 @@ import {
   localSource,
   StaffTable,
 } from "@/components/Data/StaffTable"
+import { alertReferences } from "@/components/References/alertReferences"
+import { RuleRef } from "@/components/References/RefText"
+import { buildRuleMap } from "@/components/References/references"
 import { ALERT_OPTIONS, DecisionForm } from "@/components/Staff/DecisionForm"
-import { AI_LABEL, ALERT_ACTION } from "@/components/Staff/labels"
+import { ALERT_ACTION } from "@/components/Staff/labels"
 import { NetworkMap, ranker, tone } from "@/components/Staff/NetworkMap"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
+import { AiNote } from "@/components/Staff/Section"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ago, day, moneyShort } from "@/lib/format"
@@ -138,7 +142,19 @@ function Network() {
       align: "right",
       cell: (c) => n(c.alerts.length),
     },
-    { id: "kind", label: "Kiểu", cell: kind },
+    {
+      id: "kind",
+      label: "Kiểu",
+      cell: (c) => {
+        const reason = c.reasons[0]
+        const rule = reason
+          ? buildRuleMap([{ ruleId: reason.code, nameVi: reason.label }]).get(
+              reason.code,
+            )
+          : undefined
+        return rule ? <RuleRef rule={rule} label={reason.label} /> : kind(c)
+      },
+    },
     {
       id: "amount",
       label: "Số tiền",
@@ -293,6 +309,9 @@ function ClusterPanel({
     },
   })
 
+  const reasonRefs = buildRuleMap(
+    c.reasons.map(({ code, label }) => ({ ruleId: code, nameVi: label })),
+  )
   return (
     <div className="flex min-h-0 flex-col gap-5 overflow-y-auto">
       <div className="flex items-center gap-2">
@@ -341,20 +360,23 @@ function ClusterPanel({
         <section className="flex flex-col gap-2">
           <h3 className="text-xs text-muted-foreground">Vì sao</h3>
           <ul className="flex flex-wrap gap-1.5">
-            {c.reasons.slice(0, 6).map((r) => (
-              <li
-                key={r.code}
-                className="rounded-md bg-accent px-2 py-1 text-xs"
-              >
-                {r.label}
-                {c.alerts.length > 1 && (
-                  <span className="text-muted-foreground tabular-nums">
-                    {" "}
-                    · {r.count}
-                  </span>
-                )}
-              </li>
-            ))}
+            {c.reasons.slice(0, 6).map((r) => {
+              const rule = reasonRefs.get(r.code)
+              return (
+                <li
+                  key={r.code}
+                  className="rounded-md bg-accent px-2 py-1 text-xs"
+                >
+                  {rule ? <RuleRef rule={rule} label={r.label} /> : r.label}
+                  {c.alerts.length > 1 && (
+                    <span className="text-muted-foreground tabular-nums">
+                      {" "}
+                      · {r.count}
+                    </span>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </section>
       )}
@@ -478,16 +500,17 @@ function AgentSummary({
       // is an error, not an answer: reopening the cluster asks again.
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         let alert = await getAlert(a.case_id)
-        if (alert.note) return alert.note
-        if (signal.aborted) throw new Error("closed") // closed before asking for a note
-        await investigateAlert(a.case_id).catch(() => {}) // already running: wait for it
-        for (let i = 0; i < 20 && !alert.note; i++) {
-          await new Promise((r) => setTimeout(r, 1500))
-          if (signal.aborted) throw new Error("closed")
-          alert = await getAlert(a.case_id)
+        if (!alert.note) {
+          if (signal.aborted) throw new Error("closed") // closed before asking for a note
+          await investigateAlert(a.case_id).catch(() => {}) // already running: wait for it
+          for (let i = 0; i < 20 && !alert.note; i++) {
+            await new Promise((r) => setTimeout(r, 1500))
+            if (signal.aborted) throw new Error("closed")
+            alert = await getAlert(a.case_id)
+          }
+          if (!alert.note) throw new Error("no note yet")
         }
-        if (!alert.note) throw new Error("no note yet")
-        return alert.note
+        return { text: alert.note, rules: alert.rules }
       },
     })),
   })
@@ -506,26 +529,24 @@ function AgentSummary({
       </Button>
     )
   return (
-    <section className="flex flex-col gap-3 border-l-2 border-foreground pl-3">
-      <h3 className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Sparkles className="size-3.5" />
-        {AI_LABEL}
-      </h3>
+    <section className="flex flex-col gap-3">
       {alerts.map((a, i) => {
         const q = notes[i]
-        return (
-          <div key={a.case_id} className="flex flex-col gap-1">
-            {named && (
-              <span className="text-xs font-medium">
-                {holder(a.account_id)}
-              </span>
-            )}
-            <p className="text-sm leading-relaxed whitespace-pre-line">
-              {q.data
-                ? q.data
-                : q.isFetching
-                  ? "Trợ lý AI đang đọc giao dịch…"
-                  : "Trợ lý AI chưa viết được ghi chú. Thử lại sau."}
+        const subject = named ? holder(a.account_id) : undefined
+        return q.data ? (
+          <AiNote
+            key={a.case_id}
+            subject={subject}
+            text={q.data.text}
+            refs={alertReferences(q.data.rules)}
+          />
+        ) : (
+          <div key={a.case_id}>
+            {subject && <p className="text-xs font-medium">{subject}</p>}
+            <p className="text-sm leading-relaxed" role="status">
+              {q.isFetching
+                ? "Trợ lý AI đang đọc giao dịch…"
+                : "Trợ lý AI chưa viết được ghi chú. Thử lại sau."}
             </p>
           </div>
         )

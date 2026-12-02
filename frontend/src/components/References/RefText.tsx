@@ -22,7 +22,8 @@ export function RuleRef({
   label?: string
   className?: string
 }) {
-  const name = rule.nameVi ? `${rule.ruleId} · ${rule.nameVi}` : rule.ruleId
+  const nameVi = label && label !== rule.ruleId ? label : rule.nameVi
+  const name = nameVi ? `${rule.ruleId} · ${nameVi}` : rule.ruleId
   return (
     <a
       href={rule.href}

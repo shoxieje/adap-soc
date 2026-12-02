@@ -551,6 +551,24 @@ export type CaseImages = {
  * CasePage
  */
 export type CasePage = {
+    /**
+     * Labels
+     */
+    labels?: {
+        [key: string]: string;
+    };
+    /**
+     * Reason Codes
+     */
+    reason_codes?: {
+        [key: string]: string;
+    };
+    /**
+     * Rule Legal Refs
+     */
+    rule_legal_refs?: {
+        [key: string]: Array<LegalRefOut>;
+    };
     case: Case;
     alert: Alert | null;
     /**
@@ -576,12 +594,6 @@ export type CasePage = {
      * Transactions
      */
     transactions?: Array<StandardTransaction>;
-    /**
-     * Labels
-     */
-    labels?: {
-        [key: string]: string;
-    };
     /**
      * Notes
      */
@@ -1552,6 +1564,24 @@ export type InvestigationNote = {
 };
 
 /**
+ * LawBacklink
+ */
+export type LawBacklink = {
+    /**
+     * Kind
+     */
+    kind: 'rule' | 'glossary';
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
  * LegalDocumentOut
  */
 export type LegalDocumentOut = {
@@ -1616,6 +1646,12 @@ export type LegalDocumentTree = {
      * Nodes
      */
     nodes: Array<LegalNode>;
+    /**
+     * Cited By
+     */
+    cited_by?: {
+        [key: string]: Array<LawBacklink>;
+    };
 };
 
 /**
@@ -2889,6 +2925,24 @@ export type ValidationError = {
  * CasePage
  */
 export type CasePageWritable = {
+    /**
+     * Labels
+     */
+    labels?: {
+        [key: string]: string;
+    };
+    /**
+     * Reason Codes
+     */
+    reason_codes?: {
+        [key: string]: string;
+    };
+    /**
+     * Rule Legal Refs
+     */
+    rule_legal_refs?: {
+        [key: string]: Array<LegalRefOut>;
+    };
     case: Case;
     alert: Alert | null;
     /**
@@ -2914,12 +2968,6 @@ export type CasePageWritable = {
      * Transactions
      */
     transactions?: Array<StandardTransaction>;
-    /**
-     * Labels
-     */
-    labels?: {
-        [key: string]: string;
-    };
     /**
      * Notes
      */

@@ -30,6 +30,8 @@ from app.bank import (
     shown_alert,
     standardize_transaction,
 )
+from app.chatbot.legal_corpus import legal_ref
+from app.chatbot.rule_texts import RULE_LEGAL_REFS
 from app.core.config import settings
 from app.jobs import defer_in_session, investigate_alert_job
 from app.models import (
@@ -52,6 +54,7 @@ from app.stores.cases import (
 )
 from ekyc.contracts.alert import Alert, InvestigationNote
 from ekyc.contracts.case import Case, CaseStatus
+from ekyc.contracts.chatbot import LegalRefOut
 from ekyc.contracts.decision import Decision, ReviewerAction
 from ekyc.hitl.store import CaseAlreadyDecidedError, CaseNotFoundError
 from ekyc.policy.thresholds import load_thresholds
@@ -111,7 +114,14 @@ class CaseField(BaseModel):
     value: str
 
 
-class CasePage(BaseModel):
+class AlertEvidence(BaseModel):
+    # Keyed by the input column or rule hit carried by the alert.
+    labels: dict[str, str] = Field(default_factory=dict)
+    reason_codes: dict[str, str] = Field(default_factory=dict)
+    rule_legal_refs: dict[str, list[LegalRefOut]] = Field(default_factory=dict)
+
+
+class CasePage(AlertEvidence):
     case: Case
     alert: Alert | None
     explanation: dict[str, Any] | None  # alert TreeSHAP terms or onboarding summary
@@ -120,9 +130,6 @@ class CasePage(BaseModel):
     checks: list[CaseCheck] = Field(default_factory=list)
     fields: list[CaseField] = Field(default_factory=list)
     transactions: list[StandardTransaction] = Field(default_factory=list)
-    # Alert pages: the reviewer's words for each rule hit and model input named on the page
-    # (`ekyc/risk/aml/labels.py`), keyed by the code or column the alert carries.
-    labels: dict[str, str] = Field(default_factory=dict)
     notes: list[
         InvestigationNote
     ] = []  # transaction alerts: the investigator's, oldest first
@@ -369,11 +376,30 @@ def read_queue(
     return items([(c, a) for c, a in pairs])
 
 
-def _alert_labels(alert: AlertRow) -> dict[str, str]:
-    codes = set(alert.velocity_rule_hits or [])
-    for item in (alert.explanation or {}).get("items", []):
-        codes.update(c["feature"] for c in item.get("contributions", []))
-    return {c: LABELS[c].label for c in sorted(codes) if c in LABELS}
+def _alert_evidence(alert: AlertRow) -> AlertEvidence:
+    hits = alert.velocity_rule_hits or []
+    features = {
+        term["feature"]
+        for item in (alert.explanation or {}).get("items", [])
+        for term in item.get("contributions", [])
+    }
+    return AlertEvidence(
+        labels={
+            code: LABELS[code].label
+            for code in sorted(features.union(hits))
+            if code in LABELS
+        },
+        reason_codes={
+            feature: LABELS[feature].reason_code
+            for feature in sorted(features)
+            if feature in LABELS
+        },
+        rule_legal_refs={
+            code: [legal_ref(ref) for ref in RULE_LEGAL_REFS[code]]
+            for code in hits
+            if code in RULE_LEGAL_REFS
+        },
+    )
 
 
 def _case_trace_id(
@@ -444,7 +470,6 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
     checks: list[CaseCheck] = []
     fields: list[CaseField] = []
     transactions: list[StandardTransaction] = []
-    labels: dict[str, str] = {}
     if row.kind == "onboarding":
         if row.onboarding_summary is not None:
             explanation = {"summary": row.onboarding_summary}
@@ -463,7 +488,7 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
             )
             for t in alert.transactions[:MAX_ALERT_TRANSACTIONS]
         ]
-        labels = _alert_labels(alert)
+    evidence = _alert_evidence(alert) if alert else AlertEvidence()
     return CasePage(
         case=row.to_case(),
         alert=shown_alert(alert.to_alert(), s) if alert else None,
@@ -473,7 +498,9 @@ def read_case(case_id: str, session: SessionDep, _: ReviewerUser) -> Any:
         checks=checks,
         fields=fields,
         transactions=transactions,
-        labels=labels,
+        labels=evidence.labels,
+        reason_codes=evidence.reason_codes,
+        rule_legal_refs=evidence.rule_legal_refs,
         notes=SqlInvestigationNoteStore(session).for_alert(
             row.alert_id, run_id=row.run_id
         )
