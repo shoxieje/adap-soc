@@ -46,7 +46,7 @@ _LEGAL_SEARCH = "tra cuu|tim|search|find|quy dinh|govern|regulate"
 _DOMAIN = "aml|anti-money laundering|phong chong rua tien|rua tien|replay"
 _ALERTS = "canh bao|bao dong|alert|alerts|giao dich|transactions|transaction|flagged"
 _SUMMARY = "tom tat|tong hop|tong|tong cong|bao nhieu|may|so lieu|so luong|so|summary|summarize|how many|count|tally|total|volume|ghi nhan|dem|overview|snapshot|thong ke|tong quan"
-_TRENDS = "xu huong|dien bien|bien dong|dot bien|trend|trends|spike"
+_TRENDS = "xu huong|dien bien|bien dong|dot bien|trend|trends|spike|theo ngay|moi ngay|tung ngay|day-by-day|per day|by day|each day"
 _RANK = "xep hang|nhieu nhat|ranking|top|pho bien|hay bi gan co nhat"
 _BREAKDOWN = "phan bo|co cau|breakdown|mix|distribution"
 _CHANNEL = "kenh thanh toan|kenh|channels|channel|payment format|payment formats"
@@ -65,7 +65,10 @@ _LEGAL_RETENTION = re.compile(
     r"\b(?:luu|luu giu|luu tru|giu)\s+(?:thong tin|ho so|tai lieu)\b.*\b(?:bao lau|den khi nao)\b|"
     r"\bhow long\b.*\b(?:keep|retain)\b.*\brecords?\b"
 )
-_LEGAL_DEADLINE = re.compile(r"\b(?:thoi han|han chot)\b.*\bbao cao\b")
+_LEGAL_DEADLINE = re.compile(
+    r"\b(?:thoi han|han chot)\b.*\bbao cao\b|"
+    r"\bhan (?:nop |gui )?bao cao\b|\bbao cao\b.*\b(?:bao lau|may ngay)\b"
+)
 _REVIEWER = r"(?:chuyen vien|tham dinh vien|reviewers?|analysts?|review staff)"
 _STAT_QUESTION = r"(?:bao nhieu|how many)"
 _REVIEW_STATS = re.compile(

@@ -247,7 +247,8 @@ def search_legal_articles(
     wording = re.sub(
         r"\b(?:luu giu|giu)\s+(?=ho so|tai lieu|thong tin)", "luu tru ", folded
     )
-    asked = _words(re.sub(r"\bgui bao cao\b", "bao cao", wording))
+    wording = re.sub(r"\b(?:gui|nop) bao cao\b", "bao cao", wording)
+    asked = _words(re.sub(r"\b(?:han chot|bao lau|may ngay)\b", "thoi han", wording))
     index, weights = _search_index()
     nodes, _ = _index()
     glossary = _glossary_refs(folded)

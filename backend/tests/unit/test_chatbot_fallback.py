@@ -83,6 +83,10 @@ def _catalog() -> CopilotCatalog:
         ),
         ("Tổng số cảnh báo của phiên replay vào ngày 2022-09-08?", "get_aml_summary"),
         ("Xem diễn biến cảnh báo giữa 2022-09-07 và 2022-09-10.", "get_aml_trends"),
+        (
+            "Liệt kê mỗi ngày có bao nhiêu cảnh báo của luật PASS_THROUGH.",
+            "get_aml_trends",
+        ),
         ("Luật tốc độ nào xuất hiện nhiều nhất?", "get_top_flagged_rules"),
         (
             "Phân bổ theo kênh thanh toán và tiền tệ ngày 2022-09-08",

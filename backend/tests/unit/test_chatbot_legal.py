@@ -98,6 +98,7 @@ def test_glossary_aliases_rank_the_three_sector_specific_structuring_clauses() -
     ("query", "article"),
     [
         ("Thời hạn gửi báo cáo cho giao dịch đáng ngờ", "D37"),
+        ("Hạn chót nộp báo cáo đối với giao dịch đáng ngờ là bao lâu?", "D37"),
         ("Tổ chức cần giữ hồ sơ bao lâu sau khi đóng tài khoản", "D38"),
         ("Xác minh thông tin nhận biết khách hàng bằng giấy tờ", "D12"),
     ],

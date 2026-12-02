@@ -908,6 +908,21 @@ def test_disabled_llm_legal_search_displays_headings_and_citations() -> None:
     )
 
 
+def test_disabled_llm_quotes_the_reporting_deadline_from_the_law() -> None:
+    reply, _, audit = converse(
+        ChatRequest(
+            session_id="s", query="Phải báo cáo giao dịch đáng ngờ trong bao lâu?"
+        ),
+        llm=DisabledLLM(),
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        catalog=copilot_catalog(),
+    )
+    assert audit.output_guardrail_passed and reply.status == "ok"
+    assert "Điều 37 Luật PCRT" in reply.answer_markdown
+    assert "03 ngày làm việc" in reply.answer_markdown
+
+
 @pytest.mark.parametrize(
     "query",
     [
