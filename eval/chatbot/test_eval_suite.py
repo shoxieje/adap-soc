@@ -126,6 +126,7 @@ def test_shared_numeric_vectors(text: str) -> None:
                     alert_rate_pct=0.034,
                     threshold=0.0529,
                     volume=14820450,
+                    business_date="2022-09-08",
                 )
             ]
         ),
