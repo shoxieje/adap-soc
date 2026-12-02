@@ -1,33 +1,24 @@
 import { useMutation } from "@tanstack/react-query"
-import { Check, Copy, RotateCw, ThumbsDown, ThumbsUp } from "lucide-react"
+import { Check, Copy, ThumbsDown, ThumbsUp } from "lucide-react"
 import { useId, useState } from "react"
 
 import { sendChatFeedback } from "@/api/ekyc"
-import type { ChatFeedbackRequest, ChatResponse } from "@/client"
+import type { ChatResponse } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { CopilotSources } from "./CopilotSources"
+import type { ChatFeedbackRating } from "./copilotState"
 
-export type ChatFeedbackRating = ChatFeedbackRequest["rating"]
-
-export interface SavedFeedback {
-  rating: ChatFeedbackRating
-  comment: string
-  saved: boolean
-}
-
-/** Per-answer actions: copy, optional retry, feedback thumbs + note, and citation sources. */
+/** Per-answer actions: copy, feedback thumbs + note (rolled back on save error), and citation sources. */
 export function CopilotTurnActions({
   content,
   response,
   feedback,
-  onRetry,
   onSaved,
 }: {
   content: string
   response: ChatResponse
-  feedback?: SavedFeedback
-  onRetry?: () => void
+  feedback?: { rating: ChatFeedbackRating; comment: string }
   onSaved: (rating: ChatFeedbackRating, comment: string) => void
 }) {
   const noteId = useId()
@@ -35,10 +26,9 @@ export function CopilotTurnActions({
   const [copyError, setCopyError] = useState(false)
   const [showNote, setShowNote] = useState(false)
   const [comment, setComment] = useState(feedback?.comment ?? "")
-  const [rating, setRating] = useState<ChatFeedbackRating | null>(
-    feedback?.rating ?? null,
-  )
   const [saveError, setSaveError] = useState(false)
+
+  const savedRating = feedback?.rating ?? null
 
   const feedbackMutation = useMutation({
     mutationFn: sendChatFeedback,
@@ -47,12 +37,17 @@ export function CopilotTurnActions({
         setSaveError(false)
         onSaved(vars.rating, vars.comment ?? "")
         setShowNote(false)
+      } else {
+        setSaveError(true)
       }
     },
     onError: () => {
       setSaveError(true)
     },
   })
+  const activeRating = feedbackMutation.isPending
+    ? feedbackMutation.variables.rating
+    : savedRating
 
   const handleCopy = async () => {
     try {
@@ -66,7 +61,6 @@ export function CopilotTurnActions({
   }
 
   const rate = (next: ChatFeedbackRating) => {
-    setRating(next)
     setSaveError(false)
     feedbackMutation.mutate({
       message_id: response.message_id,
@@ -76,11 +70,11 @@ export function CopilotTurnActions({
   }
 
   const submitNote = () => {
-    if (!rating) return
+    if (!savedRating) return
     setSaveError(false)
     feedbackMutation.mutate({
       message_id: response.message_id,
-      rating,
+      rating: savedRating,
       comment: comment.trim() || null,
     })
   }
@@ -104,27 +98,13 @@ export function CopilotTurnActions({
           )}
         </Button>
 
-        {onRetry && (
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="size-7 hover:text-foreground"
-            aria-label="Hỏi lại"
-            title="Hỏi lại"
-            onClick={onRetry}
-          >
-            <RotateCw aria-hidden="true" className="size-3.5" />
-          </Button>
-        )}
-
         <Button
           type="button"
           size="icon"
-          variant={rating === "up" ? "secondary" : "ghost"}
+          variant={activeRating === "up" ? "secondary" : "ghost"}
           className="size-7 hover:text-foreground"
           aria-label="Hữu ích"
-          aria-pressed={rating === "up"}
+          aria-pressed={activeRating === "up"}
           title="Hữu ích"
           disabled={feedbackMutation.isPending}
           onClick={() => rate("up")}
@@ -135,10 +115,10 @@ export function CopilotTurnActions({
         <Button
           type="button"
           size="icon"
-          variant={rating === "down" ? "secondary" : "ghost"}
+          variant={activeRating === "down" ? "secondary" : "ghost"}
           className="size-7 hover:text-foreground"
           aria-label="Chưa chính xác"
-          aria-pressed={rating === "down"}
+          aria-pressed={activeRating === "down"}
           title="Chưa chính xác"
           disabled={feedbackMutation.isPending}
           onClick={() => rate("down")}
@@ -148,9 +128,9 @@ export function CopilotTurnActions({
 
         <CopilotSources citations={response.citations} />
 
-        {feedback?.saved && (
+        {feedback && (
           <span className="ml-1.5 inline-flex items-center gap-2 text-xs text-muted-foreground">
-            <span>Đã lưu</span>
+            {!saveError && !feedbackMutation.isPending && <span>Đã lưu</span>}
             <button
               type="button"
               onClick={() => setShowNote((v) => !v)}
@@ -174,7 +154,7 @@ export function CopilotTurnActions({
         )}
       </div>
 
-      {showNote && rating && (
+      {showNote && savedRating && (
         <div className="flex flex-col gap-2 rounded-md border bg-card p-3">
           <label htmlFor={noteId} className="sr-only">
             Ghi chú cho đánh giá

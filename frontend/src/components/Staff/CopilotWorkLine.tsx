@@ -67,10 +67,7 @@ export function CopilotWorkLine({
 
   if (pendingSince !== null && pendingSince !== undefined) {
     return (
-      <div
-        role="status"
-        className="flex items-center gap-1.5 text-xs text-muted-foreground"
-      >
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <span>Đang xử lý…</span>
         <ElapsedSeconds since={pendingSince} />
       </div>

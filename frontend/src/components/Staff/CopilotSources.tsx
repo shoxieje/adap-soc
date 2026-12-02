@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { ArrowUpRight, ChevronDown, Globe } from "lucide-react"
+import { ArrowUpRight, BookText, ChevronDown, Globe } from "lucide-react"
 
 import type { ChatCitation } from "@/client"
 import { Button } from "@/components/ui/button"
@@ -13,13 +13,13 @@ import { cn } from "@/lib/utils"
 import { dedupeSources } from "./copilotState"
 
 function SourceMark({
-  external,
+  kind,
   className,
 }: {
-  external: boolean
+  kind: "internal" | "external" | "plain"
   className?: string
 }) {
-  if (!external) {
+  if (kind === "internal") {
     return (
       <span
         aria-hidden="true"
@@ -40,12 +40,16 @@ function SourceMark({
         className,
       )}
     >
-      <Globe className="size-3" />
+      {kind === "external" ? (
+        <Globe className="size-3" />
+      ) : (
+        <BookText className="size-3" />
+      )}
     </span>
   )
 }
 
-/** Sources trigger and list linking to internal staff screens or verified `https:` references. */
+/** Sources trigger and list linking to internal staff screens, verified `https:` references, or plain text when URL-less. */
 export function CopilotSources({ citations }: { citations: ChatCitation[] }) {
   const items = dedupeSources(citations)
   if (items.length === 0) return null
@@ -70,9 +74,18 @@ export function CopilotSources({ citations }: { citations: ChatCitation[] }) {
         </p>
         <div className="flex max-h-80 flex-col overflow-y-auto">
           {items.map((item, idx) => {
+            const linked = Boolean(
+              (item.external && item.href) || item.internalTo,
+            )
+            const markKind = item.external
+              ? "external"
+              : item.internalTo
+                ? "internal"
+                : "plain"
+
             const inner = (
               <>
-                <SourceMark external={item.external} />
+                <SourceMark kind={markKind} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-xs font-medium text-foreground">
                     {item.title}
@@ -81,10 +94,12 @@ export function CopilotSources({ citations }: { citations: ChatCitation[] }) {
                     {item.subtitle}
                   </span>
                 </span>
-                <ArrowUpRight
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-                />
+                {linked && (
+                  <ArrowUpRight
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                  />
+                )}
               </>
             )
 
@@ -107,20 +122,31 @@ export function CopilotSources({ citations }: { citations: ChatCitation[] }) {
               )
             }
 
-            return (
-              <DropdownMenuItem
-                key={`${item.internalTo}-${item.internalHash ?? ""}-${idx}`}
-                asChild
-                className="p-0"
-              >
-                <Link
-                  to={item.internalTo ?? "/network"}
-                  hash={item.internalHash}
-                  className="group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 outline-none"
+            if (item.internalTo) {
+              return (
+                <DropdownMenuItem
+                  key={`${item.internalTo}-${item.internalHash ?? ""}-${idx}`}
+                  asChild
+                  className="p-0"
                 >
-                  {inner}
-                </Link>
-              </DropdownMenuItem>
+                  <Link
+                    to={item.internalTo}
+                    hash={item.internalHash}
+                    className="group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 outline-none"
+                  >
+                    {inner}
+                  </Link>
+                </DropdownMenuItem>
+              )
+            }
+
+            return (
+              <div
+                key={`plain-${item.title}-${idx}`}
+                className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2"
+              >
+                {inner}
+              </div>
             )
           })}
         </div>

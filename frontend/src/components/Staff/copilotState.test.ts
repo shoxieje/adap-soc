@@ -1,27 +1,37 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test"
 
+import type { ChatCitation, ChatResponse } from "@/client"
 import {
+  buildCitedRuleMap,
+  buildLegalQuery,
   buildSuggestions,
+  copilotReducer,
+  createInitialCopilotState,
   dedupeSources,
   describeToolStatus,
   describeToolStep,
   formatCellValue,
   formatContextLine,
+  formatCopilotFollowup,
   formatDuration,
   formatIsoDay,
   formatScopeSummary,
   formatSourceDisplay,
+  humanizeLegalRef,
   parseInlineNodes,
   parseMarkdownBlocks,
+  percentBarValue,
   RULE_CATEGORY_LABEL,
   RULE_PARAM_LABEL,
   RULE_ROLE_LABEL,
   sanitizeMarkdownHref,
+  stripMarkdownForSpeech,
+  tokenizeRuleRefs,
 } from "./copilotState"
 
 describe("URL sanitization for safe Markdown and citations", () => {
-  test("allows https and same-origin paths while blocking unsafe schemes", () => {
+  test("allows https and same-origin paths while blocking unsafe schemes and bypasses", () => {
     expect(
       sanitizeMarkdownHref("https://datafiles.chinhphu.vn/doc.pdf"),
     ).toEqual({
@@ -30,6 +40,12 @@ describe("URL sanitization for safe Markdown and citations", () => {
     })
     expect(sanitizeMarkdownHref("/rules#PASS_THROUGH")).toEqual({
       href: "/rules#PASS_THROUGH",
+      external: false,
+    })
+    expect(
+      sanitizeMarkdownHref("/rules?view=all#PASS_THROUGH", "https://app.test"),
+    ).toEqual({
+      href: "/rules?view=all#PASS_THROUGH",
       external: false,
     })
     expect(sanitizeMarkdownHref("#section-1")).toEqual({
@@ -55,15 +71,36 @@ describe("URL sanitization for safe Markdown and citations", () => {
       external: false,
     })
 
-    // Blocked schemes and spoofing vectors
+    // Backslash and protocol-relative open-redirect bypasses
+    expect(sanitizeMarkdownHref("/\\x")).toBeNull()
+    expect(sanitizeMarkdownHref("/\\x", "https://app.example.com")).toBeNull()
+    expect(sanitizeMarkdownHref("/\\x", "https://x")).toBeNull()
+    expect(sanitizeMarkdownHref("/\\/x")).toBeNull()
+    expect(sanitizeMarkdownHref("/\\/x", "https://app.example.com")).toBeNull()
+    expect(sanitizeMarkdownHref("/\\evil.com")).toBeNull()
+    expect(sanitizeMarkdownHref("/\\/evil.com")).toBeNull()
+    expect(sanitizeMarkdownHref("//x")).toBeNull()
+    expect(sanitizeMarkdownHref("//evil.example.com/phish")).toBeNull()
+    expect(sanitizeMarkdownHref("///evil.example.com")).toBeNull()
+    expect(sanitizeMarkdownHref("/rules/..//x", "https://app.test")).toBeNull()
+    expect(
+      sanitizeMarkdownHref("https://app.test//x", "https://app.test"),
+    ).toBeNull()
+    expect(sanitizeMarkdownHref("\\evil.example.com")).toBeNull()
+
+    // Blocked schemes and entity-encoded schemes
     expect(sanitizeMarkdownHref("javascript:alert(1)")).toBeNull()
     expect(sanitizeMarkdownHref("JAVASCRIPT:alert(1)")).toBeNull()
     expect(
       sanitizeMarkdownHref("data:text/html,<script>alert(1)</script>"),
     ).toBeNull()
     expect(sanitizeMarkdownHref("vbscript:msgbox(1)")).toBeNull()
+    expect(sanitizeMarkdownHref("&#106;avascript:alert(1)")).toBeNull()
+    expect(sanitizeMarkdownHref("&#x6a;avascript:alert(1)")).toBeNull()
+    expect(sanitizeMarkdownHref("javascript&#58;alert(1)")).toBeNull()
+    expect(sanitizeMarkdownHref("java&#x09;script:alert(1)")).toBeNull()
+    expect(sanitizeMarkdownHref("&#100;ata:text/html,hi")).toBeNull()
     expect(sanitizeMarkdownHref("http://insecure.example.com/doc")).toBeNull()
-    expect(sanitizeMarkdownHref("//evil.example.com/phish")).toBeNull()
     expect(sanitizeMarkdownHref("mailto:user@example.com")).toBeNull()
     expect(sanitizeMarkdownHref("https://example.com/\u0000bad")).toBeNull()
     expect(sanitizeMarkdownHref("")).toBeNull()
@@ -116,15 +153,15 @@ describe("safe Markdown parser", () => {
 
   test("parses nested bold, italic, code, and safe links while disarming unsafe links", () => {
     const nodes = parseInlineNodes(
-      "Xem [PASS_THROUGH](/rules#PASS_THROUGH), [Luật PCRT](https://chinhphu.vn/a.pdf), [bẫy](javascript:alert(1)), **Bỏ qua (`dismiss`)**, và *ghi chú*.",
+      "Xem [quy chuẩn](/rules), [Luật PCRT](https://chinhphu.vn/a.pdf), [bẫy](javascript:alert(1)), **Bỏ qua (`dismiss`)**, và *ghi chú*.",
     )
     expect(nodes).toEqual([
       { kind: "text", value: "Xem " },
       {
         kind: "link",
-        href: "/rules#PASS_THROUGH",
+        href: "/rules",
         external: false,
-        children: [{ kind: "text", value: "PASS_THROUGH" }],
+        children: [{ kind: "text", value: "quy chuẩn" }],
       },
       { kind: "text", value: ", " },
       {
@@ -159,6 +196,15 @@ describe("safe Markdown parser", () => {
 })
 
 describe("formatting, empty state context, and suggestions", () => {
+  test("draws bars from declared percentages within the scale", () => {
+    expect(percentBarValue("25.5%", "pct")).toBe(25.5)
+    expect(percentBarValue(0, "pct")).toBe(0)
+    expect(percentBarValue(25, "int")).toBeNull()
+    expect(percentBarValue(-2, "pct")).toBeNull()
+    expect(percentBarValue(101, "pct")).toBeNull()
+    expect(percentBarValue(null, "pct")).toBeNull()
+  })
+
   test("formats dates, durations, and numeric cells in Vietnamese locale", () => {
     expect(formatIsoDay("2022-09-08")).toBe("08/09/2022")
     expect(formatIsoDay("not-a-date")).toBe("not-a-date")
@@ -285,11 +331,20 @@ describe("tool steps and citations", () => {
       }),
     ).toEqual({
       label: "Đọc điều khoản pháp lý",
-      target: "Luật PCRT 2022 (Điều 28, Khoản 1)",
+      target: "Luật PCRT 2022, Điều 28, Khoản 1",
       status: { label: "Hoàn tất", tone: "ok" },
       duration: "1,2 s",
       latencyMs: 1200,
     })
+
+    expect(
+      describeToolStep({
+        name: "search_legal_articles",
+        status: "ok",
+        latency_ms: 2,
+        args_summary: "doc=QD11_2023",
+      }).target,
+    ).toBe("Quyết định 11/2023")
 
     expect(
       describeToolStep({
@@ -368,7 +423,38 @@ describe("tool steps and citations", () => {
       siteHost: "datafiles.chinhphu.vn",
     })
 
-    // Unsafe external citation URL is not exposed as an external href
+    // URL-less glossary and legal sources stay plain text (never fall back to /network)
+    const plainGlossary = formatSourceDisplay({
+      source_type: "banking_glossary",
+      source_id: "structuring",
+      label: "Chia nhỏ giao dịch (Structuring)",
+      reference: "code:ekyc.risk.aml.glossary",
+    })
+    expect(plainGlossary).toEqual({
+      title: "Chia nhỏ giao dịch (Structuring)",
+      subtitle: "Từ điển nghiệp vụ",
+      href: null,
+      external: false,
+      siteHost: null,
+    })
+    expect(plainGlossary.internalTo).toBeUndefined()
+
+    const plainLegal = formatSourceDisplay({
+      source_type: "legal_document",
+      source_id: "LPCRT_2022/D28",
+      label: "Luật PCRT 2022, Điều 28",
+      reference: "LPCRT_2022/D28",
+    })
+    expect(plainLegal).toEqual({
+      title: "Luật PCRT 2022, Điều 28",
+      subtitle: "Văn bản pháp lý",
+      href: null,
+      external: false,
+      siteHost: null,
+    })
+    expect(plainLegal.internalTo).toBeUndefined()
+
+    // Unsafe external citation URL is not exposed as an external href or /network link
     const unsafe = formatSourceDisplay({
       source_type: "external_reference",
       source_id: "bad",
@@ -377,6 +463,7 @@ describe("tool steps and citations", () => {
     })
     expect(unsafe.external).toBe(false)
     expect(unsafe.href).toBeNull()
+    expect(unsafe.internalTo).toBeUndefined()
 
     const deduped = dedupeSources([
       {
@@ -393,5 +480,423 @@ describe("tool steps and citations", () => {
       },
     ])
     expect(deduped).toHaveLength(1)
+  })
+
+  test("humanizes internal legal refs and builds Vietnamese queries", () => {
+    expect(humanizeLegalRef("LPCRT_2022/D28")).toBe("Luật PCRT 2022, Điều 28")
+    expect(humanizeLegalRef("LPCRT_2022/D28/K1")).toBe(
+      "Luật PCRT 2022, Điều 28, Khoản 1",
+    )
+    expect(humanizeLegalRef("LPCRT_2022/D33a/K1")).toBe(
+      "Luật PCRT 2022, Điều 33a, Khoản 1",
+    )
+    expect(humanizeLegalRef("TT27_2025/D7/K2/Pa")).toBe(
+      "Thông tư 27/2025, Điều 7, Khoản 2, Điểm a",
+    )
+    expect(humanizeLegalRef("TT_27_2025/D7")).toBe("Thông tư 27/2025, Điều 7")
+    expect(humanizeLegalRef("QD_11_2023/D3")).toBe("Quyết định 11/2023, Điều 3")
+    expect(buildLegalQuery("LPCRT_2022/D28/K1")).toBe(
+      "Luật PCRT 2022, Điều 28, Khoản 1 quy định gì?",
+    )
+    expect(buildLegalQuery("LPCRT_2022/D28")).toBe(
+      "Luật PCRT 2022, Điều 28 quy định gì?",
+    )
+    expect(
+      formatCopilotFollowup({ label: "Xem K1", query: "LPCRT_2022/D28/K1" }),
+    ).toEqual({
+      label: "Đọc Luật PCRT 2022, Điều 28, Khoản 1",
+      query: "Luật PCRT 2022, Điều 28, Khoản 1 quy định gì?",
+    })
+  })
+})
+
+describe("cited AML rule reference tokenizer", () => {
+  const citations: ChatCitation[] = [
+    {
+      source_type: "aml_rule",
+      source_id: "PASS_THROUGH",
+      label: "Luật tốc độ PASS_THROUGH",
+      reference: "backend/ekyc/risk/aml/rules.py",
+    },
+    {
+      source_type: "aml_rule",
+      source_id: "T1",
+      label: "Chính sách kích hoạt cảnh báo AML T1",
+      reference: "backend/ekyc/policy/engine.py",
+    },
+    {
+      source_type: "aml_rule",
+      source_id: "list_aml_rules[0]",
+      label: "Danh mục quy chuẩn AML",
+      reference: "code:rules",
+    },
+    {
+      source_type: "db_analytics",
+      source_id: "RAPID_FAN_OUT",
+      label: "Not an aml_rule citation",
+      reference: "postgres:alert",
+    },
+  ]
+
+  const citedRules = buildCitedRuleMap(citations, [
+    {
+      kind: "rule",
+      rule_id: "PASS_THROUGH",
+      name_vi: "Trung chuyển nhanh",
+      category: "velocity",
+      role: "feature_and_evidence",
+      exact_logic: "Logic",
+      reviewer_guidance: "Guidance",
+      source_code_ref: "rules.py",
+    },
+  ])
+
+  test("maps only valid aml_rule citations and prefers rule block name_vi over citation label", () => {
+    expect(citedRules.size).toBe(2)
+    expect(citedRules.get("PASS_THROUGH")).toEqual({
+      ruleId: "PASS_THROUGH",
+      href: "/rules#PASS_THROUGH",
+      nameVi: "Trung chuyển nhanh",
+    })
+    expect(citedRules.get("T1")).toEqual({
+      ruleId: "T1",
+      href: "/rules#T1",
+      nameVi: "Chính sách kích hoạt cảnh báo AML T1",
+    })
+    expect(citedRules.has("list_aml_rules[0]")).toBe(false)
+    expect(citedRules.has("RAPID_FAN_OUT")).toBe(false)
+  })
+
+  test("tokenizes linked ids, leaves unknown and partial tokens plain, handles multiple and repeated ids", () => {
+    expect(tokenizeRuleRefs("Xem PASS_THROUGH.", citedRules)).toEqual([
+      { kind: "text", value: "Xem " },
+      {
+        kind: "rule",
+        rule: {
+          ruleId: "PASS_THROUGH",
+          href: "/rules#PASS_THROUGH",
+          nameVi: "Trung chuyển nhanh",
+        },
+      },
+      { kind: "text", value: "." },
+    ])
+
+    // Unknown id stays plain text
+    expect(
+      tokenizeRuleRefs("So với RAPID_FAN_OUT và BURST_OUT.", citedRules),
+    ).toEqual([{ kind: "text", value: "So với RAPID_FAN_OUT và BURST_OUT." }])
+
+    // Partial tokens do not match
+    expect(
+      tokenizeRuleRefs(
+        "PASS_THROUGH_DAYS và X_PASS_THROUGH và T10 không khớp PASS_THROUGH.",
+        citedRules,
+      ),
+    ).toEqual([
+      {
+        kind: "text",
+        value: "PASS_THROUGH_DAYS và X_PASS_THROUGH và T10 không khớp ",
+      },
+      {
+        kind: "rule",
+        rule: {
+          ruleId: "PASS_THROUGH",
+          href: "/rules#PASS_THROUGH",
+          nameVi: "Trung chuyển nhanh",
+        },
+      },
+      { kind: "text", value: "." },
+    ])
+
+    // Several ids and same id twice
+    expect(
+      tokenizeRuleRefs(
+        "PASS_THROUGH kết hợp T1; PASS_THROUGH không tự khoá.",
+        citedRules,
+      ),
+    ).toEqual([
+      {
+        kind: "rule",
+        rule: {
+          ruleId: "PASS_THROUGH",
+          href: "/rules#PASS_THROUGH",
+          nameVi: "Trung chuyển nhanh",
+        },
+      },
+      { kind: "text", value: " kết hợp " },
+      {
+        kind: "rule",
+        rule: {
+          ruleId: "T1",
+          href: "/rules#T1",
+          nameVi: "Chính sách kích hoạt cảnh báo AML T1",
+        },
+      },
+      { kind: "text", value: "; " },
+      {
+        kind: "rule",
+        rule: {
+          ruleId: "PASS_THROUGH",
+          href: "/rules#PASS_THROUGH",
+          nameVi: "Trung chuyển nhanh",
+        },
+      },
+      { kind: "text", value: " không tự khoá." },
+    ])
+  })
+
+  test("uses cited destinations inside code spans and instead of model-authored rule links", () => {
+    const nodes = parseInlineNodes(
+      "Luật `PASS_THROUGH` và `RAPID_FAN_OUT`, biểu thức `score >= T1`, liên kết [PASS_THROUGH](https://x.test) và [BURST_OUT](/rules#BURST_OUT).",
+      undefined,
+      citedRules,
+    )
+    expect(nodes).toEqual([
+      { kind: "text", value: "Luật " },
+      {
+        kind: "ruleRef",
+        rule: {
+          ruleId: "PASS_THROUGH",
+          href: "/rules#PASS_THROUGH",
+          nameVi: "Trung chuyển nhanh",
+        },
+      },
+      { kind: "text", value: " và " },
+      { kind: "code", value: "RAPID_FAN_OUT" },
+      { kind: "text", value: ", biểu thức " },
+      {
+        kind: "code",
+        value: "score >= T1",
+        segments: [
+          { kind: "text", value: "score >= " },
+          {
+            kind: "rule",
+            rule: {
+              ruleId: "T1",
+              href: "/rules#T1",
+              nameVi: "Chính sách kích hoạt cảnh báo AML T1",
+            },
+          },
+        ],
+      },
+      { kind: "text", value: ", liên kết " },
+      {
+        kind: "ruleRef",
+        rule: {
+          ruleId: "PASS_THROUGH",
+          href: "/rules#PASS_THROUGH",
+          nameVi: "Trung chuyển nhanh",
+        },
+      },
+      { kind: "text", value: " và " },
+      { kind: "text", value: "BURST_OUT" },
+      { kind: "text", value: "." },
+    ])
+  })
+
+  test("uses the citation even when a rule URL path or hash is percent-encoded", () => {
+    expect(
+      parseInlineNodes(
+        "[Quy chuẩn](/%72ules#PASS%5FTHROUGH) [Mã khác](/%72ules#BURST_OUT)",
+        "https://app.test",
+        citedRules,
+      ),
+    ).toEqual([
+      {
+        kind: "link",
+        href: "/rules#PASS_THROUGH",
+        external: false,
+        children: [{ kind: "text", value: "Quy chuẩn" }],
+      },
+      { kind: "text", value: " " },
+      { kind: "text", value: "Mã khác" },
+    ])
+  })
+})
+
+describe("copilot conversation reducer", () => {
+  const okResponse: ChatResponse = {
+    message_id: "msg-1",
+    status: "ok",
+    answer_markdown: "Có **189** cảnh báo tại `PASS_THROUGH`.",
+    blocks: [],
+    scope: null,
+    followups: [],
+    citations: [],
+    tools_called: [],
+    latency_ms: 120,
+  }
+
+  test("handles send, answer, feedback, and live-region announcement", () => {
+    let state = createInitialCopilotState("sess-1")
+    state = copilotReducer(state, { type: "set_draft", draft: "  Tóm tắt  " })
+    expect(state.draft).toBe("  Tóm tắt  ")
+
+    // Blank send is ignored
+    expect(
+      copilotReducer(state, {
+        type: "send",
+        query: "   ",
+        userTurnId: "u-0",
+        now: 1000,
+      }),
+    ).toBe(state)
+
+    state = copilotReducer(state, {
+      type: "send",
+      query: state.draft,
+      userTurnId: "u-1",
+      now: 1000,
+    })
+    expect(state.draft).toBe("")
+    expect(state.pendingSince).toBe(1000)
+    expect(state.turns).toEqual([
+      { id: "u-1", role: "user", content: "Tóm tắt" },
+    ])
+
+    // Double send while pending is ignored
+    expect(
+      copilotReducer(state, {
+        type: "send",
+        query: "Câu khác",
+        userTurnId: "u-2",
+        now: 1100,
+      }),
+    ).toBe(state)
+
+    state = copilotReducer(state, {
+      type: "receive_answer",
+      sessionId: "sess-1",
+      response: okResponse,
+    })
+    expect(state.pendingSince).toBeNull()
+    expect(state.turns).toHaveLength(2)
+    expect(state.turns[1]?.id).toBe("msg-1")
+    expect(state.announcement).toEqual({
+      id: "msg-1",
+      text: "Có 189 cảnh báo tại PASS_THROUGH.",
+    })
+
+    // Saving feedback updates only the matching turn
+    state = copilotReducer(state, {
+      type: "save_feedback",
+      sessionId: "sess-1",
+      messageId: "msg-1",
+      rating: "up",
+      comment: "Rõ ràng",
+    })
+    const answer = state.turns[1]
+    expect(answer?.role === "assistant" && answer.feedback).toEqual({
+      rating: "up",
+      comment: "Rõ ràng",
+    })
+
+    // Retrying a successful answer is a no-op (never drops recorded answers)
+    expect(
+      copilotReducer(state, {
+        type: "retry_error",
+        errorTurnId: "msg-1",
+        now: 2000,
+      }),
+    ).toBe(state)
+  })
+
+  test("handles error turns, retry on error only, new conversation, and stale-session guard", () => {
+    let state = createInitialCopilotState("sess-1")
+    state = copilotReducer(state, {
+      type: "send",
+      query: "Kiểm tra",
+      userTurnId: "u-1",
+      now: 1000,
+    })
+
+    // Stale answer/error from another session is ignored
+    expect(
+      copilotReducer(state, {
+        type: "receive_answer",
+        sessionId: "sess-old",
+        response: okResponse,
+      }),
+    ).toBe(state)
+    expect(
+      copilotReducer(state, {
+        type: "receive_error",
+        sessionId: "sess-old",
+        errorId: "err-old",
+        message: "Lỗi cũ",
+      }),
+    ).toBe(state)
+
+    state = copilotReducer(state, {
+      type: "receive_error",
+      sessionId: "sess-1",
+      errorId: "err-1",
+      message: "Chưa trả lời được yêu cầu này.",
+    })
+    expect(state.pendingSince).toBeNull()
+    expect(state.turns).toHaveLength(2)
+    const error = state.turns[1]
+    expect(error?.role === "assistant" && error.response.status).toBe("error")
+    expect(state.announcement).toEqual({
+      id: "err-1",
+      text: "Chưa trả lời được yêu cầu này.",
+    })
+
+    const sendingNext = copilotReducer(state, {
+      type: "send",
+      query: "Câu tiếp theo",
+      userTurnId: "u-2",
+      now: 1600,
+    })
+    const answered = copilotReducer(sendingNext, {
+      type: "receive_answer",
+      sessionId: "sess-1",
+      response: okResponse,
+    })
+    expect(
+      copilotReducer(answered, {
+        type: "retry_error",
+        errorTurnId: "err-1",
+        now: 2000,
+      }),
+    ).toBe(answered)
+    expect(
+      copilotReducer(answered, {
+        type: "receive_answer",
+        sessionId: "sess-1",
+        response: okResponse,
+      }),
+    ).toBe(answered)
+
+    // Retry removes the error turn and marks pending again
+    state = copilotReducer(state, {
+      type: "retry_error",
+      errorTurnId: "err-1",
+      now: 2000,
+    })
+    expect(state.pendingSince).toBe(2000)
+    expect(state.turns).toHaveLength(1)
+
+    // Starting a new conversation resets turns and swaps sessionId; old responses are ignored
+    const reset = copilotReducer(state, {
+      type: "new_conversation",
+      nextSessionId: "sess-2",
+    })
+    expect(reset.sessionId).toBe("sess-2")
+    expect(reset.turns).toEqual([])
+    expect(reset.pendingSince).toBeNull()
+    expect(
+      copilotReducer(reset, {
+        type: "receive_answer",
+        sessionId: "sess-1",
+        response: okResponse,
+      }),
+    ).toBe(reset)
+
+    expect(
+      stripMarkdownForSpeech(
+        "Xem [Luật PCRT](https://chinhphu.vn/a(b).pdf) và **Điều 28** (`PASS_THROUGH`).",
+      ),
+    ).toBe("Xem Luật PCRT và Điều 28 (PASS_THROUGH).")
   })
 })

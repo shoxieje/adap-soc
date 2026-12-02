@@ -1,46 +1,45 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { isAxiosError } from "axios"
 import { Plus } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 
 import { getCopilotContext, sendChatMessage } from "@/api/ekyc"
-import type { ChatResponse } from "@/client"
 import { ChatBlockView } from "@/components/Staff/CopilotBlocks"
 import {
   CopilotComposer,
   MAX_QUERY_LENGTH,
 } from "@/components/Staff/CopilotComposer"
 import { CopilotMarkdown } from "@/components/Staff/CopilotMarkdown"
-import {
-  type ChatFeedbackRating,
-  CopilotTurnActions,
-  type SavedFeedback,
-} from "@/components/Staff/CopilotTurnActions"
+import { CopilotTurnActions } from "@/components/Staff/CopilotTurnActions"
 import { CopilotWorkLine } from "@/components/Staff/CopilotWorkLine"
 import {
+  buildCitedRuleMap,
   buildSuggestions,
+  type CopilotAction,
+  type CopilotConversationState,
+  copilotReducer,
+  createInitialCopilotState,
   formatContextLine,
+  formatCopilotFollowup,
   formatScopeSummary,
 } from "@/components/Staff/copilotState"
 import { AI_LABEL } from "@/components/Staff/labels"
 import { Button } from "@/components/ui/button"
+import useAuth from "@/hooks/useAuth"
 import { requireApp } from "@/lib/role"
 
 export const Route = createFileRoute("/_layout/copilot")({
-  component: CopilotWorkbench,
+  component: CopilotPage,
   beforeLoad: requireApp("staff"),
   validateSearch: z.object({ q: z.string().optional() }),
   head: () => ({ meta: [{ title: "Trợ lý AML · Agentic KYC/AML" }] }),
 })
 
-interface ChatTurn {
-  id: string
-  role: "user" | "assistant"
-  content: string
-  response?: ChatResponse
-  feedback?: SavedFeedback
+function CopilotPage() {
+  const { user } = useAuth()
+  return user ? <CopilotWorkbench key={user.id} reviewerId={user.id} /> : null
 }
 
 function failureText(error: unknown): string {
@@ -57,14 +56,30 @@ function failureText(error: unknown): string {
   return "Chưa trả lời được yêu cầu này. Vui lòng thử lại."
 }
 
-function CopilotWorkbench() {
+function newConversation(): CopilotConversationState {
+  return createInitialCopilotState(crypto.randomUUID())
+}
+
+function CopilotWorkbench({ reviewerId }: { reviewerId: string }) {
   const { q } = Route.useSearch()
   const navigate = Route.useNavigate()
-  const [sessionId, setSessionId] = useState(() => crypto.randomUUID())
-  const sessionRef = useRef(sessionId)
-  const [turns, setTurns] = useState<ChatTurn[]>([])
-  const [draft, setDraft] = useState("")
-  const [pendingSince, setPendingSince] = useState<number | null>(null)
+  const queryClient = useQueryClient()
+  const conversationKey = useMemo(
+    () => ["copilot-conversation", reviewerId],
+    [reviewerId],
+  )
+  // Keep the active session across route changes. Signing out clears the query cache.
+  const { data: conversation } = useQuery({
+    queryKey: conversationKey,
+    queryFn: ({ client, queryKey }) =>
+      client.getQueryData<CopilotConversationState>(queryKey) ??
+      newConversation(),
+    enabled: false,
+    initialData: newConversation,
+    gcTime: Infinity,
+  })
+  const { sessionId, turns, draft, pendingSince, announcement } = conversation
+  const [restoredAnnouncementId] = useState(announcement?.id)
   const handledQuery = useRef<string | null>(null)
   const scrollEndRef = useRef<HTMLDivElement | null>(null)
   const composerRef = useRef<HTMLTextAreaElement | null>(null)
@@ -74,82 +89,74 @@ function CopilotWorkbench() {
     queryFn: getCopilotContext,
   })
 
+  const dispatch = useCallback(
+    (action: CopilotAction) => {
+      const current =
+        queryClient.getQueryData<CopilotConversationState>(conversationKey)
+      // A request can settle after navigation or sign-out.
+      if (!current) return
+      const next = copilotReducer(current, action)
+      if (next === current) return
+      queryClient.setQueryData(conversationKey, next)
+      return next
+    },
+    [queryClient, conversationKey],
+  )
+
   const chatMutation = useMutation({
     mutationFn: sendChatMessage,
-    onSuccess: (res, sent) => {
-      if (sent.session_id !== sessionRef.current) return
-      setPendingSince(null)
-      setTurns((prev) => [
-        ...prev,
-        {
-          id: res.message_id,
-          role: "assistant",
-          content: res.answer_markdown,
-          response: res,
-        },
-      ])
-    },
-    onError: (error, sent) => {
-      if (sent.session_id !== sessionRef.current) return
-      setPendingSince(null)
-      const errId = `err-${crypto.randomUUID()}`
-      const errMsg = failureText(error)
-      setTurns((prev) => [
-        ...prev,
-        {
-          id: errId,
-          role: "assistant",
-          content: errMsg,
-          response: {
-            message_id: errId,
-            status: "error",
-            answer_markdown: errMsg,
-            blocks: [],
-            scope: null,
-            followups: [],
-            citations: [],
-            tools_called: [],
-            latency_ms: 0,
-          },
-        },
-      ])
-    },
+    onSuccess: (response, sent) =>
+      dispatch({
+        type: "receive_answer",
+        sessionId: sent.session_id,
+        response,
+      }),
+    onError: (error, sent) =>
+      dispatch({
+        type: "receive_error",
+        sessionId: sent.session_id,
+        errorId: `err-${crypto.randomUUID()}`,
+        message: failureText(error),
+      }),
   })
 
-  const pending = chatMutation.isPending && pendingSince !== null
+  const pending = pendingSince !== null
+  const { mutate: sendMessage } = chatMutation
+  const startTurn = useCallback(
+    (action: Extract<CopilotAction, { type: "send" | "retry_error" }>) => {
+      const next = dispatch(action)
+      const question = next?.turns[next.turns.length - 1]
+      if (!next || question?.role !== "user") return false
+      sendMessage({ session_id: next.sessionId, query: question.content })
+      return true
+    },
+    [dispatch, sendMessage],
+  )
 
   const sendQuery = useCallback(
-    (raw: string) => {
-      const query = raw.trim()
-      if (!query || pending) return
-      setTurns((prev) => [
-        ...prev,
-        { id: `u-${crypto.randomUUID()}`, role: "user", content: query },
-      ])
-      setDraft("")
-      setPendingSince(Date.now())
-      chatMutation.mutate({ session_id: sessionRef.current, query })
-    },
-    [pending, chatMutation],
+    (query: string) =>
+      startTurn({
+        type: "send",
+        query,
+        userTurnId: `u-${crypto.randomUUID()}`,
+        now: Date.now(),
+      }),
+    [startTurn],
   )
 
-  const retryLastTurn = useCallback(
-    (turnId: string, query: string) => {
-      if (pending) return
-      setTurns((prev) => prev.filter((t) => t.id !== turnId))
-      setPendingSince(Date.now())
-      chatMutation.mutate({ session_id: sessionRef.current, query })
-    },
-    [pending, chatMutation],
-  )
+  const setDraft = (draft: string) => dispatch({ type: "set_draft", draft })
 
   useEffect(() => {
     const initial = q?.trim()
-    if (!initial || handledQuery.current === initial) return
+    if (!initial) {
+      handledQuery.current = null
+      return
+    }
+    if (pending || handledQuery.current === initial || !sendQuery(initial))
+      return
     handledQuery.current = initial
-    sendQuery(initial)
     navigate({ search: {}, replace: true })
-  }, [q, navigate, sendQuery])
+  }, [q, navigate, pending, sendQuery])
 
   useEffect(() => {
     if (turns.length > 0 || pending) {
@@ -158,27 +165,8 @@ function CopilotWorkbench() {
   }, [turns.length, pending])
 
   const handleNewChat = () => {
-    const next = crypto.randomUUID()
-    sessionRef.current = next
-    setSessionId(next)
-    setTurns([])
-    setDraft("")
-    setPendingSince(null)
+    dispatch({ type: "new_conversation", nextSessionId: crypto.randomUUID() })
     requestAnimationFrame(() => composerRef.current?.focus())
-  }
-
-  const markFeedbackSaved = (
-    messageId: string,
-    rating: ChatFeedbackRating,
-    comment: string,
-  ) => {
-    setTurns((prev) =>
-      prev.map((t) =>
-        t.id === messageId
-          ? { ...t, feedback: { rating, comment, saved: true } }
-          : t,
-      ),
-    )
   }
 
   const ctx = contextQuery.data
@@ -188,7 +176,7 @@ function CopilotWorkbench() {
     turns.find((t) => t.role === "user")?.content ?? "Trợ lý AML"
   const lastScope = [...turns]
     .reverse()
-    .map((t) => formatScopeSummary(t.response?.scope))
+    .map((t) => t.role === "assistant" && formatScopeSummary(t.response.scope))
     .find(Boolean)
 
   if (turns.length === 0 && !pending) {
@@ -235,6 +223,11 @@ function CopilotWorkbench() {
 
   return (
     <div className="flex min-h-[calc(100svh-4rem)] flex-col">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement && announcement.id !== restoredAnnouncementId && (
+          <span key={announcement.id}>{announcement.text}</span>
+        )}
+      </div>
       <header className="sticky top-0 z-10 -mx-6 -mt-8 mb-6 flex h-12 shrink-0 items-center justify-between gap-4 border-b bg-background px-6">
         <div className="flex min-w-0 flex-1 items-baseline gap-3">
           <h1 className="min-w-0 truncate text-sm font-medium text-foreground">
@@ -259,12 +252,7 @@ function CopilotWorkbench() {
       </header>
 
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
-        <ol
-          className="flex flex-1 flex-col gap-8 pb-6"
-          aria-live="polite"
-          aria-relevant="additions"
-          aria-busy={pending}
-        >
+        <ol className="flex flex-1 flex-col gap-8 pb-6">
           {turns.map((turn, index) => {
             if (turn.role === "user") {
               return (
@@ -278,29 +266,26 @@ function CopilotWorkbench() {
             }
 
             const res = turn.response
-            const isLast = index === turns.length - 1 && !pending
-            const prevUserQuery =
-              index > 0 && turns[index - 1]?.role === "user"
-                ? turns[index - 1].content
-                : undefined
-
-            if (res?.status === "error") {
+            if (res.status === "error") {
               return (
                 <li key={turn.id} className="flex flex-col gap-3">
                   {res.tools_called.length > 0 && (
                     <CopilotWorkLine tools={res.tools_called} />
                   )}
-                  <div
-                    role="alert"
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm"
-                  >
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
                     <p className="text-foreground">{turn.content}</p>
-                    {isLast && prevUserQuery && (
+                    {index === turns.length - 1 && !pending && (
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => retryLastTurn(turn.id, prevUserQuery)}
+                        onClick={() =>
+                          startTurn({
+                            type: "retry_error",
+                            errorTurnId: turn.id,
+                            now: Date.now(),
+                          })
+                        }
                       >
                         Thử lại
                       </Button>
@@ -310,60 +295,40 @@ function CopilotWorkbench() {
               )
             }
 
-            if (res?.status === "refused") {
-              return (
-                <li key={turn.id} className="flex flex-col gap-3">
+            const citedRules = buildCitedRuleMap(res.citations, res.blocks)
+            const answer = (
+              <CopilotMarkdown content={turn.content} citedRules={citedRules} />
+            )
+
+            return (
+              <li key={turn.id} className="flex flex-col gap-3.5">
+                {res.tools_called.length > 0 && (
+                  <CopilotWorkLine tools={res.tools_called} />
+                )}
+
+                {res.status === "refused" ? (
                   <div className="flex flex-col gap-1.5 rounded-md border bg-muted/35 px-4 py-3">
                     <span className="text-xs font-medium text-muted-foreground">
                       Ngoài phạm vi hỗ trợ
                     </span>
-                    <CopilotMarkdown content={turn.content} />
+                    {answer}
                   </div>
-
-                  {res.followups && res.followups.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {res.followups.map((fu) => (
-                        <button
-                          key={fu.query}
-                          type="button"
-                          onClick={() => sendQuery(fu.query)}
-                          className="rounded-md border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
-                        >
-                          {fu.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  <CopilotTurnActions
-                    content={turn.content}
-                    response={res}
-                    feedback={turn.feedback}
-                    onSaved={(r, c) => markFeedbackSaved(turn.id, r, c)}
-                  />
-                </li>
-              )
-            }
-
-            return (
-              <li key={turn.id} className="flex flex-col gap-3.5">
-                {res && res.tools_called.length > 0 && (
-                  <CopilotWorkLine tools={res.tools_called} />
+                ) : (
+                  answer
                 )}
 
-                <CopilotMarkdown content={turn.content} />
-
-                {res?.blocks?.map((block, bIdx) => (
+                {res.blocks?.map((block, bIdx) => (
                   <ChatBlockView
                     key={`${block.kind}-${bIdx}`}
                     block={block}
+                    citedRules={citedRules}
                     onAsk={sendQuery}
                   />
                 ))}
 
-                {res?.followups && res.followups.length > 0 && (
+                {res.followups && res.followups.length > 0 && (
                   <div className="flex flex-wrap gap-2">
-                    {res.followups.map((fu) => (
+                    {res.followups.map(formatCopilotFollowup).map((fu) => (
                       <button
                         key={fu.query}
                         type="button"
@@ -376,19 +341,20 @@ function CopilotWorkbench() {
                   </div>
                 )}
 
-                {res && (
-                  <CopilotTurnActions
-                    content={turn.content}
-                    response={res}
-                    feedback={turn.feedback}
-                    onRetry={
-                      isLast && prevUserQuery
-                        ? () => retryLastTurn(turn.id, prevUserQuery)
-                        : undefined
-                    }
-                    onSaved={(r, c) => markFeedbackSaved(turn.id, r, c)}
-                  />
-                )}
+                <CopilotTurnActions
+                  content={turn.content}
+                  response={res}
+                  feedback={turn.feedback}
+                  onSaved={(rating, comment) =>
+                    dispatch({
+                      type: "save_feedback",
+                      sessionId,
+                      messageId: turn.id,
+                      rating,
+                      comment,
+                    })
+                  }
+                />
               </li>
             )
           })}

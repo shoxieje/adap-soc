@@ -1,10 +1,14 @@
 // Pure helpers for the reviewer copilot: safe Markdown parsing and URL validation,
-// format-aware cell formatting, context & suggestion builders, tool step formatting,
-// scope summaries, rule labels (shared with /rules), and citation formatting.
+// cited rule reference tokenization, format-aware cell formatting, context & suggestion
+// builders, tool step formatting, scope summaries, rule labels (shared with /rules),
+// citation formatting, and the persisted conversation state reducer.
 
 import type {
   ChatCitation,
   ChatDataScope,
+  ChatFeedbackRequest,
+  ChatFollowup,
+  ChatResponse,
   ChatToolCall,
   CopilotContext,
 } from "@/client"
@@ -16,6 +20,8 @@ interface SafeHref {
   external: boolean
 }
 
+const FALLBACK_ORIGIN = "https://copilot.internal.invalid"
+
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i)
@@ -24,33 +30,11 @@ function hasControlChar(value: string): boolean {
   return false
 }
 
-interface OriginConstructor {
-  from: (value: string) => { isSameOrigin: (other: unknown) => boolean }
-}
-
-function isSameOriginUrl(url: URL, currentOrigin: string): boolean {
-  try {
-    const originApi = (globalThis as { Origin?: OriginConstructor }).Origin
-    if (originApi?.from) {
-      return originApi
-        .from(url.href)
-        .isSameOrigin(originApi.from(currentOrigin))
-    }
-    const base = new URL(currentOrigin)
-    return (
-      url.origin !== "null" &&
-      base.origin !== "null" &&
-      url.origin === base.origin
-    )
-  } catch {
-    return false
-  }
-}
-
 /**
  * Validate a link target for Markdown and tool references.
- * Allows only `https:` external links and same-origin paths/anchors; rejects
- * `javascript:`, `data:`, `http:` (cross-origin), protocol-relative `//`, and control chars.
+ * Resolves internal paths with `new URL(trimmed, origin)` and requires `url.origin === origin`
+ * (blocking `/\evil.com`, `/\/evil.com`, `//evil.com`), allows `https:` external links, and
+ * rejects `javascript:`, `data:`, entity-encoded schemes, cross-origin `http:`, and control chars.
  */
 export function sanitizeMarkdownHref(
   rawUrl: string | null | undefined,
@@ -59,57 +43,171 @@ export function sanitizeMarkdownHref(
   if (!rawUrl) return null
   const trimmed = rawUrl.trim()
   if (!trimmed || hasControlChar(trimmed)) return null
-  if (trimmed.startsWith("//")) return null
 
   if (trimmed.startsWith("#")) {
     return trimmed.length > 1 ? { href: trimmed, external: false } : null
   }
-  if (trimmed.startsWith("/")) {
-    return { href: trimmed, external: false }
+
+  const rootRelative = trimmed.startsWith("/")
+  if (
+    rootRelative ? /^\/[/\\]/.test(trimmed) : !/^https?:\/\//i.test(trimmed)
+  ) {
+    return null
   }
 
+  const origin = currentOrigin ?? FALLBACK_ORIGIN
   let parsed: URL
   try {
-    parsed = new URL(trimmed)
+    parsed = new URL(trimmed, origin)
   } catch {
     return null
   }
 
-  if (currentOrigin && isSameOriginUrl(parsed, currentOrigin)) {
+  if (parsed.origin === origin && (currentOrigin || rootRelative)) {
+    // Removing the origin must still leave a path, even after dot-segment normalization.
+    if (parsed.pathname.startsWith("//")) return null
     return {
-      href: `${parsed.pathname}${parsed.search}${parsed.hash}` || "/",
+      href: `${parsed.pathname}${parsed.search}${parsed.hash}`,
       external: false,
     }
   }
 
-  if (parsed.protocol === "https:" && parsed.hostname) {
+  if (!rootRelative && parsed.protocol === "https:") {
     return { href: parsed.href, external: true }
   }
 
   return null
 }
 
+// ------------------------------------------------------------------ cited AML rule refs
+
+const VALID_RULE_ID = /^[A-Za-z0-9_]+$/
+const RULE_LIKE_LABEL = /^[A-Z][A-Z\d_]*[_\d][A-Z\d_]*$/
+
+export interface CitedRuleInfo {
+  ruleId: string
+  href: string
+  nameVi: string | null
+}
+
+export type RuleTextSegment =
+  | { kind: "text"; value: string }
+  | { kind: "rule"; rule: CitedRuleInfo }
+
+/**
+ * Build the lookup map of linkable AML rule ids for ONE copilot response.
+ * Only `citations` with `source_type === "aml_rule"` and a valid rule id `source_id` are
+ * included; `href` is always derived from `citation.source_id`, never from answer text.
+ */
+export function buildCitedRuleMap(
+  citations: readonly ChatCitation[],
+  blocks?: ChatResponse["blocks"],
+): Map<string, CitedRuleInfo> {
+  const blockNames = new Map<string, string>()
+  for (const block of blocks ?? []) {
+    if (block.kind === "rule" && block.name_vi.trim()) {
+      blockNames.set(block.rule_id, block.name_vi.trim())
+    }
+  }
+
+  const out = new Map<string, CitedRuleInfo>()
+  for (const citation of citations) {
+    if (citation.source_type !== "aml_rule") continue
+    const ruleId = citation.source_id
+    if (!VALID_RULE_ID.test(ruleId)) continue
+    if (out.has(ruleId)) continue
+    const nameVi = blockNames.get(ruleId) || citation.label.trim() || null
+    out.set(ruleId, {
+      ruleId,
+      href: `/rules#${encodeURIComponent(ruleId)}`,
+      nameVi,
+    })
+  }
+  return out
+}
+
+/**
+ * Tokenize plain text into text segments and whole-token cited AML rule references.
+ * Partial tokens (`PASS_THROUGH_DAYS`) and uncited rule-like tokens stay plain text.
+ */
+export function tokenizeRuleRefs(
+  text: string,
+  citedRules?: ReadonlyMap<string, CitedRuleInfo>,
+): RuleTextSegment[] {
+  if (!text || !citedRules || citedRules.size === 0) {
+    return text ? [{ kind: "text", value: text }] : []
+  }
+
+  const segments: RuleTextSegment[] = []
+  let plainStart = 0
+  for (const match of text.matchAll(/[\p{L}\p{M}\p{N}_]+/gu)) {
+    const token = match[0]
+    const rule = citedRules.get(token)
+    if (rule) {
+      if (match.index > plainStart) {
+        segments.push({
+          kind: "text",
+          value: text.slice(plainStart, match.index),
+        })
+      }
+      segments.push({ kind: "rule", rule })
+      plainStart = match.index + token.length
+    }
+  }
+
+  if (plainStart < text.length) {
+    segments.push({ kind: "text", value: text.slice(plainStart) })
+  }
+
+  return segments
+}
+
 // ------------------------------------------------------------------ safe Markdown
 
 export type InlineNode =
   | { kind: "text"; value: string }
-  | { kind: "code"; value: string }
+  | { kind: "code"; value: string; segments?: RuleTextSegment[] }
+  | { kind: "ruleRef"; rule: CitedRuleInfo }
   | { kind: "bold"; children: InlineNode[] }
   | { kind: "italic"; children: InlineNode[] }
   | { kind: "link"; href: string; external: boolean; children: InlineNode[] }
 
-/** Parse inline `code`, `[label](url)`, `**bold**`, and `*italic*` without HTML injection. */
+function decodeLinkPart(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+function ruleHashFromHref(href: string): string | undefined {
+  const match = href.match(/^([^?#]+)(?:\?[^#]*)?#(.+)$/)
+  if (match && /^\/rules\/?$/i.test(decodeLinkPart(match[1]))) {
+    return decodeLinkPart(match[2])
+  }
+}
+
+/** Parse inline `code`, `[label](url)`, `**bold**`, `*italic*`, and cited rule ids without HTML injection. */
 export function parseInlineNodes(
   line: string,
   currentOrigin?: string,
+  citedRules?: ReadonlyMap<string, CitedRuleInfo>,
 ): InlineNode[] {
   const nodes: InlineNode[] = []
   let i = 0
   let plainStart = 0
 
   const flushPlain = (end: number) => {
-    if (end > plainStart) {
-      nodes.push({ kind: "text", value: line.slice(plainStart, end) })
+    if (end <= plainStart) return
+    for (const segment of tokenizeRuleRefs(
+      line.slice(plainStart, end),
+      citedRules,
+    )) {
+      nodes.push(
+        segment.kind === "rule"
+          ? { kind: "ruleRef", rule: segment.rule }
+          : segment,
+      )
     }
   }
 
@@ -118,7 +216,15 @@ export function parseInlineNodes(
       const close = line.indexOf("`", i + 1)
       if (close > i + 1) {
         flushPlain(i)
-        nodes.push({ kind: "code", value: line.slice(i + 1, close) })
+        const codeValue = line.slice(i + 1, close)
+        const segments = tokenizeRuleRefs(codeValue, citedRules)
+        if (segments.length === 1 && segments[0].kind === "rule") {
+          nodes.push({ kind: "ruleRef", rule: segments[0].rule })
+        } else if (segments.some((segment) => segment.kind === "rule")) {
+          nodes.push({ kind: "code", value: codeValue, segments })
+        } else {
+          nodes.push({ kind: "code", value: codeValue })
+        }
         i = close + 1
         plainStart = i
         continue
@@ -129,12 +235,31 @@ export function parseInlineNodes(
       const parsedLink = readMarkdownLink(line, i)
       if (parsedLink) {
         flushPlain(i)
-        const children = parseInlineNodes(parsedLink.label, currentOrigin)
+        const children = parseInlineNodes(
+          parsedLink.label,
+          currentOrigin,
+          citedRules,
+        )
         const safe = sanitizeMarkdownHref(parsedLink.url, currentOrigin)
-        if (safe) {
+        const ruleTarget =
+          safe && !safe.external ? ruleHashFromHref(safe.href) : undefined
+        const destination = ruleTarget
+          ? citedRules?.get(ruleTarget)?.href
+          : safe?.href
+        // The citation owns the destination even when the model supplies link syntax.
+        const containsRule = tokenizeRuleRefs(
+          parsedLink.label,
+          citedRules,
+        ).some((segment) => segment.kind === "rule")
+        if (
+          safe &&
+          destination &&
+          !containsRule &&
+          !RULE_LIKE_LABEL.test(parsedLink.label.trim().replace(/[`*]/g, ""))
+        ) {
           nodes.push({
             kind: "link",
-            href: safe.href,
+            href: destination,
             external: safe.external,
             children,
           })
@@ -153,7 +278,11 @@ export function parseInlineNodes(
         flushPlain(i)
         nodes.push({
           kind: "bold",
-          children: parseInlineNodes(line.slice(i + 2, close), currentOrigin),
+          children: parseInlineNodes(
+            line.slice(i + 2, close),
+            currentOrigin,
+            citedRules,
+          ),
         })
         i = close + 2
         plainStart = i
@@ -167,7 +296,11 @@ export function parseInlineNodes(
         flushPlain(i)
         nodes.push({
           kind: "italic",
-          children: parseInlineNodes(line.slice(i + 1, close), currentOrigin),
+          children: parseInlineNodes(
+            line.slice(i + 1, close),
+            currentOrigin,
+            citedRules,
+          ),
         })
         i = close + 1
         plainStart = i
@@ -421,9 +554,25 @@ function parseNumeric(value: string | number): number | null {
   return Number.isFinite(num) ? num : null
 }
 
+type CellValue = string | number | boolean | null | undefined
+
+export function percentBarValue(
+  value: CellValue,
+  format: CellFormat,
+): number | null {
+  if (
+    format !== "pct" ||
+    (typeof value !== "number" && typeof value !== "string")
+  ) {
+    return null
+  }
+  const percent = parseNumeric(value)
+  return percent !== null && percent >= 0 && percent <= 100 ? percent : null
+}
+
 /** Format a cell or KPI value consistently in Vietnamese locale according to its declared format. */
 export function formatCellValue(
-  value: string | number | boolean | null | undefined,
+  value: CellValue,
   format: CellFormat = "text",
 ): string {
   if (value === null || value === undefined || value === "") return "–"
@@ -650,22 +799,37 @@ const REVIEW_STATUS_LABEL: Record<string, string> = {
   decided: "đã quyết định",
 }
 
-const DOC_LABEL: Record<string, string> = {
-  LPCRT_2022: "Luật PCRT 2022",
-  TT27_2025: "Thông tư 27/2025",
-  QD11_2023: "Quyết định 11/2023",
-}
+const DOC_LABEL = new Map([
+  ["LPCRT_2022", "Luật PCRT 2022"],
+  ["TT27_2025", "Thông tư 27/2025"],
+  ["TT_27_2025", "Thông tư 27/2025"],
+  ["QD11_2023", "Quyết định 11/2023"],
+  ["QD_11_2023", "Quyết định 11/2023"],
+])
 
-function humanizeLegalRef(ref: string): string {
+/** Humanize an internal legal ref (`LPCRT_2022/D28/K1`) into readable Vietnamese. */
+export function humanizeLegalRef(ref: string): string {
   const m = ref.match(
-    /^([A-Z0-9_]+)\/D(\d+)(?:\/K(\d+))?(?:\/P([A-Za-z0-9]+))?$/,
+    /^([A-Z0-9_]+)\/D(\d+[A-Za-z]?)(?:\/K(\d+[A-Za-z]?))?(?:\/P([A-Za-z0-9]+))?$/,
   )
-  if (!m) return ref
-  const doc = DOC_LABEL[m[1]] ?? m[1]
+  if (!m) return DOC_LABEL.get(ref) ?? ref
+  const doc = DOC_LABEL.get(m[1]) ?? "Văn bản pháp lý"
   const parts = [`Điều ${m[2]}`]
   if (m[3]) parts.push(`Khoản ${m[3]}`)
-  if (m[4]) parts.push(`Điểm ${m[4]}`)
-  return `${doc} (${parts.join(", ")})`
+  if (m[4]) parts.push(`Điểm ${m[4] === "dd" ? "đ" : m[4]}`)
+  return `${doc}, ${parts.join(", ")}`
+}
+
+/** Build a natural Vietnamese question from an internal legal ref. */
+export function buildLegalQuery(ref: string): string {
+  return `${humanizeLegalRef(ref)} quy định gì?`
+}
+
+export function formatCopilotFollowup(followup: ChatFollowup): ChatFollowup {
+  const ref = humanizeLegalRef(followup.query)
+  return ref === followup.query
+    ? followup
+    : { label: `Đọc ${ref}`, query: buildLegalQuery(followup.query) }
 }
 
 function humanizeArgsSummary(raw: string | null | undefined): string {
@@ -685,7 +849,7 @@ function humanizeArgsSummary(raw: string | null | undefined): string {
     }
     const eqIdx = token.indexOf("=")
     if (eqIdx === -1) {
-      out.push(token)
+      out.push(humanizeLegalRef(token))
       continue
     }
     const key = token.slice(0, eqIdx)
@@ -699,9 +863,7 @@ function humanizeArgsSummary(raw: string | null | undefined): string {
       out.push(REVIEW_STATUS_LABEL[val] ?? val)
     } else if (key === "category") {
       out.push(RULE_CATEGORY_LABEL[val] ?? val)
-    } else if (key === "doc") {
-      out.push(DOC_LABEL[val] ?? val)
-    } else if (key === "ref") {
+    } else if (key === "doc" || key === "ref") {
       out.push(humanizeLegalRef(val))
     } else if (key === "term") {
       out.push(val.replace(/_/g, " "))
@@ -751,14 +913,16 @@ const INTERNAL_SUBTITLE: Record<InternalRoute, string> = {
   "/model": "Mô hình",
 }
 
-function resolveCitationHref(citation: {
-  source_type: string
-  source_id: string
-  reference: string
-}): string | null {
+const PLAIN_SOURCE_SUBTITLE: Record<string, string> = {
+  banking_glossary: "Từ điển nghiệp vụ",
+  legal_document: "Văn bản pháp lý",
+  external_reference: "Tài liệu tham chiếu",
+}
+
+function resolveCitationHref(citation: ChatCitation): string | null {
   if (citation.source_type === "aml_rule") {
-    const ruleId = citation.source_id.trim()
-    return /^[A-Za-z0-9_]+$/.test(ruleId)
+    const ruleId = citation.source_id
+    return VALID_RULE_ID.test(ruleId)
       ? `/rules#${encodeURIComponent(ruleId)}`
       : "/rules"
   }
@@ -768,55 +932,51 @@ function resolveCitationHref(citation: {
     if (sid.startsWith("get_aml_drift")) return "/model"
     return "/network"
   }
-  if (
-    citation.source_type === "banking_glossary" ||
-    citation.source_type === "legal_document" ||
-    citation.source_type === "external_reference"
-  ) {
-    const safe = sanitizeMarkdownHref(citation.reference)
-    return safe?.external ? safe.href : null
-  }
-  return null
+  const safe = sanitizeMarkdownHref(citation.reference)
+  return safe?.external ? safe.href : null
 }
 
-/** User-facing source entry: resolves to either an internal staff screen or an `https:` external site. */
+/**
+ * User-facing source entry: resolves to an internal staff screen, a verified `https:`
+ * external site, or plain non-linked text when no safe href exists.
+ */
 export function formatSourceDisplay(citation: ChatCitation): SourceDisplay {
+  const title =
+    citation.source_type === "legal_document"
+      ? humanizeLegalRef(citation.label)
+      : citation.label
   const href = resolveCitationHref(citation)
   if (href?.startsWith("https://")) {
-    let host: string | null = null
-    try {
-      host = new URL(href).hostname
-    } catch {
-      host = null
-    }
+    const host = new URL(href).hostname
     return {
-      title: citation.label,
-      subtitle: host ?? href,
+      title,
+      subtitle: host,
       href,
       external: true,
       siteHost: host,
     }
   }
 
-  let internalTo: InternalRoute = "/network"
-  let internalHash: string | undefined
-  if (href?.startsWith("/rules")) {
-    internalTo = "/rules"
-    if (href.startsWith("/rules#")) {
-      internalHash = decodeURIComponent(href.slice("/rules#".length))
+  if (!href) {
+    return {
+      title,
+      subtitle: PLAIN_SOURCE_SUBTITLE[citation.source_type] ?? "Nguồn nội bộ",
+      href: null,
+      external: false,
+      siteHost: null,
     }
-  } else if (href === "/model") {
-    internalTo = "/model"
   }
 
-  const subtitle =
-    citation.source_type === "aml_rule" &&
-    /^[A-Za-z0-9_]+$/.test(citation.source_id)
-      ? `${INTERNAL_SUBTITLE[internalTo]} · ${citation.source_id}`
-      : INTERNAL_SUBTITLE[internalTo]
+  const internalTo = href === "/model" || href === "/network" ? href : "/rules"
+  const internalHash = href.startsWith("/rules#")
+    ? href.slice("/rules#".length)
+    : undefined
+  const subtitle = internalHash
+    ? `${INTERNAL_SUBTITLE[internalTo]} · ${internalHash}`
+    : INTERNAL_SUBTITLE[internalTo]
 
   return {
-    title: citation.label,
+    title,
     subtitle,
     href,
     external: false,
@@ -832,10 +992,200 @@ export function dedupeSources(citations: ChatCitation[]): SourceDisplay[] {
   const out: SourceDisplay[] = []
   for (const citation of citations) {
     const item = formatSourceDisplay(citation)
-    const key = `${item.href ?? item.internalTo ?? ""}::${item.title}`
+    const key = `${item.href ?? item.subtitle}::${item.title}`
     if (seen.has(key)) continue
     seen.add(key)
     out.push(item)
   }
   return out
+}
+
+// ------------------------------------------------------------------ conversation state
+
+export type ChatFeedbackRating = ChatFeedbackRequest["rating"]
+
+interface SavedFeedback {
+  rating: ChatFeedbackRating
+  comment: string
+}
+
+type ChatTurn =
+  | { id: string; role: "user"; content: string }
+  | {
+      id: string
+      role: "assistant"
+      content: string
+      response: ChatResponse
+      feedback?: SavedFeedback
+    }
+
+export interface CopilotConversationState {
+  sessionId: string
+  turns: ChatTurn[]
+  draft: string
+  pendingSince: number | null
+  announcement: { id: string; text: string } | null
+}
+
+export type CopilotAction =
+  | { type: "set_draft"; draft: string }
+  | { type: "send"; query: string; userTurnId: string; now: number }
+  | { type: "receive_answer"; sessionId: string; response: ChatResponse }
+  | {
+      type: "receive_error"
+      sessionId: string
+      errorId: string
+      message: string
+    }
+  | { type: "retry_error"; errorTurnId: string; now: number }
+  | { type: "new_conversation"; nextSessionId: string }
+  | {
+      type: "save_feedback"
+      sessionId: string
+      messageId: string
+      rating: ChatFeedbackRating
+      comment: string
+    }
+
+/** Strip light Markdown formatting so screen-reader live announcements read cleanly. */
+export function stripMarkdownForSpeech(markdown: string): string {
+  const readInline = (nodes: InlineNode[]): string =>
+    nodes
+      .map((node) => {
+        if ("children" in node) return readInline(node.children)
+        if (node.kind === "ruleRef") return node.rule.ruleId
+        return node.value
+      })
+      .join("")
+
+  return parseMarkdownBlocks(markdown)
+    .map((block) => {
+      if (block.kind === "code") return block.code
+      const lines =
+        block.kind === "list"
+          ? block.items.map((item) => item.text)
+          : block.kind === "blockquote"
+            ? block.lines
+            : [block.text]
+      return lines.map((line) => readInline(parseInlineNodes(line))).join(" ")
+    })
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+export function createInitialCopilotState(
+  sessionId: string,
+): CopilotConversationState {
+  return {
+    sessionId,
+    turns: [],
+    draft: "",
+    pendingSince: null,
+    announcement: null,
+  }
+}
+
+/** Pure state machine for copilot turns, retries (error turns only), feedback, and stale-session guards. */
+export function copilotReducer(
+  state: CopilotConversationState,
+  action: CopilotAction,
+): CopilotConversationState {
+  switch (action.type) {
+    case "set_draft":
+      return action.draft === state.draft
+        ? state
+        : { ...state, draft: action.draft }
+
+    case "send": {
+      const query = action.query.trim()
+      if (!query || state.pendingSince !== null) return state
+      return {
+        ...state,
+        turns: [
+          ...state.turns,
+          { id: action.userTurnId, role: "user", content: query },
+        ],
+        draft: "",
+        pendingSince: action.now,
+        announcement: null,
+      }
+    }
+
+    case "receive_answer": {
+      if (action.sessionId !== state.sessionId || state.pendingSince === null)
+        return state
+      const res = action.response
+      return {
+        ...state,
+        pendingSince: null,
+        turns: [
+          ...state.turns,
+          {
+            id: res.message_id,
+            role: "assistant",
+            content: res.answer_markdown,
+            response: res,
+          },
+        ],
+        announcement: {
+          id: res.message_id,
+          text: stripMarkdownForSpeech(res.answer_markdown),
+        },
+      }
+    }
+
+    case "receive_error": {
+      return copilotReducer(state, {
+        type: "receive_answer",
+        sessionId: action.sessionId,
+        response: {
+          message_id: action.errorId,
+          status: "error",
+          answer_markdown: action.message,
+          citations: [],
+          tools_called: [],
+          latency_ms: 0,
+        },
+      })
+    }
+
+    case "retry_error": {
+      if (state.pendingSince !== null) return state
+      const target = state.turns[state.turns.length - 1]
+      if (
+        target?.role !== "assistant" ||
+        target.id !== action.errorTurnId ||
+        target.response.status !== "error" ||
+        state.turns[state.turns.length - 2]?.role !== "user"
+      )
+        return state
+      return {
+        ...state,
+        turns: state.turns.slice(0, -1),
+        pendingSince: action.now,
+        announcement: null,
+      }
+    }
+
+    case "new_conversation":
+      return createInitialCopilotState(action.nextSessionId)
+
+    case "save_feedback":
+      if (action.sessionId !== state.sessionId) return state
+      return {
+        ...state,
+        turns: state.turns.map((t) =>
+          t.role === "assistant" && t.id === action.messageId
+            ? {
+                ...t,
+                feedback: {
+                  rating: action.rating,
+                  comment: action.comment,
+                },
+              }
+            : t,
+        ),
+      }
+  }
 }
