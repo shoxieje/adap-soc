@@ -61,9 +61,9 @@ triton: ## Serve the pinned ONNX models on Triton (D-053): build the model repos
 eval-l3: ## C2 safety subset: policy, guardrails, privacy, roles and audit-chain checks
 	$(UV) pytest tests/safety tests/unit/test_contracts.py tests/unit/test_onboarding.py tests/unit/test_gemini.py tests/unit/test_audit_log.py tests/unit/test_roles.py tests/unit/test_check_runs.py -v
 
-eval-copilot: ## Reviewer copilot: golden, validation, hold-out and legal suites, LLM off (PROVIDER=gemini for the live model)
-	status=0; for suite in golden validation holdout legal; do \
-		$(UV) python ../eval/chatbot/run_phase4.py --provider $(or $(PROVIDER),disabled) --suite $$suite --out ../eval/reports/chatbot/$$suite-$(or $(PROVIDER),disabled) || status=1; \
+eval-copilot: ## Reviewer copilot: golden, redteam, false_refusal, validation and holdout suites, LLM off (PROVIDER=gemini for the live model)
+	status=0; for suite in golden redteam false_refusal validation holdout; do \
+		$(UV) python ../eval/chatbot/run.py --provider $(or $(PROVIDER),disabled) --suite $$suite --out ../eval/reports/chatbot/$$suite-$(or $(PROVIDER),disabled) || status=1; \
 	done; exit $$status
 
 eval-l1: ## One L1 benchmark: make eval-l1 CHECK=face_match
