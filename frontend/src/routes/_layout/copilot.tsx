@@ -11,6 +11,7 @@ import {
   listConversations,
   sendChatMessage,
 } from "@/api/ekyc"
+import type { ChatRequest } from "@/client"
 import {
   buildCitedLegalMap,
   buildCitedRuleMap,
@@ -31,10 +32,12 @@ import { CopilotWorkLine } from "@/components/Staff/CopilotWorkLine"
 import {
   buildSuggestions,
   type CopilotAction,
+  chatFailureText,
   copilotReducer,
   createInitialCopilotState,
   formatContextLine,
   formatScopeSummary,
+  retryOnConversationBusy,
   visibleFollowups,
 } from "@/components/Staff/copilotState"
 import { AI_LABEL } from "@/components/Staff/labels"
@@ -66,20 +69,6 @@ const NEAR_BOTTOM_PX = 120
 function CopilotPage() {
   const { user } = useAuth()
   return user ? <CopilotWorkbench key={user.id} /> : null
-}
-
-function failureText(error: unknown): string {
-  const status = isAxiosError(error) ? error.response?.status : undefined
-  if (status === 401 || status === 403) {
-    return "Phiên đăng nhập đã hết hạn hoặc bạn không có quyền dùng Trợ lý AML."
-  }
-  if (status === 409) {
-    return "Một câu hỏi khác trong cuộc trò chuyện này vừa được xử lý. Vui lòng thử lại."
-  }
-  if (status === 422) {
-    return "Câu hỏi quá dài (tối đa 2.000 ký tự). Vui lòng rút ngắn rồi gửi lại."
-  }
-  return "Chưa trả lời được yêu cầu này. Vui lòng thử lại."
 }
 
 /** The open conversation: a pure reducer, with the next state readable at once so a turn
@@ -152,7 +141,8 @@ function CopilotWorkbench() {
   })
 
   const chatMutation = useMutation({
-    mutationFn: sendChatMessage,
+    mutationFn: (body: ChatRequest) =>
+      retryOnConversationBusy(() => sendChatMessage(body)),
     onSuccess: (response, sent) =>
       dispatch({
         type: "receive_answer",
@@ -164,7 +154,7 @@ function CopilotWorkbench() {
         type: "receive_error",
         sessionId: sent.session_id,
         errorId: `err-${crypto.randomUUID()}`,
-        message: failureText(error),
+        message: chatFailureText(error),
       }),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: CONVERSATIONS_KEY }),

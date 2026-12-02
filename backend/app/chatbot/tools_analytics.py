@@ -31,9 +31,8 @@ So a total is the sum of rounded rows, not a rounded sum. A currency `fx_v1` lac
 `error` answer, never a crash.
 
 **Trends.** A delta is against the previous played day; after a day at zero it is null.
-`trend_direction` compares the first and last day: within `TREND_STABLE_BAND_PCT` (5 %, the
-contract mock's band, pending sign-off) it is stable; from zero to more is increasing, zero to
-zero stable; one day is `insufficient_points`.
+`trend_direction` compares the first and last day: within `TREND_STABLE_BAND_PCT` (5 %) it is
+stable; from zero to more is increasing, zero to zero stable; one day is `insufficient_points`.
 
 **Top rules.** A velocity rule counts the alerts whose `velocity_rule_hits` has it. One alert
 can hit several rules, so the rules overlap: each share is of every alert in the range, and the

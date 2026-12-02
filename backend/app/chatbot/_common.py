@@ -1,12 +1,12 @@
 """What every chatbot tool shares: the argument checks, the calendar, the refusals.
 
-**The wrapper** (`ToolResponse`, `ToolMeta`, `DateRange`) is the shared contract
-`ekyc.contracts.chatbot`, the chatbot contract's `response_wrapper_schema` with the decisions
-fixed on 30/11/2026 (every `meta` key written, null when unset; the US Dollar basis).
+**The wrapper** (`ToolResponse`, `ToolMeta`, `DateRange`) comes from `ekyc.contracts.chatbot`:
+every `meta` key is always written (null when unset) and US Dollar figures carry their estimate
+basis.
 
-An error says what was wrong in `data.error`, and a value outside a fixed list also gives
-`data.valid_values`, as the contract's mock does (`chatbot/mock_tools.py:1063-1083`). A
-`not_found` (a code or term the catalog does not have) has the same shape (`refusal`).
+An error says what was wrong in `data.error`, and a value outside a fixed list also returns
+`data.valid_values`. A `not_found` (a code or term the catalog does not have) has the same shape
+(`refusal`).
 
 **The calendar.** A replay run shows each file day moved by whole days: business day = file day
 + `business_clock.offset_days` (`app/api/routes/replay.py:67-68`). A tool reads only the replay

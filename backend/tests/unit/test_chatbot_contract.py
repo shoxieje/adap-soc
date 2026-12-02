@@ -1,5 +1,5 @@
 """The chatbot's tool contract as shared models (`ekyc.contracts.chatbot`): what every tool
-takes and answers, with the decisions the chatbot lead fixed on top of the JSON contract."""
+takes and answers."""
 
 import ast
 import inspect
@@ -170,7 +170,7 @@ def test_alert_rate_agrees_with_the_drift_report() -> None:
 
 @pytest.mark.parametrize("part", [0, 3])
 def test_a_rate_over_no_transaction_is_zero(part: int) -> None:
-    # the contract types the rate as a number, never null, and its mock answers 0.0
+    # rates are always numbers, never null, and return 0.0 over zero transactions
     assert c.alert_rate_pct(part, 0) == 0.0
     assert c.flagged_txn_rate_pct(part, 0) == 0.0
 

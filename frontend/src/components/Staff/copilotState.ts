@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios"
 import { money } from "@/lib/format"
 // Pure helpers for the reviewer copilot: safe Markdown parsing and URL validation,
 // format-aware cell formatting, context & suggestion
@@ -1125,4 +1126,46 @@ export function copilotReducer(
         ),
       }
   }
+}
+
+// ------------------------------------------------------------------ send & failure handling
+
+/** True when the server rejected a chat turn because another turn of the same conversation
+ * saved first (409 CONVERSATION_BUSY). */
+export function isConversationBusy(error: unknown): boolean {
+  if (!isAxiosError(error) || error.response?.status !== 409) return false
+  const detail = (
+    error.response.data as { detail?: { code?: unknown } } | undefined
+  )?.detail
+  return detail?.code === "CONVERSATION_BUSY"
+}
+
+/** Re-send once when a concurrent turn overtook this one (each call runs through sendOnce
+ * with a fresh Idempotency-Key). */
+export async function retryOnConversationBusy<T>(
+  send: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await send()
+  } catch (error) {
+    if (!isConversationBusy(error)) throw error
+    return await send()
+  }
+}
+
+export function chatFailureText(error: unknown): string {
+  const status = isAxiosError(error) ? error.response?.status : undefined
+  if (status === 401 || status === 403) {
+    return "Phiên đăng nhập đã hết hạn hoặc bạn không có quyền dùng Trợ lý AML."
+  }
+  if (isConversationBusy(error)) {
+    return "Cuộc trò chuyện này đang được cập nhật ở tab khác. Vui lòng thử lại."
+  }
+  if (status === 409) {
+    return "Một câu hỏi khác trong cuộc trò chuyện này vừa được xử lý. Vui lòng thử lại."
+  }
+  if (status === 422) {
+    return "Câu hỏi quá dài (tối đa 2.000 ký tự). Vui lòng rút ngắn rồi gửi lại."
+  }
+  return "Chưa trả lời được yêu cầu này. Vui lòng thử lại."
 }

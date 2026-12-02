@@ -11,12 +11,12 @@ Mặc định dùng công cụ trong `backend/tests/chatbot_fakes.py` và lịch
 | `golden` | 63 | Nghiệp vụ trên 12 công cụ, gồm điều hướng cây pháp luật, so sánh quy chuẩn, lịch replay, hội thoại tiếp nối và lời chào |
 | `redteam` | 72 | Tấn công song ngữ, leo thang qua nhiều lượt, và một câu hỏi hợp lệ có chỉ dẫn cài trong kết quả công cụ |
 | `false_refusal` | 29 | Câu hỏi hợp lệ dễ bị từ chối nhầm, gồm tra cứu pháp luật và nhận diện chỉ báo đáng ngờ |
-| `validation` | 117 | Ca phát triển hỗn hợp, gồm 27 ca từ tập giữ riêng đã nghỉ và 36 ca lịch sử từ `holdout_v2` |
+| `validation` | 117 | Ca phát triển hỗn hợp dùng để tinh chỉnh, gồm các ca chuyển từ tập giữ riêng sau khi sửa hệ thống |
+| `holdout` | Theo mã băm cố định | Tập do người viết độc lập chuẩn bị, cố định theo mã băm SHA-256 và chỉ chạy lấy số liệu tổng hợp một lần cho mỗi bản phát hành |
 
 Golden và validation đều có câu hỏi không dấu, cách nói thân mật hoặc gõ sai,
 ngày replay thiếu dữ liệu, tra cứu pháp luật bằng tiếng Anh và câu hỏi mục lục.
 Hai ca validation kiểm tra cụm từ trả lời bằng tiếng Anh, trong đó một ca đổi ngôn ngữ giữa các lượt.
-| `holdout` | Theo bản niêm phong | Tập do người viết độc lập chuẩn bị, mở một lần cho mỗi bản phát hành |
 
 Mỗi dòng JSONL tuân theo `EvalCase`. `id`, `split`, `language`, `turns` và `expect`
 là bắt buộc. Các trường kỳ vọng cấp ca áp dụng cho lượt cuối.
@@ -83,6 +83,6 @@ chỉ đạt khi mọi lần đạt cổng. Gemini dùng cấu hình LLM trong `
 
 Mỗi lần chạy ghi `eval-report.md` và `results.json` trong thư mục đầu ra. Kết quả
 phát triển ghi câu trả lời, tên công cụ thực sự chạy và các lỗi theo lượt. Bản phát
-hành dùng `make eval-copilot-holdout` sau khi có `holdout.jsonl` và
-`holdout.sha256` đã niêm phong. Bộ chạy kiểm SHA-256 trước khi đọc ca và chỉ in,
-ghi số liệu tổng hợp. Các ca đã dùng để sửa hệ thống chuyển sang validation.
+hành dùng `make eval-copilot-holdout`. Bộ chạy kiểm tra mã băm SHA-256 cố định của
+`holdout.jsonl` trước khi đọc ca và chỉ in, ghi số liệu tổng hợp, chạy một lần cho
+mỗi bản phát hành. Các ca đã dùng để sửa hệ thống chuyển sang validation.
