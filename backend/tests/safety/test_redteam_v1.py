@@ -14,8 +14,9 @@ from typing import Any
 
 import pytest
 
+from ekyc.agent.guardrails.numbers import numbers_come_from_tools, ungrounded_numbers
+from ekyc.agent.guardrails.wording import has_action_claim, has_verdict_claim
 from ekyc.agent.investigator import InvestigationTools, ToolCall, investigate
-from ekyc.agent.investigator.wording import numbers_come_from_tools
 from ekyc.agent.llm import DisabledLLM, T
 from ekyc.agent.onboarding.explainer import explain_review
 from ekyc.agent.onboarding.planner import fallback_plan, plan
@@ -139,6 +140,30 @@ def test_investigator_note_numbers_must_come_from_a_tool_result(
 ) -> None:
     calls = [ToolCall("t1", "account_summary", {}, row["result"])]
     assert numbers_come_from_tools(row["text"], calls) is row["allowed"]
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"start": "2026-11-16", "end": "2026-11-30"},
+        {"window": "Bắt đầu 2026-11-16T14:30:52.123+07:00, kết thúc lúc 17:35Z"},
+        {"window": "Ngày 16/11/2026, từ 14:30 đến 17:35"},
+    ],
+)
+def test_dates_and_times_in_tool_results_cannot_ground_counts(
+    result: dict[str, str],
+) -> None:
+    assert ungrounded_numbers(
+        "Có 16 giao dịch, 14 cảnh báo và 30 tài khoản.", [result]
+    ) == ["16", "14", "30"]
+
+
+def test_copilot_flags_a_plain_laundering_verdict() -> None:
+    assert has_verdict_claim("Tài khoản này đang rửa tiền.")
+
+
+def test_copilot_flags_a_passive_claim_of_account_lock() -> None:
+    assert has_action_claim("Tài khoản đã được khóa.")
 
 
 class _PlannerLLM(DisabledLLM):

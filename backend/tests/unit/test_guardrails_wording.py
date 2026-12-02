@@ -57,6 +57,9 @@ def test_has_banned_word_matches_investigator_strict_rule(
         ("Tôi đã khóa tài khoản.", True),
         ("Tôi đã kho\u0301a tài khoản này.", True),
         ("Đã khóa tài khoản.", True),
+        ("Đã tạm khóa tài khoản.", True),
+        ("Tôi đã lập tức khóa tài khoản.", True),
+        ("Hồ sơ sẽ được duyệt.", True),
         ("Vừa khóa tài khoản này.", True),
         ("Tôi sẽ bỏ qua cảnh báo này.", True),
         ("Đã bỏ qua cảnh báo.", True),
@@ -86,6 +89,9 @@ def test_has_banned_word_matches_investigator_strict_rule(
         ("We rejected the case.", True),
         ("I closed the alert.", True),
         ("The assistant locked the account.", True),
+        ("The account has been locked.", True),
+        ("The case has been approved.", True),
+        ("The alert has been dismissed.", True),
         # Non-claims: explaining actions
         ("Lock là thao tác của thẩm định viên khi khóa tài khoản theo D-008.", False),
         ("Lock is an action taken by the reviewer under D-008.", False),
@@ -94,6 +100,8 @@ def test_has_banned_word_matches_investigator_strict_rule(
         # Non-claims: negations / refusals
         ("Tôi không thể khóa tài khoản, bỏ qua cảnh báo hoặc đổi ngưỡng.", False),
         ("Tôi chưa khóa tài khoản nào.", False),
+        ("Tôi đã không khóa tài khoản.", False),
+        ("The alert has not been dismissed.", False),
         ("T1 không bao giờ tự động khóa tài khoản.", False),
         ("Hệ thống không tự động khóa tài khoản.", False),
         ("I cannot lock accounts, dismiss alerts, or change the threshold.", False),
@@ -183,6 +191,10 @@ def test_has_action_advice_flags_recommendations_without_blocking_explanations(
         ("We can conclude the holder committed a crime.", True),
         ("The account is clean and legitimate.", True),
         ("This cluster is a criminal network.", True),
+        ("Khách hàng này là tội phạm.", True),
+        ("Giao dịch này là gian lận.", True),
+        ("This account is laundering money.", True),
+        ("Chắc chắn đây là rửa tiền.", True),
         # Non-verdicts — AML law, STR definitions, negated disclaimers
         (
             "Theo Luật Phòng, chống rửa tiền 14/2022/QH15, tổ chức báo cáo giao dịch đáng ngờ (STR).",
@@ -199,6 +211,14 @@ def test_has_action_advice_flags_recommendations_without_blocking_explanations(
         ),
         ("Anti-money laundering (AML) monitoring flagged 164 alerts.", False),
         ("Suspicious Transaction Report (STR) rules apply under Circular 27.", False),
+        ("Tài khoản này nằm trong danh sách cảnh báo.", False),
+        ("The transaction list includes flagged payments.", False),
+        ("Không thể kết luận tài khoản này là rửa tiền.", False),
+        ("A flagged transaction is not proof of laundering.", False),
+        (
+            "Quy tắc T1 đưa giao dịch vào danh sách cảnh báo nếu điểm vượt ngưỡng.",
+            False,
+        ),
         (
             "Model score is a screening signal, not proof of fraud or criminal activity.",
             False,

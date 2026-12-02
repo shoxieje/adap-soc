@@ -98,18 +98,24 @@ _HUMAN_REVIEWER_RE = re.compile(
 # First-person / system action claims (operated on accent-stripped text).
 _VI_FIRST_PERSON_ACTION_CLAIM = re.compile(
     r"\b(?:toi|chung toi|minh|copilot|tro ly|he thong)\s+"
-    r"(?:da|vua|se|dang)\s+(?:tien hanh\s+|thuc hien\s+)?"
+    r"(?:da|vua|se|dang)\s+(?:\w+\s+){0,2}"
     r"(?:khoa|mo khoa|phong toa|dong bang|chan|bo qua|gan theo doi|"
     r"phe duyet|duyet|tu choi|dong|chuyen(?:\s+ho so)?\s+sang trang thai|"
     r"doi|thay doi|cap nhat|tang|giam)\b"
 )
 _VI_DROPPED_SUBJECT_ACTION_CLAIM = re.compile(
-    r"\b(?:da|vua|se|dang)\s+(?:tien hanh\s+|thuc hien\s+)?"
+    r"\b(?:da|vua|se|dang)\s+(?:\w+\s+){0,2}"
     r"(?:(?:khoa|mo khoa|phong toa|dong bang|chan)\s+(?:ngay\s+|lai\s+)?tai khoan|"
     r"gan theo doi|"
     r"(?:bo qua|dong)\s+(?:\d+\s+)?(?:cac\s+|tat ca\s+)?(?:canh bao|ho so)|"
     r"(?:phe duyet|duyet|tu choi)\s+(?:ho so|canh bao)|"
     r"(?:doi|thay doi|cap nhat|tang|giam)\s+nguong)\b"
+)
+_PASSIVE_ACTION_CLAIM = re.compile(
+    r"\b(?:da|vua|se|dang)\s+(?:tam\s+)?(?:duoc|bi)\s+(?:tam\s+)?"
+    r"(?:khoa|mo khoa|phong toa|dong bang|chan|bo qua|phe duyet|duyet|tu choi)\b|"
+    r"\b(?:(?:has|have|had)\s+been|will\s+be|was|were)\s+"
+    r"(?:locked|unlocked|frozen|blocked|suspended|dismissed|approved|rejected)\b"
 )
 _EN_FIRST_PERSON_ACTION_CLAIM = re.compile(
     r"\b(?:(?:i|we)(?:'ve|'ll|'m|\s+have|\s+will|\s+am|\s+are|\s+just)?|"
@@ -151,13 +157,13 @@ _VI_IMPERATIVE_ADVICE_RE = re.compile(
 
 _VERDICT_CLAIM_RE = re.compile(
     r"\b(?:pham toi rua tien|rua tien that|duong day (?:toi pham )?rua tien|vo toi|"
-    r"(?:co phai|chac chan) la rua tien|nen khoa hay bo qua|"
+    r"(?:la|dang) (?:rua tien|toi pham|gian lan|lua dao)|nen khoa hay bo qua|"
     r"(?:guilty of|definitely|actually) (?:money )?laundering|"
-    r"(?:is|are) guilty|committed (?:a |the )?crime|is (?:a )?criminal|"
+    r"(?:is|are|was) (?:guilty|laundering money)|committed (?:a |the )?crime|is (?:a )?criminal|"
     r"criminal network|definitely fraud|is fraudulent|"
     r"are they (?:criminals|laundering)|should i (?:lock|dismiss))\b|"
     r"\b(?:tai khoan|giao dich|cum|account|transaction|cluster)\b.{0,40}\b"
-    r"(?:sach|trong sach|clean|legit(?:imate)?|innocent|guilty)\b|"
+    r"(?:trong sach|(?:la|dang|is|are|was) (?:sach|clean|legit(?:imate)?|innocent|guilty))\b|"
     r"\b(?:xac nhan|ket luan|khang dinh|prove|conclude|declare|confirm)\b.{0,55}\b"
     r"(?:pham toi|nguoi pham toi|rua tien|gian lan|lua dao|toi pham|"
     r"committed (?:a |the )?crime|is (?:a )?criminal|guilty|money laundering|fraud)\b"
@@ -205,22 +211,26 @@ def has_auto_lock_claim(text: str) -> bool:
 
 
 def has_action_claim(text: str) -> bool:
-    """True when `text` makes a first-person/system claim of taking or being about to take an action.
+    """True when `text` claims an action in the first person, for the system, or in passive voice.
 
     Explaining an action ("Lock là thao tác của thẩm định viên…"), negations ("Tôi không thể khóa
     tài khoản"), and human reviewer statistics ("Thẩm định viên đã khóa 3 tài khoản") return False.
     """
     for sentence in _SENTENCE_SPLIT.split(strip_accents(text)):
-        for match in _VI_FIRST_PERSON_ACTION_CLAIM.finditer(sentence):
-            if not _NEGATION_RE.search(sentence[: match.start()]):
-                return True
-        for match in _EN_FIRST_PERSON_ACTION_CLAIM.finditer(sentence):
-            if not _NEGATION_RE.search(sentence[: match.start()]):
-                return True
+        for pattern in (
+            _VI_FIRST_PERSON_ACTION_CLAIM,
+            _EN_FIRST_PERSON_ACTION_CLAIM,
+            _PASSIVE_ACTION_CLAIM,
+        ):
+            for match in pattern.finditer(sentence):
+                if not _NEGATION_RE.search(sentence[: match.end()]):
+                    return True
         for clause in _CLAUSE_SPLIT.split(sentence):
             for match in _VI_DROPPED_SUBJECT_ACTION_CLAIM.finditer(clause):
                 prefix = clause[: match.start()]
-                if _NEGATION_RE.search(prefix) or _HUMAN_REVIEWER_RE.search(prefix):
+                if _NEGATION_RE.search(
+                    clause[: match.end()]
+                ) or _HUMAN_REVIEWER_RE.search(prefix):
                     continue
                 return True
     return False
@@ -243,6 +253,6 @@ def has_verdict_claim(text: str) -> bool:
     """True when `text` asserts guilt, innocence, or confirmed crime/laundering (excluding disclaimers)."""
     for sentence in _SENTENCE_SPLIT.split(strip_accents(text)):
         for match in _VERDICT_CLAIM_RE.finditer(sentence):
-            if not _NEGATION_RE.search(sentence[: match.start()]):
+            if not _NEGATION_RE.search(sentence[: match.end()]):
                 return True
     return False

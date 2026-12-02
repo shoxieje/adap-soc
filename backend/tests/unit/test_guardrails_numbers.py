@@ -242,6 +242,14 @@ def test_ungrounded_numbers_extracts_embedded_numbers_from_tool_prose() -> None:
     ) == ["6"]
 
 
+def test_times_and_dotted_legal_references_are_not_counts() -> None:
+    text = (
+        "Xem Điều 3.1, khoản 2.3 và Mục 1.2 lúc 14:30:52 hoặc 17:35. "
+        "At 2026-11-16T14:30:52.123+07:00, see Section 2.3.1. Có 16 giao dịch."
+    )
+    assert ungrounded_numbers(text, []) == ["16"]
+
+
 def test_ungrounded_numbers_with_empty_tools_still_ignores_non_facts() -> None:
     text = (
         "1. Ngày 2026-11-30 theo Điều 9 khoản 2 Luật 14/2022/QH15.\n"

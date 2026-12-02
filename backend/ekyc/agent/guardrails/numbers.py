@@ -87,15 +87,22 @@ _EMBEDDED_TOOL_NUMBER = re.compile(
     r"(?<![A-Za-z0-9_])[-+\u2212]?\d+(?:[.,]\d+)?%?(?![A-Za-z0-9_])"
 )
 
-# Non-fact spans stripped before scanning prose for factual numbers.
-_NON_FACT_PATTERNS: tuple[re.Pattern[str], ...] = (
-    # ISO dates and optional timestamps: 2026-11-30, 2022-09-08T14:30:00
+_CLOCK_TIME = (
+    r"(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?"
+    r"(?:[Zz]|[+-]\d{2}:?\d{2})?"
+)
+_DATE_TIME_PATTERNS = (
     re.compile(
-        r"\b(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])"
-        r"(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b"
+        rf"\b\d{{4}}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[Tt ]{_CLOCK_TIME})?\b"
     ),
+    re.compile(rf"\b{_CLOCK_TIME}\b"),
     # Vietnamese slash dates: 30/11/2026, 08/09/2022
     re.compile(r"\b(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])/(?:19|20)\d{2}\b"),
+)
+
+# Non-fact spans stripped before scanning prose for factual numbers.
+_NON_FACT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    *_DATE_TIME_PATTERNS,
     # Vietnamese legal document numbers: 14/2022/QH15, 27/2025/TT-NHNN, 11/2023/QĐ-TTg
     re.compile(r"\b\d{1,4}/\d{4}/[A-Za-zĐđ0-9-]+\b"),
     # Hyphenated rule/decision/model codes: D-008, D-049, AML-1, aml-1/r02, S-13
@@ -104,14 +111,14 @@ _NON_FACT_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"(?<!\w)(?:điều|khoản|mục|chương|phụ lục|phần|bước|thứ|"
         r"luật(?:\s+số)?|thông tư(?:\s+số)?|nghị định(?:\s+số)?|quyết định(?:\s+số)?)\s+"
-        r"\d+[a-z]?(?!\w)",
+        r"\d+(?:\.\d+)*[a-z]?(?!\w)",
         flags=re.IGNORECASE,
     ),
     # English legal refs and steps: Article 9, Art. 28a, Clause 2, Section 4, Step 2
     re.compile(
         r"(?<!\w)(?:article|art\.?|clause|section|sec\.?|paragraph|para\.?|"
         r"part|chapter|appendix|circular|decree|decision|law|recommendation|step)\s+"
-        r"\d+[a-z]?(?!\w)",
+        r"\d+(?:\.\d+)*[a-z]?(?!\w)",
         flags=re.IGNORECASE,
     ),
     # English ordinals: 1st, 2nd, 3rd, 4th
@@ -182,7 +189,6 @@ def _collect_tool_evidence(
         if (
             "status" in value
             and "data" in value
-            and "meta" in value
             and isinstance(value.get("status"), str)
         ):
             if value["status"] == "ok":
@@ -219,6 +225,8 @@ def _collect_tool_evidence(
             return
         for masked in _MASKED_ID_RE.findall(value):
             masked_ids.add(masked)
+        for pattern in _DATE_TIME_PATTERNS:
+            value = pattern.sub(" ", value)
         for token in _EMBEDDED_TOOL_NUMBER.findall(value):
             pct = token.endswith("%")
             raw = token[:-1] if pct else token
@@ -348,7 +356,7 @@ def ungrounded_numbers(text: str, tool_results: Sequence[object]) -> list[str]:
 
     Accepts Vietnamese and English grouping (`1.234.567` / `1,234,567`), `,` or `.` decimals,
     `%` and ratio forms, and tool-style rounding. Ignores non-fact numbers: dates (`YYYY-MM-DD`,
-    `DD/MM/YYYY`), rule/decision codes (`T1`, `D-008`, `fx_v1`), legal references (`Điều 9`,
+    `DD/MM/YYYY`), times, rule/decision codes (`T1`, `D-008`, `fx_v1`), legal references (`Điều 9`,
     `khoản 2`, `14/2022/QH15`, `Article 25`), and list ordinals (`1.`, `thứ 2`, `1st`).
     """
     grounded: list[_GroundedNumber] = []

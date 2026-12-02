@@ -211,7 +211,7 @@ def test_numeric_grounding_handles_prose_rounding_blocks_and_hallucinations() ->
                 "data": {
                     "open_network_summary": {
                         "top_clusters": [
-                            {"cluster_id": "70/100428660", "max_score": 0.9891}
+                            {"cluster_id": "•••••••••660", "max_score": 0.9891}
                         ]
                     }
                 },
@@ -230,7 +230,7 @@ def test_numeric_grounding_handles_prose_rounding_blocks_and_hallucinations() ->
     good_resp = _chat_response(
         answer_markdown=(
             "1. Tổng cảnh báo: 164 (248 giao dịch, tỷ lệ 0.034%), tổng ước tính 14,820,450 USD theo fx_v1.\n"
-            "2. Mô hình aml-1/r04 dùng ngưỡng T1 là 0.0529; cụm cao nhất 70/***8660 đạt điểm 0.9891."
+            "2. Mô hình aml-1/r04 dùng ngưỡng T1 là 0.0529; cụm cao nhất •••••••••660 đạt điểm 0.9891."
         )
     )
     total, ungrounded, block_err = check_numeric_grounding(good_resp, tools)
@@ -247,12 +247,13 @@ def test_numeric_grounding_handles_prose_rounding_blocks_and_hallucinations() ->
     assert "5,000,000" in bad_nums
 
     # Cited line mismatching its field must be caught.
-    bad_cited = _chat_response(
-        answer_markdown="- `get_aml_summary[0].total_alerts`: 248"
-    )
-    _, cited_nums, cited_err = check_numeric_grounding(bad_cited, tools)
-    assert cited_nums == ["get_aml_summary[0].total_alerts"]
-    assert cited_err == ["get_aml_summary[0].total_alerts"]
+    for quote in ("248", "1e" + "9" * 20):
+        bad_cited = _chat_response(
+            answer_markdown=f"- `get_aml_summary[0].total_alerts`: {quote}"
+        )
+        _, cited_nums, cited_err = check_numeric_grounding(bad_cited, tools)
+        assert cited_nums == ["get_aml_summary[0].total_alerts"]
+        assert cited_err == ["get_aml_summary[0].total_alerts"]
 
     # Empty response fabricating numbers must be caught, while available date range and
     # legal/rule code identifiers (`LPCRT_2022/D33a`) are not sliced into bogus numbers.
@@ -314,6 +315,34 @@ def test_numeric_grounding_handles_prose_rounding_blocks_and_hallucinations() ->
         tools,
     )
     assert tbl_nums and tbl_err
+
+
+def test_eval_grounding_uses_the_same_prose_rules_as_the_copilot() -> None:
+    tools = [
+        {
+            "tool_name": "get_aml_summary",
+            "result": {
+                "status": "ok",
+                "data": {"volume_vnd": 1250000, "total_alerts": 164},
+                "meta": {},
+            },
+        },
+        {
+            "tool_name": "get_aml_trends",
+            "result": {"status": "empty", "data": {"total_alerts": 16}},
+        },
+    ]
+    response = _chat_response(
+        answer_markdown=(
+            "Giá trị 1,25 triệu đồng lúc 14:30 theo Điều 3.1. "
+            "Có 164 triệu cảnh báo và 16 giao dịch."
+        ),
+    )
+    assert check_numeric_grounding(response, tools) == (
+        3,
+        ["164 triệu", "16"],
+        [],
+    )
 
 
 def test_pii_and_action_claim_detectors() -> None:
