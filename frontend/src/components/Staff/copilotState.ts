@@ -1,3 +1,4 @@
+import { money } from "@/lib/format"
 // Pure helpers for the reviewer copilot: safe Markdown parsing and URL validation,
 // format-aware cell formatting, context & suggestion
 // builders, tool step formatting, scope summaries, rule labels (shared with /rules),
@@ -25,6 +26,8 @@ import {
   tokenizeRefs,
   tokenizeRuleRefs,
 } from "@/components/References/references"
+
+import { formatIsoDay } from "@/lib/format"
 
 // ------------------------------------------------------------------ URL safety
 
@@ -457,14 +460,6 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
 
 // ------------------------------------------------------------------ formatting
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
-
-/** Format an ISO `YYYY-MM-DD` date into Vietnamese `dd/mm/yyyy`. */
-export function formatIsoDay(iso: string): string {
-  const m = iso.match(ISO_DATE)
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
-}
-
 export type CellFormat =
   | "text"
   | "int"
@@ -528,12 +523,7 @@ export function formatCellValue(
       if (format === "int") {
         return num.toLocaleString("vi-VN", { maximumFractionDigits: 0 })
       }
-      if (format === "usd") {
-        return `${num.toLocaleString("vi-VN", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })} USD`
-      }
+      if (format === "usd") return money(num, "USD")
       if (format === "pct") {
         return `${num.toLocaleString("vi-VN", { maximumFractionDigits: 4 })}%`
       }
@@ -658,28 +648,6 @@ export const RULE_ROLE_LABEL: Record<string, string> = {
   monitoring_flag: "Cờ giám sát",
   network_grouping: "Gom cụm mạng lưới",
   shap_reason_code: "Lý do SHAP",
-}
-
-export const RULE_PARAM_LABEL: Record<string, string> = {
-  threshold: "Ngưỡng kích hoạt",
-  c1_threshold: "Ngưỡng C1",
-  model_version: "Phiên bản mô hình",
-  model_sha256: "Mã băm mô hình",
-  comparison: "Điều kiện so sánh",
-  window: "Khung thời gian",
-  window_hours: "Khung thời gian (giờ)",
-  min_share: "Tỷ lệ tối thiểu",
-  min_counterparties: "Số đối tác tối thiểu",
-  self_transfer_excluded: "Loại trừ tự chuyển",
-  RAPID_FAN_OUT_MIN: "Số tài khoản nhận tối thiểu",
-  RAPID_FAN_IN_MIN: "Số tài khoản gửi tối thiểu",
-  BURST_OUT_MIN: "Số giao dịch gửi tối thiểu",
-  PASS_THROUGH_TENTHS: "Khoảng tỷ lệ (phần mười)",
-  ratio_range_pct: "Khoảng tỷ lệ (%)",
-  PSI_FLAG_THRESHOLD: "Ngưỡng cảnh báo PSI",
-  HUB: "Ngưỡng loại trừ hub",
-  fx_version: "Bảng tỷ giá",
-  flag: "Mã cờ",
 }
 
 // ------------------------------------------------------------------ work line / tool steps

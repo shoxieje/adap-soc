@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query"
 import { ArrowUpRight } from "lucide-react"
 import { useId } from "react"
 
@@ -5,13 +6,27 @@ import type {
   ChatGlossaryBlock,
   ChatKpiBlock,
   ChatLegalBlock,
+  ChatLegalEntry,
   ChatResponse,
   ChatRuleBlock,
   ChatSeriesBlock,
   ChatTableBlock,
+  LegalNode,
 } from "@/client"
-import { LegalRef, RefText } from "@/components/References/RefText"
 import {
+  lawDocumentQuery,
+  provisionChildren,
+  provisionMarker,
+  provisionOpening,
+} from "@/components/References/lawReader"
+import {
+  LegalRef,
+  LegalSourceLink,
+  REFERENCE_LINK_CLASS,
+  RefText,
+} from "@/components/References/RefText"
+import {
+  buildLegalMap,
   humanizeLegalRef,
   type References,
 } from "@/components/References/references"
@@ -23,18 +38,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { formatIsoDay } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import {
   buildLegalQuery,
   type CellFormat,
   formatCellValue,
-  formatIsoDay,
   percentBarValue,
   RULE_CATEGORY_LABEL,
-  RULE_PARAM_LABEL,
   RULE_ROLE_LABEL,
   sanitizeMarkdownHref,
 } from "./copilotState"
+import { formatRuleParameters } from "./ruleParameters"
 
 type ChatBlock = NonNullable<ChatResponse["blocks"]>[number]
 type BlockProps<T> = {
@@ -437,6 +452,8 @@ function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
       return checked ? { ...ref, ...checked } : null
     })
     .filter((ref): ref is NonNullable<typeof ref> => ref !== null)
+  const lawRefs = safeRefs.filter((ref) => ref.kind === "law")
+  const readMore = safeRefs.filter((ref) => ref.kind !== "law")
 
   return (
     <section className="flex flex-col gap-3 rounded-md border bg-card p-4 text-sm">
@@ -456,36 +473,50 @@ function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
         <RefText text={block.exact_logic} refs={refs} />
       </p>
       {block.parameters && block.parameters.length > 0 && (
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 rounded-md border bg-muted/25 px-3 py-2.5 text-xs">
-          {block.parameters.map((kv) => {
-            const label = RULE_PARAM_LABEL[kv.key]
-            return (
-              <div key={kv.key} className="contents">
-                <dt
-                  className={cn("text-muted-foreground", !label && "font-mono")}
-                >
-                  {label ?? kv.key}
-                </dt>
-                <dd className="text-right font-mono font-medium tabular-nums text-foreground">
-                  <RefText text={kv.value} refs={refs} />
-                </dd>
-              </div>
-            )
-          })}
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 rounded-md border bg-muted/25 px-3 py-2.5 text-sm">
+          {formatRuleParameters(block.parameters).map((p) => (
+            <div key={p.key} className="contents">
+              <dt className="text-muted-foreground">{p.label}</dt>
+              <dd className="text-right tabular-nums text-foreground">
+                <RefText text={p.value} refs={refs} />
+              </dd>
+            </div>
+          ))}
         </dl>
       )}
-      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          <RefText text={block.reviewer_guidance} refs={refs} />
-        </span>
-        <span className="font-medium text-foreground">
-          Không tự khoá tài khoản
-        </span>
-      </div>
-      {safeRefs.length > 0 && (
+      <p className="text-xs text-muted-foreground">
+        <RefText text={block.reviewer_guidance} refs={refs} />
+      </p>
+      {lawRefs.length > 0 && (
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t pt-2 text-xs">
+          <span className="text-muted-foreground">Căn cứ pháp lý:</span>
+          {lawRefs.map((ref) => {
+            const legal = [...(refs.citedLegal?.values() ?? [])].find(
+              (l) => l.sourceUrl === ref.url,
+            )
+            return legal ? (
+              <span key={ref.href}>
+                <LegalRef legal={legal} />
+              </span>
+            ) : (
+              <a
+                key={ref.href}
+                href={ref.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-muted-foreground"
+              >
+                <span>{ref.title}</span>
+                <ArrowUpRight aria-hidden="true" className="size-3" />
+              </a>
+            )
+          })}
+        </div>
+      )}
+      {readMore.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-2 text-xs">
-          <span className="text-muted-foreground">Tài liệu tham chiếu:</span>
-          {safeRefs.map((ref) => (
+          <span className="text-muted-foreground">Đọc thêm:</span>
+          {readMore.map((ref) => (
             <a
               key={ref.href}
               href={ref.href}
@@ -493,10 +524,7 @@ function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-muted-foreground"
             >
-              <span>
-                {ref.title}
-                {ref.host ? ` (${ref.host})` : ""}
-              </span>
+              <span>{ref.title}</span>
               <ArrowUpRight aria-hidden="true" className="size-3" />
             </a>
           ))}
@@ -506,84 +534,168 @@ function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
   )
 }
 
+function LegalPassages({
+  nodes,
+  childMap,
+  highlights,
+}: {
+  nodes: readonly LegalNode[]
+  childMap: ReadonlyMap<string, LegalNode[]>
+  highlights: ReadonlySet<string>
+}) {
+  return (
+    <ul className="space-y-2.5">
+      {nodes.map((node) => {
+        const parts = childMap.get(node.ref) ?? []
+        const legal = buildLegalMap([node]).get(node.ref.toLowerCase())
+        const marker = provisionMarker(node)
+        return (
+          <li key={node.ref} className="grid grid-cols-[1.75rem_minmax(0,1fr)]">
+            <span className="tabular-nums">
+              {legal ? (
+                <LegalRef legal={legal} label={marker} showSource={false} />
+              ) : (
+                marker
+              )}
+            </span>
+            <div className="space-y-2.5">
+              <p className={cn(highlights.has(node.ref) && "font-medium")}>
+                {provisionOpening(node, parts)}
+              </p>
+              {parts.length > 0 && (
+                <LegalPassages
+                  nodes={parts}
+                  childMap={childMap}
+                  highlights={highlights}
+                />
+              )}
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const LEGAL_PREVIEW_COUNT = 4
+
+function LegalEntryCard({
+  entry,
+  refs,
+  highlights,
+}: {
+  entry: ChatLegalEntry
+  refs: References
+  highlights: ReadonlySet<string>
+}) {
+  const legal = refs.citedLegal?.get(entry.ref.toLowerCase())
+  const [docId] = entry.ref.split("/")
+  const shouldLoad = Boolean(legal && entry.parts?.length)
+  const query = useQuery({ ...lawDocumentQuery(docId), enabled: shouldLoad })
+  const nodes = query.data?.nodes ?? []
+  const provision = nodes.find((node) => node.ref === entry.ref)
+  const childMap = provisionChildren(nodes)
+  const parts = childMap.get(entry.ref) ?? []
+  const isLong = parts.length > LEGAL_PREVIEW_COUNT
+  const isHighlighted = (node: LegalNode) =>
+    highlights.has(node.ref) ||
+    (childMap.get(node.ref) ?? []).some((child) => highlights.has(child.ref))
+  const citedOutsidePreview = parts
+    .slice(LEGAL_PREVIEW_COUNT - 1)
+    .filter(isHighlighted)
+  const preview =
+    isLong && citedOutsidePreview.length
+      ? [
+          ...parts.slice(
+            0,
+            Math.max(0, LEGAL_PREVIEW_COUNT - citedOutsidePreview.length),
+          ),
+          ...citedOutsidePreview,
+        ]
+      : parts.slice(0, LEGAL_PREVIEW_COUNT)
+  const text = provision ? provisionOpening(provision, parts) : entry.text
+  const heading = humanizeLegalRef(entry.heading)
+  const articleLabel = provision?.kind === "article" ? provision.label : null
+  const title = articleLabel ? `${articleLabel} · ${heading}` : heading
+
+  return (
+    <article className="flex flex-col gap-2.5 rounded-md border bg-card p-4 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b pb-2.5">
+        <div>
+          <h3 className="font-medium text-foreground">
+            {legal ? (
+              <LegalRef legal={legal} label={title} showSource={false} />
+            ) : (
+              title
+            )}
+          </h3>
+          <p className="text-xs tabular-nums text-muted-foreground">
+            {entry.document_title ?? humanizeLegalRef(entry.doc_number)}
+            {entry.effective_from &&
+              ` · Hiệu lực từ ${formatIsoDay(entry.effective_from)}`}
+          </p>
+        </div>
+        {legal && <LegalSourceLink legal={legal} className="text-xs" />}
+      </div>
+      <div className="max-w-prose space-y-2.5 break-words leading-relaxed">
+        {shouldLoad && query.isPending ? (
+          <p role="status" className="text-muted-foreground">
+            Đang tải điều khoản…
+          </p>
+        ) : (
+          <>
+            {text && (
+              <p
+                className={cn(
+                  "whitespace-pre-wrap",
+                  /\/K/.test(entry.ref) && "font-medium",
+                )}
+              >
+                {text}
+              </p>
+            )}
+            {preview.length > 0 && (
+              <LegalPassages
+                nodes={preview}
+                childMap={childMap}
+                highlights={highlights}
+              />
+            )}
+          </>
+        )}
+      </div>
+      {isLong && legal && (
+        <a
+          className={cn(REFERENCE_LINK_CLASS, "w-fit text-sm")}
+          href={legal.href}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Xem toàn bộ{" "}
+          {articleLabel ?? (provision?.label.toLowerCase() || "điều khoản")}
+        </a>
+      )}
+    </article>
+  )
+}
+
 function LegalBlockCard({
   block,
   refs,
-  onAsk,
+  highlights,
 }: BlockProps<ChatLegalBlock> & {
-  onAsk: (q: string) => void
+  highlights: ReadonlySet<string>
 }) {
   return (
     <section className="flex flex-col gap-3">
-      {block.entries.length > 1 && block.title && (
-        <h3 className="text-xs font-medium text-muted-foreground">
-          <RefText text={block.title} refs={refs} />
-        </h3>
-      )}
-      {block.entries.map((entry) => {
-        const legal = refs.citedLegal?.get(entry.ref.toLowerCase())
-        return (
-          <article
-            key={entry.ref}
-            className="flex flex-col gap-2.5 rounded-md border bg-card p-4 text-sm"
-          >
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5">
-              <div className="flex flex-col gap-0.5">
-                <h3 className="font-medium text-foreground">
-                  {legal ? (
-                    <LegalRef
-                      legal={legal}
-                      label={humanizeLegalRef(entry.heading)}
-                      sourceLabel="bản gốc"
-                    />
-                  ) : (
-                    <RefText
-                      text={humanizeLegalRef(entry.heading)}
-                      refs={refs}
-                    />
-                  )}
-                </h3>
-                {entry.document_title && (
-                  <span className="text-xs text-muted-foreground">
-                    <RefText text={entry.document_title} refs={refs} />
-                  </span>
-                )}
-              </div>
-              <span className="text-xs tabular-nums text-muted-foreground">
-                {humanizeLegalRef(entry.doc_number)} · hiệu lực{" "}
-                {formatIsoDay(entry.effective_from)}
-              </span>
-            </div>
-            <p className="max-w-prose text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground">
-              <RefText text={entry.text} refs={refs} />
-            </p>
-            {entry.parts && entry.parts.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-xs text-muted-foreground">
-                  Khoản / điểm:
-                </span>
-                {entry.parts.map((part) => {
-                  const legal = refs.citedLegal?.get(part.toLowerCase())
-                  return legal ? (
-                    <span key={part} className="text-xs">
-                      <LegalRef legal={legal} />
-                    </span>
-                  ) : (
-                    <button
-                      key={part}
-                      type="button"
-                      onClick={() => onAsk(buildLegalQuery(part))}
-                      className="rounded-md border bg-muted/30 px-2 py-0.5 text-xs text-foreground transition-colors hover:bg-muted"
-                    >
-                      {humanizeLegalRef(part)}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </article>
-        )
-      })}
+      {block.entries.map((entry) => (
+        <LegalEntryCard
+          key={entry.ref}
+          entry={entry}
+          refs={refs}
+          highlights={highlights}
+        />
+      ))}
     </section>
   )
 }
@@ -648,11 +760,7 @@ function GlossaryBlockCard({
               >
                 <span className="text-muted-foreground">
                   {legal ? (
-                    <LegalRef
-                      legal={legal}
-                      label={label}
-                      sourceLabel="bản gốc"
-                    />
+                    <LegalRef legal={legal} label={label} showSource={false} />
                   ) : (
                     label
                   )}
@@ -703,7 +811,9 @@ export function ChatBlockView({
   block,
   refs,
   onAsk,
+  highlights,
 }: BlockProps<ChatBlock> & {
+  highlights: ReadonlySet<string>
   onAsk: (q: string) => void
 }) {
   if (block.kind === "kpi") return <KpiBlockCard block={block} refs={refs} />
@@ -713,6 +823,6 @@ export function ChatBlockView({
     return <SeriesBlockCard block={block} refs={refs} />
   if (block.kind === "rule") return <RuleBlockCard block={block} refs={refs} />
   if (block.kind === "legal")
-    return <LegalBlockCard block={block} refs={refs} onAsk={onAsk} />
+    return <LegalBlockCard block={block} refs={refs} highlights={highlights} />
   return <GlossaryBlockCard block={block} refs={refs} onAsk={onAsk} />
 }

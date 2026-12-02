@@ -151,7 +151,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "empty",
       answer_markdown:
-        "Không có dữ liệu cảnh báo AML trong khoảng ngày yêu cầu.\n\n- **Khoảng ngày hiện có:** 07/09/2022 đến 10/09/2022.\n- Chọn ngày nằm trong khoảng trên để xem tổng hợp cảnh báo.",
+        "Không có dữ liệu cảnh báo AML trong khoảng ngày yêu cầu.\n\n- Khoảng ngày hiện có: 07/09/2022 đến 10/09/2022.\n- Chọn ngày nằm trong khoảng trên để xem tổng hợp cảnh báo.",
       blocks: [],
       scope: {
         run_id: "run_20220910_demo",
@@ -194,7 +194,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "ok",
       answer_markdown:
-        "**Điều 28 Luật Phòng, chống rửa tiền số 14/2022/QH15** quy định các dấu hiệu đáng ngờ trong lĩnh vực ngân hàng để đối tượng báo cáo đối chiếu khi rà soát giao dịch và lập báo cáo giao dịch đáng ngờ (STR).\n\n> Các dấu hiệu tại Điều 28 là căn cứ sàng lọc và báo cáo, không thay thế quyết định thẩm định của chuyên viên.",
+        "Điều 28 Luật Phòng, chống rửa tiền số 14/2022/QH15 quy định các dấu hiệu đáng ngờ trong lĩnh vực ngân hàng để đối tượng báo cáo đối chiếu khi rà soát giao dịch và lập báo cáo giao dịch đáng ngờ (STR).\n\n> Các dấu hiệu tại Điều 28 là căn cứ sàng lọc và báo cáo, không thay thế quyết định thẩm định của chuyên viên.",
       blocks: [
         {
           kind: "legal",
@@ -245,7 +245,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "ok",
       answer_markdown:
-        "**Chia nhỏ giao dịch (Structuring / Smurfing)** là hành vi tách một khoản tiền lớn thành nhiều giao dịch nhỏ hơn hoặc phân tán qua nhiều tài khoản để tránh vượt ngưỡng báo cáo. Trong hệ thống, các quy chuẩn liên quan gồm `RAPID_FAN_OUT` và BURST_OUT.",
+        "Chia nhỏ giao dịch (Structuring / Smurfing) là hành vi tách một khoản tiền lớn thành nhiều giao dịch nhỏ hơn hoặc phân tán qua nhiều tài khoản để tránh vượt ngưỡng báo cáo. Trong hệ thống, các quy chuẩn liên quan gồm `RAPID_FAN_OUT` và BURST_OUT.",
       blocks: [
         {
           kind: "glossary",
@@ -321,7 +321,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "ok",
       answer_markdown:
-        "Từ 07/09/2022 đến 10/09/2022, số cảnh báo tăng mạnh vào ngày 09/09/2022 (**214** cảnh báo, tăng **30,49%** so với ngày trước) rồi giảm nhẹ về **189** vào 10/09/2022. Luật tốc độ xuất hiện nhiều nhất là `PASS_THROUGH` (**241** cảnh báo, điểm rủi ro trung bình **0,9421**). Xem [chi tiết quy chuẩn](/rules#PASS_THROUGH).",
+        "Từ 07/09/2022 đến 10/09/2022, số cảnh báo tăng mạnh vào ngày 09/09/2022 (214 cảnh báo, tăng 30,49% so với ngày trước) rồi giảm nhẹ về 189 vào 10/09/2022. Luật tốc độ xuất hiện nhiều nhất là `PASS_THROUGH` (241 cảnh báo, điểm rủi ro trung bình 0,9421). Xem [chi tiết quy chuẩn](/rules#PASS_THROUGH).",
       blocks: [
         {
           kind: "series",
@@ -425,13 +425,8 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           role: "feature_and_evidence",
           exact_logic:
             "Trong một khung giờ [hh:00, hh+1:00), tài khoản nhận tiền từ tài khoản khác và tổng tiền gửi đi nằm trong khoảng 90%–110% tổng tiền đã nhận.",
-          parameters: [
-            { key: "PASS_THROUGH_TENTHS", value: "9, 11" },
-            { key: "window", value: "1h" },
-            { key: "self_transfer_excluded", value: "Có" },
-          ],
-          reviewer_guidance:
-            "Đặc trưng nhị phân đầu vào của mô hình phát hiện rửa tiền; không tự mở cảnh báo và không tự khoá tài khoản.",
+          parameters: [{ key: "PASS_THROUGH_TENTHS", value: "9, 11" }],
+          reviewer_guidance: "Xem các giao dịch vào và ra trong khung giờ.",
           source_code_ref: "backend/ekyc/risk/aml/rules.py",
           auto_locks_account: false,
           references: [
@@ -519,7 +514,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "ok",
       answer_markdown:
-        "Trong cùng một khung giờ, `PASS_THROUGH` ghi nhận tài khoản nhận tiền từ tài khoản khác rồi chuyển đi tổng số tiền nằm trong khoảng 90%–110% số đã nhận. **Không tự động khoá tài khoản:** chuyên viên thẩm định quyết định **Bỏ qua**, **Theo dõi**, hoặc **Khoá tài khoản**.",
+        "Trong cùng một khung giờ, `PASS_THROUGH` ghi nhận tài khoản nhận tiền từ tài khoản khác rồi chuyển đi tổng số tiền nằm trong khoảng 90%–110% số đã nhận. Chuyên viên thẩm định xem các giao dịch vào và ra để quyết định.",
       blocks: [
         {
           kind: "rule",
@@ -529,13 +524,8 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           role: "feature_and_evidence",
           exact_logic:
             "Trong một khung giờ [hh:00, hh+1:00), tài khoản có nhận tiền từ tài khoản khác và tổng tiền gửi đi nằm trong khoảng 90%–110% tổng tiền đã nhận.",
-          parameters: [
-            { key: "PASS_THROUGH_TENTHS", value: "9, 11" },
-            { key: "window", value: "1h" },
-            { key: "self_transfer_excluded", value: "Có" },
-          ],
-          reviewer_guidance:
-            "Đặc trưng nhị phân đầu vào của mô hình; không tự mở cảnh báo và không tự khoá tài khoản.",
+          parameters: [{ key: "PASS_THROUGH_TENTHS", value: "9, 11" }],
+          reviewer_guidance: "Xem các giao dịch vào và ra trong khung giờ.",
           source_code_ref:
             "backend/ekyc/risk/aml/rules.py (PASS_THROUGH_TENTHS)",
           auto_locks_account: false,
@@ -615,7 +605,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       message_id: messageId,
       status: "ok",
       answer_markdown:
-        "Ngưỡng cảnh báo PSI là **0,2**. Có **1** ngày ghi nhận độ trôi phân phối điểm mô hình (09/09/2022, PSI **0,236**), và mạng lưới hiện có **449** cảnh báo mở gom thành **38** cụm.",
+        "Ngưỡng cảnh báo PSI là 0,2. Có 1 ngày ghi nhận độ trôi phân phối điểm mô hình (09/09/2022, PSI 0,236), và mạng lưới hiện có 449 cảnh báo mở gom thành 38 cụm.",
       blocks: [
         {
           kind: "kpi",
@@ -770,7 +760,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
     message_id: messageId,
     status: "ok",
     answer_markdown:
-      "Ngày 10/09/2022 ghi nhận **189** cảnh báo trên **482.773** giao dịch giám sát (tỷ lệ **0,0391%**), liên quan **248** giao dịch bị gắn cờ với tổng giá trị ước tính **14.820.450,00 USD**. Kênh **ACH** chiếm tỷ trọng lớn nhất (**82,66%**).",
+      "Ngày 10/09/2022 ghi nhận 189 cảnh báo trên 482.773 giao dịch giám sát (tỷ lệ 0,0391%), liên quan 248 giao dịch bị gắn cờ với tổng giá trị ước tính 14.820.450 USD. Kênh ACH chiếm tỷ trọng lớn nhất (82,66%).",
     blocks: [
       {
         kind: "kpi",

@@ -44,7 +44,7 @@ export function RuleRef({
 
 export function LegalSourceLink({
   legal,
-  label,
+  label = `Bản gốc · trang ${legal.sourceUrl.split("#page=")[1]}`,
   className,
   ...anchorProps
 }: Omit<ComponentProps<"a">, "href" | "children"> & {
@@ -77,11 +77,11 @@ export function LegalSourceLink({
 export function LegalRef({
   legal,
   label = legalRefLabel(legal.ref),
-  sourceLabel,
+  showSource = true,
 }: {
   legal: CitedLegalInfo
   label?: string
-  sourceLabel?: string
+  showSource?: boolean
 }) {
   return (
     <>
@@ -95,7 +95,9 @@ export function LegalRef({
       >
         {label}
       </a>
-      <LegalSourceLink legal={legal} label={sourceLabel} className="ml-1" />
+      {showSource && (
+        <LegalSourceLink legal={legal} label="" className="ml-1" />
+      )}
     </>
   )
 }

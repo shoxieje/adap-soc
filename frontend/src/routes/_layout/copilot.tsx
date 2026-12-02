@@ -10,6 +10,7 @@ import { RefText } from "@/components/References/RefText"
 import {
   buildCitedLegalMap,
   buildCitedRuleMap,
+  tokenizeLegalRefs,
   tokenizeRefs,
 } from "@/components/References/references"
 import { ChatBlockView } from "@/components/Staff/CopilotBlocks"
@@ -304,6 +305,15 @@ function CopilotWorkbench({ reviewerId }: { reviewerId: string }) {
               citedRules: buildCitedRuleMap(res.citations, res.blocks),
               citedLegal: buildCitedLegalMap(res.citations),
             }
+            const question = turns[index - 1]?.content ?? ""
+            const highlights = new Set(
+              tokenizeLegalRefs(
+                `${question}\n${turn.content}`,
+                refs.citedLegal,
+              ).flatMap((part) =>
+                part.kind === "legalRef" ? [part.legal.ref] : [],
+              ),
+            )
             const answer = (
               <CopilotMarkdown content={turn.content} refs={refs} />
             )
@@ -331,6 +341,7 @@ function CopilotWorkbench({ reviewerId }: { reviewerId: string }) {
                     block={block}
                     refs={refs}
                     onAsk={sendQuery}
+                    highlights={highlights}
                   />
                 ))}
 

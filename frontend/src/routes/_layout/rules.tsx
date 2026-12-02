@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router"
 import { ArrowUpRight, Search } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
-
 import { getAmlRules } from "@/api/ekyc"
 import type { RuleDetail } from "@/client"
 import { PageHeader } from "@/components/Common/PageHeader"
@@ -10,9 +9,9 @@ import { LegalRef, RefText, RuleRef } from "@/components/References/RefText"
 import { buildLegalMap, buildRuleMap } from "@/components/References/references"
 import {
   RULE_CATEGORY_LABEL,
-  RULE_PARAM_LABEL,
   RULE_ROLE_LABEL,
 } from "@/components/Staff/copilotState"
+import { formatRuleParameters } from "@/components/Staff/ruleParameters"
 import { Section } from "@/components/Staff/Section"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -37,22 +36,8 @@ const CATEGORIES: CategoryKey[] = [
   "model_reason",
 ]
 
-function formatParamValue(v: unknown): string {
-  if (typeof v === "boolean") return v ? "Có" : "Không"
-  if (Array.isArray(v)) {
-    return v
-      .map((item) =>
-        typeof item === "object" && item !== null
-          ? JSON.stringify(item)
-          : String(item),
-      )
-      .join(", ")
-  }
-  return typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)
-}
-
 function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
-  const params = Object.entries(rule.parameters)
+  const params = formatRuleParameters(rule.parameters)
   const citedRules = buildRuleMap([
     { ruleId: rule.rule_id, nameVi: rule.name_vi },
   ])
@@ -95,36 +80,28 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
       </p>
 
       {params.length > 0 && (
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 rounded-md border bg-muted/25 px-3 py-2.5 text-xs">
-          {params.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-muted-foreground">
-                {RULE_PARAM_LABEL[k] ?? k}{" "}
-                <span className="font-mono text-[11px] opacity-75">({k})</span>
-              </dt>
-              <dd className="text-right font-mono font-medium break-all tabular-nums text-foreground">
-                <RefText text={formatParamValue(v)} refs={refs} />
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 rounded-md border bg-muted/25 px-3 py-2.5 text-sm">
+          {params.map((p) => (
+            <div key={p.key} className="contents">
+              <dt className="text-muted-foreground">{p.label}</dt>
+              <dd className="text-right tabular-nums text-foreground">
+                <RefText text={p.value} refs={refs} />
               </dd>
             </div>
           ))}
         </dl>
       )}
 
-      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          <RefText text={rule.reviewer_guidance} refs={refs} />
-        </span>
-        <span className="font-mono text-[11px]">
-          <RefText text={rule.source_code_ref} refs={refs} />
-        </span>
-      </div>
+      <p className="text-xs text-muted-foreground">
+        <RefText text={rule.reviewer_guidance} refs={refs} />
+      </p>
 
       {citedLegal.size > 0 && (
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t pt-2 text-xs">
           <span className="text-muted-foreground">Căn cứ pháp lý:</span>
           {[...citedLegal.values()].map((legal) => (
             <span key={legal.ref}>
-              <LegalRef legal={legal} sourceLabel="bản gốc" />
+              <LegalRef legal={legal} />
             </span>
           ))}
         </div>
@@ -132,14 +109,8 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
 
       {rule.references && rule.references.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-2 text-xs">
-          <span className="text-muted-foreground">Tài liệu tham chiếu:</span>
+          <span className="text-muted-foreground">Đọc thêm:</span>
           {rule.references.map((ref) => {
-            let host = ""
-            try {
-              host = new URL(ref.url).hostname
-            } catch {
-              host = ""
-            }
             return (
               <a
                 key={ref.url}
@@ -148,10 +119,7 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-muted-foreground"
               >
-                <span>
-                  {ref.title}
-                  {host ? ` (${host})` : ""}
-                </span>
+                <span>{ref.title}</span>
                 <ArrowUpRight className="size-3" />
               </a>
             )
@@ -210,7 +178,7 @@ function Rules() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-8">
       <PageHeader
         title="Quy chuẩn AML"
-        description="Danh mục quy tắc, ngưỡng mô hình và chỉ số giám sát. Không quy chuẩn nào tự khoá tài khoản (D-008)."
+        description="Danh mục quy tắc, ngưỡng mô hình và chỉ số giám sát."
         actions={
           <Button variant="outline" size="sm" asChild>
             <Link to="/copilot" search={{}}>

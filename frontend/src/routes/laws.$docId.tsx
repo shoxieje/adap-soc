@@ -3,8 +3,14 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 import { useEffect, useRef } from "react"
 
-import { CopilotService, type LawBacklink, type LegalNode } from "@/client"
+import type { LawBacklink, LegalNode } from "@/client"
 import { PageHeader } from "@/components/Common/PageHeader"
+import {
+  lawDocumentQuery,
+  provisionChildren,
+  provisionOpening,
+  showProvisionSource,
+} from "@/components/References/lawReader"
 import {
   LegalSourceLink,
   REFERENCE_LINK_CLASS,
@@ -12,6 +18,7 @@ import {
 } from "@/components/References/RefText"
 import { buildLegalMap, buildRuleMap } from "@/components/References/references"
 import { Button } from "@/components/ui/button"
+import { formatIsoDay } from "@/lib/format"
 import { requireAccount, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -33,17 +40,6 @@ function nodeTitle(node: LegalNode) {
   return node.heading === node.label
     ? node.label
     : `${node.label} · ${node.heading}`
-}
-
-function nodeText(node: LegalNode, children: LegalNode[]) {
-  // The manifest also exposes each provision as a verbatim whole. In the tree,
-  // show its opening text, then render the separately addressable paragraphs.
-  const first = children[0]
-  if (first?.kind !== "point" && first?.kind !== "clause") return node.text
-  const label = first.label.slice(first.label.lastIndexOf(" ") + 1)
-  const marker = `${label}${first.kind === "clause" ? "." : ")"} ${first.text}`
-  const start = node.text.indexOf(marker)
-  return start < 0 ? node.text : node.text.slice(0, start).trimEnd()
 }
 
 function Backlinks({ entries }: { entries: LawBacklink[] }) {
@@ -87,14 +83,16 @@ function Provision({
   selected,
   childrenByRef,
   citedBy,
+  articlePage,
 }: {
   node: LegalNode
   selected: string
   childrenByRef: Map<string, LegalNode[]>
   citedBy?: Record<string, LawBacklink[]>
+  articlePage?: number
 }) {
   const children = childrenByRef.get(node.ref) ?? []
-  const text = nodeText(node, children)
+  const text = provisionOpening(node, children)
   const backlinks = citedBy?.[node.ref]
   const citedLegal = buildLegalMap([node])
   const legal = citedLegal.get(node.ref.toLowerCase())
@@ -122,18 +120,14 @@ function Provision({
           <Heading className="font-medium text-foreground">
             {nodeTitle(node)}
           </Heading>
-          {legal && (
-            <LegalSourceLink
-              legal={legal}
-              label={`Xem bản gốc (trang ${node.source_page})`}
-              className="text-xs"
-            />
+          {legal && showProvisionSource(node, articlePage) && (
+            <LegalSourceLink legal={legal} className="text-xs" />
           )}
         </div>
         {targeted && (
           <p className="text-xs text-muted-foreground">
-            Hiệu lực từ {node.effective_from}
-            {node.effective_to && ` đến ${node.effective_to}`}
+            Hiệu lực từ {formatIsoDay(node.effective_from)}
+            {node.effective_to && ` đến ${formatIsoDay(node.effective_to)}`}
           </p>
         )}
         {text && text !== node.heading && (
@@ -155,6 +149,9 @@ function Provision({
               selected={selected}
               childrenByRef={childrenByRef}
               citedBy={citedBy}
+              articlePage={
+                node.kind === "article" ? node.source_page : articlePage
+              }
             />
           ))}
         </div>
@@ -166,12 +163,7 @@ function Provision({
 function LawReader() {
   const { docId } = Route.useParams()
   const hash = useLocation({ select: (location) => location.hash })
-  const query = useQuery({
-    queryKey: ["legal-document", docId],
-    queryFn: async () =>
-      (await CopilotService.readLaw({ path: { doc_id: docId } })).data,
-    retry: false,
-  })
+  const query = useQuery(lawDocumentQuery(docId))
   const selected = hash || docId
   const tree = query.data
   const outline = useRef<HTMLElement>(null)
@@ -203,14 +195,7 @@ function LawReader() {
     )
   }
 
-  const childrenByRef = new Map<string, LegalNode[]>()
-  for (const node of tree.nodes) {
-    if (node.parent) {
-      const children = childrenByRef.get(node.parent) ?? []
-      children.push(node)
-      childrenByRef.set(node.parent, children)
-    }
-  }
+  const childrenByRef = provisionChildren(tree.nodes)
   const root = tree.nodes[0]
   return (
     <div className="space-y-6">

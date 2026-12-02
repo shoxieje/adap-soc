@@ -124,7 +124,6 @@ export function CopilotSources({ citations }: { citations: ChatCitation[] }) {
                     <DropdownMenuItem asChild>
                       <LegalSourceLink
                         legal={item.legal}
-                        label="Xem bản gốc"
                         className="ml-10 text-xs"
                       />
                     </DropdownMenuItem>

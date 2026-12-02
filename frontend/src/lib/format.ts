@@ -5,11 +5,13 @@ const VND = new Intl.NumberFormat("vi-VN")
 /** 5000000 → "5.000.000 ₫" */
 export const vnd = (n: number) => `${VND.format(Math.round(n))} ₫`
 
-/** An amount in its own currency: VND as "5.000.000 ₫", anything else as "17.700,00 USD". */
-export const money = (n: number, currency?: string) =>
-  !currency || currency === "VND"
-    ? vnd(n)
-    : `${n.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`
+/** An amount in its own currency: VND as "5.000.000 ₫", anything else as "17.700 USD" or
+ * "17.700,05 USD" (cents only when there are any). */
+export const money = (n: number, currency?: string) => {
+  if (!currency || currency === "VND") return vnd(n)
+  const cents = Math.round(n * 100) % 100 !== 0 ? 2 : 0
+  return `${n.toLocaleString("vi-VN", { minimumFractionDigits: cents, maximumFractionDigits: cents })} ${currency}`
+}
 
 /** 5000000 → "5 tr", for tight spaces such as graph labels. */
 export const vndShort = (n: number) =>
@@ -90,3 +92,11 @@ export const ms = (n: number) =>
   n < 1000
     ? `${Math.round(n)} ms`
     : `${(n / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s`
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** Format an ISO `YYYY-MM-DD` date into Vietnamese `dd/mm/yyyy`. */
+export function formatIsoDay(iso: string): string {
+  const m = iso.match(ISO_DATE)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
+}

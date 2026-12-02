@@ -7,6 +7,7 @@ import {
   buildCitedRuleMap,
   humanizeLegalRef,
 } from "@/components/References/references"
+import { formatIsoDay } from "@/lib/format"
 import {
   buildLegalQuery,
   buildSuggestions,
@@ -19,14 +20,12 @@ import {
   formatContextLine,
   formatCopilotFollowup,
   formatDuration,
-  formatIsoDay,
   formatScopeSummary,
   formatSourceDisplay,
   parseInlineNodes,
   parseMarkdownBlocks,
   percentBarValue,
   RULE_CATEGORY_LABEL,
-  RULE_PARAM_LABEL,
   RULE_ROLE_LABEL,
   sanitizeMarkdownHref,
   stripMarkdownForSpeech,
@@ -223,7 +222,8 @@ describe("formatting, empty state context, and suggestions", () => {
     expect(formatCellValue("2022-09-08", "date")).toBe("08/09/2022")
     expect(formatCellValue(482773, "int")).toBe("482.773")
     expect(formatCellValue("164", "int")).toBe("164")
-    expect(formatCellValue("14820450.00", "usd")).toBe("14.820.450,00 USD")
+    expect(formatCellValue("14820450.00", "usd")).toBe("14.820.450 USD")
+    expect(formatCellValue("14820450.05", "usd")).toBe("14.820.450,05 USD")
     expect(formatCellValue("82.66%", "pct")).toBe("82,66%")
     expect(formatCellValue(0.034, "pct")).toBe("0,034%")
     expect(formatCellValue(0.9891, "score")).toBe("0,9891")
@@ -298,7 +298,6 @@ describe("formatting, empty state context, and suggestions", () => {
     ).toBe("29/11/2026")
     expect(RULE_CATEGORY_LABEL.velocity).toBe("Luật tốc độ")
     expect(RULE_ROLE_LABEL.feature_and_evidence).toBe("Đặc trưng và bằng chứng")
-    expect(RULE_PARAM_LABEL.PSI_FLAG_THRESHOLD).toBe("Ngưỡng cảnh báo PSI")
   })
 })
 
