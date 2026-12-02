@@ -190,6 +190,7 @@ class ChatCitation(_Frozen):
     source_id: str
     label: str
     reference: str
+    source_url: str | None = None
 
 
 class ChatToolCall(_Frozen):

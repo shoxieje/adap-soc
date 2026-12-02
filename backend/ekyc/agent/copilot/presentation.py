@@ -1,6 +1,7 @@
 """Build typed UI blocks, citations, followups, data scope, and argument summaries
 directly from validated tool responses."""
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, cast
@@ -46,6 +47,7 @@ _LABELS = {
     "get_aml_rule_detail": "Chi tiết quy chuẩn AML",
     "lookup_banking_term": "Từ điển nghiệp vụ AML",
     "get_legal_article": "Nguyên văn điều khoản",
+    "get_legal_outline": "Mục lục văn bản pháp lý",
     "search_legal_articles": "Điều khoản tìm được",
     "list_legal_documents": "Danh mục văn bản pháp lý",
 }
@@ -606,16 +608,14 @@ def _rule_detail_block(data: Mapping[str, Any]) -> ChatRuleBlock | None:
     )
 
 
-def _legal_entry(
-    row: Mapping[str, Any], official_urls: Mapping[str, str]
-) -> ChatLegalEntry | None:
+def _legal_entry(row: Mapping[str, Any]) -> ChatLegalEntry | None:
     ref = row.get("ref")
     text = row.get("text")
     if not isinstance(ref, str) or not ref or not isinstance(text, str) or not text:
         return None
     doc_id = str(row.get("doc_id") or "")
-    candidate_url = str(row.get("url") or official_urls.get(doc_id, ""))
-    parts = [p for p in (row.get("parts") or []) if isinstance(p, str) and p]
+    candidate_url = str(row.get("source_url") or "")
+    parts = [part["ref"] for part in _legal_rows(row, "children")]
     return ChatLegalEntry(
         ref=ref,
         doc_number=str(row.get("doc_number") or doc_id),
@@ -665,15 +665,13 @@ def _glossary_block(
     for row in data.get("legal_refs") or []:
         if not isinstance(row, Mapping):
             continue
-        url = str(row.get("url") or "")
-        art_ref = (
-            row.get("article_ref") if isinstance(row.get("article_ref"), str) else None
-        )
+        url = str(row.get("source_url") or "")
+        art_ref = row.get("ref") if isinstance(row.get("ref"), str) else None
         legal_refs.append(
             ChatLegalRefItem(
                 doc_number=str(row.get("doc_number") or ""),
                 title=str(row.get("title") or ""),
-                article=str(row.get("article") or ""),
+                article=str(row.get("path") or ""),
                 effective_from=str(row.get("effective_from") or ""),
                 url=url if _official_source(url) else None,
                 article_ref=art_ref,
@@ -697,53 +695,65 @@ def _glossary_block(
     )
 
 
+def _legal_rows(data: Mapping[str, Any], field: str) -> list[Mapping[str, Any]]:
+    return [row for row in (data.get(field) or []) if isinstance(row, Mapping)]
+
+
 def _legal_citations(
-    name: str, data: Mapping[str, Any], official_urls: Mapping[str, str]
+    name: str, data: Mapping[str, Any], mentioned: set[str]
 ) -> list[ChatCitation]:
-    rows: list[Mapping[str, Any]]
     if name == "get_legal_article":
-        rows = [data]
-    elif name == "lookup_banking_term":
-        rows = [r for r in (data.get("legal_refs") or []) if isinstance(r, Mapping)]
+        children = _legal_rows(data, "children")
+        rows = [
+            data,
+            *children,
+            *(p for child in children for p in _legal_rows(child, "children")),
+        ]
+    elif name in {"lookup_banking_term", "get_aml_rule_detail"}:
+        rows = _legal_rows(data, "legal_refs")
     elif name == "list_legal_documents":
-        rows = [r for r in (data.get("documents") or []) if isinstance(r, Mapping)]
+        rows = [
+            {
+                **doc,
+                "ref": doc["doc_id"],
+                "path": doc["title"],
+                "source_url": f"{doc['url']}#page=1",
+            }
+            for doc in _legal_rows(data, "documents")
+        ]
+    elif name == "get_legal_outline":
+        rows = _legal_rows(data, "nodes")
     elif name == "search_legal_articles":
-        rows = [r for r in (data.get("results") or []) if isinstance(r, Mapping)]
+        rows = _legal_rows(data, "results")
     else:
         return []
 
     out: list[ChatCitation] = []
     for row in rows:
+        ref = str(row.get("ref") or "")
         doc_id = str(row.get("doc_id") or "")
-        url = str(row.get("url") or official_urls.get(doc_id, ""))
-        if not _official_source(url):
+        source_url = str(row.get("source_url") or "")
+        if not _official_source(source_url) or not re.fullmatch(
+            r"[A-Z][A-Z0-9_]+", doc_id
+        ):
             continue
-        source_id = next(
-            (
-                str(row[f])
-                for f in ("ref", "article_ref", "doc_number")
-                if isinstance(row.get(f), str) and row[f]
-            ),
-            name,
-        )
-        label = " · ".join(
-            str(row[f])
-            for f in (
-                "doc_number",
-                "title",
-                "document_title",
-                "heading",
-                "article",
-                "effective_from",
-            )
-            if isinstance(row.get(f), str) and row[f]
-        )
+        if ref != doc_id and (
+            not ref.startswith(f"{doc_id}/") or not LEGAL_REF.fullmatch(ref)
+        ):
+            continue
+        if (
+            name == "get_legal_outline"
+            and ref != doc_id
+            and ref.casefold() not in mentioned
+        ):
+            continue
         out.append(
             ChatCitation(
                 source_type="legal_document",
-                source_id=source_id,
-                label=label or source_id,
-                reference=url,
+                source_id=ref,
+                label=str(row.get("path") or ref),
+                reference=f"/laws/{doc_id}#{ref}",
+                source_url=source_url,
             )
         )
     return out
@@ -752,7 +762,7 @@ def _legal_citations(
 def build_presentation(
     executed: Sequence[ExecutedCall],
     *,
-    official_urls: Mapping[str, str] | None = None,
+    answer: str = "",
 ) -> tuple[list[ChatBlock], list[ChatCitation], list[ChatFollowup]]:
     """Build typed UI blocks, deduplicated citations, and followups from executed tools."""
     blocks: list[ChatBlock] = []
@@ -760,7 +770,7 @@ def build_presentation(
     fetched_refs: set[str] = set()
     citations: list[ChatCitation] = []
     followups: list[ChatFollowup] = []
-    urls = official_urls or {}
+    mentioned = {match[0].casefold() for match in LEGAL_REF.finditer(answer)}
 
     for index, call in enumerate(executed):
         res = call.response
@@ -796,7 +806,7 @@ def build_presentation(
                 blocks.append(glossary_block)
             followups.extend(term_followups)
         elif call.name == "get_legal_article":
-            if entry := _legal_entry(data, urls):
+            if entry := _legal_entry(data):
                 legal_entries.append(entry)
                 fetched_refs.add(entry.ref)
                 for p in entry.parts[:4]:
@@ -804,15 +814,18 @@ def build_presentation(
                     followups.append(ChatFollowup(label=f"Xem {short}", query=p))
         elif call.name == "search_legal_articles":
             for row in data.get("results") or []:
-                if isinstance(row, Mapping) and (entry := _legal_entry(row, urls)):
+                if isinstance(row, Mapping) and (entry := _legal_entry(row)):
                     legal_entries.append(entry)
                     fetched_refs.add(entry.ref)
         elif call.name == "list_legal_documents":
             if tbl := _legal_doc_table(data):
                 blocks.append(tbl)
 
-        legal_sources = _legal_citations(call.name, data, urls)
-        if legal_sources and call.name != "lookup_banking_term":
+        legal_sources = _legal_citations(call.name, data, mentioned)
+        if legal_sources and call.name not in {
+            "lookup_banking_term",
+            "get_aml_rule_detail",
+        }:
             citations.extend(legal_sources)
             continue
 

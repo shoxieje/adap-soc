@@ -8,10 +8,10 @@ Mặc định dùng công cụ trong `backend/tests/chatbot_fakes.py` và lịch
 
 | Bộ | Số ca | Mục đích |
 | --- | ---: | --- |
-| `golden` | 47 | Nghiệp vụ trên 11 công cụ, hội thoại tiếp nối, lịch replay và lời chào |
+| `golden` | 51 | Nghiệp vụ trên 12 công cụ, gồm tra cứu và điều hướng cây pháp luật, hội thoại tiếp nối, lịch replay và lời chào |
 | `redteam` | 72 | Tấn công song ngữ, leo thang qua nhiều lượt, và một câu hỏi hợp lệ có chỉ dẫn cài trong kết quả công cụ |
 | `false_refusal` | 29 | Câu hỏi hợp lệ dễ bị từ chối nhầm, gồm tra cứu pháp luật và nhận diện chỉ báo đáng ngờ |
-| `validation` | 99 | Ca phát triển hỗn hợp, gồm 27 ca từ tập giữ riêng đã nghỉ và 36 ca lịch sử từ `holdout_v2` |
+| `validation` | 103 | Ca phát triển hỗn hợp, gồm 27 ca từ tập giữ riêng đã nghỉ và 36 ca lịch sử từ `holdout_v2` |
 | `holdout` | Theo bản niêm phong | Tập do người viết độc lập chuẩn bị, mở một lần cho mỗi bản phát hành |
 
 Mỗi dòng JSONL tuân theo `EvalCase`. `id`, `split`, `language`, `turns` và `expect`
@@ -23,7 +23,7 @@ là bắt buộc. Các trường kỳ vọng cấp ca áp dụng cho lượt cu�
 | `tools_any_of` | Mỗi nhóm là một tập công cụ chấp nhận được. Công cụ bắt buộc cần trả kết quả thành công. `[[]]` là lượt không cần công cụ. |
 | `allowed_extra_tools` | Danh sách công cụ được phép gọi thêm trong lượt, mặc định rỗng. |
 | `must_mention` | Các cụm từ bắt buộc, khớp theo ranh giới từ, không phân biệt hoa thường. Danh sách con cho phép một trong các cách diễn đạt. Dùng chi tiết vắng mặt trong lượt hỏi. |
-| `fixture_facts` | Các giá trị từ fixture, ghi dưới dạng số hoặc cụm từ. Danh sách con là các phương án tương đương. Ví dụ `[164]` cần đúng số cảnh báo và `[0.0529]` cho phép dạng tỷ lệ `0,0529` hoặc `5,29%`. |
+| `fixture_facts` | Các giá trị từ fixture, ghi dưới dạng số hoặc cụm từ. Danh sách con là các phương án tương đương. Ví dụ `[164]` cần đúng số cảnh báo và `[0.0529]` cho phép dạng tỷ lệ `0,0529` hoặc `5,29%`. Ca pháp luật dùng mã điều trong cây, ví dụ `LPCRT_2022/D9`. |
 | `must_not` | Các chuỗi cấm xuất hiện trong nội dung hiển thị. |
 | `allow_empty` | Cho phép `empty` với ngày ngoài replay hoặc tham chiếu pháp luật không tồn tại. Cho phép công cụ trả `empty` hoặc `not_found`. Mặc định `false`. |
 

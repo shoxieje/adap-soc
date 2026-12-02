@@ -31,7 +31,13 @@ from ekyc.agent.copilot.presentation import (
     summarize_args,
 )
 from ekyc.agent.guardrails.pii import SENSITIVE_INPUT_FIELDS, find_pii
-from ekyc.agent.llm import LLMClient, LLMUnavailable, Message, ToolSpec
+from ekyc.agent.llm import (
+    LLMClient,
+    LLMUnavailable,
+    Message,
+    ToolSpec,
+    is_public_pdf_page,
+)
 from ekyc.contracts.chatbot import TOOL_MODELS, CalendarMode, ToolMeta, ToolResponse
 from ekyc.contracts.chatbot_api import (
     ChatRequest,
@@ -42,7 +48,7 @@ from ekyc.contracts.chatbot_api import (
 )
 from ekyc.observe import observe
 
-SYSTEM_PROMPT_ID: Final = "copilot_system/v2"
+SYSTEM_PROMPT_ID: Final = "copilot_system/v1"
 DECLINE_TOOL_NAME: Final = "decline"
 MAX_STEPS: Final = 6
 MAX_TOOL_CALLS: Final = 6
@@ -129,17 +135,21 @@ def _build_context_message(
     return Message(role="user", text=json.dumps(payload, ensure_ascii=False))
 
 
-def _sanitize_value(value: Any) -> Any:
+def _sanitize_value(value: Any, public_pdf_urls: frozenset[str]) -> Any:
     if isinstance(value, Mapping):
         clean: dict[str, Any] = {}
         for key, item in value.items():
             key_str = str(key)
             if key_str.lower() in SENSITIVE_INPUT_FIELDS or key_str == "url":
                 continue
-            clean[key_str] = _sanitize_value(item)
+            if key_str == "source_url":
+                if is_public_pdf_page(item, public_pdf_urls):
+                    clean[key_str] = item
+                continue
+            clean[key_str] = _sanitize_value(item, public_pdf_urls)
         return clean
     if isinstance(value, list):
-        return [_sanitize_value(item) for item in value]
+        return [_sanitize_value(item, public_pdf_urls) for item in value]
     if isinstance(value, str):
         if any(kind in _PII_VALUE_KINDS for kind in find_pii(value)):
             return "[đã ẩn]"
@@ -147,8 +157,10 @@ def _sanitize_value(value: Any) -> Any:
     return value
 
 
-def _sanitize_tool_result(response: ToolResponse) -> dict[str, Any]:
-    """Strip sensitive keys, raw URLs, unmasked PII, and noisy meta before sending to the LLM."""
+def _sanitize_tool_result(
+    response: ToolResponse, public_pdf_urls: frozenset[str] = frozenset()
+) -> dict[str, Any]:
+    """Strip sensitive fields, PII and unrelated URLs from the model payload."""
     raw = response.as_dict()
     meta = {
         key: raw["meta"][key]
@@ -157,8 +169,8 @@ def _sanitize_tool_result(response: ToolResponse) -> dict[str, Any]:
     }
     return {
         "status": raw["status"],
-        "data": _sanitize_value(raw["data"]),
-        "meta": _sanitize_value(meta),
+        "data": _sanitize_value(raw["data"], public_pdf_urls),
+        "meta": _sanitize_value(meta, public_pdf_urls),
     }
 
 
@@ -219,7 +231,13 @@ def _execute_tool(
             latency_ms=response.meta.latency_ms,
             args_summary=summarize_args(name, clean_args, response, catalog),
         )
-        return executed, call_log, _sanitize_tool_result(response)
+        return (
+            executed,
+            call_log,
+            _sanitize_tool_result(
+                response, frozenset(doc.url for doc in catalog.legal_documents)
+            ),
+        )
 
 
 def _refused_response(
@@ -364,6 +382,9 @@ def converse(
                             tool_call_id=call.id,
                             tool_name=call.name,
                             result=payload,
+                            public_pdf_urls=frozenset(
+                                doc.url for doc in catalog.legal_documents
+                            ),
                         )
                     )
                 continue
@@ -447,10 +468,7 @@ def converse(
         else:
             status = "empty"
 
-        official_urls = {doc.doc_id: doc.url for doc in catalog.legal_documents}
-        blocks, citations, followups = build_presentation(
-            executed, official_urls=official_urls
-        )
+        blocks, citations, followups = build_presentation(executed, answer=final_answer)
         scope = build_scope(executed)
 
         turn_obs.note(

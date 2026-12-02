@@ -1,9 +1,9 @@
 """The copilot's tools as the chat route injects them.
 
 `build_tool_registry(open_session)` gives every tool of the contract (`TOOL_MODELS`) under its
-contract name. The five 2A tools read the database, each call in its own short session from
+contract name. The five analytics tools read the database, each call in its own short session from
 `open_session` that is closed when the call returns: a turn's LLM calls run between tool calls
-with no connection or transaction held (architecture system rule 3). The 2B and 2C tools read
+with no connection or transaction held (architecture system rule 3). The knowledge and legal tools read
 checked-in files and need none. The orchestrator calls a tool with its params model's fields
 only (`ekyc/agent/copilot/orchestrator.py`, `_dispatch`).
 
@@ -34,6 +34,7 @@ from app.chatbot.tools_knowledge import (
 )
 from app.chatbot.tools_legal import (
     get_legal_article,
+    get_legal_outline,
     list_legal_documents,
     search_legal_articles,
 )
@@ -53,6 +54,7 @@ ANALYTICS_TOOLS: Final[dict[str, Tool]] = {
 }
 LEGAL_TOOLS: Final[dict[str, Tool]] = {
     "get_legal_article": get_legal_article,
+    "get_legal_outline": get_legal_outline,
     "search_legal_articles": search_legal_articles,
     "list_legal_documents": list_legal_documents,
 }
@@ -92,7 +94,7 @@ def _reading(open_session: Callable[[], Session], tool: Tool) -> Tool:
 
 
 def build_tool_registry(open_session: Callable[[], Session]) -> dict[str, Tool]:
-    """Every contract tool by name; a 2A tool reads in its own session from `open_session`."""
+    """Every contract tool by name; an analytics tool reads in its own session from `open_session`."""
     return {
         **{
             name: _guarded(name, _reading(open_session, tool))

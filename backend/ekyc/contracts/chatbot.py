@@ -34,9 +34,9 @@ The decisions the models encode:
 11. The network's money is the network screen's (`app.aml_network`): each alert's stored
     `transactions` (at most 50), added as floats, so it is approximate, unlike decision 5.
     A cluster's reasons carry their names from the rule catalog (`list_aml_rules`).
-12. The legal tools (2C) read the checked-in corpus (`data/manifests/legal-corpus-v1.json`),
-    the official texts word for word. A row's `ref` is ours: `<doc_id>/D<article>[/K<clause>[/P<point>]]`. A
-    glossary `legal_refs` item names that `ref` in `article_ref` when the corpus has it.
+12. The legal tools read a tree of official texts from `legal-corpus-v1.json`. A provision's
+    ref is `<doc_id>/D<article>[/K<clause>[/P<point>]]`. Legal links use these stable refs
+    and page anchors in the official PDFs.
 """
 
 from datetime import date
@@ -627,16 +627,16 @@ class RuleDetail(_Model):
     source_code_ref: str
     reviewer_guidance: str
     references: list[ExternalReference] = Field(default_factory=list)
+    legal_refs: list[LegalRefOut] = Field(default_factory=list)
     auto_locks_account: Literal[False] = Field(
         description="Luôn false: không luật nào tự khoá tài khoản (D-008)."
     )
 
 
 class LookupTermParams(_Model):
-    """Look up a banking, AML, model-evaluation, or HITL workflow term in the curated
+    """Look up a banking or AML term in the curated
     glossary (e.g. 'smurfing', 'structuring', 'layering', 'money mule', 'STR',
-    'giao dịch giá trị lớn', 'fx_v1', 'HITL', 'lock', 'watch', 'dismiss', 'PSI',
-    'false alarm rate', 'fan_in', 'fan_out', 'cycle', 'SHAP'). Returns the Vietnamese
+    'giao dịch giá trị lớn', 'chuyển tiền điện tử', 'fan_in', 'fan_out', 'cycle'). Returns the Vietnamese
     definition, relevance in this system, related rule codes, standard references, and
     cited legal articles. Returns status='not_found' (with suggested rule codes or terms)
     when the term is not in the glossary. Cannot look up live alert counts or give
@@ -646,20 +646,15 @@ class LookupTermParams(_Model):
 
 
 class LegalRefOut(_Model):
-    """One cited legal text, with the article the term rests on ("" for the whole text)."""
+    """A resolved legal reference for an AML rule or a glossary term."""
 
+    ref: str
+    doc_id: str
     doc_number: str
     title: str
-    article: str
-    issued: str
-    effective_from: str
-    url: str
-    status_note: str
-    article_ref: str | None = Field(
-        default=None,
-        description="Mã nội bộ của điều/khoản trong CSDL luật (get_legal_article); null "
-        "khi trích cả văn bản, một nhóm điều, hoặc điều đó chưa có trong CSDL.",
-    )
+    path: str
+    source_url: str
+    effective_from: date
 
 
 class GlossaryEntry(_Model):
@@ -676,42 +671,69 @@ class GlossaryEntry(_Model):
     external_refs: list[ExternalReference] = Field(default_factory=list)
 
 
-# ---- 2C: the legal texts ---------------------------------------------------------------
+# ---- Legal corpus -----------------------------------------------------------------------
+
+LegalKind = Literal["document", "chapter", "section", "article", "clause", "point"]
+
+
+class LegalNodeSummary(_Model):
+    ref: str = Field(min_length=1, max_length=64)
+    doc_id: str
+    kind: LegalKind
+    parent: str | None
+    label: str
+    path: str
+    heading: str = Field(min_length=1)
+    source_page: int = Field(ge=1)
+    source_url: str
+
+
+class LegalNode(LegalNodeSummary):
+    text: str = Field(description="Nguyên văn của nút.")
+    effective_from: date
+    effective_to: date | None
 
 
 class LegalArticleParams(_Model):
-    """Read the exact verbatim Vietnamese text, heading, document metadata, validity dates,
-    and child clause/point refs for one article, clause, or point in the checked-in AML
-    legal corpus. Format ref as '<doc_id>/D<article>[/K<clause>[/P<point>]]' (use 'Pdd' for
-    Vietnamese point 'đ'), e.g. 'LPCRT_2022/D28', 'LPCRT_2022/D28/K2',
-    'TT27_2025/D9/K1/Pa', 'TT27_2025/D9/K3/Pdd', 'QD11_2023/D3'. Returns status='not_found'
-    with suggested_refs when the ref is absent. Cannot give personal legal advice or draft
-    court filings."""
+    """Read a node of the official AML corpus verbatim. Use an exact ref from
+    get_legal_outline or search_legal_articles, e.g. LPCRT_2022/CII or
+    LPCRT_2022/D28/K2. Article refs use <doc_id>/D<article>[/K<clause>[/P<point>]];
+    Pdd means điểm đ. Returns its parent, breadcrumb, official PDF page, dates and
+    children. An unknown ref returns not_found and may suggest nearby refs."""
 
-    ref: str = Field(
-        min_length=1,
-        max_length=64,
-        description="Mã nội bộ, ví dụ LPCRT_2022/D28 (Điều 28), LPCRT_2022/D28/K2, TT27_2025/D9/K1/Pa, QD11_2023/D3.",
-    )
+    ref: str = Field(min_length=1, max_length=64)
 
 
-class LegalArticleData(_Model):
-    """One article, clause or point, word for word, with its document and validity."""
+class LegalPart(LegalNodeSummary):
+    text: str | None = Field(description="Nguyên văn của khoản hoặc điểm nếu có.")
+    effective_from: date
+    children: list[LegalPart] = Field(default_factory=list)
 
-    ref: str
-    doc_id: str
+
+class LegalArticleData(LegalNode):
     doc_number: str
     document_title: str
-    article: str
-    clause: str | None
-    point: str | None
-    heading: str = Field(description="Tên của Điều.")
-    text: str = Field(description="Nguyên văn, không tóm tắt.")
-    url: str = Field(description="Bản gốc chính thức của văn bản.")
     version_label: str
-    effective_from: date
-    effective_to: date | None
-    parts: list[str] = Field(description="ref của các khoản/điểm ngay bên dưới.")
+    url: str = Field(description="Official PDF without its page fragment.")
+    children: list[LegalPart]
+    related_term_ids: list[str]
+    related_rule_ids: list[str]
+
+
+class LegalOutlineParams(_Model):
+    """Navigate the Vietnamese AML corpus by chapter, section and article heading.
+    Use this first for paraphrased topics, questions about where a topic is covered,
+    or searches with weak matches. Pass a known doc_id to focus on one document.
+    Omit it for all documents. Use get_legal_article on a returned ref to verify the
+    provision's wording before explaining it."""
+
+    doc_id: str | None = Field(default=None)
+
+
+class LegalOutlineData(_Model):
+    nodes: list[LegalNodeSummary] = Field(
+        description="Table of contents in source order."
+    )
 
 
 class SearchLegalParams(_Model):
@@ -731,17 +753,9 @@ class SearchLegalParams(_Model):
     )
 
 
-class LegalHit(_Model):
-    ref: str
-    doc_id: str
+class LegalHit(LegalNode):
     doc_number: str
-    heading: str
-    text: str = Field(description="Nguyên văn của điều/khoản/điểm khớp.")
-    effective_from: date
-    matched_by: Literal["glossary", "phrase", "all_words"] = Field(
-        description="glossary: thuật ngữ trong từ điển trích điều này; phrase: cả cụm từ "
-        "có trong nguyên văn; all_words: mọi từ có trong nguyên văn (không dấu)."
-    )
+    matched_by: Literal["glossary", "phrase", "words"]
     glossary_term_id: str | None
 
 
@@ -772,12 +786,18 @@ class LegalDocumentOut(_Model):
     amended_by: str | None
     replaced: str | None
     url: str
-    article_refs: list[str] = Field(description="Các Điều của văn bản có trong CSDL.")
+    articles_in_document: int = Field(ge=1)
+    article_refs: list[str] = Field(description="Các Điều theo thứ tự trong văn bản.")
 
 
 class ListLegalData(_Model):
     count: int = Field(ge=0)
     documents: list[LegalDocumentOut]
+
+
+class LegalDocumentTree(_Model):
+    document: LegalDocumentOut
+    nodes: list[LegalNode]
 
 
 # ---- every tool ------------------------------------------------------------------------
@@ -791,6 +811,7 @@ TOOL_MODELS: Final[dict[str, tuple[type[BaseModel], type[BaseModel]]]] = {
     "list_aml_rules": (ListRulesParams, ListRulesData),
     "get_aml_rule_detail": (RuleDetailParams, RuleDetail),
     "lookup_banking_term": (LookupTermParams, GlossaryEntry),
+    "get_legal_outline": (LegalOutlineParams, LegalOutlineData),
     "get_legal_article": (LegalArticleParams, LegalArticleData),
     "search_legal_articles": (SearchLegalParams, SearchLegalData),
     "list_legal_documents": (ListLegalParams, ListLegalData),

@@ -1,36 +1,32 @@
 # Kiểm chứng kho luật với nguồn chính thức
 
-Chạy lúc 2026-11-30T18:10:21+00:00 (UTC) bằng `eval/legal/verify_legal_sources.py`: tải lại từng văn bản của `data/manifests/legal-corpus-v1.json`, so sha256, tách lại bằng chính bộ tách của `backend/scripts/legal/ingest_legal_texts.py` và so nguyên văn từng điều (tiêu đề, nội dung, ngày hiệu lực).
+Chạy lúc 2026-12-02T04:46:22+00:00 (UTC) với pdftotext version 26.06.0. Tải lại từng PDF chính thức, so SHA-256, tách lại toàn bộ cây và so từng trường theo thứ tự nguồn. Với mỗi nút, kiểm tra tiêu đề hoặc nhãn và từ đầu tiên trên chính trang PDF được trích dẫn.
 
-Phép kiểm này cho thấy tệp nguồn đúng là tệp đã nạp và kho luật đúng là kết quả của bộ tách hôm nay. Nó không chứng minh bộ tách chia điều, khoản đúng; việc đó cần đối chiếu bằng mắt với văn bản chính thức.
+| Văn bản | Điều | Nút | SHA-256 khớp | Kết quả |
+| --- | ---: | ---: | --- | --- |
+| [14/2022/QH15](https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/10/159-vbhn-vpqh.signed.pdf) | 68 | 445 | `b35eb256ff8497fa5c59f2c78c53879bdbe7bc329d277faefa5a5a1119fce1b8` | Khớp cây và tất cả mốc trang |
+| [27/2025/TT-NHNN](https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/9/46268/59074-1-20251413-141427-2025-tt-nhnn.pdf) | 13 | 138 | `3130812f25b6eb43bb2275f8165775e3ab7a1f80f1464ffb69bb2633d011f56d` | Khớp cây và tất cả mốc trang |
+| [11/2023/QĐ-TTg](https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2023/4/39262/44602-1-2023693-69411-2023-qd-ttg.pdf) | 4 | 8 | `a0fcf74b168437418b427e85972a99d2388b78cfa177fd0fa6c4713c8b46942d` | Khớp cây và tất cả mốc trang |
 
-## Văn bản
+**Kết quả đạt**. 3 văn bản, 4 chương, 4 mục, 85 điều, 334 khoản và 161 điểm (591 nút).
 
-| doc_id | số hiệu | sha256 trong kho luật | sha256 tải lại | kết quả |
-| --- | --- | --- | --- | --- |
-| LPCRT_2022 | 14/2022/QH15 | `b35eb256ff84…` | `b35eb256ff84…` | khớp |
-| QD11_2023 | 11/2023/QĐ-TTg | `a0fcf74b1684…` | `a0fcf74b1684…` | khớp |
-| TT27_2025 | 27/2025/TT-NHNN | `3130812f25b6…` | `3130812f25b6…` | khớp |
+## Đối chiếu thủ công
 
-## Từng điều
+Mẫu phân tầng theo văn bản và loại nút, chọn bằng `random.Random(20261202)` trong thứ tự
+của kho luật. Đã đọc `pdftotext -layout` từ trang bắt đầu đến hết mỗi đoạn, đối chiếu
+tiêu đề, nhãn, văn bản và các chỗ sang trang. Số trang tính từ trang đầu của PDF.
 
-| ref | tiêu đề | ký tự | dòng đã so (điều, khoản, điểm) | kết quả |
-| --- | --- | ---: | ---: | --- |
-| `LPCRT_2022/D25` | Báo cáo giao dịch có giá trị lớn phải báo cáo | 370 | 4 | khớp |
-| `LPCRT_2022/D26` | Báo cáo giao dịch đáng ngờ | 1003 | 5 | khớp |
-| `LPCRT_2022/D27` | Các dấu hiệu đáng ngờ cơ bản | 1151 | 9 | khớp |
-| `LPCRT_2022/D28` | Dấu hiệu đáng ngờ trong lĩnh vực ngân hàng | 2428 | 15 | khớp |
-| `LPCRT_2022/D29` | Dấu hiệu đáng ngờ trong lĩnh vực trung gian thanh toán | 2016 | 10 | khớp |
-| `LPCRT_2022/D30` | Dấu hiệu đáng ngờ trong lĩnh vực kinh doanh bảo hiểm nhân thọ | 1491 | 9 | khớp |
-| `LPCRT_2022/D31` | Dấu hiệu đáng ngờ trong lĩnh vực chứng khoán | 1068 | 9 | khớp |
-| `LPCRT_2022/D32` | Dấu hiệu đáng ngờ trong lĩnh vực kinh doanh trò chơi có thưởng | 1167 | 9 | khớp |
-| `LPCRT_2022/D33` | Dấu hiệu đáng ngờ trong lĩnh vực kinh doanh bất động sản | 348 | 5 | khớp |
-| `LPCRT_2022/D33a` | Dấu hiệu đáng ngờ trong lĩnh vực tài sản mã hóa | 5518 | 16 | khớp |
-| `QD11_2023/D1` | Phạm vi điều chỉnh | 155 | 1 | khớp |
-| `QD11_2023/D2` | Đối tượng áp dụng | 156 | 1 | khớp |
-| `QD11_2023/D3` | Mức giao dịch có giá trị lớn phải báo cáo | 90 | 1 | khớp |
-| `QD11_2023/D4` | Hiệu lực thi hành | 458 | 4 | khớp |
-| `TT27_2025/D7` | Chế độ báo cáo giao dịch đáng ngờ | 2684 | 5 | khớp |
-| `TT27_2025/D9` | Chế độ báo cáo giao dịch chuyển tiền điện tử | 3551 | 17 | khớp |
+| Nút | Trang | Nội dung đối chiếu |
+| --- | ---: | --- |
+| `LPCRT_2022/CII` | 6 | Tên Chương II, tiếp theo là Mục 1 |
+| `LPCRT_2022/CII/M3` | 26 | Tiêu đề Mục 3 nối qua hai dòng và kết thúc trước Điều 41 |
+| `LPCRT_2022/D2` | 1–2 | Tên điều, khoản 1 ở trang 1 và khoản 2–4 ở trang 2. Chú thích cuối trang 1 thuộc lời dẫn |
+| `LPCRT_2022/D18/K1` | 13 | Phần mở đầu và các điểm a, b, c về quan hệ ngân hàng đại lý |
+| `LPCRT_2022/D18/K1/Pb` | 13 | Toàn bộ điểm b về đánh giá việc thực hiện các biện pháp phòng, chống rửa tiền |
+| `TT27_2025` | 1 | Hai dòng tiêu đề và căn cứ ban hành đến trước Điều 1 |
+| `TT27_2025/D9` | 14–16 | Tiêu đề, năm khoản, ngưỡng trong điểm a và b của khoản 1 và điểm b khoản 5 ở trang 16 |
+| `TT27_2025/D5/K1/Pdd` | 8 | Toàn bộ điểm đ về thông tin nhận biết khách hàng tham gia thỏa thuận pháp lý |
+| `QD11_2023/D1` | 1 | Tiêu đề và đoạn dẫn chiếu khoản 2 Điều 25 của Luật |
+| `QD11_2023/D4/K2` | 1 | Toàn bộ khoản 2 về quyết định được thay thế |
 
-**Kết quả: mọi văn bản và mọi dòng khớp kết quả tách lại** (3 văn bản, 120 dòng trong kho luật).
+Cả 10 nút khớp văn bản đã trích xuất.

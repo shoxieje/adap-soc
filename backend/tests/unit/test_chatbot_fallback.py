@@ -4,8 +4,8 @@ from datetime import date
 
 import pytest
 
+from app.chatbot.legal_corpus import load_corpus
 from app.chatbot.tools_knowledge import glossary, list_aml_rules
-from app.chatbot.tools_legal import corpus_library
 from ekyc.agent.copilot.catalog import CopilotCatalog, LegalSource
 from ekyc.agent.copilot.fallback import (
     CAPABILITY_LINE,
@@ -47,7 +47,7 @@ def _catalog() -> CopilotCatalog:
                 doc.url,
                 (doc.doc_id, doc.doc_number, doc.title, *short.get(doc.doc_id, ())),
             )
-            for doc in corpus_library().documents
+            for doc in load_corpus().documents
         ),
     )
 

@@ -602,9 +602,7 @@ def test_memory_carries_previous_turns_into_followup_prompt() -> None:
     assert first_step_messages[3].text == "Còn hôm trước thì sao?"
 
 
-def test_tool_result_sanitization_strips_unmasked_cluster_ids_and_urls_before_llm() -> (
-    None
-):
+def test_tool_result_sanitization_keeps_only_verified_pdf_urls_and_masked_ids() -> None:
     llm = ScriptedLLM(
         [
             Step(
@@ -648,9 +646,13 @@ def test_tool_result_sanitization_strips_unmasked_cluster_ids_and_urls_before_ll
     assert "70/100428660" not in net_payload
     assert "[đã ẩn]" in net_payload
     legal_payload = str(tool_msgs[1].result)
-    assert "congbaocdn.chinhphu.vn" not in legal_payload
-    # Official URL is still preserved in citations and legal block for the UI
-    assert any(c.reference.startswith("https://") for c in reply.citations)
+    assert "congbaocdn.chinhphu.vn" in legal_payload
+    assert any(
+        c.reference == "/laws/TT27_2025#TT27_2025/D9/K1/Pa"
+        and c.source_url
+        and c.source_url.endswith("#page=14")
+        for c in reply.citations
+    )
     assert any(b.kind == "legal" for b in reply.blocks)
 
 
@@ -932,9 +934,9 @@ def test_failed_tool_span_keeps_exception_type_without_its_message() -> None:
     assert "private stack detail" not in repr(tool)
 
 
-def test_tool_specs_include_all_eleven_contract_tools_plus_decline() -> None:
+def test_tool_specs_include_all_contract_tools_plus_decline() -> None:
     specs = build_tool_specs()
     names = [s.name for s in specs]
-    assert len(names) == 12
+    assert len(names) == 13
     assert "decline" in names
     assert all(s.description.strip() for s in specs)

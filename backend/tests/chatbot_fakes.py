@@ -1467,25 +1467,6 @@ def get_aml_drift_and_network_overview(
     )
 
 
-def get_legal_article(ref: str) -> dict[str, Any]:
-    """Mock 2C: one article, clause or point word for word, from the legal corpus file."""
-    return tools_legal.article(tools_legal.corpus_library(), ref).as_dict()
-
-
-def search_legal_articles(
-    query: str, doc_id: str | None = None, limit: int = 5
-) -> dict[str, Any]:
-    """Mock 2C: the rows of the legal corpus file matching `query`."""
-    return tools_legal.search(
-        tools_legal.corpus_library(), query, doc_id, limit
-    ).as_dict()
-
-
-def list_legal_documents() -> dict[str, Any]:
-    """Mock 2C: the legal texts of the corpus file."""
-    return tools_legal.documents(tools_legal.corpus_library()).as_dict()
-
-
 FAKE_TOOL_REGISTRY: dict[str, Callable[..., dict[str, Any]]] = {
     "get_aml_summary": get_aml_summary,
     "get_aml_trends": get_aml_trends,
@@ -1495,7 +1476,8 @@ FAKE_TOOL_REGISTRY: dict[str, Callable[..., dict[str, Any]]] = {
     "list_aml_rules": list_aml_rules,
     "get_aml_rule_detail": get_aml_rule_detail,
     "lookup_banking_term": lookup_banking_term,
-    "get_legal_article": get_legal_article,
-    "search_legal_articles": search_legal_articles,
-    "list_legal_documents": list_legal_documents,
+    "get_legal_article": tools_legal.get_legal_article,
+    "get_legal_outline": tools_legal.get_legal_outline,
+    "search_legal_articles": tools_legal.search_legal_articles,
+    "list_legal_documents": tools_legal.list_legal_documents,
 }

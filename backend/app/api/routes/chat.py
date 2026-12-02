@@ -21,17 +21,18 @@ from sqlmodel import Session
 from app.api.deps import ReviewerUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, replayed, request_hash
 from app.chatbot._common import snapshot_from_session
+from app.chatbot.legal_corpus import load_corpus
 from app.chatbot.memory import advance_conversation, read_conversation
 from app.chatbot.registry import build_tool_registry
 from app.chatbot.tools_knowledge import get_aml_rule_detail, glossary, list_aml_rules
-from app.chatbot.tools_legal import corpus_library
+from app.chatbot.tools_legal import get_legal_tree
 from app.chatbot.turns import save_feedback, save_turn
 from app.core.db import engine
 from app.llm import configured_llm
 from app.stores.audit import SqlAuditLog
 from app.traces import record_trace
 from ekyc.agent.copilot.catalog import CopilotCatalog, LegalSource
-from ekyc.contracts.chatbot import CalendarMode, RuleDetail
+from ekyc.contracts.chatbot import CalendarMode, LegalDocumentTree, RuleDetail
 from ekyc.contracts.chatbot_api import (
     AmlRules,
     ChatFeedbackRequest,
@@ -75,12 +76,13 @@ def copilot_catalog() -> CopilotCatalog:
                 doc.url,
                 (
                     doc.doc_id,
+                    doc.url,
                     doc.doc_number,
                     doc.title,
                     *short_names.get(doc.doc_id, ()),
                 ),
             )
-            for doc in corpus_library().documents
+            for doc in load_corpus().documents
         ),
     )
 
@@ -120,6 +122,14 @@ class _Overtaken(Exception):
 
 def _open_session() -> Session:
     return Session(engine)
+
+
+@router.get("/laws/{doc_id}")
+def read_law(doc_id: str, _reviewer: ReviewerUser) -> LegalDocumentTree:
+    tree = get_legal_tree(doc_id)
+    if tree is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy văn bản pháp luật.")
+    return tree
 
 
 @router.post("/chat")

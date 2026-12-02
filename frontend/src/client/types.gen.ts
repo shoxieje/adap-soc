@@ -630,6 +630,10 @@ export type ChatCitation = {
      * Reference
      */
     reference: string;
+    /**
+     * Source Url
+     */
+    source_url?: string | null;
 };
 
 /**
@@ -1548,6 +1552,165 @@ export type InvestigationNote = {
 };
 
 /**
+ * LegalDocumentOut
+ */
+export type LegalDocumentOut = {
+    /**
+     * Doc Id
+     */
+    doc_id: string;
+    /**
+     * Doc Number
+     */
+    doc_number: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Issuer
+     */
+    issuer: string;
+    /**
+     * Issued
+     */
+    issued: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+    /**
+     * Status Note
+     */
+    status_note: string | null;
+    /**
+     * Amended By
+     */
+    amended_by: string | null;
+    /**
+     * Replaced
+     */
+    replaced: string | null;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Articles In Document
+     */
+    articles_in_document: number;
+    /**
+     * Article Refs
+     *
+     * Các Điều theo thứ tự trong văn bản.
+     */
+    article_refs: Array<string>;
+};
+
+/**
+ * LegalDocumentTree
+ */
+export type LegalDocumentTree = {
+    document: LegalDocumentOut;
+    /**
+     * Nodes
+     */
+    nodes: Array<LegalNode>;
+};
+
+/**
+ * LegalNode
+ */
+export type LegalNode = {
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * Doc Id
+     */
+    doc_id: string;
+    /**
+     * Kind
+     */
+    kind: 'document' | 'chapter' | 'section' | 'article' | 'clause' | 'point';
+    /**
+     * Parent
+     */
+    parent: string | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Heading
+     */
+    heading: string;
+    /**
+     * Source Page
+     */
+    source_page: number;
+    /**
+     * Source Url
+     */
+    source_url: string;
+    /**
+     * Text
+     *
+     * Nguyên văn của nút.
+     */
+    text: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+    /**
+     * Effective To
+     */
+    effective_to: string | null;
+};
+
+/**
+ * LegalRefOut
+ *
+ * A resolved legal reference for an AML rule or a glossary term.
+ */
+export type LegalRefOut = {
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * Doc Id
+     */
+    doc_id: string;
+    /**
+     * Doc Number
+     */
+    doc_number: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Source Url
+     */
+    source_url: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+};
+
+/**
  * LiveCheck
  */
 export type LiveCheck = {
@@ -2168,6 +2331,10 @@ export type RuleDetail = {
      * References
      */
     references?: Array<ExternalReference>;
+    /**
+     * Legal Refs
+     */
+    legal_refs?: Array<LegalRefOut>;
     /**
      * Auto Locks Account
      *
@@ -3838,6 +4005,36 @@ export type casesInvestigateCaseResponses = {
 };
 
 export type casesInvestigateCaseResponse = casesInvestigateCaseResponses[keyof casesInvestigateCaseResponses];
+
+export type copilotReadLawData = {
+    body?: never;
+    path: {
+        /**
+         * Doc Id
+         */
+        doc_id: string;
+    };
+    query?: never;
+    url: '/api/v1/laws/{doc_id}';
+};
+
+export type copilotReadLawErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotReadLawError = copilotReadLawErrors[keyof copilotReadLawErrors];
+
+export type copilotReadLawResponses = {
+    /**
+     * Successful Response
+     */
+    200: LegalDocumentTree;
+};
+
+export type copilotReadLawResponse = copilotReadLawResponses[keyof copilotReadLawResponses];
 
 export type copilotChatData = {
     body: ChatRequest;

@@ -200,7 +200,7 @@ def test_with_guidance_a_code_has_the_contract_detail(rule_id: str) -> None:
     assert out["status"] == "ok", out
     ToolResponse.model_validate(out)
     d = RuleDetail.model_validate(out["data"])
-    assert d.model_dump() == out["data"]
+    assert d.model_dump(mode="json") == out["data"]
     assert d.rule_id == rule_id
     assert d.reviewer_guidance == rule_texts.REVIEWER_GUIDANCE[rule_id]
     assert out["data"]["auto_locks_account"] is False

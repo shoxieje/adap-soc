@@ -1,9 +1,9 @@
-"""Module 2B (no RAG): the AML rule catalog and the banking glossary the chatbot reads.
+"""The AML rule catalog and banking glossary.
 
 The tools are the contract's `list_aml_rules`, `get_aml_rule_detail` and
 `lookup_banking_term` (`ekyc/contracts/chatbot.py`). The glossary's words are all in
 `glossary_texts`; see `lookup_banking_term` for how they fill the contract's fields.
-Pure: no database, no file but `ekyc/models.yaml` (read once, through `load_c1`).
+The catalog resolves its legal references against the checked-in corpus.
 
 Where each part comes from:
 
@@ -47,13 +47,12 @@ from app.chatbot._common import (
     elapsed_ms,
     refusal,
 )
-from app.chatbot.legal_corpus import cited_ref, load_corpus
+from app.chatbot.legal_corpus import legal_ref, load_corpus
 from ekyc.contracts.chatbot import (
     CATEGORIES,
     Category,
     ExternalReference,
     GlossaryEntry,
-    LegalRefOut,
     RefusalData,
     Role,
     RuleDetail,
@@ -104,6 +103,9 @@ class _Entry:
             source_code_ref=self.source_code_ref,
             reviewer_guidance=guidance,
             references=refs,
+            legal_refs=[
+                legal_ref(ref) for ref in rule_texts.RULE_LEGAL_REFS.get(s.rule_id, ())
+            ],
             auto_locks_account=False,
         )
 
@@ -336,15 +338,6 @@ def fold(text: str) -> str:
     return " ".join(text.split())
 
 
-def _article_ref(doc: str, article: str) -> str | None:
-    """The legal corpus's ref of the cited article or clause, when the corpus has it."""
-    corpus = load_corpus()
-    ids = {d.doc_number: d.doc_id for d in corpus.documents}
-    doc_id = ids.get(glossary_texts.LEGAL_REFS[doc]["doc_number"])
-    ref = None if doc_id is None else cited_ref(doc_id, article)
-    return ref if ref in {a.ref for a in corpus.articles} else None
-
-
 def _external_refs(term_id: str) -> list[ExternalReference]:
     return [
         ExternalReference(title=title, url=url, kind=kind)
@@ -354,18 +347,9 @@ def _external_refs(term_id: str) -> list[ExternalReference]:
 
 def _legal_term(term: glossary_texts.LegalTerm) -> GlossaryTerm:
     extra = glossary_texts.GLOSSARY_B_EXTRA[term["term_id"]]
-    refs = [
-        LegalRefOut(
-            article=article,
-            article_ref=_article_ref(doc, article),
-            **glossary_texts.LEGAL_REFS[doc],
-        )
-        for doc, article in term["legal"]
-    ]
+    refs = [legal_ref(ref) for ref in term["legal_refs"]]
     reference = (
-        "; ".join(
-            f"{r.doc_number} – {r.article}" if r.article else r.doc_number for r in refs
-        )
+        "; ".join(f"{ref.doc_number} – {ref.path}" for ref in refs)
         if refs
         else extra["standard_reference"]
     )
@@ -440,56 +424,32 @@ def _rule_keys() -> dict[str, list[str]]:
     return keys
 
 
-# "Điều 28", "điều 27–33", "Điều 33a" once folded: the article and, for a range, its end
-_ARTICLE = re.compile(r"\bdieu\s+(\d+)([a-z]?)(?:\s*[–-]\s*(\d+)([a-z]?))?\b")
-
-
-def _articles(text: str) -> set[str]:
-    """The articles a folded text names, a range spelled out: "dieu 27–33" is 27 to 33."""
-    found: set[str] = set()
-    for first, letter, last, last_letter in _ARTICLE.findall(text):
-        if last:
-            found.update(str(n) for n in range(int(first), int(last) + 1))
-            found.add(f"{last}{last_letter}")
-        found.add(f"{first}{letter}")
-    return found
-
-
-def _doc_numbers(text: str) -> set[str]:
-    """The `LEGAL_REFS` keys whose number ("27/2025" of "27/2025/TT-NHNN") `text` holds."""
-    return {
-        key
-        for key, ref in glossary_texts.LEGAL_REFS.items()
+def _citing_terms(asked: str) -> list[str] | None:
+    """Suggest glossary terms when the input names one of their legal sources."""
+    articles = set(re.findall(r"\bdieu (\d+[a-z]?)\b", asked))
+    docs = {
+        doc.doc_id
+        for doc in load_corpus().documents
         if re.search(
-            rf"(?<!\d){re.escape(fold('/'.join(ref['doc_number'].split('/')[:2])))}(?!\d)",
-            text,
+            rf"(?<!\d){re.escape(fold('/'.join(doc.doc_number.split('/')[:2])))}(?!\d)",
+            asked,
         )
     }
-
-
-def _citing_terms(asked: str) -> list[str] | None:
-    """The terms citing the article or the document `asked` names, or None if it names
-    neither (or nothing cites it)."""
-    articles, docs = _articles(asked), _doc_numbers(asked)
     if not articles and not docs:
         return None
     hits = [
-        t.term_id
-        for t in glossary()
+        term["term_id"]
+        for term in glossary_texts.LEGAL_TERMS
         if any(
-            (not docs or doc in docs)
-            and (not articles or _articles(fold(art)) & articles)
-            for doc, art in _legal_of(t.term_id)
+            (not docs or ref.split("/")[0] in docs)
+            and (
+                not articles
+                or any(f"D{number}" in ref.split("/")[1:2] for number in articles)
+            )
+            for ref in term["legal_refs"]
         )
     ]
     return hits or None
-
-
-def _legal_of(term_id: str) -> list[tuple[str, str]]:
-    for t in glossary_texts.LEGAL_TERMS:
-        if t["term_id"] == term_id:
-            return t["legal"]
-    return []
 
 
 def _not_found(term: str) -> ToolResponse:

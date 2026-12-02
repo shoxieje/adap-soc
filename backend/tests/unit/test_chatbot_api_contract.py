@@ -50,6 +50,7 @@ _CANONICAL_CALLS: dict[str, dict[str, Any]] = {
     "list_aml_rules": {"category": "all"},
     "get_aml_rule_detail": {"rule_id": "PASS_THROUGH"},
     "lookup_banking_term": {"term": "smurfing"},
+    "get_legal_outline": {"doc_id": "LPCRT_2022"},
     "get_legal_article": {"ref": "LPCRT_2022/D28"},
     "search_legal_articles": {"query": "chia nhỏ"},
     "list_legal_documents": {},

@@ -1,166 +1,159 @@
-"""Re-check the checked-in legal corpus against its official sources. Evaluation only: not
-part of the app, of `make check` or of any runtime.
+"""Download, hash, re-split, and check page anchors for every legal corpus node.
 
     uv run --directory backend python ../eval/legal/verify_legal_sources.py
 
-For each document of `data/manifests/legal-corpus-v1.json` it downloads the `url` again and
-compares its sha256 with `source_sha256`. It then reads the text again with the ingest's own
-parser (`backend/scripts/legal/ingest_legal_texts.py`, which needs `pdftotext`) and compares
-every article of the document word for word: heading, text and effective date, and whether a
-row is missing or extra. It writes `eval/legal/verify-report.md` and exits 1 when anything
-differs or a source could not be read.
-
-What this shows: the source file is the one ingested, and the corpus is what the parser makes
-of it today. It does not show that the parser split the articles correctly; that needs a
-reading by hand against the official text.
+Requires Poppler. The generated report retains the hand-checked sample at the end.
 """
 
-import argparse
 import hashlib
-import importlib.util
 import json
+import re
+import subprocess
 import sys
 import tempfile
 import urllib.request
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
-INGEST = REPO / "backend" / "scripts" / "legal" / "ingest_legal_texts.py"
-CORPUS = REPO / "data" / "manifests" / "legal-corpus-v1.json"
+BACKEND = HERE.parents[1] / "backend"
+sys.path.insert(0, str(BACKEND))
+
+from app.chatbot.legal_corpus import load_corpus  # noqa: E402
+from scripts.legal import ingest_legal_texts as ingest  # noqa: E402
+
 REPORT = HERE / "verify-report.md"
-COMPARED = ("heading", "text", "effective_from")
+MANUAL_SECTION = "## Đối chiếu thủ công"
 
 
-def _ingest() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("ingest_legal_texts", INGEST)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def _check_anchor(row: dict[str, Any], pages: list[str]) -> bool:
+    page_number = row["source_page"]
+    if not 1 <= page_number <= len(pages):
+        return False
+    page = pages[page_number - 1]
+    if row["kind"] in {"clause", "point"}:
+        label = row["label"].split()[-1]
+        mark = "." if row["kind"] == "clause" else ")"
+        start = re.escape(" ".join(row["text"].split()[:6]))
+        # The text extraction may attach a superscript to the provision label.
+        return (
+            re.search(rf"(?m)^\s*{re.escape(label + mark)}\d* {start}", page)
+            is not None
+        )
+    if row["kind"] == "document":
+        return row["heading"].casefold() in ingest.normalized(page).casefold()
+    label = row["label"] + ("." if row["kind"] == "article" else "")
+    words = row["heading"].split()[:6]
+    return (
+        re.search(
+            rf"(?m)^\s*{re.escape(label)}\d*\s+{r'\s+'.join(map(re.escape, words))}(?:\d+)?(?:\W|$)",
+            page,
+        )
+        is not None
+    )
 
 
-def _fetch(url: str, user_agent: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": user_agent})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        data: bytes = response.read()
-    return data
-
-
-def _corpus() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    corpus = json.loads(CORPUS.read_text(encoding="utf-8"))
-    docs = sorted(corpus["documents"], key=lambda d: d["issued"])
-    rows = sorted(corpus["articles"], key=lambda r: r["ref"])
-    return docs, rows
+def _check_document(doc: dict[str, Any], rows: list[dict[str, Any]]) -> list[str]:
+    source = next(source for source in ingest.SOURCES if source.doc_id == doc["doc_id"])
+    with urllib.request.urlopen(
+        urllib.request.Request(doc["url"], headers={"User-Agent": ingest.USER_AGENT}),
+        timeout=120,
+    ) as response:
+        data = response.read()
+    sha256 = hashlib.sha256(data).hexdigest()
+    if sha256 != doc["source_sha256"]:
+        return [f"sha256 lệch: `{sha256}`"]
+    with tempfile.TemporaryDirectory() as scratch:
+        pdf = Path(scratch) / "source.pdf"
+        pdf.write_bytes(data)
+        raw = ingest.page_text(pdf)
+        rebuilt, parsed = ingest.build(
+            source, raw, ingest.bold_lines(pdf), sha256, doc["retrieved_at"]
+        )
+    # Validate all columns, including ordering, parent, text, dates and URLs.
+    errors = []
+    if rebuilt != doc:
+        errors.append("siêu dữ liệu văn bản không khớp")
+    if rows != parsed:
+        expected = {row["ref"]: row for row in parsed}
+        actual = {row["ref"]: row for row in rows}
+        changed = [
+            ref
+            for ref in sorted(actual.keys() | expected.keys())
+            if actual.get(ref) != expected.get(ref)
+        ]
+        errors.append(
+            f"cây tách lại khác: {', '.join(changed) if changed else 'thứ tự'}"
+        )
+    pages = [
+        "\n".join(ingest.normalized(line) for line in page.splitlines())
+        for page in raw.split("\f")
+    ]
+    errors.extend(
+        f"{row['ref']}: không khớp mốc trang {row['source_page']}"
+        for row in rows
+        if not _check_anchor(row, pages)
+    )
+    return errors
 
 
 def verify() -> tuple[list[str], bool]:
-    """The report's lines, and whether everything matched."""
-    ingest = _ingest()
-    sources = {s.doc_id: s for s in ingest.SOURCES}
-    docs, rows = _corpus()
-    started = datetime.now(UTC).isoformat(timespec="seconds")
+    load_corpus()
+    corpus = json.loads(ingest.CORPUS.read_text(encoding="utf-8"))
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    poppler = subprocess.run(
+        ["pdftotext", "-v"], capture_output=True, text=True, check=True
+    )
+    version = (poppler.stdout + poppler.stderr).splitlines()[0]
     lines = [
         "# Kiểm chứng kho luật với nguồn chính thức",
         "",
-        f"Chạy lúc {started} (UTC) bằng `eval/legal/verify_legal_sources.py`: tải lại "
-        "từng văn bản của `data/manifests/legal-corpus-v1.json`, so sha256, tách lại bằng "
-        "chính bộ tách của `backend/scripts/legal/ingest_legal_texts.py` và so nguyên văn "
-        "từng điều (tiêu đề, nội dung, ngày hiệu lực).",
+        f"Chạy lúc {now} (UTC) với {version}. Tải lại từng PDF chính thức, so SHA-256, "
+        "tách lại toàn bộ cây và so từng trường theo thứ tự nguồn. Với mỗi nút, kiểm tra "
+        "tiêu đề hoặc nhãn và từ đầu tiên trên chính trang PDF được trích dẫn.",
         "",
-        "Phép kiểm này cho thấy tệp nguồn đúng là tệp đã nạp và kho luật đúng là kết quả "
-        "của bộ tách hôm nay. Nó không chứng minh bộ tách chia điều, khoản đúng; việc đó "
-        "cần đối chiếu bằng mắt với văn bản chính thức.",
-        "",
-        "## Văn bản",
-        "",
-        "| doc_id | số hiệu | sha256 trong kho luật | sha256 tải lại | kết quả |",
-        "| --- | --- | --- | --- | --- |",
-    ]
-    article_lines = [
-        "",
-        "## Từng điều",
-        "",
-        "| ref | tiêu đề | ký tự | dòng đã so (điều, khoản, điểm) | kết quả |",
-        "| --- | --- | ---: | ---: | --- |",
+        "| Văn bản | Điều | Nút | SHA-256 khớp | Kết quả |",
+        "| --- | ---: | ---: | --- | --- |",
     ]
     all_ok = True
-    for doc in docs:
-        doc_id = doc["doc_id"]
-        mine = [r for r in rows if r["doc_id"] == doc_id]
+    for doc in corpus["documents"]:
+        rows = [row for row in corpus["nodes"] if row["doc_id"] == doc["doc_id"]]
         try:
-            data = _fetch(doc["url"], ingest.USER_AGENT)
-        except OSError as failed:
-            all_ok = False
-            lines.append(
-                f"| {doc_id} | {doc['doc_number']} | `{doc['source_sha256'][:12]}…` | "
-                f"— | không tải được: {failed} |"
-            )
-            continue
-        now = hashlib.sha256(data).hexdigest()
-        same_file = now == doc["source_sha256"]
-        with tempfile.TemporaryDirectory() as scratch:
-            pdf = Path(scratch) / "source.pdf"
-            pdf.write_bytes(data)
-            _, parsed = ingest.build(
-                sources[doc_id],
-                ingest.pdf_text(pdf),
-                now,
-                str(doc["retrieved_at"]),
-            )
-        expected = {r["ref"]: r for r in parsed}
-        stored = {r["ref"]: r for r in mine}
-        missing = sorted(set(expected) - set(stored))
-        extra = sorted(set(stored) - set(expected))
-        doc_ok = same_file and not missing and not extra
-        for ref, row in expected.items():
-            if row["clause"] is not None:
-                continue
-            family = [x for x in expected if x == ref or x.startswith(f"{ref}/")]
-            diffs = [
-                f"{x}.{field}"
-                for x in family
-                if x in stored
-                for field in COMPARED
-                if str(stored[x][field]) != str(expected[x][field])
-            ]
-            gone = [x for x in family if x not in stored]
-            ok = not diffs and not gone
-            doc_ok = doc_ok and ok
-            verdict = "khớp" if ok else "lệch: " + ", ".join(gone + diffs)
-            article_lines.append(
-                f"| `{ref}` | {row['heading']} | {len(row['text'])} | {len(family)} | "
-                f"{verdict} |"
-            )
-        all_ok = all_ok and doc_ok
-        notes = []
-        if not same_file:
-            notes.append("file nguồn đã đổi")
-        if missing:
-            notes.append(f"thiếu trong kho luật: {', '.join(missing)}")
-        if extra:
-            notes.append(f"thừa trong kho luật: {', '.join(extra)}")
+            errors = _check_document(doc, rows)
+        except (OSError, subprocess.CalledProcessError, ingest.IngestError) as failed:
+            errors = [str(failed)]
+        all_ok = all_ok and not errors
+        verdict = "<br>".join(errors) if errors else "Khớp cây và tất cả mốc trang"
+        linked_doc = f"[{doc['doc_number']}]({doc['url']})"
         lines.append(
-            f"| {doc_id} | {doc['doc_number']} | `{doc['source_sha256'][:12]}…` | "
-            f"`{now[:12]}…` | {'khớp' if doc_ok else 'lệch'}"
-            f"{': ' + '; '.join(notes) if notes else ''} |"
+            f"| {linked_doc} | {doc['articles_in_document']} | {len(rows)} | "
+            f"`{doc['source_sha256']}` | {verdict} |"
         )
-    summary = (
-        f"**Kết quả: {'mọi văn bản và mọi dòng khớp kết quả tách lại' if all_ok else 'có chỗ lệch'}** "
-        f"({len(docs)} văn bản, {len(rows)} dòng trong kho luật)."
+
+    counts = Counter(row["kind"] for row in corpus["nodes"])
+    lines.extend(
+        [
+            "",
+            f"**Kết quả {'đạt' if all_ok else 'có sai lệch'}**. "
+            f"{counts['document']} văn bản, {counts['chapter']} chương, {counts['section']} mục, "
+            f"{counts['article']} điều, {counts['clause']} khoản và {counts['point']} điểm "
+            f"({sum(counts.values())} nút).",
+        ]
     )
-    return [*lines, *article_lines, "", summary, ""], all_ok
+    return lines, all_ok
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.parse_args(argv)
+def main() -> int:
     lines, ok = verify()
-    REPORT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
-    print(lines[-2])  # noqa: T201 (CLI output)
+    previous = REPORT.read_text(encoding="utf-8") if REPORT.exists() else ""
+    if MANUAL_SECTION in previous:
+        lines.extend(
+            ["", MANUAL_SECTION + previous.split(MANUAL_SECTION, 1)[1].rstrip()]
+        )
+    REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(next(line for line in lines if line.startswith("**Kết quả")))  # noqa: T201
     return 0 if ok else 1
 
 

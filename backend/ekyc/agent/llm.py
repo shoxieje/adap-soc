@@ -6,6 +6,7 @@ caller handles `LLMUnavailable` by falling back to a fixed, deterministic path, 
 system runs end to end with the LLM switched off (eval-plan S-6, ablation "LLM off").
 """
 
+import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -64,6 +65,8 @@ class Message:
     tool_call_id: str | None = None
     tool_name: str | None = None
     result: dict[str, Any] | None = None
+    # Trusted bases injected by the app, used only for tool-result URL validation.
+    public_pdf_urls: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -72,13 +75,27 @@ class Step:
     tool_calls: tuple[ToolRequest, ...]
 
 
-def _contains_sensitive_value(value: object) -> bool:
+def is_public_pdf_page(value: object, allowed: frozenset[str]) -> bool:
+    """Recognize an exact injected public PDF plus a positive, one-based page."""
+    if not isinstance(value, str):
+        return False
+    base, mark, page = value.partition("#page=")
+    return bool(mark and base in allowed and re.fullmatch(r"[1-9]\d*", page))
+
+
+def _contains_sensitive_value(
+    value: object, public_pdf_urls: frozenset[str] = frozenset()
+) -> bool:
     if isinstance(value, str):
         return contains_pii_value(value)
     if isinstance(value, Mapping):
-        return any(_contains_sensitive_value(item) for item in value.values())
+        return any(
+            _contains_sensitive_value(item, public_pdf_urls)
+            for key, item in value.items()
+            if key != "source_url" or not is_public_pdf_page(item, public_pdf_urls)
+        )
     if isinstance(value, list | tuple):
-        return any(_contains_sensitive_value(item) for item in value)
+        return any(_contains_sensitive_value(item, public_pdf_urls) for item in value)
     return False
 
 
@@ -87,7 +104,10 @@ def _step_input_is_allowed(messages: Sequence[Message]) -> bool:
     return not any(
         (message.role == "user" and contains_pii_value(message.text))
         or contains_sensitive_field(message.result)
-        or _contains_sensitive_value(message.result)
+        or _contains_sensitive_value(
+            message.result,
+            message.public_pdf_urls if message.role == "tool" else frozenset(),
+        )
         or any(
             contains_sensitive_field(call.arguments)
             or _contains_sensitive_value(call.arguments)

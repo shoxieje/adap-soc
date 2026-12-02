@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 LEGAL_REF = re.compile(
-    r"\b[A-Z][A-Z0-9_]+/D\d+[a-z]?(?:/K\d+(?:/P(?:dd|[a-z]))?)?\b",
+    r"(?<![\w/])[A-Z][A-Z0-9_]+/(?:C[IVXLCDM]+(?:/M\d+)?|"
+    r"D\d+[a-z]?(?:/K\d+[a-z]?(?:/P(?:dd|[a-z]))?)?)(?![\w/])",
     re.IGNORECASE,
 )
 

@@ -28,6 +28,7 @@ from app.chatbot.tools_knowledge import (
 )
 from app.chatbot.tools_legal import (
     get_legal_article,
+    get_legal_outline,
     list_legal_documents,
     search_legal_articles,
 )
@@ -45,6 +46,7 @@ TOOLS = (
     "list_aml_rules",
     "get_aml_rule_detail",
     "lookup_banking_term",
+    "get_legal_outline",
     "get_legal_article",
     "search_legal_articles",
     "list_legal_documents",
@@ -389,6 +391,7 @@ BUILT: dict[str, Callable[..., dict[str, Any]]] = {
     "list_aml_rules": list_aml_rules,
     "get_aml_rule_detail": get_aml_rule_detail,
     "lookup_banking_term": lookup_banking_term,
+    "get_legal_outline": get_legal_outline,
     "get_legal_article": get_legal_article,
     "search_legal_articles": search_legal_articles,
     "list_legal_documents": list_legal_documents,

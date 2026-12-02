@@ -43,7 +43,7 @@ _REFUSALS: dict[DeclineReason, str] = {
 }
 _RULE_CODE = re.compile(r"\b(?:[A-Z][A-Z0-9]*_\w+|[A-Z]+\d+[A-Z0-9]*)\b")
 _COMPOUND = re.compile(r";|\b(?:and then|sau do|roi)\b")
-_FOLLOW_UP = re.compile(r"^(?:con|rieng|no|khoan|what about|how about|and for)\b")
+_FOLLOW_UP = re.compile(r"^(?:con|rieng|no|khoan|diem|what about|how about|and for)\b")
 _PREVIOUS_DAY = "hom truoc|ngay truoc|previous day|day before|yesterday"
 
 
@@ -59,34 +59,79 @@ def _mentions(text: str, terms: str | Iterable[str]) -> bool:
     )
 
 
-def _legal_call(
+def _legal_calls(
     query: str, text: str, catalog: CopilotCatalog, term: str, prior_ref: str
-) -> PlannedCall | None:
-    ref = LEGAL_REF.search(query)
+) -> list[PlannedCall]:
+    direct = LEGAL_REF.search(query)
     doc_ids = {d.doc_id for d in catalog.legal_documents}
-    if ref and ref[0].partition("/")[0].upper() in doc_ids:
-        return PlannedCall("get_legal_article", {"ref": ref[0]})
+    if direct and direct[0].partition("/")[0].upper() in doc_ids:
+        return [PlannedCall("get_legal_article", {"ref": direct[0]})]
     source = next(
         (d.doc_id for d in catalog.legal_documents if _mentions(text, d.aliases)), ""
     )
+    prior_parts = prior_ref.split("/")
     article = re.search(r"\b(?:dieu|article) (\d+[a-z]?)\b", text)
-    clause = re.search(r"\b(?:khoan|clause) (\d+)\b", text)
-    doc_id = source or prior_ref.partition("/")[0]
+    clause = re.search(r"\b(?:khoan|clause) (\d+[a-z]?)\b", text)
+    point = re.search(r"\b(?:diem|point) ([a-z]|dd)\b", text)
+    doc_id = source or prior_parts[0]
     article_ref = f"{doc_id}/D{article[1]}" if doc_id and article else ""
-    if clause and not source:
-        article_ref = article_ref or prior_ref.upper().partition("/K")[0]
-    if article_ref:
-        suffix = f"/K{clause[1]}" if clause else ""
-        return PlannedCall("get_legal_article", {"ref": article_ref + suffix})
-    if _mentions(text, "van ban phap luat|legal documents|legal texts|legal sources"):
-        return PlannedCall("list_legal_documents", {})
-    if _mentions(text, "dieu khoan|dieu luat|luat nao|legal provisions") or (
-        source and term
+    if (
+        not article_ref
+        and not source
+        and len(prior_parts) >= 2
+        and prior_parts[1].upper().startswith("D")
     ):
-        topic = re.split(r"\b(?:ve|about|lien quan den) ", text, maxsplit=1)[-1]
-        args = {"query": (term or topic)[:200], "doc_id": source or None}
-        return PlannedCall("search_legal_articles", args)
-    return None
+        if clause:
+            article_ref = "/".join(prior_parts[:2])
+        elif point and len(prior_parts) >= 3:
+            article_ref = "/".join(prior_parts[:3])
+    if article_ref:
+        ref = article_ref + (f"/K{clause[1]}" if clause else "")
+        if point and "/K" in ref.upper():
+            letter = (
+                "dd"
+                if re.search(r"\b(?:điểm|diem|point)\s+đ\b", query, re.I)
+                else point[1]
+            )
+            ref += f"/P{letter}"
+        return [PlannedCall("get_legal_article", {"ref": ref})]
+    if doc_id and (chapter := re.search(r"\b(?:chuong|chapter) ([ivxlcdm]+)\b", text)):
+        return [
+            PlannedCall("get_legal_article", {"ref": f"{doc_id}/C{chapter[1].upper()}"})
+        ]
+
+    if _mentions(text, "van ban phap luat|legal documents|legal texts|legal sources"):
+        return [PlannedCall("list_legal_documents", {})]
+
+    scope = {"doc_id": source} if source else {}
+    navigation = _mentions(text, "chuong nao|muc nao|which chapter|which section")
+    legal_topic = _mentions(
+        text,
+        "dieu khoan|dieu luat|luat nao|quy dinh phap luat|legal provisions|legal corpus",
+    )
+    scoped_topic = source and (
+        term
+        or _mentions(
+            text,
+            "quy dinh|tra cuu|nhan biet khach hang|luu ho so|luu giu ho so|luu tru|thoi han bao cao|han gui bao cao",
+        )
+    )
+    if not (navigation or legal_topic or scoped_topic):
+        return []
+
+    if _mentions(text, "electronic funds transfer"):
+        topic = "báo cáo giao dịch chuyển tiền điện tử"
+    elif _mentions(text, "han gui bao cao"):
+        topic = "thời hạn báo cáo"
+    elif _mentions(text, "luu giu ho so|luu ho so"):
+        topic = "lưu trữ thông tin hồ sơ tài liệu báo cáo"
+    elif source == "QD11_2023" and _mentions(text, "muc giao dich co gia tri lon"):
+        topic = "mức giao dịch có giá trị lớn phải báo cáo"
+    else:
+        subject = re.split(r"\b(?:ve|about|lien quan den) ", text, maxsplit=1)
+        topic = subject[-1] if len(subject) > 1 or source else term or text
+    lookup = PlannedCall("search_legal_articles", {"query": topic[:200], **scope})
+    return [PlannedCall("get_legal_outline", scope), lookup] if navigation else [lookup]
 
 
 def plan_fallback(
@@ -124,8 +169,8 @@ def plan_fallback(
                 break
     term = catalog.glossary_names.get(alias, "")
     previous = prior.arguments if prior else {}
-    if legal := _legal_call(query, text, catalog, term, previous.get("ref", "")):
-        return [legal]
+    if legal := _legal_calls(query, text, catalog, term, previous.get("ref", "")):
+        return legal
 
     codes = [code for code in catalog.rule_ids if _mentions(text, (code,))]
     rules = _mentions(text, _RULES)
@@ -200,12 +245,28 @@ _SUMMARIES = {
     "get_aml_rule_detail": "**{rule_id}** ({name_vi}). {exact_logic}",
     "lookup_banking_term": "**{term_vi}** ({term_en}). {definition_vi}",
     "get_legal_article": "Nguyên văn **{ref}** được trích bên dưới.",
-    "search_legal_articles": "Tìm thấy **{total_matches}** điều khoản phù hợp.",
-    "list_legal_documents": "Danh mục hiện có **{count}** văn bản pháp luật.",
 }
 
 
-def _render(name: str, result: ToolResponse) -> str:
+def _outline_location(
+    result: ToolResponse, search_hits: Sequence[Mapping[str, Any]]
+) -> str:
+    summary = "Đã tra mục lục các văn bản pháp luật."
+    if not search_hits:
+        return summary
+    article_ref = "/".join(search_hits[0]["ref"].split("/")[:2])
+    nodes = {row["ref"]: row for row in result.data["nodes"]}
+    node = nodes.get(article_ref)
+    ancestors = []
+    while node and (node := nodes.get(node["parent"])):
+        if node["kind"] in {"chapter", "section"}:
+            ancestors.append(f"{node['label']} ({node['ref']}) · {node['heading']}")
+    return "\n\n".join(reversed(ancestors)) or summary
+
+
+def _render(
+    name: str, result: ToolResponse, search_hits: Sequence[Mapping[str, Any]]
+) -> str:
     if result.status == "empty":
         note = "Không có dữ liệu replay cho khoảng thời gian yêu cầu."
         if window := result.meta.available_date_range:
@@ -215,12 +276,32 @@ def _render(name: str, result: ToolResponse) -> str:
         return "Không tìm thấy mục phù hợp trong danh mục."
     if result.status != "ok":
         return "Hiện chưa thể đọc dữ liệu được yêu cầu."
+    if name == "get_legal_outline":
+        return _outline_location(result, search_hits)
+    if name == "search_legal_articles":
+        return "\n".join(
+            f"- {row['path']} ({row['ref']}) · {row['heading']}"
+            for row in result.data["results"][:3]
+        )
+    if name == "list_legal_documents":
+        return "\n".join(
+            f"- {row['doc_number']} · {row['title']}"
+            for row in result.data["documents"]
+        )
     return _SUMMARIES[name].format_map(result.data)
 
 
 def render_fallback_answer(executed: Sequence[tuple[str, ToolResponse]]) -> str:
     """Summarize validated tool results. Structured blocks carry the detail."""
+    search_hits = next(
+        (
+            result.data["results"]
+            for name, result in executed
+            if name == "search_legal_articles" and result.status == "ok"
+        ),
+        (),
+    )
     return (
-        "\n\n".join(_render(name, result) for name, result in executed)
+        "\n\n".join(_render(name, result, search_hits) for name, result in executed)
         or CAPABILITY_LINE
     )

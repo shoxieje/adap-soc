@@ -29,6 +29,35 @@ def test_copilot_catalog_loads_rules_glossary_and_legal_docs() -> None:
     }
 
 
+def test_law_reader_is_staff_only_and_returns_the_full_tree() -> None:
+    app = FastAPI()
+    app.include_router(chat.router)
+    client = TestClient(app)
+    assert client.get("/laws/QD11_2023").status_code == 401
+    applicant = User(
+        id=uuid4(),
+        email="applicant@example.invalid",
+        role=Role.applicant,
+        hashed_password="unused",
+    )
+    app.dependency_overrides[get_current_user] = lambda: applicant
+    assert client.get("/laws/QD11_2023").status_code == 403
+    reviewer = User(
+        id=uuid4(),
+        email="reviewer@example.invalid",
+        role=Role.reviewer,
+        hashed_password="unused",
+    )
+    app.dependency_overrides[get_current_user] = lambda: reviewer
+    response = client.get("/laws/QD11_2023")
+    assert response.status_code == 200
+    assert response.json()["document"]["article_refs"] == [
+        f"QD11_2023/D{n}" for n in range(1, 5)
+    ]
+    assert response.json()["nodes"][-1]["source_url"].endswith("#page=2")
+    assert client.get("/laws/MISSING").status_code == 404
+
+
 def test_replay_dates_follow_the_current_clock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

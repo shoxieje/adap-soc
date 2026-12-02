@@ -12,40 +12,27 @@ from pydantic import ValidationError
 from app.chatbot.legal_corpus import CORPUS, LegalCorpus, load_corpus
 
 BACKEND = Path(__file__).resolve().parents[2]
-ASKED = {
-    *(f"LPCRT_2022/D{n}" for n in (*range(25, 34), "33a")),
-    "TT27_2025/D7",
-    "TT27_2025/D9",
-    *(f"QD11_2023/D{n}" for n in range(1, 5)),
-}
 
 
-def test_the_corpus_has_the_asked_articles_and_nothing_else() -> None:
+def test_every_article_from_the_three_sources_is_present() -> None:
     corpus = load_corpus()
-    assert {r.ref for r in corpus.articles if r.clause is None} == ASKED
-    assert {d.doc_id for d in corpus.documents} == {
-        "LPCRT_2022",
-        "TT27_2025",
-        "QD11_2023",
+    expected = {
+        "LPCRT_2022": [
+            *(str(n) for n in range(1, 34)),
+            "33a",
+            *(str(n) for n in range(34, 49)),
+            "48a",
+            *(str(n) for n in range(49, 67)),
+        ],
+        "TT27_2025": [str(n) for n in range(1, 14)],
+        "QD11_2023": ["1", "2", "3", "4"],
     }
-
-
-def test_every_row_has_a_document_a_heading_and_a_text() -> None:
-    corpus = load_corpus()
-    docs = {d.doc_id for d in corpus.documents}
-    for row in corpus.articles:
-        assert row.doc_id in docs
-        assert row.heading and row.text, row.ref
-
-
-def test_a_ref_names_its_place() -> None:
-    for row in load_corpus().articles:
-        ref = f"{row.doc_id}/D{row.article}"
-        if row.clause is not None:
-            ref += f"/K{row.clause}"
-        if row.point is not None:
-            ref += f"/P{'dd' if row.point == 'đ' else row.point}"
-        assert row.ref == ref
+    for doc, numbers in expected.items():
+        assert [
+            node.ref
+            for node in corpus.nodes
+            if node.doc_id == doc and node.kind == "article"
+        ] == [f"{doc}/D{number}" for number in numbers]
 
 
 def test_the_documents_carry_their_official_source() -> None:
@@ -56,7 +43,7 @@ def test_the_documents_carry_their_official_source() -> None:
 
 
 def test_article_28_is_the_banking_signs() -> None:
-    rows = {r.ref: r for r in load_corpus().articles}
+    rows = {r.ref: r for r in load_corpus().nodes}
     d28 = rows["LPCRT_2022/D28"]
     assert d28.heading == "Dấu hiệu đáng ngờ trong lĩnh vực ngân hàng"
     assert rows["LPCRT_2022/D28/K2"].text.startswith(
@@ -73,15 +60,29 @@ def _corpus(**change: Any) -> dict[str, Any]:
 
 def test_a_ref_twice_is_refused() -> None:
     raw = _corpus()
-    raw["articles"].append(raw["articles"][0])
-    with pytest.raises(ValidationError, match="twice"):
+    raw["nodes"].append(raw["nodes"][0])
+    with pytest.raises(ValidationError, match="duplicate ref"):
         LegalCorpus.model_validate(raw)
 
 
 def test_an_article_of_no_document_is_refused() -> None:
     raw = _corpus()
-    raw["articles"][0]["doc_id"] = "NOPE"
-    with pytest.raises(ValidationError, match="no document"):
+    raw["nodes"][0]["doc_id"] = "NOPE"
+    with pytest.raises(ValidationError, match="unknown document"):
+        LegalCorpus.model_validate(raw)
+
+
+def test_nodes_with_missing_parents_or_reversed_order_are_rejected() -> None:
+    raw = _corpus()
+    rows = raw["nodes"]
+    first = next(i for i, row in enumerate(rows) if row["ref"] == "LPCRT_2022/D1")
+    rows[first]["parent"] = "LPCRT_2022/CM"
+    with pytest.raises(ValidationError, match="parent missing or out of order"):
+        LegalCorpus.model_validate(raw)
+    raw = _corpus()
+    rows = raw["nodes"]
+    rows[first], rows[first + 1] = rows[first + 1], rows[first]
+    with pytest.raises(ValidationError, match="parent missing or out of order"):
         LegalCorpus.model_validate(raw)
 
 

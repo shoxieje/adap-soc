@@ -29,7 +29,7 @@ service wires the tools and `ObservedLLM` in (`ekyc/service/copilot.py`); the ro
 
 - `guardrails.check_input(query)` runs before the model and blocks explicit instruction
   overrides or role markers, PII values or ground-truth labels, and clear commands to act.
-- `orchestrator.converse()` uses `copilot_system/v2` via `llm.step()`. The turn allows up to six
+- `orchestrator.converse()` uses `copilot_system/v1` via `llm.step()`. The turn allows up to six
   steps including a correction step, with no tools on the closing step. At most six calls
   are processed per step. Tool specs come from `TOOL_MODELS` and the `decline(reason)`
   control tool. Unknown, invalid, or excess calls return tool errors. A model decline

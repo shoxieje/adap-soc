@@ -160,13 +160,6 @@ REVIEWER_GUIDANCE: dict[str, str] = {
     "AMOUNT_THIS_TXN": "Đo số tiền của chính giao dịch được chấm điểm. Đối chiếu với các giao dịch thường ngày của tài khoản cùng loại tiền.",
     "PAYMENT_FORMAT": "Cho biết hình thức thanh toán của giao dịch, một trong những yếu tố mô hình dựa vào nhiều nhất. Đánh giá cùng các lý do khác, không kết luận chỉ dựa vào hình thức thanh toán.",
 }
-_LAW_LPCRT_URL: Final = (
-    "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/10/159-vbhn-vpqh.signed.pdf"
-)
-_CIRCULAR_27_URL: Final = (
-    "https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/9/46268/"
-    "59074-1-20251413-141427-2025-tt-nhnn.pdf"
-)
 _FATF_URL: Final = (
     "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/"
     "Fatf-recommendations.html"
@@ -206,53 +199,57 @@ _WIKI_FAILSAFE: Final = (
     "https://en.wikipedia.org/wiki/Fail-safe",
     "wikipedia",
 )
-_LAW_STR: Final = (
-    "Luật Phòng, chống rửa tiền 14/2022/QH15 (Điều 26–28)",
-    _LAW_LPCRT_URL,
-    "law",
-)
-_LAW_TT27: Final = ("Thông tư 27/2025/TT-NHNN", _CIRCULAR_27_URL, "law")
 _STD_FATF: Final = ("FATF Recommendations", _FATF_URL, "standard")
 
 RefSpec = tuple[str, str, ReferenceKind]
 
 RULE_REFERENCES: Final[dict[str, tuple[RefSpec, ...]]] = {
-    "T1": (_LAW_STR, _STD_FATF, _WIKI_AML),
-    "CHECK_ERROR": (_WIKI_FAILSAFE, _LAW_TT27),
-    "RAPID_FAN_OUT": (_LAW_STR, _WIKI_STRUCTURING),
-    "RAPID_FAN_IN": (_LAW_STR, _WIKI_MULE, _WIKI_STRUCTURING),
-    "BURST_OUT": (_LAW_STR, _WIKI_STRUCTURING),
-    "PASS_THROUGH": (_LAW_STR, _WIKI_AML, _WIKI_MULE),
+    "T1": (_STD_FATF, _WIKI_AML),
+    "CHECK_ERROR": (_WIKI_FAILSAFE,),
+    "RAPID_FAN_OUT": (_WIKI_STRUCTURING,),
+    "RAPID_FAN_IN": (_WIKI_MULE, _WIKI_STRUCTURING),
+    "BURST_OUT": (_WIKI_STRUCTURING,),
+    "PASS_THROUGH": (_WIKI_AML, _WIKI_MULE),
     "PSI_DRIFT_FLAG": (_WIKI_DRIFT, _STD_FATF),
-    "AML_NETWORK_CLUSTER": (_WIKI_GRAPH, _WIKI_AML, _LAW_STR),
-    "TXN_COUNT": (_WIKI_SHAP, _LAW_STR),
+    "AML_NETWORK_CLUSTER": (_WIKI_GRAPH, _WIKI_AML),
+    "TXN_COUNT": (_WIKI_SHAP,),
     "FAN_OUT_COUNTERPARTIES": (_WIKI_SHAP, _WIKI_STRUCTURING),
     "FAN_IN_COUNTERPARTIES": (_WIKI_SHAP, _WIKI_MULE),
     "MANY_COUNTERPARTIES": (_WIKI_SHAP, _WIKI_AML),
     "MULTI_CURRENCY": (_WIKI_SHAP, _WIKI_AML),
-    "CROSS_CURRENCY": (_WIKI_SHAP, _WIKI_AML, _LAW_STR),
+    "CROSS_CURRENCY": (_WIKI_SHAP, _WIKI_AML),
     "MULTI_PAYMENT_FORMAT": (_WIKI_SHAP, _WIKI_AML),
-    "AMOUNT_SENT": (_WIKI_SHAP, _LAW_STR),
-    "AMOUNT_RECEIVED": (_WIKI_SHAP, _LAW_STR),
+    "AMOUNT_SENT": (_WIKI_SHAP,),
+    "AMOUNT_RECEIVED": (_WIKI_SHAP,),
     "REACH_IN_TWO_STEPS": (_WIKI_GRAPH, _WIKI_SHAP),
     "REACH_OUT_TWO_STEPS": (_WIKI_GRAPH, _WIKI_SHAP),
     "MANY_PATHS_IN": (_WIKI_GRAPH, _WIKI_SHAP),
     "MANY_PATHS_OUT": (_WIKI_GRAPH, _WIKI_SHAP),
-    "TXN_COUNT_DAYS": (_WIKI_SHAP, _LAW_STR),
+    "TXN_COUNT_DAYS": (_WIKI_SHAP,),
     "FAN_OUT_DAYS": (_WIKI_SHAP, _WIKI_STRUCTURING),
     "FAN_IN_DAYS": (_WIKI_SHAP, _WIKI_MULE),
     "COUNTERPARTIES_DAYS": (_WIKI_SHAP, _WIKI_AML),
-    "ACTIVE_DAYS": (_WIKI_SHAP, _LAW_STR),
-    "AMOUNT_SENT_DAYS": (_WIKI_SHAP, _LAW_STR),
-    "AMOUNT_RECEIVED_DAYS": (_WIKI_SHAP, _LAW_STR),
+    "ACTIVE_DAYS": (_WIKI_SHAP,),
+    "AMOUNT_SENT_DAYS": (_WIKI_SHAP,),
+    "AMOUNT_RECEIVED_DAYS": (_WIKI_SHAP,),
     "PASS_THROUGH_DAYS": (_WIKI_SHAP, _WIKI_AML, _WIKI_MULE),
     "SENT_TODAY_SHARE": (_WIKI_SHAP, _WIKI_AML),
     "SHORT_CYCLE": (_WIKI_GRAPH, _WIKI_AML, _WIKI_SHAP),
-    "AMOUNT_THIS_TXN": (_WIKI_SHAP, _LAW_STR),
-    "PAYMENT_FORMAT": (_WIKI_SHAP, _LAW_TT27),
+    "AMOUNT_THIS_TXN": (_WIKI_SHAP,),
+    "PAYMENT_FORMAT": (_WIKI_SHAP,),
 }
 
 """Bản nháp v2 (30/11/2026): reason code viết trung tính vì SHAP có thể tăng hoặc giảm
 điểm; chiều tác động lấy từ reasons().direction. Do M3 soạn ngày 30/11/2026 – chờ anh
 phụ trách duyệt. Chỉ gợi ý điều cần kiểm tra, không gợi ý kết luận; không chứa số (ngưỡng
 nằm ở parameters, lấy từ code)."""
+
+
+# Context for interpreting signals. The matching thresholds come from the rule code.
+RULE_LEGAL_REFS: Final[dict[str, tuple[str, ...]]] = {
+    "T1": ("LPCRT_2022/D26/K1", "LPCRT_2022/D28/K1", "LPCRT_2022/D28/K2"),
+    "RAPID_FAN_OUT": ("LPCRT_2022/D28/K2",),
+    "RAPID_FAN_IN": ("LPCRT_2022/D28/K2",),
+    "BURST_OUT": ("LPCRT_2022/D28/K2",),
+    "PASS_THROUGH": ("LPCRT_2022/D28/K1",),
+}
