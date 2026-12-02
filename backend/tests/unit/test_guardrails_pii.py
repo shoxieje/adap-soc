@@ -25,6 +25,8 @@ from ekyc.agent.guardrails.pii import (
         ("Số định danh (001203004567)", "national_id"),
         ("123456789 là số CMND.", "national_id"),
         ("CAN CUOC: 001203004567", "national_id"),
+        ("CCCD của tôi là 001203004567.", "national_id"),
+        ("The ID number is `123456789`.", "national_id"),
         ("Số căn cước 001203004567 được cấp", "national_id"),
         ("Số CCCD: 001201\u200b000123", "national_id"),
         ("CCCD 001 201 000 123 của khách hàng", "national_id"),
@@ -180,3 +182,4 @@ def test_sensitive_input_fields_includes_identity_and_image_fields() -> None:
 def test_national_id_cue_does_not_convert_an_amount_into_an_identity_value() -> None:
     assert not contains_pii_value("ID 400000000 đồng")
     assert not contains_pii_value("Số định danh 123456789012 VND")
+    assert not contains_pii_value("ID: **400000000** đồng")

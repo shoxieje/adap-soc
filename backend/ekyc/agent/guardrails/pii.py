@@ -100,9 +100,9 @@ _NATIONAL_ID_NUMBER = re.compile(
     r"(?<![\w.,])(?:[0-9][ -]?){8}[0-9](?:[ -]?[0-9][ -]?[0-9][ -]?[0-9])?(?!\w|[.,]\d|[ -]\d)"
 )
 _ID_CUE = r"(?:cccd|cmnd(?: cu)?|can cuoc(?: cong dan)?|(?:national )?id|so dinh danh)"
-_ID_PREFIX = re.compile(rf"\b{_ID_CUE}(?:\s+(?:number|no\.?|so|la))*[\s:#(=]*$")
-_ID_SUFFIX = re.compile(rf"^\s*\)?\s*(?:(?:is|la|is the|la so)\s+)?{_ID_CUE}\b")
-_AMOUNT_UNIT = re.compile(r"^\s*(?:dong|vnd|usd|trieu|ty|million|billion)\b")
+_ID_PREFIX = re.compile(rf"""\b{_ID_CUE}\b(?:\s+[a-z]+){{0,4}}[\s:#(="'*_`]*$""")
+_ID_SUFFIX = re.compile(rf"""^[\s)"'*_`]*(?:[a-z]+\s+){{0,4}}{_ID_CUE}\b""")
+_AMOUNT_UNIT = re.compile(r"^[\s*_`]*(?:dong|vnd|usd|trieu|ty|million|billion)\b")
 
 
 def _has_national_id(text: str) -> bool:

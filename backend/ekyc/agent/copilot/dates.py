@@ -59,6 +59,7 @@ def replay_period(
     text: str,
     last_days: Mapping[CalendarMode, date],
     *,
+    first_file_day: date | None,
     previous: Mapping[str, str],
 ) -> ReplayPeriod:
     """Parse one date, one contiguous range, or one replay-relative period."""
@@ -77,7 +78,15 @@ def replay_period(
     if modes:
         calendar = "file" if "file" in modes else "business"
     elif dates and (first := dates[0][1]):
-        if first.year == last_days["file"].year != last_days["business"].year:
+        file_last, business_last = last_days["file"], last_days["business"]
+        in_file = first_file_day is not None and first_file_day <= first <= file_last
+        in_business = (
+            first_file_day is not None
+            and first_file_day + (business_last - file_last) <= first <= business_last
+        )
+        if not in_business and (
+            in_file or first.year == file_last.year != business_last.year
+        ):
             calendar = "file"
     elif not relative or prior_day:
         calendar = "file" if previous.get("calendar_mode") == "file" else "business"

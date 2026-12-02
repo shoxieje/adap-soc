@@ -308,7 +308,9 @@ def _analytics_calls(
     if not analytics and not prior_analytics:
         return "out_of_scope"
     try:
-        period = replay_period(text, last_days, previous=previous)
+        period = replay_period(
+            text, last_days, first_file_day=first_file_day, previous=previous
+        )
     except ValueError, OverflowError:
         return "unresolved_period"
     text, calendar, start, end = period

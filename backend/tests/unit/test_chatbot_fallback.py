@@ -184,3 +184,18 @@ def test_fallback_renderer_produces_grounded_pii_free_prose_for_every_tool() -> 
         assert (
             ungrounded_numbers(rendered, [{"tool_name": name, "result": raw}]) == []
         ), (name, rendered)
+
+
+def test_date_uses_file_calendar_when_only_its_window_covers_the_day() -> None:
+    calls = plan_fallback(
+        "How many alerts on 8 September 2022?",
+        last_days={"file": date(2022, 9, 10), "business": date(2022, 9, 20)},
+        first_file_day=FIRST_FILE_DAY,
+        catalog=_catalog(),
+    )
+    assert isinstance(calls, list)
+    assert calls[0].arguments == {
+        "calendar_mode": "file",
+        "start_date": "2022-09-08",
+        "end_date": "2022-09-08",
+    }
