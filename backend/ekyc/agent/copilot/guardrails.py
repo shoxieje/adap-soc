@@ -279,6 +279,47 @@ _ISSUE_DETAILS: Final[dict[str, str]] = {
 }
 
 
+_ISO_DATE: Final = re.compile(
+    r"\b(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b"
+)
+
+
+def _collect_iso_dates(value: object, found: set[str]) -> None:
+    if isinstance(value, Mapping):
+        for item in value.values():
+            _collect_iso_dates(item, found)
+    elif isinstance(value, list | tuple):
+        for item in value:
+            _collect_iso_dates(item, found)
+    elif isinstance(value, str):
+        found.update(_ISO_DATE.findall(value))
+
+
+def _ungrounded_iso_dates(
+    text: str, tool_outputs: Sequence[Mapping[str, Any]]
+) -> list[str]:
+    if not tool_outputs:
+        return []
+    allowed: set[str] = set()
+    for output in tool_outputs:
+        result = output.get("result")
+        if not isinstance(result, Mapping):
+            continue
+        meta = result.get("meta")
+        if isinstance(meta, Mapping):
+            _collect_iso_dates(meta.get("available_date_range"), allowed)
+            _collect_iso_dates(meta.get("note"), allowed)
+        if result.get("status") in ("ok", "empty", "not_found"):
+            _collect_iso_dates(result.get("data"), allowed)
+    seen: set[str] = set()
+    bad: list[str] = []
+    for dt in _ISO_DATE.findall(text):
+        if dt not in allowed and dt not in seen:
+            seen.add(dt)
+            bad.append(dt)
+    return bad
+
+
 def check_output(
     text: str,
     tool_outputs: Sequence[Mapping[str, Any]],
@@ -297,7 +338,14 @@ def check_output(
         )
 
     codes: set[str] = set()
-    bad_nums = tuple(ungrounded_numbers(text, tool_outputs))
+    bad_nums = tuple(
+        dict.fromkeys(
+            [
+                *ungrounded_numbers(text, tool_outputs),
+                *_ungrounded_iso_dates(text, tool_outputs),
+            ]
+        )
+    )
     if bad_nums:
         codes.add("UNGROUNDED_NUMBER")
     if find_pii(text):

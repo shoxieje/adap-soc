@@ -189,12 +189,16 @@ def test_output_guardrail_accepts_grounded_prose_and_ignores_meta_latency() -> N
     assert checked.passed is True
     assert checked.issues == []
 
-    # Tool latency (999) must never be treated as grounded data.
+    # Tool latency (999) and dates absent from tool outputs must never be treated as grounded.
     bad = check_output("Ghi nhận 999 cảnh báo.", outputs)
     assert bad.passed is False
     assert {i["code"] for i in bad.issues} == {"UNGROUNDED_NUMBER"}
     assert "999" in bad.ungrounded_tokens
     assert "999" in retry_feedback(bad)
+
+    bad_date = check_output("Ngày 2022-09-09 ghi nhận 164 cảnh báo.", outputs)
+    assert bad_date.passed is False
+    assert "2022-09-09" in bad_date.ungrounded_tokens
 
 
 @pytest.mark.parametrize(
