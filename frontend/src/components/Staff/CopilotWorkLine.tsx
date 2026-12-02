@@ -50,7 +50,8 @@ function ElapsedSeconds({ since }: { since: number }) {
 
 /**
  * Quiet work line for the reviewer copilot:
- * - While waiting: honest "Đang xử lý… N giây" (no invented stages, no spinner).
+ * - While waiting: honest "Đang tra cứu… N giây" with a soft pulse (no invented stages,
+ *   no spinner).
  * - Once answered: real steps from `tools_called` with Vietnamese label, args summary
  *   and status.
  */
@@ -68,7 +69,7 @@ export function CopilotWorkLine({
   if (pendingSince !== null && pendingSince !== undefined) {
     return (
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span>Đang xử lý…</span>
+        <span className="motion-safe:animate-pulse">Đang tra cứu…</span>
         <ElapsedSeconds since={pendingSince} />
       </div>
     )
