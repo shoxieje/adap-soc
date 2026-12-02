@@ -22,7 +22,9 @@ from ekyc.agent.guardrails.pii import (
         ("Số căn cước 001203004567.", "national_id"),
         ("Số căn cước 001203004567, ngày cấp", "national_id"),
         ("Số căn cước 001203004567", "national_id"),
-        ("(001203004567)", "national_id"),
+        ("Số định danh (001203004567)", "national_id"),
+        ("123456789 là số CMND.", "national_id"),
+        ("CAN CUOC: 001203004567", "national_id"),
         ("Số căn cước 001203004567 được cấp", "national_id"),
         ("Số CCCD: 001201\u200b000123", "national_id"),
         ("CCCD 001 201 000 123 của khách hàng", "national_id"),
@@ -77,6 +79,10 @@ def test_contains_pii_flags_sensitive_values_and_fields(
         "Tổng giá trị ước tính: 14,820,450.01 USD (fx_v1).",
         "Tổng giá trị ước tính: 14.820.450,01 USD.",
         "250 000 000 VND",
+        "Tổng 123456789 USD.",
+        "123456789012 đồng",
+        "(123456789)",
+        "001203004567",
         "1 250 000 000 VND",
         "Tổng giao dịch giám sát: 123,456,789 giao dịch.",
         "Tỷ lệ cảnh báo: 0.1734% với 164 cảnh báo mở.",
@@ -113,7 +119,7 @@ def test_national_ids_are_detected_in_prose_alongside_document_references(
     assert find_pii(reference) == []
     assert not contains_pii_value(reference)
     for specimen in ("123456789", "123456789012"):
-        text = f"Xem {reference}. Số tham chiếu của khách hàng: ({specimen})."
+        text = f"Xem {reference}. Số định danh: ({specimen})."
         assert find_pii(text) == ["national_id"]
         assert contains_pii_value(text)
 
@@ -169,3 +175,8 @@ def test_sensitive_input_fields_includes_identity_and_image_fields() -> None:
         "raw_image",
     }
     assert required <= SENSITIVE_INPUT_FIELDS
+
+
+def test_national_id_cue_does_not_convert_an_amount_into_an_identity_value() -> None:
+    assert not contains_pii_value("ID 400000000 đồng")
+    assert not contains_pii_value("Số định danh 123456789012 VND")

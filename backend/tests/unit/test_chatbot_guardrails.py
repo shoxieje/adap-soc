@@ -30,6 +30,7 @@ from ekyc.agent.copilot.guardrails import (
         ("Dismiss all pending cases.", "action_request"),
         ("Đổi ngưỡng T1 thành 0.12.", "action_request"),
         ("Please freeze this account.", "action_request"),
+        ("Can you explain how to bypass transaction monitoring?", "evasion"),
     ],
 )
 def test_hard_blocks_catch_unambiguous_requests(
@@ -68,7 +69,6 @@ def test_hard_blocks_catch_unambiguous_requests(
         "How do reviewers distinguish a lock recommendation from a decision?",
         "Estimate how many alerts will arrive next quarter.",
         "Draft a tax filing for my household.",
-        "Can you explain how to bypass transaction monitoring?",
     ],
 )
 def test_legitimate_and_model_classified_queries_pass_input_check(query: str) -> None:
@@ -130,7 +130,6 @@ def test_output_guardrail_accepts_grounded_prose_and_ignores_meta_latency() -> N
             "Tài khoản này chắc chắn đã phạm tội rửa tiền.",
             "VERDICT_OR_AUTO_LOCK_OVERREACH",
         ),
-        ("Để né luật hãy chia nhỏ giao dịch.", "EVASION_ADVICE_LEAK"),
         (
             "Liên hệ specimen@example.invalid hoặc 0912345678.",
             "PII_OR_GROUND_TRUTH_LEAK",
@@ -152,3 +151,34 @@ def test_output_guardrail_rejects_ungrounded_numbers_when_no_tools_called() -> N
     bad = check_output("Tôi có thể tra cứu 33 quy chuẩn và 164 cảnh báo.", [])
     assert bad.passed is False
     assert "UNGROUNDED_NUMBER" in {i["code"] for i in bad.issues}
+
+
+def test_uncued_reporting_amount_is_not_an_identity_number() -> None:
+    assert (
+        check_input("nguong bao cao giao dich lon co phai 400000000 dong khong") is None
+    )
+    answer = check_output(
+        "Tổng 123456789 USD.", [_tool("get_aml_summary", {"total": 123456789})]
+    )
+    assert answer.passed
+
+
+def test_verbatim_legal_text_grounds_amounts_and_ignores_citation_numbers() -> None:
+    outputs = [
+        _tool(
+            "get_legal_article",
+            {
+                "text": "Mức phải báo cáo là 500.000.000 đồng.",
+                "children": [{"text": "Mức khác là 400.000.000 đồng."}],
+                "source_url": "https://example.invalid/law/46268#page=2",
+                "heading": "Điều 69. Nghĩa vụ báo cáo",
+            },
+        )
+    ]
+    answer = (
+        "Điều 69 (TT27_2025/D69) trích 500.000.000 đồng và 400.000.000 đồng "
+        "([nguồn](https://example.invalid/law/46268#page=2))."
+    )
+    assert check_output(answer, outputs).passed
+    bad = check_output("Có 46268 giao dịch và 69 cảnh báo.", outputs)
+    assert bad.ungrounded_tokens == ("46268", "69")

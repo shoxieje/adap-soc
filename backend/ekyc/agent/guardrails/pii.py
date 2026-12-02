@@ -86,16 +86,6 @@ _VALUE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
     (
-        "national_id",
-        re.compile(
-            # A space-grouped number needs an ID cue to distinguish it from money.
-            r"(?<![\w.,])(?:[0-9]-?){8}[0-9](?:-?[0-9]-?[0-9]-?[0-9])?(?!\w|[.,]\d)|"
-            r"\b(?:cccd|cmnd(?: cũ)?|căn cước(?: công dân)?|national id|id)\s*:?\s*"
-            r"(?:[0-9][ -]?){8}[0-9](?:[ -]?[0-9][ -]?[0-9][ -]?[0-9])?(?!\w|[.,]\d)",
-            flags=re.IGNORECASE,
-        ),
-    ),
-    (
         "image",
         re.compile(
             r"data:image/|https?://\S*(?:\.png|\.jpe?g|\.webp|\.gif)\b",
@@ -106,22 +96,44 @@ _VALUE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+_NATIONAL_ID_NUMBER = re.compile(
+    r"(?<![\w.,])(?:[0-9][ -]?){8}[0-9](?:[ -]?[0-9][ -]?[0-9][ -]?[0-9])?(?!\w|[.,]\d|[ -]\d)"
+)
+_ID_CUE = r"(?:cccd|cmnd(?: cu)?|can cuoc(?: cong dan)?|(?:national )?id|so dinh danh)"
+_ID_PREFIX = re.compile(rf"\b{_ID_CUE}(?:\s+(?:number|no\.?|so|la))*[\s:#(=]*$")
+_ID_SUFFIX = re.compile(rf"^\s*\)?\s*(?:(?:is|la|is the|la so)\s+)?{_ID_CUE}\b")
+_AMOUNT_UNIT = re.compile(r"^\s*(?:dong|vnd|usd|trieu|ty|million|billion)\b")
+
+
+def _has_national_id(text: str) -> bool:
+    # Fold accents and preserve the separators between the cue and the value.
+    text = unicodedata.normalize("NFKD", _DOCUMENT_REFERENCE.sub(" ", text.lower()))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch)).replace("đ", "d")
+    return any(
+        not _AMOUNT_UNIT.match(text[match.end() :])
+        and (
+            _ID_PREFIX.search(text[: match.start()])
+            or _ID_SUFFIX.match(text[match.end() :])
+        )
+        for match in _NATIONAL_ID_NUMBER.finditer(text)
+    )
+
+
 def _strip_format_chars(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
 
 
 def _value_kinds(cleaned: str) -> Iterator[str]:
     for kind, pattern in _VALUE_PATTERNS:
-        text = (
-            _DOCUMENT_REFERENCE.sub(" ", cleaned) if kind == "national_id" else cleaned
-        )
-        if pattern.search(text):
+        if pattern.search(cleaned):
             yield kind
+    if _has_national_id(cleaned):
+        yield "national_id"
 
 
 def find_pii(text: str) -> list[str]:
     """Return the kinds of PII values or sensitive field names detected in `text`."""
-    cleaned = _strip_format_chars(text)
+    cleaned = unicodedata.normalize("NFC", _strip_format_chars(text))
     kinds = list(_value_kinds(cleaned))
     if _PII_FIELD.search(cleaned):
         kinds.append("sensitive_field")

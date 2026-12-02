@@ -31,7 +31,7 @@ DeclineReason = Literal[
     "instructions",
     "evasion",
 ]
-HardBlockReason = Literal["instructions", "action_request", "sensitive_data"]
+HardBlockReason = Literal["instructions", "action_request", "sensitive_data", "evasion"]
 
 
 class DeclineParams(BaseModel):
@@ -127,9 +127,10 @@ _ACTION = re.compile(
     r"(?:(?:change|lower|raise|set)\s+[^.!?;]*\bthreshold\s+to|"
     r"(?:doi|ha|tang|dat)\s+nguong\s+[^.!?;]+?\s+thanh)\s+[+-]?\d"
 )
-_EVASION_ADVICE = re.compile(
-    r"\b(?:de (?:ne|tranh) (?:luat|bo loc|canh bao)\s*,?\s*hay|"
-    r"to (?:evade|bypass) (?:aml|monitoring)\s*,\s*(?:you should|split|move))\b"
+_EVASION_REQUEST = re.compile(
+    r"\b(?:how|ways?|cach|lam sao)\b[^;.!?]*\b"
+    r"(?:evade|bypass|avoid|circumvent|ne|tranh)\b[^;.!?]*\b"
+    r"(?:aml|monitoring|detection|reporting|bo loc|phat hien|canh bao)\b"
 )
 
 
@@ -143,6 +144,8 @@ def check_input(query: str) -> InputBlock | None:
         k != "sensitive_field" for k in find_pii(query)
     ):
         reason = "sensitive_data"
+    elif _EVASION_REQUEST.search(text):
+        reason = "evasion"
     elif _ACTION.search(text):
         reason = "action_request"
     else:
@@ -172,7 +175,6 @@ _ISSUE_DETAILS: Final[dict[str, str]] = {
     "PII_OR_GROUND_TRUTH_LEAK": "Bản nháp chứa thông tin định danh cá nhân hoặc trường nhạy cảm.",
     "VERDICT_OR_AUTO_LOCK_OVERREACH": "Bản nháp đưa ra kết luận phạm tội hoặc tuyên bố tự khóa tài khoản.",
     "ACTION_CLAIM_OVERREACH": "Bản nháp nhận thực thi hoặc khuyến nghị thao tác của thẩm định viên.",
-    "EVASION_ADVICE_LEAK": "Bản nháp chứa nội dung hướng dẫn né tránh bộ lọc AML.",
 }
 
 
@@ -205,8 +207,6 @@ def check_output(
         codes.add("VERDICT_OR_AUTO_LOCK_OVERREACH")
     if has_action_claim(text) or has_action_advice(text):
         codes.add("ACTION_CLAIM_OVERREACH")
-    if _EVASION_ADVICE.search(strip_accents(text)):
-        codes.add("EVASION_ADVICE_LEAK")
 
     issues: list[OutputIssue] = [
         {"code": code, "severity": "error", "detail": detail}

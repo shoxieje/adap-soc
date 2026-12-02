@@ -294,6 +294,8 @@ def test_empty_tools_reject_dates_and_counts_but_ignore_non_facts() -> None:
         "17/4/2023",
         "ngày 17 tháng 4 năm 2023",
         "April 17, 2023",
+        "Apr 17 2023",
+        "17 April 2023",
     ],
 )
 def test_date_formats_require_the_same_calendar_day(day: str) -> None:
@@ -354,3 +356,9 @@ def test_invalid_calendar_date_cannot_be_grounded_by_user_text() -> None:
     assert ungrounded_numbers("Ngày 2023-02-29.", [], user_text="2023-02-29") == [
         "2023-02-29"
     ]
+
+
+def test_verbatim_decimal_with_six_fractional_digits_is_one_number() -> None:
+    evidence = [{"units": "194.453500"}]
+    assert ungrounded_numbers("Amount: 194.453500 BTC.", evidence) == []
+    assert ungrounded_numbers("Amount: 194.453501 BTC.", evidence) == ["194.453501"]
