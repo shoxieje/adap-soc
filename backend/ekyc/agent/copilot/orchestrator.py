@@ -391,6 +391,7 @@ def converse(
                     last_days=last_days,
                     first_file_day=first_file_day,
                     catalog=catalog,
+                    memory=previous,
                 )
                 if isinstance(plan, str):
                     decline_reason = plan

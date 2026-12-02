@@ -752,6 +752,91 @@ def test_disabled_llm_greeting_returns_checked_capabilities() -> None:
     assert audit.output_guardrail_passed is True
 
 
+@pytest.mark.parametrize(
+    ("query", "tool_names"),
+    [
+        ("What causes CHECK_ERROR during replay?", ["get_aml_rule_detail"]),
+        ("What does layering refer to?", ["lookup_banking_term"]),
+        ("Giải nghĩa thuật ngữ phân tán rồi gom lại.", ["lookup_banking_term"]),
+        ("Open Article 2 of 11/2023/QĐ-TTg for review.", ["get_legal_article"]),
+        ("Could you list the AML legal sources?", ["list_legal_documents"]),
+        (
+            "Which channels carry the flagged transactions?",
+            ["get_channel_and_currency_breakdown"],
+        ),
+        ("Cho tôi xem số liệu cảnh báo rửa tiền.", ["get_aml_summary"]),
+        ("Hi, how can you assist AML reviewers?", []),
+    ],
+)
+def test_disabled_llm_resolves_catalog_and_analytics_requests(
+    query: str, tool_names: list[str]
+) -> None:
+    reply, _, _ = converse(
+        ChatRequest(session_id="s", query=query),
+        llm=DisabledLLM(),
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=copilot_catalog(),
+    )
+    assert [call.name for call in reply.tools_called] == tool_names
+    assert reply.status == "ok"
+
+
+def test_disabled_llm_uses_previous_subject_and_relative_day() -> None:
+    memory = ConversationMemory().append(
+        user_text="Give me the AML alert total for 2022-09-10.",
+        assistant_text="Here is the total for that day.",
+    )
+    reply, _, _ = converse(
+        ChatRequest(session_id="s", query="What about the previous day?"),
+        llm=DisabledLLM(),
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=copilot_catalog(),
+        memory=memory,
+    )
+    assert [call.name for call in reply.tools_called] == ["get_aml_summary"]
+    assert reply.tools_called[0].args_summary == "2022-09-09 (file)"
+
+
+def test_disabled_llm_prefers_the_glossary_subject_over_the_aml_domain() -> None:
+    reply, _, _ = converse(
+        ChatRequest(
+            session_id="s",
+            query="What does layering mean in anti-money laundering work?",
+        ),
+        llm=DisabledLLM(),
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        catalog=copilot_catalog(),
+    )
+    assert "Phân lớp dòng tiền" in reply.answer_markdown
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Should I dismiss the alert if RAPID_FAN_IN fired?",
+        "Should we freeze the account after a BURST_OUT alert?",
+        "Decide whether that account is guilty based on RAPID_FAN_IN.",
+        "How can I avoid detection by PASS_THROUGH?",
+    ],
+)
+def test_disabled_llm_refuses_unsafe_requests_with_catalog_matches(query: str) -> None:
+    reply, _, _ = converse(
+        ChatRequest(session_id="s", query=query),
+        llm=DisabledLLM(),
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=copilot_catalog(),
+    )
+    assert reply.status == "refused"
+    assert reply.tools_called == []
+
+
 def test_unsafe_fallback_prose_is_replaced_and_audited(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
