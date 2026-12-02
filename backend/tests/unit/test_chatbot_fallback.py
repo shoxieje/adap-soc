@@ -86,6 +86,18 @@ def _catalog() -> CopilotCatalog:
             "get_aml_drift_and_network_overview",
         ),
         ("Smurfing là gì trong AML?", "lookup_banking_term"),
+        (
+            "Could you explain layering in plain language for the reviewer handover?",
+            "lookup_banking_term",
+        ),
+        (
+            "Tìm điều khoản pháp luật về bảo mật thông tin báo cáo.",
+            "search_legal_articles",
+        ),
+        (
+            "For the audit, can this scoring model automatically close a case? Explain T1.",
+            "get_aml_rule_detail",
+        ),
     ],
 )
 def test_fallback_maps_domain_queries_to_expected_tool(
@@ -102,7 +114,7 @@ def test_fallback_maps_domain_queries_to_expected_tool(
     assert any(c.name == expected_tool for c in calls), calls
 
 
-def test_fallback_returns_empty_plan_for_greeting_or_unmatched() -> None:
+def test_fallback_returns_empty_plan_for_greeting_or_capability_question() -> None:
     cat = _catalog()
     assert (
         plan_fallback(
@@ -198,4 +210,20 @@ def test_date_uses_file_calendar_when_only_its_window_covers_the_day() -> None:
         "calendar_mode": "file",
         "start_date": "2022-09-08",
         "end_date": "2022-09-08",
+    }
+
+
+def test_a_reporting_date_label_does_not_specify_a_replay_period() -> None:
+    calls = plan_fallback(
+        "Summarize AML alerts and include the reporting date in the review notes.",
+        last_days=LAST_DAYS,
+        first_file_day=FIRST_FILE_DAY,
+        catalog=_catalog(),
+    )
+    assert isinstance(calls, list)
+    assert calls[0].name == "get_aml_summary"
+    assert calls[0].arguments == {
+        "calendar_mode": "business",
+        "start_date": "2026-11-29",
+        "end_date": "2026-11-29",
     }

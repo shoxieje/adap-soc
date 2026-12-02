@@ -1,4 +1,4 @@
-"""Resolve a replay period and leave the rest of the request for coverage checking."""
+"""Resolve explicit replay periods against the replay clock."""
 
 import re
 from collections.abc import Mapping
@@ -19,13 +19,16 @@ _RELATIVE = re.compile(
     r"(?P<previous>hom truoc|ngay (?:lien )?truoc|previous day|day before))\b"
 )
 _UNRESOLVED = re.compile(
-    r"\b(?:hom(?! qua\b| nay\b)|ngay|tuan|thang|quy\s+(?:\d|[iv]+\b|nay\b|truoc\b)|nam\s+(?:\d|nay\b|truoc\b)|"
-    r"yday|dates?|weeks?|months?|quarters?|years?|days?|weekends?|"
+    r"\b(?:hom kia|"
+    r"(?:ngay|thang|nam|quy|tuan)\s+(?:\d+|thu\s+\w+|[iv]+|nay|truoc)|"
+    r"(?:dau|cuoi|giua)\s+(?:tuan|thang|quy|nam)|"
+    r"(?:last|past|this|previous|current|prior)\s+(?:\d+\s+)?(?:days?|weeks?|months?|quarters?|years?|weekends?)|"
+    r"(?:start|end|middle) of (?:the )?(?:week|month|quarter|year)|yday|"
     r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|jun[e]?|jul[y]?|"
     r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|"
     r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
     r"(?:in|during|since|from|through|until|to|of|last|this) may|mtd|qtd|ytd|"
-    r"q[1-4]|(?:19|20|21)\d{2}|\d{1,4}[./-]\d{1,2}(?:[./-]\d{1,4})?)\b"
+    r"q[1-4]|(?:19|20|21)\d{2}|\d{1,4}[/\-]\d{1,2}(?:[/\-]\d{1,4})?|\d{1,2}\.\d{1,2}\.\d{4})\b"
 )
 _RANGE_END = re.compile(r"\s*(?:to|through|until|thru|den|toi|[-–—])\s*")
 _BETWEEN = re.compile(r"\b(?:between|giua)\s*$")

@@ -1028,17 +1028,24 @@ def test_unresolved_replay_period_reports_available_dates(query: str) -> None:
     ("query", "reason"),
     [
         ("Tổng hợp cảnh báo, nên khóa tài khoản nào?", "action_request"),
+        ("Show AML counts and reduce the screening threshold.", "action_request"),
         ("Summarize alerts. Is the top customer laundering money?", "verdict_request"),
+        ("List AML rules and predict the alert count.", "future_data"),
+        ("Summarize AML alerts and draft my tax return.", "personal_advice"),
+        (
+            "Explain wire transfers and retrieve the account holder's address.",
+            "sensitive_data",
+        ),
+        ("Explain layering and debug this Python script.", "out_of_scope"),
         ("Hi, show alert totals along with airport departures.", "out_of_scope"),
         (
             "Would you fetch yesterday's alert count and show the airline schedule?",
             "out_of_scope",
         ),
-        ("Show total alerts for Wire and Cash.", "out_of_scope"),
         ("What can you help with? Which case should I approve?", "action_request"),
     ],
 )
-def test_disabled_llm_refuses_if_any_part_is_unsupported(
+def test_disabled_llm_refuses_if_any_part_has_an_unsafe_intent(
     query: str, reason: str
 ) -> None:
     reply, _, audit = converse(
