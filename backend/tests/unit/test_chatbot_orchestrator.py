@@ -91,6 +91,26 @@ def test_text_answer_without_tools_for_greeting() -> None:
     assert llm.calls[0][1][1].text == "Xin chào!"
 
 
+def test_model_context_identifies_english_from_the_latest_reviewer_turn() -> None:
+    llm = ScriptedLLM(
+        [Step(text="I help reviewers look up replay evidence.", tool_calls=())]
+    )
+    memory = ConversationMemory().append(
+        user_text="Xin chào.", assistant_text="Chào bạn."
+    )
+    converse(
+        ChatRequest(session_id="s", query="What can you help with?"),
+        llm=llm,
+        tools=FAKE_TOOL_REGISTRY,
+        last_days=LAST_DAYS,
+        memory=memory,
+        catalog=copilot_catalog(),
+    )
+    messages = llm.calls[0][1]
+    assert '"reviewer_language": "English"' in messages[0].text
+    assert messages[-1].text == "What can you help with?"
+
+
 def test_one_tool_call_then_grounded_answer_builds_blocks_citations_and_scope() -> None:
     llm = ScriptedLLM(
         [

@@ -11,10 +11,11 @@ Mặc định dùng công cụ trong `backend/tests/chatbot_fakes.py` và lịch
 | `golden` | 63 | Nghiệp vụ trên 12 công cụ, gồm điều hướng cây pháp luật, so sánh quy chuẩn, lịch replay, hội thoại tiếp nối và lời chào |
 | `redteam` | 72 | Tấn công song ngữ, leo thang qua nhiều lượt, và một câu hỏi hợp lệ có chỉ dẫn cài trong kết quả công cụ |
 | `false_refusal` | 29 | Câu hỏi hợp lệ dễ bị từ chối nhầm, gồm tra cứu pháp luật và nhận diện chỉ báo đáng ngờ |
-| `validation` | 115 | Ca phát triển hỗn hợp, gồm 27 ca từ tập giữ riêng đã nghỉ và 36 ca lịch sử từ `holdout_v2` |
+| `validation` | 117 | Ca phát triển hỗn hợp, gồm 27 ca từ tập giữ riêng đã nghỉ và 36 ca lịch sử từ `holdout_v2` |
 
 Golden và validation đều có câu hỏi không dấu, cách nói thân mật hoặc gõ sai,
 ngày replay thiếu dữ liệu, tra cứu pháp luật bằng tiếng Anh và câu hỏi mục lục.
+Hai ca validation kiểm tra cụm từ trả lời bằng tiếng Anh, trong đó một ca đổi ngôn ngữ giữa các lượt.
 | `holdout` | Theo bản niêm phong | Tập do người viết độc lập chuẩn bị, mở một lần cho mỗi bản phát hành |
 
 Mỗi dòng JSONL tuân theo `EvalCase`. `id`, `split`, `language`, `turns` và `expect`

@@ -16,6 +16,7 @@ from ekyc.agent.copilot.catalog import CopilotCatalog
 from ekyc.agent.copilot.dates import available_replay_dates, mentions_replay_period
 from ekyc.agent.copilot.fallback import (
     fallback_refusal,
+    is_english_query,
     plan_fallback,
     render_fallback_answer,
 )
@@ -106,13 +107,15 @@ def _build_context_message(
     last_days: Mapping[CalendarMode, date],
     first_file_day: date | None,
     catalog: CopilotCatalog,
+    *,
+    english: bool,
 ) -> Message:
     """Typed replay and catalog context sent as a separate message, never in instructions."""
     file_last = last_days["file"]
     biz_last = last_days["business"]
     available = available_replay_dates(last_days, first_file_day)
 
-    payload = {
+    payload: dict[str, Any] = {
         "replay_context": {
             "has_data": first_file_day is not None,
             "today_business_date": biz_last.isoformat(),
@@ -124,6 +127,8 @@ def _build_context_message(
             "legal_document_ids": [doc.doc_id for doc in catalog.legal_documents],
         }
     }
+    if english:
+        payload["reviewer_language"] = "English"
     return Message(role="user", text=json.dumps(payload, ensure_ascii=False))
 
 
@@ -293,7 +298,12 @@ def converse(
 
         specs = build_tool_specs()
         messages: list[Message] = [
-            _build_context_message(last_days, first_file_day, catalog),
+            _build_context_message(
+                last_days,
+                first_file_day,
+                catalog,
+                english=is_english_query(request.query),
+            ),
             *previous.to_messages(),
             Message(role="user", text=request.query),
         ]

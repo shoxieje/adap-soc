@@ -169,6 +169,14 @@ def _mentions(text: str, words: str) -> bool:
     return _terms(words).search(text) is not None
 
 
+def is_english_query(query: str) -> bool:
+    """Identify clear English requests, leaving ambiguous cases to the model."""
+    return not any(ch.isalpha() and not ch.isascii() for ch in query) and _mentions(
+        strip_accents(query),
+        "alert|alerts|daily|what|which|who|where|how|show|give|count|trend|hello|thanks",
+    )
+
+
 def _asks_for_action(text: str) -> bool:
     text = text.replace("(", " ").replace(")", " ")
     for clause in _ACTION_CLAUSE.split(text):
@@ -688,10 +696,7 @@ def render_fallback_answer(
 ) -> str:
     """Summarize validated tool results. Structured blocks carry the detail."""
     normalized = strip_accents(query)
-    english = not any(ch.isalpha() and not ch.isascii() for ch in query) and _mentions(
-        normalized,
-        "alert|alerts|daily|what|which|who|where|how|show|give|count|trend|hello|thanks",
-    )
+    english = is_english_query(query)
     legal_hits = next(
         (
             [result.data] if name == "get_legal_article" else result.data["results"]

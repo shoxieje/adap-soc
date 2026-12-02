@@ -37,6 +37,7 @@ service wires the tools and `ObservedLLM` in (`ekyc/service/copilot.py`); the ro
   ends the turn with `status="refused"` and a fixed message for the requested reason. A
   `future_data` decline on an explicitly resolved historical analytics period uses the fallback
   planner to query that period and report availability.
+  The context supplies an English language cue when the latest reviewer message is clearly in English.
   Each `copilot.turn` span contains its `llm.call` and `tool.call` spans. Tool results
   sent to the model retain verified official PDF page links and omit sensitive keys, other
   URLs, and unmasked account IDs.
