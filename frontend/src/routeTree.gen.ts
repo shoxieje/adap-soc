@@ -30,6 +30,7 @@ import { Route as LayoutRulesRouteImport } from './routes/_layout/rules'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutTransactionsRouteImport } from './routes/_layout/transactions'
 import { Route as LayoutUsersRouteImport } from './routes/_layout/users'
+import { Route as LawsDocIdRouteImport } from './routes/laws.$docId'
 import { Route as LayoutDashboardIndexRouteImport } from './routes/_layout/dashboard/index'
 import { Route as LayoutDashboardCaseIdRouteImport } from './routes/_layout/dashboard/$caseId'
 import { Route as LayoutNetworkAlertsAlertIdRouteImport } from './routes/_layout/network_.alerts.$alertId'
@@ -138,6 +139,11 @@ const LayoutUsersRoute = LayoutUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LawsDocIdRoute = LawsDocIdRouteImport.update({
+  id: '/laws/$docId',
+  path: '/laws/$docId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LayoutDashboardIndexRoute = LayoutDashboardIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -176,6 +182,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
+  '/laws/$docId': typeof LawsDocIdRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard/': typeof LayoutDashboardIndexRoute
   '/network/alerts/$alertId': typeof LayoutNetworkAlertsAlertIdRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByTo {
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
+  '/laws/$docId': typeof LawsDocIdRoute
   '/': typeof LayoutIndexRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard': typeof LayoutDashboardIndexRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/transactions': typeof LayoutTransactionsRoute
   '/_layout/users': typeof LayoutUsersRoute
+  '/laws/$docId': typeof LawsDocIdRoute
   '/_layout/': typeof LayoutIndexRoute
   '/_layout/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/_layout/dashboard/': typeof LayoutDashboardIndexRoute
@@ -254,6 +263,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/transactions'
     | '/users'
+    | '/laws/$docId'
     | '/dashboard/$caseId'
     | '/dashboard/'
     | '/network/alerts/$alertId'
@@ -277,6 +287,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/transactions'
     | '/users'
+    | '/laws/$docId'
     | '/'
     | '/dashboard/$caseId'
     | '/dashboard'
@@ -303,6 +314,7 @@ export interface FileRouteTypes {
     | '/_layout/settings'
     | '/_layout/transactions'
     | '/_layout/users'
+    | '/laws/$docId'
     | '/_layout/'
     | '/_layout/dashboard/$caseId'
     | '/_layout/dashboard/'
@@ -316,6 +328,7 @@ export interface RootRouteChildren {
   RecoverPasswordRoute: typeof RecoverPasswordRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  LawsDocIdRoute: typeof LawsDocIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -467,6 +480,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutUsersRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/laws/$docId': {
+      id: '/laws/$docId'
+      path: '/laws/$docId'
+      fullPath: '/laws/$docId'
+      preLoaderRoute: typeof LawsDocIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_layout/dashboard/': {
       id: '/_layout/dashboard/'
       path: '/'
@@ -553,6 +573,7 @@ const rootRouteChildren: RootRouteChildren = {
   RecoverPasswordRoute: RecoverPasswordRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  LawsDocIdRoute: LawsDocIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -27,6 +27,7 @@ import {
   mockChatAnswer,
   mockChatFeedback,
   mockCopilotContext,
+  mockReadLaw,
 } from "./copilot"
 import { specimen } from "./specimen"
 import {
@@ -1001,6 +1002,17 @@ const routes: [string, string, Handler][] = [
     (r) => {
       needStaff(r)
       return mockAmlRules()
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/laws/:doc_id",
+    (r) => {
+      needStaff(r)
+      return (
+        mockReadLaw(r.params.doc_id) ??
+        fail(404, "Không tìm thấy văn bản pháp luật.")
+      )
     },
   ],
   [

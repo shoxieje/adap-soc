@@ -15,6 +15,7 @@ import { CopilotMarkdown } from "@/components/Staff/CopilotMarkdown"
 import { CopilotTurnActions } from "@/components/Staff/CopilotTurnActions"
 import { CopilotWorkLine } from "@/components/Staff/CopilotWorkLine"
 import {
+  buildCitedLegalMap,
   buildCitedRuleMap,
   buildSuggestions,
   type CopilotAction,
@@ -297,7 +298,11 @@ function CopilotWorkbench({ reviewerId }: { reviewerId: string }) {
 
             const citedRules = buildCitedRuleMap(res.citations, res.blocks)
             const answer = (
-              <CopilotMarkdown content={turn.content} citedRules={citedRules} />
+              <CopilotMarkdown
+                content={turn.content}
+                citedRules={citedRules}
+                citedLegal={buildCitedLegalMap(res.citations)}
+              />
             )
 
             return (

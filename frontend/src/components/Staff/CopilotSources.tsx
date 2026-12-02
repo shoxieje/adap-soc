@@ -75,11 +75,12 @@ export function CopilotSources({ citations }: { citations: ChatCitation[] }) {
         <div className="flex max-h-80 flex-col overflow-y-auto">
           {items.map((item, idx) => {
             const linked = Boolean(
-              (item.external && item.href) || item.internalTo,
+              ((item.external || item.lawReader) && item.href) ||
+                item.internalTo,
             )
             const markKind = item.external
               ? "external"
-              : item.internalTo
+              : item.internalTo || item.lawReader
                 ? "internal"
                 : "plain"
 
@@ -103,7 +104,7 @@ export function CopilotSources({ citations }: { citations: ChatCitation[] }) {
               </>
             )
 
-            if (item.external && item.href) {
+            if ((item.external || item.lawReader) && item.href) {
               return (
                 <DropdownMenuItem
                   key={`${item.href}-${idx}`}

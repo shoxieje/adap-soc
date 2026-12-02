@@ -23,10 +23,11 @@ function pickApp(): App {
     sessionStorage.setItem("mock-app", asked)
 
   const remembered = sessionStorage.getItem("mock-app")
-  // A rule link opens a fresh tab without the originating tab's app selection.
+  // Rule and law citations open fresh tabs without the originating app selection.
   if (
     !remembered &&
-    window.location.pathname === "/rules" &&
+    (/^\/laws\/[A-Z0-9_]+$/.test(window.location.pathname) ||
+      window.location.pathname === "/rules") &&
     window.location.hash &&
     localStorage.getItem(`${MOCK_TOKEN_PREFIX}staff`)
   ) {

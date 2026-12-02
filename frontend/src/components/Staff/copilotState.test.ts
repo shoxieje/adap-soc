@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { ChatCitation, ChatResponse } from "@/client"
 import {
+  buildCitedLegalMap,
   buildCitedRuleMap,
   buildLegalQuery,
   buildSuggestions,
@@ -27,6 +28,7 @@ import {
   RULE_ROLE_LABEL,
   sanitizeMarkdownHref,
   stripMarkdownForSpeech,
+  tokenizeLegalRefs,
   tokenizeRuleRefs,
 } from "./copilotState"
 
@@ -411,16 +413,18 @@ describe("tool steps and citations", () => {
       formatSourceDisplay({
         source_type: "legal_document",
         source_id: "LPCRT_2022/D28",
-        label: "14/2022/QH15 · Điều 28",
-        reference:
-          "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
+        label: "Luật PCRT › Điều 28",
+        reference: "/laws/LPCRT_2022#LPCRT_2022/D28",
+        source_url:
+          "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/10/159-vbhn-vpqh.signed.pdf#page=18",
       }),
     ).toEqual({
-      title: "14/2022/QH15 · Điều 28",
-      subtitle: "datafiles.chinhphu.vn",
-      href: "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
-      external: true,
-      siteHost: "datafiles.chinhphu.vn",
+      title: "Luật PCRT › Điều 28",
+      subtitle: "Văn bản pháp lý",
+      href: "/laws/LPCRT_2022#LPCRT_2022/D28",
+      external: false,
+      siteHost: null,
+      lawReader: true,
     })
 
     // URL-less glossary and legal sources stay plain text (never fall back to /network)
@@ -493,8 +497,7 @@ describe("tool steps and citations", () => {
     expect(humanizeLegalRef("TT27_2025/D7/K2/Pa")).toBe(
       "Thông tư 27/2025, Điều 7, Khoản 2, Điểm a",
     )
-    expect(humanizeLegalRef("TT_27_2025/D7")).toBe("Thông tư 27/2025, Điều 7")
-    expect(humanizeLegalRef("QD_11_2023/D3")).toBe("Quyết định 11/2023, Điều 3")
+    expect(humanizeLegalRef("QD11_2023/D3")).toBe("Quyết định 11/2023, Điều 3")
     expect(buildLegalQuery("LPCRT_2022/D28/K1")).toBe(
       "Luật PCRT 2022, Điều 28, Khoản 1 quy định gì?",
     )
@@ -898,5 +901,117 @@ describe("copilot conversation reducer", () => {
         "Xem [Luật PCRT](https://chinhphu.vn/a(b).pdf) và **Điều 28** (`PASS_THROUGH`).",
       ),
     ).toBe("Xem Luật PCRT và Điều 28 (PASS_THROUGH).")
+  })
+})
+
+describe("legal links", () => {
+  const citation = (ref: string): ChatCitation => ({
+    source_type: "legal_document",
+    source_id: ref,
+    label: "Đường dẫn tới điều khoản",
+    reference: `/laws/${ref.split("/")[0]}#${ref}`,
+    source_url: "https://datafiles.chinhphu.vn/law.pdf#page=18",
+  })
+  const refs = buildCitedLegalMap([
+    citation("LPCRT_2022/D28/K1"),
+    citation("QD11_2023/D3"),
+    citation("TT27_2025/D3"),
+  ])
+
+  test("resolves raw, article-first, clause-first and document-qualified refs", () => {
+    for (const text of [
+      "LPCRT_2022/D28/K1",
+      "Điều 28 khoản 1 Luật PCRT",
+      "khoản 1 Điều 28",
+    ]) {
+      expect(tokenizeLegalRefs(text, refs)).toEqual([
+        {
+          kind: "legalRef",
+          value: text,
+          legal: refs.get("lpcrt_2022/d28/k1")!,
+        },
+      ])
+    }
+    const text = "Xem Điều 3 Quyết định 11/2023."
+    expect(tokenizeLegalRefs(text, refs).map((part) => part.value)).toEqual([
+      "Xem ",
+      "Điều 3 Quyết định 11/2023",
+      ".",
+    ])
+    expect(
+      parseInlineNodes(
+        "**`LPCRT_2022/D28/K1`**",
+        undefined,
+        undefined,
+        refs,
+      )[0],
+    ).toEqual({
+      kind: "bold",
+      children: [
+        {
+          kind: "legalRef",
+          value: "LPCRT_2022/D28/K1",
+          legal: refs.get("lpcrt_2022/d28/k1")!,
+        },
+      ],
+    })
+  })
+
+  test("leaves ambiguous, missing and longer uncited refs as plain text", () => {
+    for (const text of [
+      "Điều 3",
+      "khoản 2 Điều 28",
+      "Điều 28 khoản 1 Thông tư 27/2025",
+      "LPCRT_2022/D28/K1/Pa",
+    ]) {
+      expect(tokenizeLegalRefs(text, refs)).toEqual([
+        { kind: "text", value: text },
+      ])
+    }
+    expect(tokenizeLegalRefs("khoản 1 Điều 28", new Map())).toEqual([
+      { kind: "text", value: "khoản 1 Điều 28" },
+    ])
+  })
+
+  test("only a citation can set either link destination", () => {
+    expect(
+      buildCitedLegalMap([
+        { ...citation("LPCRT_2022/D28/K1"), reference: "https://example.com" },
+        {
+          ...citation("QD11_2023/D3"),
+          source_url: "https://example.com/law.pdf#page=18",
+        },
+      ]).size,
+    ).toBe(0)
+    expect(
+      parseInlineNodes(
+        "[Điều 28 khoản 2](https://example.com)",
+        undefined,
+        undefined,
+        refs,
+      ),
+    ).toEqual([{ kind: "text", value: "Điều 28 khoản 2" }])
+    expect(
+      parseInlineNodes(
+        "[đọc thêm](/laws/LPCRT_2022#LPCRT_2022/D28)",
+        undefined,
+        undefined,
+        refs,
+      ),
+    ).toEqual([{ kind: "text", value: "đọc thêm" }])
+    expect(
+      parseInlineNodes(
+        "[Điều 28 khoản 1](https://example.com)",
+        undefined,
+        undefined,
+        refs,
+      ),
+    ).toEqual([
+      {
+        kind: "legalRef",
+        value: "Điều 28 khoản 1",
+        legal: refs.get("lpcrt_2022/d28/k1")!,
+      },
+    ])
   })
 })

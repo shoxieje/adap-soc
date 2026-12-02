@@ -3,12 +3,47 @@
 
 import type {
   AmlRules,
+  ChatCitation,
   ChatFeedbackRequest,
   ChatFeedbackResponse,
   ChatRequest,
   ChatResponse,
   CopilotContext,
+  LegalDocumentTree,
+  LegalNode,
 } from "@/client"
+
+import corpus from "../../../data/manifests/legal-corpus-v1.json"
+
+const legalNodes = corpus.nodes as LegalNode[]
+
+export function mockReadLaw(docId: string): LegalDocumentTree | undefined {
+  const document = corpus.documents.find((doc) => doc.doc_id === docId)
+  if (!document) return undefined
+  const nodes = legalNodes.filter((node) => node.doc_id === docId)
+  return {
+    document: {
+      ...document,
+      article_refs: nodes
+        .filter((node) => node.kind === "article")
+        .map((node) => node.ref),
+    },
+    nodes,
+  }
+}
+
+function mockLegalCitation(node: LegalNode): ChatCitation {
+  return {
+    source_type: "legal_document",
+    source_id: node.ref,
+    label: node.path,
+    reference: `/laws/${node.doc_id}#${node.ref}`,
+    source_url: node.source_url,
+  }
+}
+
+const bankingSigns = legalNodes.find((node) => node.ref === "LPCRT_2022/D28")!
+const structuring = legalNodes.find((node) => node.ref === "LPCRT_2022/D28/K2")!
 
 const mockFeedbackStore = new Map<
   string,
@@ -175,15 +210,13 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
               ref: "LPCRT_2022/D28",
               doc_number: "14/2022/QH15",
               document_title: "Luật Phòng, chống rửa tiền",
-              heading: "Điều 28. Dấu hiệu đáng ngờ trong lĩnh vực ngân hàng",
-              effective_from: "2023-03-01",
-              text: "1. Có sự thay đổi đột biến trong doanh số giao dịch trên tài khoản; tiền nạp vào và rút ra nhanh trong ngày; tổng doanh số giao dịch lớn trong ngày nhưng số dư tài khoản rất nhỏ hoặc bằng không.\n2. Khách hàng chuyển tiền với giá trị nhỏ cho nhiều người nhận hoặc nhận tiền từ nhiều người gửi trong thời gian ngắn không phù hợp với hoạt động kinh doanh.\n3. Tài khoản thực hiện nhiều giao dịch có giá trị sát ngưỡng phải báo cáo trong thời gian ngắn.",
-              url: "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
-              parts: [
-                "LPCRT_2022/D28/K1",
-                "LPCRT_2022/D28/K2",
-                "LPCRT_2022/D28/K3",
-              ],
+              heading: bankingSigns.heading,
+              effective_from: bankingSigns.effective_from,
+              text: bankingSigns.text,
+              url: bankingSigns.source_url,
+              parts: legalNodes
+                .filter((node) => node.parent === bankingSigns.ref)
+                .map((node) => node.ref),
             },
           ],
         },
@@ -199,15 +232,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           query: "Structuring là gì trong phòng chống rửa tiền?",
         },
       ],
-      citations: [
-        {
-          source_type: "legal_document",
-          source_id: "LPCRT_2022/D28",
-          label: "14/2022/QH15 · Điều 28",
-          reference:
-            "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
-        },
-      ],
+      citations: [mockLegalCitation(bankingSigns)],
       tools_called: [
         {
           name: "get_legal_article",
@@ -243,10 +268,10 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
             {
               doc_number: "14/2022/QH15",
               title: "Luật Phòng, chống rửa tiền",
-              article: "Điều 28",
-              effective_from: "2023-03-01",
-              article_ref: "LPCRT_2022/D28",
-              url: "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
+              article: structuring.path,
+              effective_from: structuring.effective_from,
+              article_ref: structuring.ref,
+              url: structuring.source_url,
             },
           ],
           external_refs: [
@@ -282,13 +307,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           label: "Tán tiền nhanh",
           reference: "code:ekyc.risk.aml.rules",
         },
-        {
-          source_type: "legal_document",
-          source_id: "LPCRT_2022/D28",
-          label: "14/2022/QH15 · Điều 28",
-          reference:
-            "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
-        },
+        mockLegalCitation(structuring),
       ],
       tools_called: [
         {
@@ -575,13 +594,7 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           label: "Wikipedia: Money laundering",
           reference: "https://en.wikipedia.org/wiki/Money_laundering",
         },
-        {
-          source_type: "legal_document",
-          source_id: "LPCRT_2022/D28",
-          label: "Luật Phòng, chống rửa tiền 14/2022/QH15 (Điều 26–28)",
-          reference:
-            "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/12/14-qh.signed.pdf",
-        },
+        mockLegalCitation(bankingSigns),
       ],
       tools_called: [
         {

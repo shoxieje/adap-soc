@@ -162,9 +162,132 @@ export function tokenizeRuleRefs(
   return segments
 }
 
+export interface CitedLegalInfo {
+  ref: string
+  href: string
+  sourceUrl: string
+  path: string
+}
+
+const LEGAL_ID =
+  /^[A-Z][A-Z0-9_]+(?:\/(?:C[IVXLCDM]+(?:\/M\d+)?|D\d+[a-z]?(?:\/K\d+[a-z]?(?:\/P(?:dd|[a-z]))?)?))?$/
+const PDF_HOSTS = new Set(["datafiles.chinhphu.vn", "congbaocdn.chinhphu.vn"])
+const RAW_LEGAL = String.raw`[A-Z][A-Z0-9_]+\/(?:C[IVXLCDM]+(?:\/M\d+)?|D\d+[a-z]?(?:\/K\d+[a-z]?(?:\/P(?:dd|[a-z]))?)?)`
+const DOC_NAME = String.raw`(?:Luật\s+(?:PCRT(?:\s+2022)?|Phòng,?\s+chống\s+rửa\s+tiền)|14/2022/QH15|(?:Thông\s+tư\s+|TT\s+)?27/2025(?:/TT-NHNN)?|(?:Quyết\s+định\s+|QĐ\s+)?11/2023(?:/QĐ-TTg)?)`
+const PROVISION = String.raw`(?:(?:điểm\s+(?<rp>[a-zđ])\s+)?khoản\s+(?<rk>\d+[a-z]?)\s+điều\s+(?<rd>\d+[a-z]?)|điều\s+(?<d>\d+[a-z]?)(?:[\s,]+khoản\s+(?<k>\d+[a-z]?)(?:[\s,]+điểm\s+(?<p>[a-zđ]))?)?)`
+const LEGAL_MENTION = new RegExp(
+  String.raw`(?<![\p{L}\p{M}\p{N}_/])(?:(?<raw>${RAW_LEGAL})|(?:(?<before>${DOC_NAME})[\s,]+)?${PROVISION}(?:[\s,]+(?<after>${DOC_NAME}))?)(?![\p{L}\p{M}\p{N}_/])`,
+  "giu",
+)
+
+function pdfUrl(href: string | null | undefined): URL | null {
+  try {
+    const url = new URL(href ?? "")
+    return url.protocol === "https:" &&
+      PDF_HOSTS.has(url.hostname) &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      url.pathname.endsWith(".pdf")
+      ? url
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function buildCitedLegalMap(
+  citations: readonly ChatCitation[],
+): Map<string, CitedLegalInfo> {
+  const result = new Map<string, CitedLegalInfo>()
+  for (const citation of citations) {
+    if (citation.source_type !== "legal_document") continue
+    const ref = citation.source_id
+    const doc = ref.split("/")[0]
+    const href = citation.reference
+    const source = pdfUrl(citation.source_url)
+    if (
+      !LEGAL_ID.test(ref) ||
+      href !== `/laws/${doc}#${ref}` ||
+      !source ||
+      !/^#page=[1-9]\d*$/.test(source.hash)
+    )
+      continue
+    result.set(ref.toLowerCase(), {
+      ref,
+      href,
+      sourceUrl: source.href,
+      path: citation.label,
+    })
+  }
+  return result
+}
+
+export type LegalTextSegment =
+  | { kind: "text"; value: string }
+  | { kind: "legalRef"; value: string; legal: CitedLegalInfo }
+
+function namedDocument(name: string | undefined): string | undefined {
+  if (!name) return undefined
+  if (name.includes("27/2025")) return "tt27_2025"
+  if (name.includes("11/2023")) return "qd11_2023"
+  return "lpcrt_2022"
+}
+
+export function tokenizeLegalRefs(
+  text: string,
+  citedLegal?: ReadonlyMap<string, CitedLegalInfo>,
+): LegalTextSegment[] {
+  const segments: LegalTextSegment[] = []
+  let cursor = 0
+  if (citedLegal?.size) {
+    for (const match of text.matchAll(LEGAL_MENTION)) {
+      const { raw, before, after, rd, rk, rp, d, k, p } = match.groups ?? {}
+      let legal: CitedLegalInfo | undefined
+      if (raw) {
+        legal = citedLegal.get(raw.toLowerCase())
+      } else {
+        const firstDoc = namedDocument(before)
+        const lastDoc = namedDocument(after)
+        if (firstDoc && lastDoc && firstDoc !== lastDoc) continue
+        const doc = firstDoc ?? lastDoc
+        if (
+          !doc &&
+          /^\s+(?:Luật|Thông tư|Quyết định|Nghị định)(?![\p{L}\p{M}\p{N}_])/iu.test(
+            text.slice(match.index + match[0].length),
+          )
+        ) {
+          continue
+        }
+        const clause = rk ?? k
+        const point = (rp ?? p)?.toLowerCase()
+        const suffix =
+          `/d${rd ?? d}${clause ? `/k${clause}` : ""}${point ? `/p${point === "đ" ? "dd" : point}` : ""}`.toLowerCase()
+        if (doc) {
+          legal = citedLegal.get(doc + suffix)
+        } else {
+          const matches = [...citedLegal.entries()].filter(([ref]) =>
+            ref.endsWith(suffix),
+          )
+          if (matches.length === 1) legal = matches[0][1]
+        }
+      }
+      if (!legal) continue
+      if (cursor < match.index)
+        segments.push({ kind: "text", value: text.slice(cursor, match.index) })
+      segments.push({ kind: "legalRef", value: match[0], legal })
+      cursor = match.index + match[0].length
+    }
+  }
+  if (cursor < text.length)
+    segments.push({ kind: "text", value: text.slice(cursor) })
+  return segments
+}
+
 // ------------------------------------------------------------------ safe Markdown
 
 export type InlineNode =
+  | Extract<LegalTextSegment, { kind: "legalRef" }>
   | { kind: "text"; value: string }
   | { kind: "code"; value: string; segments?: RuleTextSegment[] }
   | { kind: "ruleRef"; rule: CitedRuleInfo }
@@ -192,6 +315,7 @@ export function parseInlineNodes(
   line: string,
   currentOrigin?: string,
   citedRules?: ReadonlyMap<string, CitedRuleInfo>,
+  citedLegal?: ReadonlyMap<string, CitedLegalInfo>,
 ): InlineNode[] {
   const nodes: InlineNode[] = []
   let i = 0
@@ -199,15 +323,21 @@ export function parseInlineNodes(
 
   const flushPlain = (end: number) => {
     if (end <= plainStart) return
-    for (const segment of tokenizeRuleRefs(
+    for (const legal of tokenizeLegalRefs(
       line.slice(plainStart, end),
-      citedRules,
+      citedLegal,
     )) {
-      nodes.push(
-        segment.kind === "rule"
-          ? { kind: "ruleRef", rule: segment.rule }
-          : segment,
-      )
+      if (legal.kind === "legalRef") {
+        nodes.push(legal)
+      } else {
+        for (const segment of tokenizeRuleRefs(legal.value, citedRules)) {
+          nodes.push(
+            segment.kind === "rule"
+              ? { kind: "ruleRef", rule: segment.rule }
+              : segment,
+          )
+        }
+      }
     }
   }
 
@@ -217,8 +347,11 @@ export function parseInlineNodes(
       if (close > i + 1) {
         flushPlain(i)
         const codeValue = line.slice(i + 1, close)
+        const legal = tokenizeLegalRefs(codeValue, citedLegal)
         const segments = tokenizeRuleRefs(codeValue, citedRules)
-        if (segments.length === 1 && segments[0].kind === "rule") {
+        if (legal.length === 1 && legal[0].kind === "legalRef") {
+          nodes.push(legal[0])
+        } else if (segments.length === 1 && segments[0].kind === "rule") {
           nodes.push({ kind: "ruleRef", rule: segments[0].rule })
         } else if (segments.some((segment) => segment.kind === "rule")) {
           nodes.push({ kind: "code", value: codeValue, segments })
@@ -239,6 +372,7 @@ export function parseInlineNodes(
           parsedLink.label,
           currentOrigin,
           citedRules,
+          citedLegal,
         )
         const safe = sanitizeMarkdownHref(parsedLink.url, currentOrigin)
         const ruleTarget =
@@ -255,6 +389,11 @@ export function parseInlineNodes(
           safe &&
           destination &&
           !containsRule &&
+          !Array.from(
+            parsedLink.label.replace(/[`*]/g, "").matchAll(LEGAL_MENTION),
+          ).length &&
+          !pdfUrl(safe.href) &&
+          !/^\/laws(?:[/?#]|$)/i.test(decodeLinkPart(safe.href)) &&
           !RULE_LIKE_LABEL.test(parsedLink.label.trim().replace(/[`*]/g, ""))
         ) {
           nodes.push({
@@ -282,6 +421,7 @@ export function parseInlineNodes(
             line.slice(i + 2, close),
             currentOrigin,
             citedRules,
+            citedLegal,
           ),
         })
         i = close + 2
@@ -300,6 +440,7 @@ export function parseInlineNodes(
             line.slice(i + 1, close),
             currentOrigin,
             citedRules,
+            citedLegal,
           ),
         })
         i = close + 1
@@ -778,6 +919,7 @@ const TOOL_STEP_LABEL: Record<string, string> = {
   get_legal_article: "Đọc điều khoản pháp lý",
   search_legal_articles: "Tìm điều khoản pháp lý",
   list_legal_documents: "Danh mục văn bản pháp lý",
+  get_legal_outline: "Mục lục văn bản pháp lý",
 }
 
 const GROUP_BY_LABEL: Record<string, string> = {
@@ -802,9 +944,7 @@ const REVIEW_STATUS_LABEL: Record<string, string> = {
 const DOC_LABEL = new Map([
   ["LPCRT_2022", "Luật PCRT 2022"],
   ["TT27_2025", "Thông tư 27/2025"],
-  ["TT_27_2025", "Thông tư 27/2025"],
   ["QD11_2023", "Quyết định 11/2023"],
-  ["QD_11_2023", "Quyết định 11/2023"],
 ])
 
 /** Humanize an internal legal ref (`LPCRT_2022/D28/K1`) into readable Vietnamese. */
@@ -905,6 +1045,7 @@ interface SourceDisplay {
   siteHost: string | null
   internalTo?: InternalRoute
   internalHash?: string
+  lawReader?: boolean
 }
 
 const INTERNAL_SUBTITLE: Record<InternalRoute, string> = {
@@ -932,6 +1073,7 @@ function resolveCitationHref(citation: ChatCitation): string | null {
     if (sid.startsWith("get_aml_drift")) return "/model"
     return "/network"
   }
+  if (citation.source_type === "legal_document") return null
   const safe = sanitizeMarkdownHref(citation.reference)
   return safe?.external ? safe.href : null
 }
@@ -945,6 +1087,19 @@ export function formatSourceDisplay(citation: ChatCitation): SourceDisplay {
     citation.source_type === "legal_document"
       ? humanizeLegalRef(citation.label)
       : citation.label
+  const legal = buildCitedLegalMap([citation]).get(
+    citation.source_id.toLowerCase(),
+  )
+  if (legal) {
+    return {
+      title,
+      subtitle: "Văn bản pháp lý",
+      href: legal.href,
+      external: false,
+      siteHost: null,
+      lawReader: true,
+    }
+  }
   const href = resolveCitationHref(citation)
   if (href?.startsWith("https://")) {
     const host = new URL(href).hostname

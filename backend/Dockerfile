@@ -10,6 +10,7 @@ WORKDIR /app/frontend
 RUN bun install
 
 COPY ./frontend /app/frontend
+COPY data/manifests/legal-corpus-v1.json /app/data/manifests/
 
 ARG VITE_API_URL=
 
