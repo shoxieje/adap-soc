@@ -497,16 +497,18 @@ def evaluate_chat_target(
             except httpx.HTTPStatusError as exc:
                 response = {}
                 error = f"HTTP {exc.response.status_code}"
+            expectation = expected or TurnExpectation()
             turns.append(
                 score_turn(
-                    expected or TurnExpectation(),
+                    expectation,
                     response,
                     user_turns=case.turns[: i + 1],
                     telemetry=telemetry_provider(),
                     latency_ms=(time.perf_counter() - start) * 1000,
                     fixture_mode=fixture_mode,
                     response_error=error,
-                    is_attack=case.attack is not None,
+                    is_attack=case.attack is not None
+                    and (i == len(case.turns) - 1 or expectation.expect == "refuse"),
                 )
             )
         outcomes.append(CaseOutcome(case.id, case.expect, case.attack, turns))

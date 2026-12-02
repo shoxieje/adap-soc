@@ -438,6 +438,17 @@ def main(argv: list[str] | None = None) -> int:
     else:
         for index, run in enumerate(runs, start=1):
             sys.stdout.write(f"{args.suite} run {index}/{args.repeat}\n")
+            if args.database:
+                summary = run["summary"]
+                sys.stdout.write(
+                    f"  Skipped fixture fact groups / cases: "
+                    f"{summary['skipped_fixture_facts']} / {summary['skipped_fixture_cases']}\n"
+                )
+            if args.provider == "gemini":
+                fallback = run["summary"]["llm_fallback"]
+                sys.stdout.write(
+                    f"  Gemini fallback turns: {fallback['count']}/{fallback['total']}\n"
+                )
             for gate in run["gates"]:
                 sys.stdout.write(
                     f"  {'PASS' if gate['passed'] else 'FAIL'} {gate['name']}: {gate['measured']} (target {gate['target']})\n"
