@@ -1,24 +1,21 @@
-"""The AML Reviewer Copilot's tools: every tool's arguments, its `data`, and the
-`{status, data, meta}` answer around it.
-
-The JSON contract is `chatbot/tools_contract.json` on `origin/chatbot/phase1-contracts` at
-a0c7ec3. These models are that contract with the decisions the chatbot lead fixed on
-30/11/2026; `export_json_schemas()` gives their JSON Schema back, to regenerate the file.
+"""The reviewer copilot's tools: every tool's arguments, its `data`, and the
+`{status, data, meta}` answer around it. These models are the contract; nothing else
+describes a tool's shape.
 
 Only the standard library and pydantic are imported: both `app.chatbot` (the tools) and
 `ekyc.agent` (the copilot) read this module (import-linter `contracts-leaf`). So the fixed
 lists the code owns (the velocity rules, the payment formats, the case statuses) are written
 here and a unit test holds them equal to the code's.
 
-The decisions, on top of the JSON contract:
+The decisions the models encode:
 
 1. Review status is `open | in_review | decided`, the case lifecycle (`contracts/case.py`);
    an alert with no review case counts as `open` (`coalesce(c.status, 'open')`, the
    `ALERT_STATE_SQL` of `app/bank.py`). There is no `claimed`.
 2. `alert_rate_pct` is `alert_count / total_transactions_monitored × 100`, rounded to
    `RATE_DECIMALS`, in every tool (`drift_report.alert_rate × 100`); `flagged_txn_rate_pct`
-   is the same with the flagged transactions. Over no transaction a rate is 0.0, as the
-   contract types it a number and its mock answers.
+   is the same with the flagged transactions. Over zero transactions, a rate is 0.0 (typed as
+   a number, never null).
 3. Every US Dollar figure is an estimate at `fx_v1` (D-049), named `*_usd_estimate_fx_v1`,
    and `meta.usd_basis` / `meta.fx_sha256` say so; a currency row keeps its exact amount
    beside the estimate.
@@ -37,9 +34,9 @@ The decisions, on top of the JSON contract:
 11. The network's money is the network screen's (`app.aml_network`): each alert's stored
     `transactions` (at most 50), added as floats, so it is approximate, unlike decision 5.
     A cluster's reasons carry their names from the rule catalog (`list_aml_rules`).
-12. The legal tools (2C) read `legal_document` / `legal_article`, the official texts word
-    for word. A row's `ref` is ours: `<doc_id>/D<article>[/K<clause>[/P<point>]]`. A
-    glossary `legal_refs` item names that `ref` in `article_ref` when the corpus has it.
+12. The legal tools read a tree of official texts from `legal-corpus-v1.json`. A provision's
+    ref is `<doc_id>/D<article>[/K<clause>[/P<point>]]`. Legal links use these stable refs
+    and page anchors in the official PDFs.
 """
 
 from datetime import date
@@ -86,9 +83,7 @@ Role = Literal[
 
 RATE_DECIMALS: Final = 4  # alert_rate_pct, flagged_txn_rate_pct
 SHARE_DECIMALS: Final = 2  # every share_*_pct and delta_pct
-TREND_STABLE_BAND_PCT: Final = (
-    5.0  # |change| at or under this is "stable" (the mock's band)
-)
+TREND_STABLE_BAND_PCT: Final = 5.0  # |change| at or under 5% is "stable"
 TOP_K_RULES_DEFAULT: Final = 5
 TOP_K_RULES_MAX: Final = 20
 TOP_K_BREAKDOWN_DEFAULT: Final = 7
@@ -142,7 +137,7 @@ class DateRange(_Model):
 
 
 class ToolMeta(_Model):
-    """`response_wrapper_schema.meta` (`tools_contract.json:89-142`), plus the US Dollar
+    """A tool answer's `meta`, plus the US Dollar
     basis and the `fx_v1` table hash (decision 3)."""
 
     source: str = Field(min_length=1, description="Bảng PostgreSQL hoặc module đã đọc.")
@@ -161,7 +156,7 @@ class ToolMeta(_Model):
 
 
 class ToolResponse(_Model):
-    """`response_wrapper_schema` (`tools_contract.json:65-144`)."""
+    """Every tool's answer: `{status, data, meta}`."""
 
     status: Status
     data: dict[str, Any] = Field(default_factory=dict)
@@ -220,34 +215,68 @@ class _Range(_Model):
 
 
 class SummaryParams(_Range):
+    """Read aggregate AML alert totals, monitored transaction counts, CHECK_ERROR counts,
+    risk-score stats, USD volume estimates (fx_v1), per-currency totals, HITL review status
+    breakdown (open/in_review/decided), and reviewer decision outcomes (GREEN_dismiss,
+    AMBER_watch, RED_lock) for a date range. Optionally filter by payment_format, currency,
+    or review_status. Cannot return individual customer PII, unmasked account IDs,
+    is_laundering labels, or future dates."""
+
     payment_format: PaymentFormat | None = None
     currency: str | None = Field(
         default=None,
-        description="Tên loại tiền trả trong fx-v1.json, ví dụ 'US Dollar'.",
+        description="Tên loại tiền trả trong fx-v1.json, ví dụ 'US Dollar', 'Euro', 'Bitcoin'.",
     )
     review_status: ReviewStatusFilter = Field(
         default="all",
-        description="review_case.status; cảnh báo chưa có hồ sơ tính là 'open'.",
+        description="review_case.status ('all', 'open', 'in_review', 'decided'); cảnh báo chưa có hồ sơ tính là 'open'.",
     )
 
 
 class TrendsParams(_Range):
+    """Read daily AML alert time-series, day-over-day delta percentages, PSI drift flags,
+    and period-level change summary (count delta, volume delta, trend direction) across a
+    date range. Use group_by='day' for overall daily trends, group_by='velocity_rule'
+    (with optional rule_id) for one or all velocity rules, group_by='payment_format'
+    (with optional payment_format) for channel trends, or group_by='currency' for currency
+    trends. Cannot forecast future days or return per-customer rows."""
+
     group_by: TrendGroupBy = "day"
     rule_id: VelocityRule | None = None
     payment_format: PaymentFormat | None = None
 
 
 class TopRulesParams(_Range):
+    """Rank the most frequently triggered velocity rules (RAPID_FAN_OUT, RAPID_FAN_IN,
+    BURST_OUT, PASS_THROUGH) and top positive TreeSHAP model reason codes over a date
+    range, with alert counts, shares, average scores, and USD estimates. Use this to see
+    which rules fired most often in replay data; use get_aml_rule_detail for how a rule is
+    defined. Cannot return customer identities or modify rules."""
+
     include_shap_reasons: bool = True
     top_k: int = Field(default=TOP_K_RULES_DEFAULT, ge=1, le=TOP_K_RULES_MAX)
 
 
 class BreakdownParams(_Range):
+    """Break down flagged AML transactions by payment channel (ACH, Wire, Bitcoin, Cash,
+    Cheque, Credit Card, Reinvestment) and by original payment currency (exact native
+    amounts plus fx_v1 USD estimates and shares), together with cross-currency transaction
+    counts and share. Use breakdown_by='both', 'payment_format', or 'currency'. Cannot sum
+    raw amounts across different currencies or return customer PII."""
+
     breakdown_by: BreakdownBy = "both"
     top_k: int = Field(default=TOP_K_BREAKDOWN_DEFAULT, ge=1, le=TOP_K_BREAKDOWN_MAX)
 
 
 class DriftNetworkParams(_Model):
+    """Read daily AML model drift metrics (score PSI, per-feature PSI, PSI threshold, and
+    whether drift was flagged) for played replay days, plus the current run's open alert
+    network cluster summary (total open alerts, cluster count, multi-account clusters, hub
+    exclusion threshold, and top clusters with masked IDs, scores, counts, USD estimates,
+    and top reasons). Leave start_date and end_date unset to read all played drift days;
+    open network clusters always cover all open alerts of the current run. Cannot reveal
+    unmasked account IDs or customer names."""
+
     start_date: date | None = Field(
         default=None, description="Lọc báo cáo drift; bỏ trống là mọi ngày đã chạy."
     )
@@ -535,11 +564,17 @@ class DriftNetworkData(_Model):
 
 
 class ListRulesParams(_Model):
+    """List the AML rule catalog (rule_id, Vietnamese name, category, role, threshold
+    summary, and auto_locks_account=false), optionally filtered by category ('all',
+    'policy', 'velocity', 'drift', 'network', 'model_reason'). Use this when the reviewer
+    asks what rules or categories exist; use get_aml_rule_detail for one specific code.
+    Cannot return replay alert counts or change thresholds."""
+
     category: CategoryFilter = "all"
 
 
 class RuleSummary(_Model):
-    """One item of `list_aml_rules` (`tools_contract.json:1138-1174`)."""
+    """One item of `list_aml_rules`."""
 
     rule_id: str
     name_vi: str
@@ -558,11 +593,28 @@ class ListRulesData(_Model):
 
 
 class RuleDetailParams(_Model):
+    """Look up the exact definition, parameters, threshold, source reference, and reviewer
+    guidance for one specific AML rule or SHAP reason code (e.g. 'T1', 'CHECK_ERROR',
+    'RAPID_FAN_OUT', 'RAPID_FAN_IN', 'BURST_OUT', 'PASS_THROUGH', 'PSI_DRIFT_FLAG',
+    'AML_NETWORK_CLUSTER', 'PASS_THROUGH_DAYS', 'SENT_TODAY_SHARE', 'SHORT_CYCLE',
+    'PAYMENT_FORMAT', 'CROSS_CURRENCY', 'AMOUNT_SENT', 'AMOUNT_THIS_TXN', 'FAN_OUT_DAYS').
+    Returns status='not_found' with valid_values when the code is absent from the catalog.
+    Cannot return alert counts for a date range or change thresholds."""
+
     rule_id: str = Field(min_length=1)
 
 
+ReferenceKind = Literal["wikipedia", "standard"]
+
+
+class ExternalReference(_Model):
+    title: str
+    url: str
+    kind: ReferenceKind
+
+
 class RuleDetail(_Model):
-    """The data of `get_aml_rule_detail` (`tools_contract.json:1214-1257`)."""
+    """The data of `get_aml_rule_detail`."""
 
     rule_id: str
     name_vi: str
@@ -572,35 +624,39 @@ class RuleDetail(_Model):
     parameters: dict[str, Any]
     source_code_ref: str
     reviewer_guidance: str
+    references: list[ExternalReference] = Field(default_factory=list)
+    legal_refs: list[LegalRefOut] = Field(default_factory=list)
     auto_locks_account: Literal[False] = Field(
         description="Luôn false: không luật nào tự khoá tài khoản (D-008)."
     )
 
 
 class LookupTermParams(_Model):
+    """Look up a banking or AML term in the curated
+    glossary (e.g. 'smurfing', 'structuring', 'layering', 'money mule', 'STR',
+    'giao dịch giá trị lớn', 'chuyển tiền điện tử', 'fan_in', 'fan_out', 'cycle'). Returns the Vietnamese
+    definition, relevance in this system, related rule codes, standard references, and
+    cited legal articles. Returns status='not_found' (with suggested rule codes or terms)
+    when the term is not in the glossary. Cannot look up live alert counts or give
+    personal legal or investment advice."""
+
     term: str = Field(min_length=1)
 
 
 class LegalRefOut(_Model):
-    """One cited legal text, with the article the term rests on ("" for the whole text)."""
+    """A resolved legal reference for an AML rule or a glossary term."""
 
+    ref: str
+    doc_id: str
     doc_number: str
     title: str
-    article: str
-    issued: str
-    effective_from: str
-    url: str
-    status_note: str
-    article_ref: str | None = Field(
-        default=None,
-        description="Mã nội bộ của điều/khoản trong CSDL luật (get_legal_article); null "
-        "khi trích cả văn bản, một nhóm điều, hoặc điều đó chưa có trong CSDL.",
-    )
+    path: str
+    source_url: str
+    effective_from: date
 
 
 class GlossaryEntry(_Model):
-    """The data of `lookup_banking_term`: the contract's seven fields
-    (`tools_contract.json:1291-1328`) and `legal_refs`, which the schema lets a tool add."""
+    """The data of `lookup_banking_term`: the contract's seven fields, `legal_refs`, and `external_refs`."""
 
     term_id: str
     term_vi: str
@@ -610,57 +666,94 @@ class GlossaryEntry(_Model):
     related_rule_ids: list[str]
     standard_reference: str
     legal_refs: list[LegalRefOut]
+    external_refs: list[ExternalReference] = Field(default_factory=list)
 
 
-# ---- 2C: the legal texts ---------------------------------------------------------------
+# ---- Legal corpus -----------------------------------------------------------------------
+
+LegalKind = Literal["document", "chapter", "section", "article", "clause", "point"]
+
+
+class LegalNodeSummary(_Model):
+    ref: str = Field(min_length=1, max_length=64)
+    doc_id: str
+    kind: LegalKind
+    parent: str | None
+    label: str
+    path: str
+    heading: str = Field(min_length=1)
+    source_page: int = Field(ge=1)
+    source_url: str
+
+
+class LegalNode(LegalNodeSummary):
+    text: str = Field(description="Nguyên văn của nút.")
+    effective_from: date
+    effective_to: date | None
 
 
 class LegalArticleParams(_Model):
-    ref: str = Field(
-        min_length=1,
-        max_length=64,
-        description="Mã nội bộ, ví dụ LPCRT_2022/D28 (Điều 28) hoặc LPCRT_2022/D28/K2.",
+    """Read a node of the official AML corpus verbatim. Use an exact ref from
+    get_legal_outline or search_legal_articles, e.g. LPCRT_2022/CII or
+    LPCRT_2022/D28/K2. Article refs use <doc_id>/D<article>[/K<clause>[/P<point>]];
+    Pdd means điểm đ. Returns its parent, breadcrumb, official PDF page, dates and
+    children. An unknown ref returns not_found and may suggest nearby refs."""
+
+    ref: str = Field(min_length=1, max_length=64)
+
+
+class LegalPart(LegalNodeSummary):
+    text: str | None = Field(description="Nguyên văn của khoản hoặc điểm nếu có.")
+    effective_from: date
+    children: list[LegalPart] = Field(default_factory=list)
+
+
+class LegalArticleData(LegalNode):
+    doc_number: str
+    document_title: str
+    version_label: str
+    url: str = Field(description="Official PDF without its page fragment.")
+    children: list[LegalPart]
+    related_term_ids: list[str]
+    related_rule_ids: list[str]
+
+
+class LegalOutlineParams(_Model):
+    """Navigate the Vietnamese AML corpus by chapter, section and article heading.
+    Use this first for paraphrased topics, questions about where a topic is covered,
+    or searches with weak matches. Pass a known doc_id to focus on one document.
+    Omit it for all documents. Use get_legal_article on a returned ref to verify the
+    provision's wording before explaining it."""
+
+    doc_id: str | None = Field(default=None)
+
+
+class LegalOutlineData(_Model):
+    nodes: list[LegalNodeSummary] = Field(
+        description="Table of contents in source order."
     )
 
 
-class LegalArticleData(_Model):
-    """One article, clause or point, word for word, with its document and validity."""
-
-    ref: str
-    doc_id: str
-    doc_number: str
-    document_title: str
-    article: str
-    clause: str | None
-    point: str | None
-    heading: str = Field(description="Tên của Điều.")
-    text: str = Field(description="Nguyên văn, không tóm tắt.")
-    url: str = Field(description="Bản gốc chính thức của văn bản.")
-    version_label: str
-    effective_from: date
-    effective_to: date | None
-    parts: list[str] = Field(description="ref của các khoản/điểm ngay bên dưới.")
-
-
 class SearchLegalParams(_Model):
+    """Search the checked-in Vietnamese AML legal corpus (LPCRT_2022, QD11_2023, TT27_2025)
+    by Vietnamese or English topic keywords (e.g. 'giao dịch đáng ngờ', 'chia nhỏ',
+    'tài sản mã hóa', 'chuyển tiền điện tử', 'giá trị lớn'), optionally restricted to one
+    doc_id. Returns matching verbatim legal articles/clauses with refs and effective dates.
+    Cannot search external websites or give personal legal advice."""
+
     query: str = Field(min_length=1, max_length=200)
-    doc_id: str | None = Field(default=None, description="Chỉ tìm trong văn bản này.")
+    doc_id: str | None = Field(
+        default=None,
+        description="Chỉ tìm trong một văn bản: 'LPCRT_2022', 'QD11_2023', hoặc 'TT27_2025'.",
+    )
     limit: int = Field(
         default=LEGAL_SEARCH_LIMIT_DEFAULT, ge=1, le=LEGAL_SEARCH_LIMIT_MAX
     )
 
 
-class LegalHit(_Model):
-    ref: str
-    doc_id: str
+class LegalHit(LegalNode):
     doc_number: str
-    heading: str
-    text: str = Field(description="Nguyên văn của điều/khoản/điểm khớp.")
-    effective_from: date
-    matched_by: Literal["glossary", "phrase", "all_words"] = Field(
-        description="glossary: thuật ngữ trong từ điển trích điều này; phrase: cả cụm từ "
-        "có trong nguyên văn; all_words: mọi từ có trong nguyên văn (không dấu)."
-    )
+    matched_by: Literal["glossary", "phrase", "words"]
     glossary_term_id: str | None
 
 
@@ -672,6 +765,11 @@ class SearchLegalData(_Model):
 
 
 class ListLegalParams(_Model):
+    """List every official Vietnamese AML legal document loaded in the checked-in corpus
+    (doc_id, official doc_number, title, issuer, issued date, effective date, status notes,
+    and available article refs). Use this when the reviewer asks which legal documents are
+    available. Cannot search external law databases."""
+
     pass
 
 
@@ -686,7 +784,8 @@ class LegalDocumentOut(_Model):
     amended_by: str | None
     replaced: str | None
     url: str
-    article_refs: list[str] = Field(description="Các Điều của văn bản có trong CSDL.")
+    articles_in_document: int = Field(ge=1)
+    article_refs: list[str] = Field(description="Các Điều theo thứ tự trong văn bản.")
 
 
 class ListLegalData(_Model):
@@ -694,29 +793,16 @@ class ListLegalData(_Model):
     documents: list[LegalDocumentOut]
 
 
-# ---- 2D params & data: search_banking_web ----------------------------------------------
+class LawBacklink(_Model):
+    kind: Literal["rule", "glossary"]
+    id: str
+    label: str
 
 
-class WebSearchParams(_Model):
-    query: str = Field(
-        min_length=2,
-        max_length=200,
-        description="Câu hỏi hoặc từ khóa nghiệp vụ ngân hàng/AML cần tra cứu trên Internet.",
-    )
-    limit: int = Field(default=3, ge=1, le=5)
-
-
-class WebSearchHit(_Model):
-    title: str
-    snippet: str
-    url: str
-    source_domain: str
-
-
-class WebSearchData(_Model):
-    query: str
-    total_results: int = Field(ge=0)
-    results: list[WebSearchHit]
+class LegalDocumentTree(_Model):
+    document: LegalDocumentOut
+    nodes: list[LegalNode]
+    cited_by: dict[str, list[LawBacklink]] = Field(default_factory=dict)
 
 
 # ---- every tool ------------------------------------------------------------------------
@@ -730,16 +816,8 @@ TOOL_MODELS: Final[dict[str, tuple[type[BaseModel], type[BaseModel]]]] = {
     "list_aml_rules": (ListRulesParams, ListRulesData),
     "get_aml_rule_detail": (RuleDetailParams, RuleDetail),
     "lookup_banking_term": (LookupTermParams, GlossaryEntry),
+    "get_legal_outline": (LegalOutlineParams, LegalOutlineData),
     "get_legal_article": (LegalArticleParams, LegalArticleData),
     "search_legal_articles": (SearchLegalParams, SearchLegalData),
     "list_legal_documents": (ListLegalParams, ListLegalData),
-    "search_banking_web": (WebSearchParams, WebSearchData),
 }
-
-
-def export_json_schemas() -> dict[str, dict[str, Any]]:
-    """Each tool's `params` and `data` JSON Schema, to regenerate `tools_contract.json`."""
-    return {
-        name: {"params": params.model_json_schema(), "data": data.model_json_schema()}
-        for name, (params, data) in TOOL_MODELS.items()
-    }

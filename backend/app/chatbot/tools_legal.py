@@ -1,354 +1,334 @@
-"""Module 2C: the legal texts the copilot cites, word for word, from the database.
-
-`get_legal_article`, `search_legal_articles` and `list_legal_documents` only read
-`legal_document` and `legal_article` (seeded from the official texts, `legal_corpus.py`). A
-tool reads the whole library once per call (some 120 rows) and a pure function answers, so
-the same call on the same rows gives the same answer.
-
-**Get.** A `ref` gives its row word for word, its document and validity, and the refs of the
-clauses or points right under it. An unknown ref is `not_found` with `suggested_refs`: the
-same ref in other letter case, then its nearest existing parent (`.../D28/K20` → `.../D28`),
-then the nearest refs by spelling (`difflib`), three at most.
-
-**Search** is deterministic, on text folded as the glossary folds it (case and diacritics
-dropped, `đ` as `d`), in three tiers, each in a fixed order:
-1. `glossary`: a glossary term whose name or alias is the query, holds it, or is held in it
-   (whole words) and cites an article the library has: "chia nhỏ" gives the three clauses
-   "Chia nhỏ giao dịch" cites, D28/K2, D29/K3 and D33a/K1, in that order;
-2. `phrase`: the rows holding the whole query (an article's heading counts for the article);
-3. `all_words`: only when the two above find nothing, the rows holding every word.
-A row is left out when one of its clauses or points also matched (the most specific wins).
-Nothing found is `not_found`, with the articles whose heading shares the most words with
-the query when there are any.
-"""
+"""Read the page-linked legal corpus. All lookups and lexical scores are deterministic."""
 
 import difflib
+import math
 import re
 import time
-from collections.abc import Iterable
-from datetime import date
+from collections import Counter
 from functools import cache
-from typing import Any, Final, Literal, NamedTuple
+from typing import Any, Final, Literal
 
-from sqlmodel import Session, select
-
-from app.chatbot import glossary_texts
+from app.chatbot import glossary_texts, rule_texts
 from app.chatbot._common import ToolInputError, elapsed_ms, refusal
-from app.chatbot.legal_corpus import cited_ref, load_corpus
+from app.chatbot.legal_corpus import LegalCorpus, load_corpus
 from app.chatbot.tools_knowledge import fold
-from app.models import LegalArticle, LegalDocument
 from ekyc.contracts.chatbot import (
     LEGAL_SEARCH_LIMIT_DEFAULT,
     LEGAL_SEARCH_LIMIT_MAX,
     LegalArticleData,
     LegalDocumentOut,
+    LegalDocumentTree,
     LegalHit,
+    LegalNode,
+    LegalNodeSummary,
+    LegalOutlineData,
+    LegalPart,
     ListLegalData,
     SearchLegalData,
     ToolMeta,
     ToolResponse,
 )
 
-SOURCE: Final = "postgres:legal_document,legal_article"
+SOURCE: Final = "corpus:legal-corpus-v1"
 QUERY_MAX: Final = 200
 SUGGESTIONS: Final = 3
-POINT_ORDER: Final = "abcdđeghiklmnopqrstuvxy"
+STOP_WORDS = frozenset(
+    "ai bao bon cac can cho cua co da dang de dieu do duoc gi hay hien ho khi khong la "
+    "lai luat luc mot nao nay nen nhu o phai qua sao sau se tai thi theo toi trong truoc "
+    "tu va ve voi xin and are about can for how is of on the to what when which".split()
+)
+SUMMARY_FIELDS = set(LegalNodeSummary.model_fields)
 
 
-class Doc(NamedTuple):
-    doc_id: str
-    doc_number: str
-    title: str
-    issuer: str
-    issued: date
-    effective_from: date
-    status_note: str | None
-    amended_by: str | None
-    replaced: str | None
-    url: str
-
-
-class Row(NamedTuple):
-    ref: str
-    doc_id: str
-    article: str
-    clause: str | None
-    point: str | None
-    heading: str
-    text: str
-    version_label: str
-    effective_from: date
-    effective_to: date | None
-
-
-class Library(NamedTuple):
-    documents: tuple[Doc, ...]  # oldest first
-    rows: tuple[Row, ...]  # each document's rows in its own order
-
-
-def _library(docs: Iterable[Doc], rows: Iterable[Row]) -> Library:
-    ordered = tuple(sorted(docs, key=lambda d: (d.issued, d.doc_id)))
-    place = {d.doc_id: i for i, d in enumerate(ordered)}
-
-    def key(r: Row) -> tuple[int, int, str, int, int]:
-        found = re.fullmatch(r"(\d+)([a-z]?)", r.article)
-        return (
-            place[r.doc_id],
-            int(found[1]) if found else 0,
-            found[2] if found else r.article,
-            -1 if r.clause is None else int(r.clause),
-            -1 if r.point is None else POINT_ORDER.index(r.point),
+def _ok(
+    data: LegalArticleData | LegalOutlineData | SearchLegalData | ListLegalData,
+    started: float,
+) -> dict[str, Any]:
+    return (
+        ToolResponse(
+            status="ok", data=data.model_dump(mode="json"), meta=ToolMeta(source=SOURCE)
         )
-
-    return Library(ordered, tuple(sorted(rows, key=key)))
-
-
-def read_library(session: Session) -> Library:
-    docs = session.exec(select(LegalDocument)).all()
-    rows = session.exec(select(LegalArticle)).all()
-    return _library(
-        (Doc(**d.model_dump(include=set(Doc._fields))) for d in docs),
-        (Row(**r.model_dump(include=set(Row._fields))) for r in rows),
+        .with_latency(elapsed_ms(started))
+        .as_dict()
     )
 
 
-@cache
-def corpus_library() -> Library:
-    """The library as the checked-in corpus has it: what the seed puts in the database."""
-    corpus = load_corpus()
-    return _library(
-        (Doc(**d.model_dump(include=set(Doc._fields))) for d in corpus.documents),
-        (Row(**r.model_dump(include=set(Row._fields))) for r in corpus.articles),
-    )
-
-
-def _parent(ref: str) -> str | None:
-    head, _, last = ref.rpartition("/")
-    return head if last[:1] in {"K", "P"} else None
-
-
-def _suggest(lib: Library, ref: str) -> list[str] | None:
-    refs = [r.ref for r in lib.rows]
-    found = [r for r in refs if r.casefold() == ref.casefold()]
-    parts = ref.split("/")
-    for i in range(len(parts) - 1, 1, -1):
-        if (parent := "/".join(parts[:i])) in refs:
-            found.append(parent)
-    found += difflib.get_close_matches(ref, refs, n=SUGGESTIONS, cutoff=0.6)
-    unique = list(dict.fromkeys(found))[:SUGGESTIONS]
-    return unique or None
-
-
-def _not_found(message: str, suggested: list[str] | None) -> ToolResponse:
+def _not_found(
+    message: str, started: float, suggested: list[str] | None = None
+) -> dict[str, Any]:
     answer = refusal("not_found", message, source=SOURCE)
     if suggested:
-        answer = answer.model_copy(
-            update={"data": {**answer.data, "suggested_refs": suggested}}
-        )
-    return answer
-
-
-def article(lib: Library, ref: object) -> ToolResponse:
-    """One row word for word, or `not_found` with the nearest refs."""
-    if not isinstance(ref, str) or not ref.strip():
-        return refusal("error", "ref không được để trống.", source=SOURCE)
-    ref = ref.strip()
-    rows = {r.ref: r for r in lib.rows}
-    row = rows.get(ref)
-    if row is None:
-        return _not_found(
-            f"Không có điều khoản {ref!r} trong CSDL luật.", _suggest(lib, ref)
-        )
-    doc = next(d for d in lib.documents if d.doc_id == row.doc_id)
-    data = LegalArticleData(
-        ref=row.ref,
-        doc_id=row.doc_id,
-        doc_number=doc.doc_number,
-        document_title=doc.title,
-        article=row.article,
-        clause=row.clause,
-        point=row.point,
-        heading=row.heading,
-        text=row.text,
-        url=doc.url,
-        version_label=row.version_label,
-        effective_from=row.effective_from,
-        effective_to=row.effective_to,
-        parts=[r.ref for r in lib.rows if _parent(r.ref) == row.ref],
-    )
-    return ToolResponse(
-        status="ok", data=data.model_dump(mode="json"), meta=ToolMeta(source=SOURCE)
-    )
-
-
-def _query(value: object) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ToolInputError("query không được để trống.")
-    if len(value) > QUERY_MAX:
-        raise ToolInputError(f"query dài quá {QUERY_MAX} ký tự.")
-    return value.strip()
-
-
-def _limit(value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ToolInputError(f"limit phải là số nguyên: {value!r}.")
-    if not 1 <= value <= LEGAL_SEARCH_LIMIT_MAX:
-        raise ToolInputError(f"limit phải từ 1 đến {LEGAL_SEARCH_LIMIT_MAX}: {value}.")
-    return value
-
-
-def _words(text: str) -> list[str]:
-    return re.findall(r"\w+", fold(text))
-
-
-def _hay(row: Row) -> str:
-    return fold(row.text if row.clause else f"{row.heading} {row.text}")
-
-
-def _specific(rows: list[Row]) -> list[Row]:
-    """`rows` without a row one of whose clauses or points is also in it."""
-    refs = {r.ref for r in rows}
-    return [r for r in rows if not any(x.startswith(f"{r.ref}/") for x in refs)]
-
-
-def _glossary_hits(
-    lib: Library, scope: dict[str, Row], q: str
-) -> list[tuple[Row, str]]:
-    ids = {d.doc_number: d.doc_id for d in lib.documents}
-    padded = f" {q} "
-    hits = []
-    for term in glossary_texts.LEGAL_TERMS:
-        names = [f" {fold(n)} " for n in (term["term"], *term["aliases"])]
-        if not any(padded in n or n in padded for n in names):
-            continue
-        for key, cited in term["legal"]:
-            doc_id = ids.get(glossary_texts.LEGAL_REFS[key]["doc_number"])
-            ref = None if doc_id is None else cited_ref(doc_id, cited)
-            if ref in scope:
-                hits.append((scope[ref], term["term_id"]))
-    return hits
-
-
-def search(lib: Library, query: object, doc_id: object, limit: object) -> ToolResponse:
-    """The rows matching `query`, in three tiers (see the module), at most `limit`."""
-    doc_ids = sorted(d.doc_id for d in lib.documents)
-    try:
-        text = _query(query)
-        if doc_id is not None and doc_id not in doc_ids:
-            raise ToolInputError(f"doc_id không hợp lệ: {doc_id!r}.", doc_ids)
-        top = _limit(limit)
-    except ToolInputError as bad:
-        return bad.response(SOURCE)
-    q = fold(text)
-    scope = {r.ref: r for r in lib.rows if doc_id is None or r.doc_id == doc_id}
-    tiers: list[tuple[Literal["glossary", "phrase", "all_words"], Row, str | None]] = [
-        ("glossary", row, term) for row, term in _glossary_hits(lib, scope, q)
-    ]
-    tiers += [
-        ("phrase", row, None)
-        for row in _specific([r for r in scope.values() if q in _hay(r)])
-    ]
-    if not tiers:
-        words = set(_words(text))
-        tiers += [
-            ("all_words", row, None)
-            for row in _specific(
-                [r for r in scope.values() if words <= set(re.findall(r"\w+", _hay(r)))]
-            )
-        ]
-    seen: dict[str, LegalHit] = {}
-    numbers = {d.doc_id: d.doc_number for d in lib.documents}
-    for how, row, term in tiers:
-        seen.setdefault(
-            row.ref,
-            LegalHit(
-                ref=row.ref,
-                doc_id=row.doc_id,
-                doc_number=numbers[row.doc_id],
-                heading=row.heading,
-                text=row.text,
-                effective_from=row.effective_from,
-                matched_by=how,
-                glossary_term_id=term,
-            ),
-        )
-    if not seen:
-        return _not_found(
-            f"Không có điều khoản nào khớp {text!r}.", _by_heading(scope.values(), text)
-        )
-    hits = list(seen.values())
-    data = SearchLegalData(
-        query=text,
-        doc_id=doc_id if isinstance(doc_id, str) else None,
-        total_matches=len(hits),
-        results=hits[:top],
-    )
-    return ToolResponse(
-        status="ok", data=data.model_dump(mode="json"), meta=ToolMeta(source=SOURCE)
-    )
-
-
-def _by_heading(rows: Iterable[Row], query: str) -> list[str] | None:
-    """The articles whose heading shares the most words with `query` (at least one)."""
-    asked = set(_words(query))
-    scored = [
-        (len(asked & set(_words(r.heading))), r.ref) for r in rows if r.clause is None
-    ]
-    best = max((n for n, _ in scored), default=0)
-    if best == 0:
-        return None
-    return [ref for n, ref in scored if n == best][:SUGGESTIONS]
-
-
-def documents(lib: Library) -> ToolResponse:
-    """Every document, oldest first, with the articles the library has of it."""
-    data = ListLegalData(
-        count=len(lib.documents),
-        documents=[
-            LegalDocumentOut(
-                **d._asdict(),
-                article_refs=[
-                    r.ref for r in lib.rows if r.doc_id == d.doc_id and r.clause is None
-                ],
-            )
-            for d in lib.documents
-        ],
-    )
-    return ToolResponse(
-        status="ok", data=data.model_dump(mode="json"), meta=ToolMeta(source=SOURCE)
-    )
-
-
-# ---- the tools --------------------------------------------------------------------------
-
-
-def get_legal_article(session: Session, ref: object) -> dict[str, Any]:
-    """One article, clause or point of a legal text, word for word (2C)."""
-    started = time.perf_counter()
-    return (
-        article(read_library(session), ref).with_latency(elapsed_ms(started)).as_dict()
-    )
-
-
-def search_legal_articles(
-    session: Session,
-    query: object,
-    doc_id: object = None,
-    limit: object = LEGAL_SEARCH_LIMIT_DEFAULT,
-) -> dict[str, Any]:
-    """The articles, clauses or points matching `query` (2C)."""
-    started = time.perf_counter()
-    try:  # what can be refused without the library is refused before reading it
-        _query(query)
-        _limit(limit)
-    except ToolInputError as bad:
-        answer = bad.response(SOURCE)
-    else:
-        answer = search(read_library(session), query, doc_id, limit)
+        answer.data["suggested_refs"] = suggested
     return answer.with_latency(elapsed_ms(started)).as_dict()
 
 
-def list_legal_documents(session: Session) -> dict[str, Any]:
-    """The legal texts the library holds (2C)."""
+def _suggest(ref: str, nodes: dict[str, LegalNode]) -> list[str]:
+    exact_case = [key for key in nodes if key.casefold() == ref.casefold()]
+    parents = []
+    parent = ref
+    while "/" in parent:
+        parent = parent.rsplit("/", 1)[0]
+        if parent in nodes:
+            parents.append(parent)
+    close = difflib.get_close_matches(ref, nodes, n=SUGGESTIONS, cutoff=0.6)
+    return list(dict.fromkeys(exact_case + parents + close))[:SUGGESTIONS]
+
+
+@cache
+def _index() -> tuple[dict[str, LegalNode], dict[str, list[LegalNode]]]:
+    nodes = {node.ref: node for node in load_corpus().nodes}
+    children: dict[str, list[LegalNode]] = {}
+    for node in nodes.values():
+        if node.parent is not None:
+            children.setdefault(node.parent, []).append(node)
+    return nodes, children
+
+
+def _document_out(corpus: LegalCorpus, doc_id: str) -> LegalDocumentOut:
+    doc = next(doc for doc in corpus.documents if doc.doc_id == doc_id)
+    return LegalDocumentOut(
+        **doc.model_dump(include=set(LegalDocumentOut.model_fields) - {"article_refs"}),
+        article_refs=[
+            node.ref
+            for node in corpus.nodes
+            if node.doc_id == doc_id and node.kind == "article"
+        ],
+    )
+
+
+def get_legal_tree(doc_id: str) -> LegalDocumentTree | None:
+    """One complete document for the reader."""
+    corpus = load_corpus()
+    if doc_id not in {doc.doc_id for doc in corpus.documents}:
+        return None
+    return LegalDocumentTree(
+        document=_document_out(corpus, doc_id),
+        nodes=[node for node in corpus.nodes if node.doc_id == doc_id],
+    )
+
+
+def get_legal_article(ref: str) -> dict[str, Any]:
+    """Read one node and its immediate children, including provision text."""
     started = time.perf_counter()
-    return documents(read_library(session)).with_latency(elapsed_ms(started)).as_dict()
+    if not isinstance(ref, str) or not ref.strip():
+        return (
+            refusal("error", "ref không được để trống.", source=SOURCE)
+            .with_latency(elapsed_ms(started))
+            .as_dict()
+        )
+    ref = ref.strip()
+    nodes, children = _index()
+    row = nodes.get(ref)
+    if row is None:
+        return _not_found(
+            f"Không có điều khoản {ref!r} trong CSDL luật.",
+            started,
+            _suggest(ref, nodes),
+        )
+    doc = next(doc for doc in load_corpus().documents if doc.doc_id == row.doc_id)
+
+    def part(node: LegalNode) -> LegalPart:
+        return LegalPart(
+            **node.model_dump(include=SUMMARY_FIELDS),
+            text=node.text if node.kind in {"clause", "point"} else None,
+            effective_from=node.effective_from,
+            children=[part(child) for child in children.get(node.ref, [])]
+            if node.kind == "clause"
+            else [],
+        )
+
+    return _ok(
+        LegalArticleData(
+            **row.model_dump(),
+            doc_number=doc.doc_number,
+            document_title=doc.title,
+            version_label=doc.version_label,
+            url=doc.url,
+            children=[part(node) for node in children.get(ref, [])],
+            related_term_ids=[
+                term["term_id"]
+                for term in glossary_texts.LEGAL_TERMS
+                if ref in term["legal_refs"]
+            ],
+            related_rule_ids=[
+                rule for rule, refs in rule_texts.RULE_LEGAL_REFS.items() if ref in refs
+            ],
+        ),
+        started,
+    )
+
+
+def get_legal_outline(doc_id: str | None = None) -> dict[str, Any]:
+    """Return one or all tables of contents in document order."""
+    started = time.perf_counter()
+    corpus = load_corpus()
+    if doc_id is not None and doc_id not in {doc.doc_id for doc in corpus.documents}:
+        return _not_found("Không tìm thấy văn bản pháp luật được yêu cầu.", started)
+    return _ok(
+        LegalOutlineData(
+            nodes=[
+                LegalNodeSummary.model_validate(node.model_dump(include=SUMMARY_FIELDS))
+                for node in corpus.nodes
+                if node.kind in {"document", "chapter", "section", "article"}
+                and (doc_id is None or node.doc_id == doc_id)
+            ]
+        ),
+        started,
+    )
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"\w+", text)) - STOP_WORDS
+
+
+@cache
+def _search_index() -> tuple[
+    dict[str, tuple[str, str, set[str], set[str]]], dict[str, float]
+]:
+    nodes = [
+        node
+        for node in load_corpus().nodes
+        if node.kind in {"article", "clause", "point"}
+    ]
+    headings = {
+        node.ref: fold(node.heading) for node in nodes if node.kind == "article"
+    }
+    index = {}
+    counts: Counter[str] = Counter()
+    for node in nodes:
+        article = "/".join(node.ref.split("/")[:2])
+        head, body = headings[article], fold(node.text)
+        title_words, body_words = _words(head), _words(body)
+        index[node.ref] = (head, body, title_words, body_words)
+        if node.kind == "article":
+            counts.update(title_words | body_words)
+    weights = {
+        word: 1 + math.log((len(headings) + 1) / (count + 1))
+        for word, count in counts.items()
+    }
+    return index, weights
+
+
+def _glossary_refs(query: str) -> dict[str, str]:
+    hits: dict[str, str] = {}
+    for term in glossary_texts.LEGAL_TERMS:
+        names = [fold(name) for name in (term["term"], *term["aliases"])]
+        if any(
+            f" {name} " in f" {query} " or f" {query} " in f" {name} " for name in names
+        ):
+            for ref in term["legal_refs"]:
+                hits.setdefault(ref, term["term_id"])
+    return hits
+
+
+def search_legal_articles(
+    query: str, doc_id: str | None = None, limit: int = LEGAL_SEARCH_LIMIT_DEFAULT
+) -> dict[str, Any]:
+    """Rank accent-folded legal headings and wording by matched terms."""
+    started = time.perf_counter()
+    docs = {doc.doc_id: doc.doc_number for doc in load_corpus().documents}
+    try:
+        if not isinstance(query, str) or not query.strip() or len(query) > QUERY_MAX:
+            raise ToolInputError(f"query phải từ 1 đến {QUERY_MAX} ký tự.")
+        if doc_id is not None and doc_id not in docs:
+            raise ToolInputError(f"doc_id không hợp lệ: {doc_id!r}.", sorted(docs))
+        if (
+            isinstance(limit, bool)
+            or not isinstance(limit, int)
+            or not 1 <= limit <= LEGAL_SEARCH_LIMIT_MAX
+        ):
+            raise ToolInputError(f"limit phải từ 1 đến {LEGAL_SEARCH_LIMIT_MAX}.")
+    except ToolInputError as bad:
+        return bad.response(SOURCE).with_latency(elapsed_ms(started)).as_dict()
+
+    folded = fold(query).strip(" ?!.,:;")
+    if not folded:
+        return _not_found("Không tìm thấy từ khóa tra cứu.", started)
+    wording = re.sub(
+        r"\b(?:luu giu|giu)\s+(?=ho so|tai lieu|thong tin)", "luu tru ", folded
+    )
+    wording = re.sub(r"\b(?:gui|nop) bao cao\b", "bao cao", wording)
+    asked = _words(re.sub(r"\b(?:han chot|bao lau|may ngay)\b", "thoi han", wording))
+    index, weights = _search_index()
+    nodes, _ = _index()
+    glossary = _glossary_refs(folded)
+    phrase = re.compile(rf"(?<!\w){re.escape(folded)}(?!\w)")
+    matches: list[tuple[float, LegalNode, Literal["glossary", "phrase", "words"]]] = []
+    for ref, (head, body, title_words, body_words) in index.items():
+        row = nodes[ref]
+        if doc_id is not None and row.doc_id != doc_id:
+            continue
+        gloss_hit = ref in glossary
+        title_hit = row.kind == "article" and phrase.search(head) is not None
+        phrase_hit = title_hit or phrase.search(body) is not None
+        matched = asked & body_words
+        title_match = asked & title_words if row.kind == "article" else set()
+        if not (gloss_hit or phrase_hit or matched or title_match):
+            continue
+        score = sum(weights[word] for word in sorted(matched))
+        if title_match:
+            # Rare heading words distinguish the topic from incidental references in the body.
+            score += sum(weights[word] ** 2 for word in sorted(title_match))
+            score += len(title_match) / len(title_words)
+        if row.kind != "article":
+            score += 0.15 * sum(weights[word] for word in sorted(matched & title_words))
+        how: Literal["glossary", "phrase", "words"]
+        if gloss_hit:
+            score += 1.0
+            how = "glossary"
+        elif phrase_hit:
+            score += 3.0 if title_hit else 2.0
+            how = "phrase"
+        else:
+            how = "words"
+        matches.append((score, row, how))
+    # For a verbatim span, prefer the smallest source that contains it.
+    exact = {row.ref for _, row, how in matches if how in {"glossary", "phrase"}}
+    duplicates = {
+        ancestor
+        for ref in exact
+        for ancestor in exact
+        if ref.startswith(f"{ancestor}/") and ancestor not in glossary
+    }
+    ranked = sorted(
+        (match for match in matches if match[1].ref not in duplicates),
+        key=lambda match: (
+            -match[0],
+            len(match[1].text) if match[2] == "phrase" else 0,
+        ),
+    )
+    if not ranked:
+        return _not_found(f"Không có điều khoản nào khớp {query!r}.", started)
+    data = SearchLegalData(
+        query=query.strip(),
+        doc_id=doc_id,
+        total_matches=len(ranked),
+        results=[
+            LegalHit(
+                **row.model_dump(),
+                doc_number=docs[row.doc_id],
+                matched_by=how,
+                glossary_term_id=glossary.get(row.ref),
+            )
+            for _, row, how in ranked[:limit]
+        ],
+    )
+    return _ok(data, started)
+
+
+def list_legal_documents() -> dict[str, Any]:
+    """List the official documents and their article counts."""
+    started = time.perf_counter()
+    corpus = load_corpus()
+    return _ok(
+        ListLegalData(
+            count=len(corpus.documents),
+            documents=[
+                _document_out(corpus, doc.doc_id)
+                for doc in sorted(
+                    corpus.documents, key=lambda doc: (doc.issued, doc.doc_id)
+                )
+            ],
+        ),
+        started,
+    )

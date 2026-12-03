@@ -1,119 +1,161 @@
-"""The legal texts the copilot cites: the corpus file and its seed into the database.
-
-`data/manifests/legal-corpus-v1.json` is written offline by
-`backend/scripts/legal/ingest_legal_texts.py` from the official PDFs and checked in; it sits
-in `data/manifests/` because the image copies that folder (`backend/Dockerfile`), as it does
-for `fx-v1.json`. `init_db` (`app/core/db.py`), which `prestart` runs after the migrations,
-calls `seed_legal_corpus`: the documents and rows are upserted by key, and a row the file no
-longer has is deleted, so a new corpus file replaces the old one on the next start.
-"""
+"""Load the checked-in, page-linked corpus and validate its preorder tree."""
 
 import re
-from datetime import date, datetime
+from datetime import datetime
 from functools import cache
 from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import delete
-from sqlalchemy.dialects.postgresql import insert
-from sqlmodel import Session, col
 
-from app.models import LegalArticle, LegalDocument
+from ekyc.contracts.chatbot import LegalDocumentOut, LegalKind, LegalNode, LegalRefOut
 
 CORPUS = (
     Path(__file__).resolve().parents[3] / "data" / "manifests" / "legal-corpus-v1.json"
 )
+POINTS = "abcdđeghiklmnopqrstuvxy"
+PARENTS: dict[LegalKind, tuple[LegalKind, ...]] = {
+    "document": (),
+    "chapter": ("document",),
+    "section": ("chapter",),
+    "article": ("document", "chapter", "section"),
+    "clause": ("article",),
+    "point": ("clause",),
+}
+LABELS = {
+    "chapter": ("Chương", "C", r"[IVXLCDM]+"),
+    "section": ("Mục", "M", r"\d+"),
+    "article": ("Điều", "D", r"\d+[a-z]?"),
+    "clause": ("Khoản", "K", r"\d+[a-z]?"),
+    "point": ("Điểm", "P", f"[{POINTS}]"),
+}
 
 
-class _Row(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+def _order(kind: LegalKind, label: str) -> tuple[int, str]:
+    if kind == "chapter":
+        roman = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+        values = [roman[char] for char in label]
+        return sum(
+            -n if n < after else n
+            for n, after in zip(values, [*values[1:], 0], strict=True)
+        ), ""
+    if kind == "point":
+        return POINTS.index(label) + 1, ""
+    number = re.fullmatch(r"(\d+)([a-z]?)", label)
+    assert number is not None
+    return int(number[1]), number[2]
 
 
-class CorpusDocument(_Row):
-    doc_id: str = Field(max_length=32)
-    doc_number: str
-    title: str
-    issuer: str
-    issued: date
-    effective_from: date
-    status_note: str | None
-    amended_by: str | None
-    replaced: str | None
-    url: str
+class CorpusDocument(LegalDocumentOut):
+    # The reader and list tool derive these from the validated nodes.
+    article_refs: list[str] = Field(default_factory=list, exclude=True)
+    version_label: str
     source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     retrieved_at: datetime
-    articles_in_document: int = Field(ge=1)
 
 
-class CorpusArticle(_Row):
-    ref: str = Field(max_length=64)
-    doc_id: str
-    article: str
-    clause: str | None
-    point: str | None
-    heading: str = Field(min_length=1)
-    text: str = Field(min_length=1)
-    version_label: str
-    effective_from: date
-    effective_to: date | None
+class LegalCorpus(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
-
-class LegalCorpus(_Row):
     version: Literal[1]
     documents: list[CorpusDocument]
-    articles: list[CorpusArticle]
+    nodes: list[LegalNode]
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
-        refs = [a.ref for a in self.articles]
-        twice = sorted({r for r in refs if refs.count(r) > 1})
-        if twice:
-            raise ValueError(f"a ref is twice: {twice}")
-        docs = {d.doc_id for d in self.documents}
-        orphans = sorted({a.ref for a in self.articles if a.doc_id not in docs})
-        if orphans:
-            raise ValueError(f"rows of no document: {orphans}")
+        docs = {doc.doc_id: doc for doc in self.documents}
+        if len(docs) != len(self.documents):
+            raise ValueError("duplicate document")
+        roots: list[str] = []
+        nodes: dict[str, LegalNode] = {}
+        active: list[str] = []
+        pages: dict[str, int] = {}
+        sibling_order: dict[tuple[str, LegalKind], tuple[int, str]] = {}
+        article_numbers: dict[str, list[tuple[int, str]]] = {key: [] for key in docs}
+
+        for node in self.nodes:
+            if node.ref in nodes:
+                raise ValueError(f"duplicate ref: {node.ref}")
+            if node.doc_id not in docs:
+                raise ValueError(f"unknown document: {node.doc_id}")
+            doc = docs[node.doc_id]
+            if node.source_url != f"{doc.url}#page={node.source_page}":
+                raise ValueError(f"wrong source URL: {node.ref}")
+            previous_page = pages.get(node.doc_id, 1)
+            if node.source_page < previous_page:
+                raise ValueError(f"node out of page order: {node.ref}")
+            pages[node.doc_id] = node.source_page
+            if node.kind == "document":
+                if (
+                    node.parent is not None
+                    or node.ref != doc.doc_id
+                    or node.label != doc.title
+                    or node.path != node.label
+                    or node.source_page != 1
+                ):
+                    raise ValueError(f"invalid root: {node.ref}")
+                roots.append(node.ref)
+                active.clear()
+            else:
+                if node.parent is None or node.parent not in active:
+                    raise ValueError(f"parent missing or out of order: {node.ref}")
+                parent = nodes[node.parent]
+                if (
+                    parent.kind not in PARENTS[node.kind]
+                    or parent.doc_id != node.doc_id
+                ):
+                    raise ValueError(f"invalid parent: {node.ref}")
+                active = active[: active.index(parent.ref) + 1]
+                label, prefix, pattern = LABELS[node.kind]
+                match = re.fullmatch(rf"{label} ({pattern})", node.label)
+                if match is None:
+                    raise ValueError(f"invalid label: {node.ref}")
+                suffix = "dd" if match[1] == "đ" else match[1]
+                base = doc.doc_id if node.kind == "article" else parent.ref
+                if (
+                    node.ref != f"{base}/{prefix}{suffix}"
+                    or node.path != f"{parent.path} › {node.label}"
+                ):
+                    raise ValueError(f"invalid ref or path: {node.ref}")
+                position = _order(node.kind, match[1])
+                key = (doc.doc_id if node.kind == "article" else parent.ref, node.kind)
+                previous = sibling_order.get(key, (0, ""))
+                next_letter = chr(ord(previous[1] or "`") + 1)
+                if position not in {(previous[0] + 1, ""), (previous[0], next_letter)}:
+                    raise ValueError(f"node out of provision order: {node.ref}")
+                sibling_order[key] = position
+                if node.kind == "article":
+                    article_numbers[doc.doc_id].append(position)
+            nodes[node.ref] = node
+            active.append(node.ref)
+
+        if roots != list(docs):
+            raise ValueError("document roots missing or out of order")
+        for doc_id, numbers in article_numbers.items():
+            if len(numbers) != docs[doc_id].articles_in_document:
+                raise ValueError(f"articles missing: {doc_id}")
         return self
-
-
-def cited_ref(doc_id: str, cited: str) -> str | None:
-    """The ref of an article as a citation names it (`Điều 28`, `Điều 25 khoản 2`); None
-    for a whole text ("") or a group of articles. Whether the library has it is the
-    caller's to check."""
-    found = re.fullmatch(r"Điều (\d+[a-z]?)(?: khoản (\d+))?", cited.strip())
-    if found is None:
-        return None
-    return f"{doc_id}/D{found[1]}" + (f"/K{found[2]}" if found[2] else "")
 
 
 @cache
 def load_corpus(path: Path = CORPUS) -> LegalCorpus:
-    return LegalCorpus.model_validate_json(path.read_text(encoding="utf-8"))
+    return LegalCorpus.model_validate_json(path.read_bytes())
 
 
-def seed_legal_corpus(session: Session, corpus: LegalCorpus | None = None) -> None:
-    """Make the legal tables hold `corpus` (the checked-in file by default). Flushes only;
-    the caller commits."""
-    corpus = corpus or load_corpus()
-    for doc in corpus.documents:
-        values = doc.model_dump(exclude={"articles_in_document"})
-        session.exec(
-            insert(LegalDocument)
-            .values(**values)
-            .on_conflict_do_update(index_elements=["doc_id"], set_=values)
-        )
-    session.exec(
-        delete(LegalArticle).where(
-            col(LegalArticle.doc_id).in_([d.doc_id for d in corpus.documents]),
-            col(LegalArticle.ref).not_in([a.ref for a in corpus.articles]),
-        )
+@cache
+def legal_ref(ref: str) -> LegalRefOut:
+    """Resolve a catalog link. A dangling catalog ref is an error."""
+    corpus = load_corpus()
+    node = next((node for node in corpus.nodes if node.ref == ref), None)
+    if node is None:
+        raise ValueError(f"unknown legal ref: {ref}")
+    doc = next(doc for doc in corpus.documents if doc.doc_id == node.doc_id)
+    return LegalRefOut(
+        ref=ref,
+        doc_id=doc.doc_id,
+        doc_number=doc.doc_number,
+        title=doc.title,
+        path=node.path,
+        source_url=node.source_url,
+        effective_from=node.effective_from,
     )
-    for row in corpus.articles:
-        values = row.model_dump()
-        session.exec(
-            insert(LegalArticle)
-            .values(**values)
-            .on_conflict_do_update(index_elements=["ref"], set_=values)
-        )
-    session.flush()

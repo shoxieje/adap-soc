@@ -22,7 +22,21 @@ import type {
   TraceQuery,
   Transaction,
 } from "@/api/types"
-import { mockChatAnswer, mockChatFeedback } from "./copilot"
+import { mockChatAnswer, mockChatFeedback, mockCopilotContext } from "./copilot"
+import {
+  mockDeleteConversation,
+  mockListConversations,
+  mockReadConversation,
+  mockRecordFeedback,
+  mockRecordTurn,
+  mockRenameConversation,
+} from "./copilotHistory"
+import {
+  mockLawReader,
+  mockRuleLegalRefs,
+  mockRules,
+  mockShapCodes,
+} from "./references"
 import { specimen } from "./specimen"
 import {
   buildOverview,
@@ -195,8 +209,14 @@ function amlAlert(s: MockState, a: MockAlert): AmlAlert {
     threshold: THRESHOLD,
     opened_at: iso(a.opened_at),
     window: { from: iso(a.from), to: iso(a.to) },
-    rules: a.rules,
-    shap: a.shap,
+    rules: a.rules.map((rule) => ({
+      ...rule,
+      legal_refs: mockRuleLegalRefs(rule.code),
+    })),
+    shap: a.shap.map((item) => ({
+      ...item,
+      code: mockShapCodes[item.feature] ?? null,
+    })),
     transactions: s.txns.filter((x) => a.txns.includes(x.id)).map(txn),
     onward: onward(s, a).map(txn),
     note: a.note,
@@ -991,10 +1011,37 @@ const routes: [string, string, Handler][] = [
     }),
   ],
   [
+    "GET",
+    "/api/v1/aml-rules",
+    (r) => {
+      needStaff(r)
+      return mockRules()
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/laws/:doc_id",
+    (r) => {
+      needStaff(r)
+      return (
+        mockLawReader(r.params.doc_id) ??
+        fail(404, "Không tìm thấy văn bản pháp luật.")
+      )
+    },
+  ],
+  [
+    "GET",
+    "/api/v1/copilot/context",
+    (r) => {
+      needStaff(r)
+      return mockCopilotContext()
+    },
+  ],
+  [
     "POST",
     "/api/v1/chat",
     async (r) => {
-      needStaff(r)
+      const user = needStaff(r)
       const body = r.body as { session_id?: string; query?: string } | null
       const sessionId = body?.session_id?.trim()
       const query = body?.query?.trim()
@@ -1002,10 +1049,10 @@ const routes: [string, string, Handler][] = [
         return fail(422, "session_id and query are required")
       }
       await new Promise((resolve) => setTimeout(resolve, 650))
-      return mockChatAnswer({
-        session_id: sessionId,
-        query,
-      })
+      const req = { session_id: sessionId, query }
+      const answer = mockChatAnswer(req)
+      mockRecordTurn(user.id, req, answer)
+      return answer
     },
   ],
   [
@@ -1023,12 +1070,46 @@ const routes: [string, string, Handler][] = [
       if (!messageId || (rating !== "up" && rating !== "down")) {
         return fail(422, "message_id and rating ('up' | 'down') are required")
       }
-      return mockChatFeedback({
+      const req = {
         message_id: messageId,
         rating,
         comment: body?.comment ?? null,
-      })
+      }
+      mockRecordFeedback(needStaff(r).id, req)
+      return mockChatFeedback(req)
     },
+  ],
+  [
+    "GET",
+    "/api/v1/copilot/conversations",
+    (r) => mockListConversations(needStaff(r).id),
+  ],
+  [
+    "GET",
+    "/api/v1/copilot/conversations/:id",
+    (r) =>
+      mockReadConversation(needStaff(r).id, r.params.id) ??
+      fail(404, { code: "CONVERSATION_NOT_FOUND" }),
+  ],
+  [
+    "PATCH",
+    "/api/v1/copilot/conversations/:id",
+    (r) => {
+      const title = String((r.body as { title?: unknown } | null)?.title ?? "")
+      if (!title.trim()) return fail(422, { code: "INVALID_TITLE" })
+      return (
+        mockRenameConversation(needStaff(r).id, r.params.id, title) ??
+        fail(404, { code: "CONVERSATION_NOT_FOUND" })
+      )
+    },
+  ],
+  [
+    "DELETE",
+    "/api/v1/copilot/conversations/:id",
+    (r) =>
+      mockDeleteConversation(needStaff(r).id, r.params.id)
+        ? { id: r.params.id }
+        : fail(404, { code: "CONVERSATION_NOT_FOUND" }),
   ],
 ]
 

@@ -13,8 +13,10 @@ figure of the answer reads that set:
 
 - an alert is in the set when its review status matches (`review_status`) and, with a
   `payment_format` or `currency` filter, at least one of its flagged transactions matches both;
-- the transaction figures (counts, money) read only the matching transactions of the set;
-  with no transaction filter, the flagged-transaction count is `cardinality(transaction_ids)`;
+- the transaction figures (counts, money) read only the matching transactions of the set, the
+  same rows: the flagged-transaction count is the number of rows the money adds up. Only when
+  the bank holds no row of the range is it `cardinality(transaction_ids)`, and `meta.note`
+  says the bank is not loaded (`_bank_noted`);
 - the monitored total (`drift_report.txn_count`, the rates' denominator) cannot be filtered:
   it stays whole, and `meta.note` says so whenever a filter is set.
 
@@ -29,9 +31,8 @@ So a total is the sum of rounded rows, not a rounded sum. A currency `fx_v1` lac
 `error` answer, never a crash.
 
 **Trends.** A delta is against the previous played day; after a day at zero it is null.
-`trend_direction` compares the first and last day: within `TREND_STABLE_BAND_PCT` (5 %, the
-contract mock's band, pending sign-off) it is stable; from zero to more is increasing, zero to
-zero stable; one day is `insufficient_points`.
+`trend_direction` compares the first and last day: within `TREND_STABLE_BAND_PCT` (5 %) it is
+stable; from zero to more is increasing, zero to zero stable; one day is `insufficient_points`.
 
 **Top rules.** A velocity rule counts the alerts whose `velocity_rule_hits` has it. One alert
 can hit several rules, so the rules overlap: each share is of every alert in the range, and the
@@ -43,9 +44,9 @@ reason counts once per alert, only when it raises the score (`direction = increa
 contract's row has no direction. An alert with no explanation (`CHECK_ERROR`) is skipped and
 `meta.note` says how many. Shares of both rankings are of every alert in the range.
 
-**Breakdown.** `total_flagged_transactions` is `cardinality(transaction_ids)` (the tool has no
-filter); a format's or a currency's rows are the flagged transactions read from
-`bank_transaction`. A transaction has one format and one paying currency, so the transaction
+**Breakdown.** `total_flagged_transactions` counts the flagged transactions read from
+`bank_transaction`, the rows each format and currency is cut from (`cardinality(transaction_ids)`
+only when the bank holds none). A transaction has one format and one paying currency, so the transaction
 counts do not overlap; an alert with transactions in two formats counts in both
 (`alerts_touching_count`). Cross-currency: `payment_currency <> receiving_currency`. A
 currency's share is of the US Dollar estimate of every flagged transaction, `top_k` or not. A
@@ -304,7 +305,7 @@ def summarize(
         and (not txn_filtered or any(matches(r) for r in by_alert[a.alert_id]))
     ]
     txns = [r for a in alerts for r in by_alert[a.alert_id] if matches(r)]
-    flagged = len(txns) if txn_filtered else sum(a.txn_count for a in alerts)
+    flagged = len(txns) if facts.txns else sum(a.txn_count for a in alerts)
     monitored = sum(d.txn_count for d in _days(window, facts).values())
 
     try:
@@ -962,7 +963,7 @@ def breakdown(
     fx_hash: str,
 ) -> ToolResponse:
     """`get_channel_and_currency_breakdown`'s answer from the stored rows of `window`'s days."""
-    total = sum(a.txn_count for a in facts.alerts)
+    total = len(facts.txns) or sum(a.txn_count for a in facts.alerts)
     cross = sum(
         r.receiving_currency is not None and r.receiving_currency != r.currency
         for r in facts.txns

@@ -176,6 +176,18 @@ export type AmlNetwork = {
 };
 
 /**
+ * AmlRules
+ *
+ * Every AML rule code with its logic, parameters and source, for the rules page.
+ */
+export type AmlRules = {
+    /**
+     * Rules
+     */
+    rules: Array<RuleDetail>;
+};
+
+/**
  * BankIngestDayStat
  */
 export type BankIngestDayStat = {
@@ -539,6 +551,24 @@ export type CaseImages = {
  * CasePage
  */
 export type CasePage = {
+    /**
+     * Labels
+     */
+    labels?: {
+        [key: string]: string;
+    };
+    /**
+     * Reason Codes
+     */
+    reason_codes?: {
+        [key: string]: string;
+    };
+    /**
+     * Rule Legal Refs
+     */
+    rule_legal_refs?: {
+        [key: string]: Array<LegalRefOut>;
+    };
     case: Case;
     alert: Alert | null;
     /**
@@ -564,12 +594,6 @@ export type CasePage = {
      * Transactions
      */
     transactions?: Array<StandardTransaction>;
-    /**
-     * Labels
-     */
-    labels?: {
-        [key: string]: string;
-    };
     /**
      * Notes
      */
@@ -605,7 +629,7 @@ export type ChatCitation = {
     /**
      * Source Type
      */
-    source_type: 'db_analytics' | 'aml_rule' | 'banking_glossary' | 'legal_document';
+    source_type: 'db_analytics' | 'aml_rule' | 'banking_glossary' | 'legal_document' | 'external_reference';
     /**
      * Source Id
      */
@@ -618,6 +642,52 @@ export type ChatCitation = {
      * Reference
      */
     reference: string;
+    /**
+     * Source Url
+     */
+    source_url?: string | null;
+};
+
+/**
+ * ChatDataScope
+ */
+export type ChatDataScope = {
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+    /**
+     * Calendar Mode
+     */
+    calendar_mode?: 'business' | 'file' | null;
+    /**
+     * Start Date
+     */
+    start_date?: string | null;
+    /**
+     * End Date
+     */
+    end_date?: string | null;
+    /**
+     * Available Start Date
+     */
+    available_start_date?: string | null;
+    /**
+     * Available End Date
+     */
+    available_end_date?: string | null;
+    /**
+     * Fx Version
+     */
+    fx_version?: string | null;
+    /**
+     * Usd Basis
+     */
+    usd_basis?: 'estimate' | null;
+    /**
+     * Is Mock
+     */
+    is_mock?: boolean;
 };
 
 /**
@@ -653,6 +723,218 @@ export type ChatFeedbackResponse = {
 };
 
 /**
+ * ChatFollowup
+ */
+export type ChatFollowup = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Query
+     */
+    query: string;
+};
+
+/**
+ * ChatGlossaryBlock
+ */
+export type ChatGlossaryBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'glossary';
+    /**
+     * Term Id
+     */
+    term_id: string;
+    /**
+     * Term Vi
+     */
+    term_vi: string;
+    /**
+     * Term En
+     */
+    term_en: string;
+    /**
+     * Definition Vi
+     */
+    definition_vi: string;
+    /**
+     * Relevance In System
+     */
+    relevance_in_system: string;
+    /**
+     * Related Rule Ids
+     */
+    related_rule_ids?: Array<string>;
+    /**
+     * Standard Reference
+     */
+    standard_reference: string;
+    /**
+     * Legal Refs
+     */
+    legal_refs?: Array<ChatLegalRefItem>;
+    /**
+     * External Refs
+     */
+    external_refs?: Array<ExternalReference>;
+};
+
+/**
+ * ChatKeyValue
+ */
+export type ChatKeyValue = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
+ * ChatKpiBlock
+ */
+export type ChatKpiBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'kpi';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Items
+     */
+    items: Array<ChatKpiItem>;
+};
+
+/**
+ * ChatKpiItem
+ */
+export type ChatKpiItem = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Value
+     */
+    value: string | number | number;
+    /**
+     * Format
+     */
+    format?: 'text' | 'int' | 'decimal' | 'pct' | 'usd' | 'score';
+    /**
+     * Delta Pct
+     */
+    delta_pct?: number | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Tone
+     */
+    tone?: 'neutral' | 'green' | 'amber' | 'red';
+};
+
+/**
+ * ChatLegalBlock
+ */
+export type ChatLegalBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'legal';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Entries
+     */
+    entries: Array<ChatLegalEntry>;
+};
+
+/**
+ * ChatLegalEntry
+ */
+export type ChatLegalEntry = {
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * Doc Number
+     */
+    doc_number: string;
+    /**
+     * Document Title
+     */
+    document_title?: string | null;
+    /**
+     * Heading
+     */
+    heading: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Url
+     */
+    url?: string | null;
+    /**
+     * Parts
+     */
+    parts?: Array<string>;
+    /**
+     * Matched By
+     */
+    matched_by?: string | null;
+};
+
+/**
+ * ChatLegalRefItem
+ */
+export type ChatLegalRefItem = {
+    /**
+     * Doc Number
+     */
+    doc_number: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Article
+     */
+    article: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+    /**
+     * Url
+     */
+    url?: string | null;
+    /**
+     * Article Ref
+     */
+    article_ref?: string | null;
+};
+
+/**
  * ChatRequest
  */
 export type ChatRequest = {
@@ -682,7 +964,27 @@ export type ChatResponse = {
      * Answer Markdown
      */
     answer_markdown: string;
-    structured_table: ChatStructuredTable | null;
+    /**
+     * Blocks
+     */
+    blocks?: Array<({
+        kind: 'kpi';
+    } & ChatKpiBlock) | ({
+        kind: 'table';
+    } & ChatTableBlock) | ({
+        kind: 'series';
+    } & ChatSeriesBlock) | ({
+        kind: 'rule';
+    } & ChatRuleBlock) | ({
+        kind: 'legal';
+    } & ChatLegalBlock) | ({
+        kind: 'glossary';
+    } & ChatGlossaryBlock)>;
+    scope?: ChatDataScope | null;
+    /**
+     * Followups
+     */
+    followups?: Array<ChatFollowup>;
     /**
      * Citations
      */
@@ -698,13 +1000,131 @@ export type ChatResponse = {
 };
 
 /**
- * ChatStructuredTable
+ * ChatRuleBlock
  */
-export type ChatStructuredTable = {
+export type ChatRuleBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'rule';
+    /**
+     * Rule Id
+     */
+    rule_id: string;
+    /**
+     * Name Vi
+     */
+    name_vi: string;
+    /**
+     * Category
+     */
+    category: 'policy' | 'velocity' | 'drift' | 'network' | 'model_reason';
+    /**
+     * Role
+     */
+    role: 'alert_trigger' | 'error_flag' | 'feature_and_evidence' | 'monitoring_flag' | 'network_grouping' | 'shap_reason_code';
+    /**
+     * Exact Logic
+     */
+    exact_logic: string;
+    /**
+     * Parameters
+     */
+    parameters?: Array<ChatKeyValue>;
+    /**
+     * Reviewer Guidance
+     */
+    reviewer_guidance: string;
+    /**
+     * Source Code Ref
+     */
+    source_code_ref: string;
+    /**
+     * References
+     */
+    references?: Array<ExternalReference>;
+    /**
+     * Legal Refs
+     */
+    legal_refs?: Array<ChatLegalRefItem>;
+    /**
+     * Auto Locks Account
+     */
+    auto_locks_account?: false;
+};
+
+/**
+ * ChatSeriesBlock
+ */
+export type ChatSeriesBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'series';
     /**
      * Title
      */
     title: string;
+    /**
+     * Metric Label
+     */
+    metric_label: string;
+    /**
+     * Metric Format
+     */
+    metric_format?: 'text' | 'int' | 'decimal' | 'pct' | 'usd' | 'score';
+    /**
+     * Threshold
+     */
+    threshold?: number | null;
+    /**
+     * Points
+     */
+    points: Array<ChatSeriesPoint>;
+};
+
+/**
+ * ChatSeriesPoint
+ */
+export type ChatSeriesPoint = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Group
+     */
+    group?: string | null;
+    /**
+     * Delta Pct
+     */
+    delta_pct?: number | null;
+    /**
+     * Flagged
+     */
+    flagged?: boolean;
+};
+
+/**
+ * ChatTableBlock
+ */
+export type ChatTableBlock = {
+    /**
+     * Kind
+     */
+    kind?: 'table';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Subtitle
+     */
+    subtitle?: string | null;
     /**
      * Columns
      */
@@ -730,6 +1150,10 @@ export type ChatTableColumn = {
      */
     label: string;
     /**
+     * Format
+     */
+    format?: 'text' | 'int' | 'decimal' | 'pct' | 'usd' | 'score' | 'bool' | 'code' | 'date';
+    /**
      * Align
      */
     align?: 'left' | 'right';
@@ -751,6 +1175,24 @@ export type ChatToolCall = {
      * Latency Ms
      */
     latency_ms: number;
+    /**
+     * Args Summary
+     */
+    args_summary?: string | null;
+};
+
+/**
+ * ChatTurnFeedback
+ */
+export type ChatTurnFeedback = {
+    /**
+     * Rating
+     */
+    rating: 'up' | 'down';
+    /**
+     * Comment
+     */
+    comment?: string | null;
 };
 
 /**
@@ -866,6 +1308,125 @@ export type ClusterReason = {
 };
 
 /**
+ * Conversation
+ */
+export type Conversation = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Turns
+     */
+    turns: Array<ConversationTurn>;
+};
+
+/**
+ * ConversationDeleted
+ */
+export type ConversationDeleted = {
+    /**
+     * Id
+     */
+    id: string;
+};
+
+/**
+ * ConversationList
+ *
+ * The reviewer's own conversations, newest first.
+ */
+export type ConversationList = {
+    /**
+     * Conversations
+     */
+    conversations: Array<ConversationSummary>;
+};
+
+/**
+ * ConversationRename
+ */
+export type ConversationRename = {
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * ConversationSummary
+ *
+ * One of the reviewer's copilot conversations, as the conversation list shows it.
+ */
+export type ConversationSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Turn Count
+     */
+    turn_count: number;
+};
+
+/**
+ * ConversationTurn
+ *
+ * A stored turn: the question as stored (redacted or a placeholder) and the answer in
+ * the shape `POST /chat` returned it.
+ */
+export type ConversationTurn = {
+    /**
+     * Question
+     */
+    question: string;
+    response: ChatResponse;
+    feedback?: ChatTurnFeedback | null;
+};
+
+/**
+ * CopilotContext
+ */
+export type CopilotContext = {
+    /**
+     * Has Data
+     */
+    has_data: boolean;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+    /**
+     * Business Start
+     */
+    business_start?: string | null;
+    /**
+     * Business End
+     */
+    business_end?: string | null;
+    /**
+     * Rule Count
+     */
+    rule_count: number;
+    /**
+     * Legal Doc Count
+     */
+    legal_doc_count: number;
+};
+
+/**
  * Decision
  *
  * Produced ONLY by policy/ or a reviewer.
@@ -937,6 +1498,24 @@ export type ErasePublic = {
      * Erased
      */
     erased: number;
+};
+
+/**
+ * ExternalReference
+ */
+export type ExternalReference = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Kind
+     */
+    kind: 'wikipedia' | 'standard';
 };
 
 /**
@@ -1081,6 +1660,189 @@ export type InvestigationNote = {
      * Provenance Checked
      */
     provenance_checked: boolean;
+};
+
+/**
+ * LawBacklink
+ */
+export type LawBacklink = {
+    /**
+     * Kind
+     */
+    kind: 'rule' | 'glossary';
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * LegalDocumentOut
+ */
+export type LegalDocumentOut = {
+    /**
+     * Doc Id
+     */
+    doc_id: string;
+    /**
+     * Doc Number
+     */
+    doc_number: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Issuer
+     */
+    issuer: string;
+    /**
+     * Issued
+     */
+    issued: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+    /**
+     * Status Note
+     */
+    status_note: string | null;
+    /**
+     * Amended By
+     */
+    amended_by: string | null;
+    /**
+     * Replaced
+     */
+    replaced: string | null;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Articles In Document
+     */
+    articles_in_document: number;
+    /**
+     * Article Refs
+     *
+     * Các Điều theo thứ tự trong văn bản.
+     */
+    article_refs: Array<string>;
+};
+
+/**
+ * LegalDocumentTree
+ */
+export type LegalDocumentTree = {
+    document: LegalDocumentOut;
+    /**
+     * Nodes
+     */
+    nodes: Array<LegalNode>;
+    /**
+     * Cited By
+     */
+    cited_by?: {
+        [key: string]: Array<LawBacklink>;
+    };
+};
+
+/**
+ * LegalNode
+ */
+export type LegalNode = {
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * Doc Id
+     */
+    doc_id: string;
+    /**
+     * Kind
+     */
+    kind: 'document' | 'chapter' | 'section' | 'article' | 'clause' | 'point';
+    /**
+     * Parent
+     */
+    parent: string | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Heading
+     */
+    heading: string;
+    /**
+     * Source Page
+     */
+    source_page: number;
+    /**
+     * Source Url
+     */
+    source_url: string;
+    /**
+     * Text
+     *
+     * Nguyên văn của nút.
+     */
+    text: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
+    /**
+     * Effective To
+     */
+    effective_to: string | null;
+};
+
+/**
+ * LegalRefOut
+ *
+ * A resolved legal reference for an AML rule or a glossary term.
+ */
+export type LegalRefOut = {
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * Doc Id
+     */
+    doc_id: string;
+    /**
+     * Doc Number
+     */
+    doc_number: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Source Url
+     */
+    source_url: string;
+    /**
+     * Effective From
+     */
+    effective_from: string;
 };
 
 /**
@@ -1661,6 +2423,62 @@ export type ResetIn = {
 export type Role = 'applicant' | 'reviewer';
 
 /**
+ * RuleDetail
+ *
+ * The data of `get_aml_rule_detail`.
+ */
+export type RuleDetail = {
+    /**
+     * Rule Id
+     */
+    rule_id: string;
+    /**
+     * Name Vi
+     */
+    name_vi: string;
+    /**
+     * Category
+     */
+    category: 'policy' | 'velocity' | 'drift' | 'network' | 'model_reason';
+    /**
+     * Role
+     */
+    role: 'alert_trigger' | 'error_flag' | 'feature_and_evidence' | 'monitoring_flag' | 'network_grouping' | 'shap_reason_code';
+    /**
+     * Exact Logic
+     */
+    exact_logic: string;
+    /**
+     * Parameters
+     */
+    parameters: {
+        [key: string]: unknown;
+    };
+    /**
+     * Source Code Ref
+     */
+    source_code_ref: string;
+    /**
+     * Reviewer Guidance
+     */
+    reviewer_guidance: string;
+    /**
+     * References
+     */
+    references?: Array<ExternalReference>;
+    /**
+     * Legal Refs
+     */
+    legal_refs?: Array<LegalRefOut>;
+    /**
+     * Auto Locks Account
+     *
+     * Luôn false: không luật nào tự khoá tài khoản (D-008).
+     */
+    auto_locks_account: false;
+};
+
+/**
  * RuleHit
  *
  * One line of the rule trace, e.g. RuleHit(rule="R3", inputs={"face_match": 0.41}, effect="AMBER").
@@ -2206,6 +3024,24 @@ export type ValidationError = {
  * CasePage
  */
 export type CasePageWritable = {
+    /**
+     * Labels
+     */
+    labels?: {
+        [key: string]: string;
+    };
+    /**
+     * Reason Codes
+     */
+    reason_codes?: {
+        [key: string]: string;
+    };
+    /**
+     * Rule Legal Refs
+     */
+    rule_legal_refs?: {
+        [key: string]: Array<LegalRefOut>;
+    };
     case: Case;
     alert: Alert | null;
     /**
@@ -2231,12 +3067,6 @@ export type CasePageWritable = {
      * Transactions
      */
     transactions?: Array<StandardTransaction>;
-    /**
-     * Labels
-     */
-    labels?: {
-        [key: string]: string;
-    };
     /**
      * Notes
      */
@@ -3323,6 +4153,36 @@ export type casesInvestigateCaseResponses = {
 
 export type casesInvestigateCaseResponse = casesInvestigateCaseResponses[keyof casesInvestigateCaseResponses];
 
+export type copilotReadLawData = {
+    body?: never;
+    path: {
+        /**
+         * Doc Id
+         */
+        doc_id: string;
+    };
+    query?: never;
+    url: '/api/v1/laws/{doc_id}';
+};
+
+export type copilotReadLawErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotReadLawError = copilotReadLawErrors[keyof copilotReadLawErrors];
+
+export type copilotReadLawResponses = {
+    /**
+     * Successful Response
+     */
+    200: LegalDocumentTree;
+};
+
+export type copilotReadLawResponse = copilotReadLawResponses[keyof copilotReadLawResponses];
+
 export type copilotChatData = {
     body: ChatRequest;
     headers: {
@@ -3388,6 +4248,160 @@ export type copilotFeedbackResponses = {
 };
 
 export type copilotFeedbackResponse = copilotFeedbackResponses[keyof copilotFeedbackResponses];
+
+export type copilotAmlRulesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/aml-rules';
+};
+
+export type copilotAmlRulesResponses = {
+    /**
+     * Successful Response
+     */
+    200: AmlRules;
+};
+
+export type copilotAmlRulesResponse = copilotAmlRulesResponses[keyof copilotAmlRulesResponses];
+
+export type copilotCopilotContextData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/copilot/context';
+};
+
+export type copilotCopilotContextResponses = {
+    /**
+     * Successful Response
+     */
+    200: CopilotContext;
+};
+
+export type copilotCopilotContextResponse = copilotCopilotContextResponses[keyof copilotCopilotContextResponses];
+
+export type copilotConversationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/copilot/conversations';
+};
+
+export type copilotConversationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationList;
+};
+
+export type copilotConversationsResponse = copilotConversationsResponses[keyof copilotConversationsResponses];
+
+export type copilotDeleteData = {
+    body?: never;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/copilot/conversations/{conversation_id}';
+};
+
+export type copilotDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotDeleteError = copilotDeleteErrors[keyof copilotDeleteErrors];
+
+export type copilotDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationDeleted;
+};
+
+export type copilotDeleteResponse = copilotDeleteResponses[keyof copilotDeleteResponses];
+
+export type copilotConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/copilot/conversations/{conversation_id}';
+};
+
+export type copilotConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotConversationError = copilotConversationErrors[keyof copilotConversationErrors];
+
+export type copilotConversationResponses = {
+    /**
+     * Successful Response
+     */
+    200: Conversation;
+};
+
+export type copilotConversationResponse = copilotConversationResponses[keyof copilotConversationResponses];
+
+export type copilotRenameData = {
+    body: ConversationRename;
+    headers: {
+        /**
+         * Idempotency-Key
+         *
+         * One key per user intent; send the same key when retrying.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/copilot/conversations/{conversation_id}';
+};
+
+export type copilotRenameErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type copilotRenameError = copilotRenameErrors[keyof copilotRenameErrors];
+
+export type copilotRenameResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationSummary;
+};
+
+export type copilotRenameResponse = copilotRenameResponses[keyof copilotRenameResponses];
 
 export type demoListSamplesData = {
     body?: never;

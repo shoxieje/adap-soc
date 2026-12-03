@@ -143,10 +143,10 @@ def test_transaction_lookup_preserves_exact_decimals_and_caps_at_fifty() -> None
     assert Decimal(extracted[1]["amount_paid"]) == Decimal("1.0000001")
 
 
-def test_alert_labels_name_rules_and_shap_features_in_vietnamese() -> None:
+def test_alert_evidence_vouches_for_hit_legal_refs_and_known_shap_reasons() -> None:
     from types import SimpleNamespace
 
-    from app.api.routes.cases import _alert_labels
+    from app.api.routes.cases import _alert_evidence
 
     alert = SimpleNamespace(
         velocity_rule_hits=["PASS_THROUGH"],
@@ -156,11 +156,17 @@ def test_alert_labels_name_rules_and_shap_features_in_vietnamese() -> None:
             ]
         },
     )
-    labels = _alert_labels(alert)  # type: ignore[arg-type]
-    assert labels == {
+    evidence = _alert_evidence(alert)  # type: ignore[arg-type]
+    assert evidence.labels == {
         "PASS_THROUGH": "Chuyển tiếp",
         "from_out_degree": "Số giao dịch đã gửi (tài khoản gửi)",
     }
+
+    assert evidence.reason_codes == {"from_out_degree": "TXN_COUNT"}
+    assert list(evidence.rule_legal_refs) == ["PASS_THROUGH"]
+    assert [ref.ref for ref in evidence.rule_legal_refs["PASS_THROUGH"]] == [
+        "LPCRT_2022/D28/K1"
+    ]
 
 
 def test_case_trace_id_prefers_run_trace_then_decision_or_alert_trace() -> None:

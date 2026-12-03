@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
-from ekyc.agent.llm import T
+from ekyc.agent.llm import DisabledLLM, T
 from ekyc.checks.attempts import AttemptPattern
 from ekyc.checks.blacklist import Blacklist, BlacklistEntry
 from ekyc.contracts.check import CheckInput, CheckResult
@@ -100,7 +100,7 @@ def test_onboarding_runs_ocr_before_screening_and_counts_after_the_other_checks(
             del inp, cfg, trace_id
             completed.append(result.check)
 
-    class ReversedPlanner:
+    class ReversedPlanner(DisabledLLM):
         """Plans every check in reverse: the prerequisites still hold."""
 
         def structured(

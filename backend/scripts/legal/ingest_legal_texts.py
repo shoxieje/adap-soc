@@ -1,59 +1,46 @@
-"""Offline ingest of the legal texts the AML copilot cites: download, split, check, write.
-
-Run by hand, never at runtime or in `make check`:
+"""Build the AML legal tree from the complete articles of the three official PDFs.
 
     uv run --directory backend python scripts/legal/ingest_legal_texts.py
     uv run --directory backend python scripts/legal/ingest_legal_texts.py --offline
 
-It downloads each source from its official URL into `data/legal/raw/` (git-ignored), with
-`sources.json` beside it (url, sha256, retrieved_at); `--offline` reuses those files. It reads
-the text with xpdf's `pdftotext` 4.x (`PDFTOTEXT` or PATH; not Poppler's), splits the asked
-articles into article, clause (khoản) and point (điểm) rows, and writes
-`data/manifests/legal-corpus-v1.json`, the file `app.chatbot.legal_corpus` seeds the database
-from. It prints one line per article.
-
-The checks, each fatal:
-- the document's number, date and effective date are in its text (`evidence`);
-- the articles are found in the document's own order, Điều 1 onwards, with no gap, and
-  there are as many as the document has (`article_count`);
-- every asked article's heading is exactly the expected one (`articles`);
-- in the consolidated law, every footnote (1..N) is found once, its marker in order.
-
-A footnote of the consolidated law ("Điều này được sửa đổi, bổ sung ..., có hiệu lực kể từ
-ngày ...") dates the wording it marks: a row's `effective_from` is the latest of the
-document's and of the footnotes in its own text or its labels.
+Poppler's pdftotext -layout supplies the words and page breaks. Its pdftohtml XML supplies
+bold lines to delimit wrapped headings from body text. Downloads and hashes stay in
+data/legal/raw/. The manifest holds one consolidated snapshot, excludes signatures and
+appendices, and preserves wording with whitespace normalized. Each provision is dated
+from its own and inherited heading footnotes, with mixed text dated at its latest change.
+Document identity, dates, article sequence and count, and all footnote markers are required.
 """
 
 import argparse
 import hashlib
+import itertools
 import json
-import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 import unicodedata
 import urllib.request
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 REPO = Path(__file__).resolve().parents[3]
 RAW = REPO / "data" / "legal" / "raw"
 CORPUS = REPO / "data" / "manifests" / "legal-corpus-v1.json"
-CORPUS_VERSION = 1
 USER_AGENT = "agentic-ekyc-legal-ingest/1"
 
-POINTS = "abcdđeghiklmnopqrstuvxy"  # the Vietnamese order of điểm letters
-SENTINEL = "\x00"
-_FOOTNOTE_START = r"(?:Khoản|Điều|Điểm|Mục|Chương|Cụm từ|Luật số|Tên)\b"
-_FOOTNOTE_LINE = re.compile(rf"^(\d{{1,3}}) (?={_FOOTNOTE_START})(.*)$")
-_DROP_LINE = re.compile(r"^(?:\d{1,3}|CÔNG BÁO/Số .*|Người ký: .*)$")
-_ARTICLE = re.compile(rf"Điều (\d+)([a-z]?)\.(?= |{SENTINEL})")
-_EFFECTIVE = re.compile(r"có hiệu lực kể từ ngày (\d{1,2}) tháng (\d{1,2}) năm (\d{4})")
-_TAIL_HEADING = re.compile(r"\s+(?:Chương [IVXLC]+|Mục \d+)\b(.*)$")
+POINTS = "abcdđeghiklmnopqrstuvxy"
+NOTE = r"\x00(\d+)\x00"
+NOTE_START = r"(?:Khoản|Điều|Điểm|Mục|Chương|Cụm từ|Luật số|Tên)\b"
+EFFECTIVE = re.compile(r"có hiệu lực kể từ ngày (\d{1,2}) tháng (\d{1,2}) năm (\d{4})")
+HEADING = re.compile(
+    r"^(?:(Điều) (\d+[a-z]?)\.|(Chương) ([IVXLCDM]+)|(Mục) (\d+))(?= |\x00|$)"
+)
+CLAUSE = re.compile(rf"^(\d+[a-z]?)\.(?:{NOTE})? +")
+POINT = re.compile(rf"^([{POINTS}])\)(?:{NOTE})? +")
+GAZETTE = re.compile(r"^(?:\d+ )?CÔNG BÁO/Số .*")
 
 
 @dataclass(frozen=True)
@@ -69,10 +56,9 @@ class Source:
     replaced: str | None
     url: str
     version_label: str
-    articles: dict[str, str]  # article label -> its heading, exactly
     evidence: tuple[str, ...]  # text the document must contain
     article_count: int  # every article of the document, added ones (33a) included
-    footnotes: bool = False
+    footnote_count: int = 0
     end_marker: str | None = None  # where the last article ends (before the signature)
 
 
@@ -93,27 +79,18 @@ SOURCES: tuple[Source, ...] = (
         replaced="07/2012/QH13",
         url="https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/10/159-vbhn-vpqh.signed.pdf",
         version_label="VBHN 159/2026/VBHN-LQ-VPQH",
-        articles={
-            "25": "Báo cáo giao dịch có giá trị lớn phải báo cáo",
-            "26": "Báo cáo giao dịch đáng ngờ",
-            "27": "Các dấu hiệu đáng ngờ cơ bản",
-            "28": "Dấu hiệu đáng ngờ trong lĩnh vực ngân hàng",
-            "29": "Dấu hiệu đáng ngờ trong lĩnh vực trung gian thanh toán",
-            "30": "Dấu hiệu đáng ngờ trong lĩnh vực kinh doanh bảo hiểm nhân thọ",
-            "31": "Dấu hiệu đáng ngờ trong lĩnh vực chứng khoán",
-            "32": "Dấu hiệu đáng ngờ trong lĩnh vực kinh doanh trò chơi có thưởng",
-            "33": "Dấu hiệu đáng ngờ trong lĩnh vực kinh doanh bất động sản",
-            "33a": "Dấu hiệu đáng ngờ trong lĩnh vực tài sản mã hóa",
-        },
         evidence=(
             "Số: 159 /2026/VBHN-LQ-VPQH",
+            "Hà Nội, ngày 28 tháng 9 năm 2026",
+            "có hiệu lực kể từ ngày 01 tháng 12 năm 2026",
             "Luật Phòng, chống rửa tiền số 14/2022/QH15 ngày 15 tháng 11 năm 2022",
             "có hiệu lực kể từ ngày 01 tháng 3 năm 2023",
             "Luật số 23/2026/QH16",
             "Luật Phòng, chống rửa tiền số 07/2012/QH13 hết hiệu lực",
         ),
         article_count=68,  # Điều 1-66, 33a and 48a
-        footnotes=True,
+        footnote_count=26,
+        end_marker="VĂN PHÒNG QUỐC HỘI",
     ),
     Source(
         doc_id="TT27_2025",
@@ -130,10 +107,6 @@ SOURCES: tuple[Source, ...] = (
             "59074-1-20251413-141427-2025-tt-nhnn.pdf"
         ),
         version_label="Công báo số 1413 + 1414/2025",
-        articles={
-            "7": "Chế độ báo cáo giao dịch đáng ngờ",
-            "9": "Chế độ báo cáo giao dịch chuyển tiền điện tử",
-        },
         evidence=(
             "Số: 27/2025/TT-NHNN",
             "Hà Nội, ngày 15 tháng 9 năm 2025",
@@ -141,6 +114,7 @@ SOURCES: tuple[Source, ...] = (
             "Thông tư số 09/2023/TT-NHNN",
         ),
         article_count=13,
+        end_marker="./.",
     ),
     Source(
         doc_id="QD11_2023",
@@ -157,12 +131,6 @@ SOURCES: tuple[Source, ...] = (
             "44602-1-2023693-69411-2023-qd-ttg.pdf"
         ),
         version_label="Công báo số 693 + 694/2023",
-        articles={
-            "1": "Phạm vi điều chỉnh",
-            "2": "Đối tượng áp dụng",
-            "3": "Mức giao dịch có giá trị lớn phải báo cáo",
-            "4": "Hiệu lực thi hành",
-        },
         evidence=(
             "Số: 11/2023/QĐ-TTg",
             "Hà Nội, ngày 27 tháng 4 năm 2023",
@@ -176,266 +144,360 @@ SOURCES: tuple[Source, ...] = (
 
 
 class IngestError(Exception):
-    """A check failed: the corpus is not written."""
+    """A source check failed."""
 
 
-# ---- the text ---------------------------------------------------------------------------
+class Line(NamedTuple):
+    page: int
+    text: str
 
 
-def clean(text: str, *, footnotes: bool) -> tuple[str, dict[int, str]]:
-    """The body as one line, footnote markers as sentinels, and the footnotes by number.
+def normalized(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).split())
 
-    Page numbers, gazette headers and the signature line go. In the consolidated law the
-    footnotes close each page: from the line that opens the next footnote (`<n> Khoản này
-    ...`), the rest of the page is footnotes, and one line may hold the end of one and the
-    start of the next. Each marker in the body becomes `\\x00<n>\\x00`.
-    """
-    text = unicodedata.normalize("NFC", text)
-    body: list[str] = []
+
+def plain(text: str) -> str:
+    return normalized(re.sub(NOTE, "", text))
+
+
+def page_text(path: Path) -> str:
+    return subprocess.check_output(
+        ["pdftotext", "-layout", "-enc", "UTF-8", str(path), "-"], text=True
+    )
+
+
+def bold_lines(path: Path) -> tuple[frozenset[str], ...]:
+    xml = subprocess.check_output(
+        ["pdftohtml", "-q", "-xml", "-i", "-hidden", "-nomerge", "-stdout", str(path)]
+    )
+    pages = []
+    for page in ET.fromstring(xml).findall("page"):
+        # A line can contain several adjacent font runs, including split Vietnamese glyphs.
+        bold = [run for run in page.findall("text") if run.find("b") is not None]
+        y = lambda run: int(run.attrib["top"])  # noqa: E731
+        lines = [
+            normalized("".join("".join(run.itertext()) for run in group))
+            for _, group in itertools.groupby(sorted(bold, key=y), key=y)
+        ]
+        pages.append(frozenset(line for line in lines if line))
+    return tuple(pages)
+
+
+def clean(text: str, footnote_count: int) -> tuple[list[Line], dict[int, str]]:
+    lines: list[Line] = []
     notes: dict[int, str] = {}
-    for page in text.split("\f"):
-        lines = [" ".join(raw.split()) for raw in page.split("\n")]
-        lines = [line for line in lines if line and not _DROP_LINE.match(line)]
-        start = len(lines)
-        if footnotes:
-            start = next(
-                (
-                    i
-                    for i, line in enumerate(lines)
-                    if (found := _FOOTNOTE_LINE.match(line))
-                    and int(found[1]) == len(notes) + 1
-                ),
-                len(lines),
+    for page, raw in enumerate(text.split("\f"), 1):
+        page_lines = [normalized(line) for line in raw.splitlines()]
+        body = [
+            line
+            for line in page_lines
+            if line
+            and not GAZETTE.match(line)
+            and not line.startswith(
+                ("Người ký:", "Email:", "Cơ quan:", "Thời gian ký:")
             )
-        body.extend(lines[:start])
-        if start < len(lines):
-            notes.update(_footnotes(" ".join(lines[start:]), len(notes) + 1))
-    joined = " ".join(body)
-    if notes:
-        joined = mark_footnotes(joined, sorted(notes))
-    return joined, notes
+        ]
+        if body and body[0].isdigit():
+            body.pop(0)
+        if footnote_count:
+            first = len(notes) + 1
+            for i, line in enumerate(body):
+                if re.match(rf"^{first} {NOTE_START}", line) or (
+                    line == str(first)
+                    and i + 1 < len(body)
+                    and re.match(NOTE_START, body[i + 1])
+                ):
+                    note_text = " ".join(body[i:])
+                    for number in range(first, footnote_count + 1):
+                        prefix = f"{number} "
+                        if not note_text.startswith(prefix):
+                            break
+                        following = re.search(
+                            rf"\s{number + 1} (?={NOTE_START})", note_text
+                        )
+                        end = following.start() if following else len(note_text)
+                        notes[number] = note_text[len(prefix) : end]
+                        note_text = note_text[end:].lstrip()
+                    body = body[:i]
+                    break
+        lines.extend(Line(page, line) for line in body)
+    if len(notes) != footnote_count:
+        raise IngestError(f"{len(notes)} footnotes found, expected {footnote_count}")
 
-
-def _footnotes(area: str, first: int) -> dict[int, str]:
-    """The footnotes of one page's footnote area, numbered from `first` with no gap."""
-    found: dict[int, str] = {}
-    n, at = first, 0
-    while True:
-        nxt = re.compile(rf"(?:^|\s){n + 1} (?={_FOOTNOTE_START})").search(area, at + 1)
-        end = nxt.start() if nxt else len(area)
-        head = f"{n} "
-        if not area[at:].lstrip().startswith(head):
-            raise IngestError(f"footnote {n} expected at {area[at : at + 40]!r}")
-        found[n] = area[at:end].strip()[len(head) :]
-        if nxt is None:
-            return found
-        n, at = n + 1, nxt.start()
-
-
-def mark_footnotes(text: str, numbers: list[int]) -> str:
-    """Each footnote marker, in order, as a sentinel: the number glued to the end of a word
-    with no digit or `/` in it (`ngờ12`, `HÀNH25`), to `)` or to `.` (`n)3`, `1.14`,
-    `tiền.1`); `QH15` or `Điều 15` is not a marker."""
-    out: list[str] = []
+    # Superscripts are attached to the preceding word, punctuation or provision label.
     at = 0
-    for n in numbers:
-        for found in re.finditer(rf"{n}(?=[\s.,;:]|$)", text[at:]):
-            start = at + found.start()
-            word = text[:start].rsplit(" ", 1)[-1]
-            if word and (
-                word[-1] in ")."
-                or (word[-1].isalpha() and not re.search(r"[\d/]", word))
-            ):
+    for number in notes:
+        marker = re.compile(rf"(?:\b[^\W\d_]+|[.)])({number})(?=[\s.,;:]|$)")
+        for i in range(at, len(lines)):
+            line = lines[i]
+            if found := marker.search(line.text):
+                a, b = found.span(1)
+                # A word like QH15 is part of a document number, not a superscript.
+                if a >= 2 and line.text[a - 2 : a] == "QH":
+                    continue
+                lines[i] = Line(
+                    line.page, f"{line.text[:a]}\x00{number}\x00{line.text[b:]}"
+                )
+                at = i
                 break
         else:
-            raise IngestError(f"marker of footnote {n} not found after position {at}")
-        out.append(text[at:start])
-        out.append(f"{SENTINEL}{n}{SENTINEL}")
-        at = start + len(str(n))
-    out.append(text[at:])
-    return "".join(out)
+            raise IngestError(f"marker of footnote {number} not found")
+    return lines, notes
 
 
-def _key(label: str) -> tuple[int, str]:
-    found = re.fullmatch(r"(\d+)([a-z]?)", label)
-    if not found:
-        raise IngestError(f"bad article label {label!r}")
-    return int(found[1]), found[2]
+def _effective(text: str, notes: dict[int, str], base: date) -> date:
+    dates = [base]
+    for number in re.findall(NOTE, text):
+        if match := EFFECTIVE.search(notes[int(number)]):
+            dates.append(date(int(match[3]), int(match[2]), int(match[1])))
+    return max(dates)
 
 
-def _follows(prev: tuple[int, str] | None, label: tuple[int, str]) -> bool:
-    if prev is None:
-        return label == (1, "")
-    number, letter = prev
-    next_letter = chr(ord(letter or "`") + 1)
-    return label in {(number + 1, ""), (number, next_letter)}
+def _body(lines: list[Line]) -> str:
+    return plain(" ".join(line.text for line in lines))
 
 
-def split_articles(text: str) -> list[tuple[str, str]]:
-    """Every article in order, as (label, text after `Điều N. `).
-
-    A heading counts when it is the next article (N + 1, or N with the next letter), starts
-    the text or follows a sentence end or an upper-case heading, and is followed by an
-    upper-case letter or `(`; a reference such as `tại Điều 26. ` is not one.
-    """
-    heads: list[tuple[str, int, int]] = []
-    prev: tuple[int, str] | None = None
-    for found in _ARTICLE.finditer(text):
-        key = (int(found[1]), found[2])
-        before = text[: found.start()].rstrip(" ")
-        after = _plain(text[found.end() : found.end() + 12])[:1]
-        last = before.split()[-1] if before else ""
-        starts = (
-            not before
-            or before[-1] in ".;:)"
-            or before.endswith(SENTINEL)
-            or (len(last) >= 2 and last.isupper())
-        )
-        if _follows(prev, key) and starts and (after.isupper() or after == "("):
-            heads.append((f"{found[1]}{found[2]}", found.start(), found.end()))
-            prev = key
-    if not heads:
-        raise IngestError("no article found")
-    out = []
-    for i, (label, _start, end) in enumerate(heads):
-        stop = heads[i + 1][1] if i + 1 < len(heads) else len(text)
-        out.append((label, text[end:stop].strip()))
-    return out
+def _next_article(previous: str, label: str) -> bool:
+    prev = int(previous.rstrip("abcdefghijklmnopqrstuvwxyz"))
+    letter = previous[-1] if previous[-1].isalpha() else "`"
+    return label in {str(prev + 1), f"{prev}{chr(ord(letter) + 1)}"}
 
 
-def _effective(notes: dict[int, str], numbers: list[int]) -> list[date]:
-    found = []
-    for n in numbers:
-        m = _EFFECTIVE.search(notes[n])
-        if m:
-            found.append(date(int(m[3]), int(m[2]), int(m[1])))
-    return found
-
-
-def _notes_in(text: str) -> list[int]:
-    return [int(n) for n in re.findall(rf"{SENTINEL}(\d+){SENTINEL}", text)]
-
-
-def _plain(text: str) -> str:
-    return " ".join(re.sub(rf"{SENTINEL}\d+{SENTINEL}", "", text).split())
-
-
-def _labelled(
-    text: str, labels: list[str], pattern: str
-) -> list[tuple[str, str, list[int]]]:
-    """`text` cut at its labels in order (`1.`, `2.` ... or `a)`, `b)` ...): each part's
-    label, its text after the label, and the footnotes on the label itself. A label starts
-    the text or follows `.`, `;` or `:`; the labels before the first are not there."""
-    parts: list[tuple[str, int, int, list[int]]] = []
-    at = 0
-    for label in labels:
-        found = re.compile(
-            rf"(?:^|(?<=[.;:] )|(?<={SENTINEL} )){re.escape(label)}"
-            rf"{pattern}((?:{SENTINEL}\d+{SENTINEL})?) "
-        ).search(text, at)
-        if found is None:
-            break
-        parts.append((label, found.start(), found.end(), _notes_in(found[1])))
-        at = found.end()
-    out = []
-    for i, (label, _start, end, notes) in enumerate(parts):
-        stop = parts[i + 1][1] if i + 1 < len(parts) else len(text)
-        out.append((label, text[end:stop].strip(), notes))
-    return out
-
-
-def _ascii(point: str) -> str:
-    return "dd" if point == "đ" else point
-
-
-def article_rows(
-    source: Source, label: str, raw: str, notes: dict[int, str]
-) -> list[dict[str, Any]]:
-    """The article, its clauses and their points, as corpus rows."""
-    heading = source.articles[label]
-    if source.end_marker and source.end_marker in raw:
-        raw = raw[: raw.index(source.end_marker) + 1]
-    tail = _TAIL_HEADING.search(raw)
-    if tail and tail[1] == tail[1].upper():  # a chapter or section title, all capitals
-        raw = raw[: tail.start()]
-    if not _plain(raw).startswith(heading):
-        raise IngestError(
-            f"{source.doc_id} Điều {label}: heading {_plain(raw)[: len(heading) + 20]!r} "
-            f"is not {heading!r}"
-        )
-    lead = re.match(rf"{SENTINEL}(\d+){SENTINEL}", raw)  # on `Điều N.` itself
-    raw = raw[lead.end() :].strip() if lead else raw
-    cut = 0
-    for word in heading.split():
-        cut = raw.index(word, cut) + len(word)
-    glued = re.match(rf"{SENTINEL}(\d+){SENTINEL}", raw[cut:])
-    head_notes = [int(x[1]) for x in (lead, glued) if x]
-    body = raw[cut + (glued.end() if glued else 0) :].strip()
-    base = max([source.effective_from, *_effective(notes, head_notes)])
-    ref = f"{source.doc_id}/D{label}"
-
-    def row(
-        ref: str, text: str, when: date, clause: str | None, point: str | None
-    ) -> dict[str, Any]:
-        return {
-            "ref": ref,
-            "doc_id": source.doc_id,
-            "article": label,
-            "clause": clause,
-            "point": point,
-            "heading": heading,
-            "text": _plain(text),
-            "version_label": source.version_label,
-            "effective_from": when.isoformat(),
-            "effective_to": None,
-        }
-
-    rows = [
-        row(ref, body, max([base, *_effective(notes, _notes_in(body))]), None, None)
-    ]
-    clauses = _labelled(body, [str(i) for i in range(1, 100)], r"\.")
-    for clause, text, label_notes in clauses:
-        when = max(
-            [base, *_effective(notes, label_notes), *_effective(notes, _notes_in(text))]
-        )
-        clause_ref = f"{ref}/K{clause}"
-        rows.append(row(clause_ref, text, when, clause, None))
-        for point, ptext, pnotes in _labelled(text, list(POINTS), r"\)"):
-            pwhen = max(
-                [when, *_effective(notes, pnotes), *_effective(notes, _notes_in(ptext))]
-            )
-            rows.append(
-                row(f"{clause_ref}/P{_ascii(point)}", ptext, pwhen, clause, point)
-            )
-    return rows
+def _parts(
+    lines: list[Line], pattern: re.Pattern[str]
+) -> list[tuple[re.Match[str], list[Line]]]:
+    """Split direct provision labels in reading order, keeping quoted amendments intact."""
+    parts: list[tuple[re.Match[str], list[Line]]] = []
+    quoted = False
+    active = False
+    for line in lines:
+        found = pattern.match(line.text) if not quoted else None
+        if found:
+            label = found[1]
+            if pattern is CLAUSE:
+                direct = (
+                    label == "1" if not parts else _next_article(parts[-1][0][1], label)
+                )
+            else:
+                direct = len(parts) < len(POINTS) and label == POINTS[len(parts)]
+            if not direct:
+                raise IngestError(
+                    f"unexpected provision label {label!r} on page {line.page}"
+                )
+            parts.append((found, [Line(line.page, line.text[found.end() :])]))
+            active = True
+        elif active:
+            parts[-1][1].append(line)
+        # A quotation opened at the start of a paragraph contains the text of another law.
+        if line.text.startswith("“"):
+            quoted = True
+        if "”" in line.text:
+            quoted = False
+    return parts
 
 
 def build(
-    source: Source, text: str, sha256: str, retrieved_at: str
+    source: Source,
+    text: str,
+    bold: tuple[frozenset[str], ...],
+    sha256: str,
+    retrieved_at: str,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """The document row and its asked articles' rows, every check passed."""
-    flat = " ".join(unicodedata.normalize("NFC", text).split())
+    flat = normalized(text)
     for needed in source.evidence:
         if needed not in flat:
             raise IngestError(f"{source.doc_id}: {needed!r} is not in the text")
-    body, notes = clean(text, footnotes=source.footnotes)
-    articles = dict(split_articles(body))
-    found = list(articles)
-    expected_order = sorted(found, key=_key)
-    if found != expected_order:
-        raise IngestError(f"{source.doc_id}: articles out of order: {found}")
-    if len(found) != source.article_count:
-        raise IngestError(
-            f"{source.doc_id}: {len(found)} articles found, not {source.article_count}"
-        )
-    missing = [a for a in source.articles if a not in articles]
-    if missing:
-        raise IngestError(f"{source.doc_id}: articles not found: {missing} in {found}")
-    rows = [
-        r
-        for label in source.articles
-        for r in article_rows(source, label, articles[label], notes)
+    if source.end_marker:
+        # Keep terminal punctuation, but omit certification, signatures, and appendices.
+        if source.end_marker == "./.":
+            stop = re.search(r"\./\.[ \t]*\n", text)
+            end = stop.end() if stop else 0
+        else:
+            stop = re.search(rf"(?m)^ *{re.escape(source.end_marker)} *$", text)
+            end = stop.start() if stop else 0
+        if not end:
+            raise IngestError(f"{source.doc_id}: end marker not found")
+        text = text[:end]
+    lines, notes = clean(text, source.footnote_count)
+    nodes: list[dict[str, Any]] = []
+
+    def add(
+        ref: str,
+        kind: str,
+        label: str,
+        heading: str,
+        body: str,
+        page: int,
+        when: date,
+        parent: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        node = {
+            "ref": ref,
+            "doc_id": source.doc_id,
+            "parent": parent["ref"] if parent else None,
+            "kind": kind,
+            "label": label,
+            "path": f"{parent['path']} › {label}" if parent else label,
+            "heading": heading,
+            "text": body,
+            "source_page": page,
+            "source_url": f"{source.url}#page={page}",
+            "effective_from": when.isoformat(),
+            "effective_to": None,
+        }
+        nodes.append(node)
+        return node
+
+    headings = [
+        (i, match)
+        for i, line in enumerate(lines)
+        if (match := HEADING.match(line.text))
     ]
+    preamble = _body(lines[: headings[0][0]]) if headings else ""
+    title = re.search(re.escape(source.title), preamble, re.IGNORECASE)
+    if not title:
+        raise IngestError(f"{source.doc_id}: document title not found")
+    root = add(
+        source.doc_id,
+        "document",
+        source.title,
+        title[0],
+        preamble[title.end() :].strip(),
+        1,
+        source.effective_from,
+    )
+    chapter = section = None
+    previous = "0"
+    articles = 0
+    for i, (start, match) in enumerate(headings):
+        stop = headings[i + 1][0] if i + 1 < len(headings) else len(lines)
+        line = lines[start]
+        if line.page > len(bold):
+            raise IngestError(
+                f"{source.doc_id}: missing typography for page {line.page}"
+            )
+        # On the first line the number and title may have a superscript note between them.
+        candidate = plain(line.text)
+        if (
+            candidate.removesuffix(" (được bãi bỏ)") not in bold[line.page - 1]
+            and candidate not in bold[line.page - 1]
+        ):
+            raise IngestError(
+                f"{source.doc_id}: heading not found in PDF typography: {candidate!r}"
+            )
+        at = start + 1
+        while (
+            at < stop
+            and lines[at].page == line.page
+            and plain(lines[at].text) in bold[line.page - 1]
+        ):
+            at += 1
+        raw_heading = (
+            line.text[match.end() :]
+            + " "
+            + " ".join(x.text for x in lines[start + 1 : at])
+        )
+        heading = plain(raw_heading)
+        if not heading:
+            raise IngestError(f"{source.doc_id}: missing heading for {candidate!r}")
+        when = _effective(
+            " ".join(x.text for x in lines[start:at]), notes, source.effective_from
+        )
+        if number := match[4]:
+            chapter = add(
+                f"{source.doc_id}/C{number}",
+                "chapter",
+                f"Chương {number}",
+                heading,
+                heading,
+                line.page,
+                when,
+                root,
+            )
+            section = None
+        elif number := match[6]:
+            if chapter is None:
+                raise IngestError(
+                    f"{source.doc_id}: section without chapter on page {line.page}"
+                )
+            section = add(
+                f"{chapter['ref']}/M{number}",
+                "section",
+                f"Mục {number}",
+                heading,
+                heading,
+                line.page,
+                when,
+                chapter,
+            )
+        else:
+            number = match[2]
+            if not _next_article(previous, number):
+                raise IngestError(
+                    f"{source.doc_id}: article order {previous} → {number}"
+                )
+            previous = number
+            articles += 1
+            body = lines[at:stop]
+            ref = f"{source.doc_id}/D{number}"
+            article = add(
+                ref,
+                "article",
+                f"Điều {number}",
+                heading,
+                _body(body) or heading,
+                line.page,
+                _effective(" ".join(x.text for x in body), notes, when),
+                section or chapter or root,
+            )
+            for label, clause_lines in _parts(body, CLAUSE):
+                clause_date = _effective(label[0], notes, when)
+                clause = add(
+                    f"{ref}/K{label[1]}",
+                    "clause",
+                    f"Khoản {label[1]}",
+                    f"Khoản {label[1]}",
+                    _body(clause_lines),
+                    clause_lines[0].page,
+                    _effective(
+                        " ".join(x.text for x in clause_lines), notes, clause_date
+                    ),
+                    article,
+                )
+                for letter, point_lines in _parts(clause_lines, POINT):
+                    point_ref = "dd" if letter[1] == "đ" else letter[1]
+                    point_date = _effective(
+                        letter[0] + " ".join(x.text for x in point_lines),
+                        notes,
+                        clause_date,
+                    )
+                    add(
+                        f"{clause['ref']}/P{point_ref}",
+                        "point",
+                        f"Điểm {letter[1]}",
+                        f"Điểm {letter[1]}",
+                        _body(point_lines),
+                        point_lines[0].page,
+                        point_date,
+                        clause,
+                    )
+    if articles != source.article_count:
+        raise IngestError(
+            f"{source.doc_id}: {articles} articles found, expected {source.article_count}"
+        )
+    if len(nodes) != len({node["ref"] for node in nodes}):
+        raise IngestError(f"{source.doc_id}: duplicate ref")
+    if source.doc_id == "TT27_2025":
+        # Article 13(3) sets a separate commencement date for Article 10(1)(b).
+        index = {node["ref"]: node for node in nodes}
+        commencement = index["TT27_2025/D13/K3"]["text"]
+        if commencement != (
+            "Quy định tại điểm b khoản 1 Điều 10 Thông tư này có hiệu lực thi hành từ "
+            "ngày 01 tháng 01 năm 2026."
+        ):
+            raise IngestError("TT27_2025: expected Article 10 commencement provision")
+        for ref in ("TT27_2025/D10", "TT27_2025/D10/K1", "TT27_2025/D10/K1/Pb"):
+            index[ref]["effective_from"] = "2026-01-01"
     document = {
         "doc_id": source.doc_id,
         "doc_number": source.doc_number,
@@ -447,14 +509,12 @@ def build(
         "amended_by": source.amended_by,
         "replaced": source.replaced,
         "url": source.url,
+        "version_label": source.version_label,
         "source_sha256": sha256,
         "retrieved_at": retrieved_at,
-        "articles_in_document": len(found),
+        "articles_in_document": articles,
     }
-    return document, rows
-
-
-# ---- download and run -------------------------------------------------------------------
+    return document, nodes
 
 
 def download(source: Source) -> dict[str, str]:
@@ -472,98 +532,48 @@ def download(source: Source) -> dict[str, str]:
     }
 
 
-def pdf_text(path: Path) -> str:
-    """The PDF's text by xpdf's `pdftotext` 4.x (`PDFTOTEXT`, else the one on PATH).
-
-    The corpus was read with xpdf 4.00 (Git for Windows ships it). Poppler's `pdftotext`
-    lays the consolidated law's footnotes out elsewhere on the page, so the checks would
-    fail on it: it is refused up front, by its version line."""
-    tool = os.environ.get("PDFTOTEXT") or shutil.which("pdftotext")
-    if tool is None:
-        raise IngestError("pdftotext is not on PATH; set PDFTOTEXT to xpdf's")
-    probe = subprocess.run([tool, "-v"], capture_output=True, check=False)
-    version = (probe.stdout + probe.stderr).decode("utf-8", "replace")
-    if "pdftotext version 4." not in version or "Glyph & Cog" not in version:
-        raise IngestError(
-            f"{tool} is not xpdf's pdftotext 4.x ({version.splitlines()[0]!r}); "
-            "set PDFTOTEXT to it"
-        )
-    # xpdf's pdftotext on Windows cannot open a path with non-ASCII letters: read a copy
-    with tempfile.TemporaryDirectory() as scratch:
-        copy = Path(scratch) / "source.pdf"
-        shutil.copyfile(path, copy)
-        done = subprocess.run(
-            [tool, "-enc", "UTF-8", str(copy), "-"], capture_output=True, check=True
-        )
-    return done.stdout.decode("utf-8")
-
-
-def _say(line: str) -> None:
-    print(line)  # noqa: T201 (CLI output)
-
-
-def main(argv: list[str] | None = None) -> int:
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "--offline", action="store_true", help="reuse data/legal/raw/, no download"
-    )
-    args = parser.parse_args(argv)
+    parser.add_argument("--offline", action="store_true", help="reuse data/legal/raw/")
+    args = parser.parse_args()
     sources_file = RAW / "sources.json"
     if args.offline:
         fetched = json.loads(sources_file.read_text(encoding="utf-8"))
     else:
-        fetched = {s.doc_id: download(s) for s in SOURCES}
-        sources_file.write_text(
-            json.dumps(fetched, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-    documents, rows = [], []
+        fetched = {source.doc_id: download(source) for source in SOURCES}
+        sources_file.write_text(json.dumps(fetched, indent=2) + "\n", encoding="utf-8")
+    documents, nodes = [], []
     for source in SOURCES:
         meta = fetched[source.doc_id]
         pdf = RAW / f"{source.doc_id}.pdf"
         if hashlib.sha256(pdf.read_bytes()).hexdigest() != meta["sha256"]:
             raise IngestError(f"{pdf} does not match sources.json")
         document, found = build(
-            source, pdf_text(pdf), meta["sha256"], meta["retrieved_at"]
+            source,
+            page_text(pdf),
+            bold_lines(pdf),
+            meta["sha256"],
+            meta["retrieved_at"],
         )
         documents.append(document)
-        rows.extend(found)
-    refs = [r["ref"] for r in rows]
-    if len(refs) != len(set(refs)):
-        raise IngestError("a ref is twice")
+        nodes.extend(found)
+        print(
+            f"{source.doc_id}: {document['articles_in_document']} articles, {len(found)} nodes, sha256 {meta['sha256']}"
+        )  # noqa: T201
     CORPUS.write_text(
         json.dumps(
-            {"version": CORPUS_VERSION, "documents": documents, "articles": rows},
+            {"version": 1, "documents": documents, "nodes": nodes},
             ensure_ascii=False,
             indent=1,
         )
         + "\n",
         encoding="utf-8",
-        newline="\n",
     )
-    _say(f"{'ref':<24} {'tiêu đề':<64} {'ký tự':>6} {'hiệu lực':>10}")
-    for r in rows:
-        if r["clause"] is None:
-            _say(
-                f"{r['ref']:<24} {r['heading'][:64]:<64} {len(r['text']):>6} "
-                f"{r['effective_from']:>10}"
-            )
-    _say(
-        f"{len(documents)} văn bản, {sum(r['clause'] is None for r in rows)} điều, "
-        f"{len(rows)} dòng (điều, khoản, điểm) -> {CORPUS.relative_to(REPO)}"
-    )
-    for d in documents:
-        _say(
-            f"{d['doc_id']}: {d['articles_in_document']} điều trong văn bản, "
-            f"sha256 {d['source_sha256']}"
-        )
-    return 0
 
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        main()
     except IngestError as failed:
-        print(f"ingest failed: {failed}", file=sys.stderr)  # noqa: T201 (CLI output)
+        print(f"ingest failed: {failed}", file=sys.stderr)  # noqa: T201
         sys.exit(1)

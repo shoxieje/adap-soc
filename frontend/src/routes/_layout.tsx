@@ -2,7 +2,6 @@ import { createFileRoute, Outlet } from "@tanstack/react-router"
 
 import { Sidebar } from "@/components/Common/Sidebar"
 import { TopBar } from "@/components/Common/TopBar"
-import { MiniChatbot } from "@/components/Staff/MiniChatbot"
 import { APP, requireAccount } from "@/lib/role"
 
 export const Route = createFileRoute("/_layout")({
@@ -13,12 +12,11 @@ export const Route = createFileRoute("/_layout")({
 function Layout() {
   if (APP === "staff") {
     return (
-      <div className="min-h-svh pl-48">
+      <div className="min-h-svh md:pl-48">
         <Sidebar />
-        <main className="mx-auto w-full max-w-screen-2xl px-6 py-8">
+        <main className="mx-auto w-full max-w-screen-2xl px-4 py-6 md:px-6 md:py-8">
           <Outlet />
         </main>
-        <MiniChatbot />
       </div>
     )
   }

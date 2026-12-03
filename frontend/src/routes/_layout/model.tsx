@@ -1,9 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 
 import { PageHeader } from "@/components/Common/PageHeader"
 import aml from "@/components/Model/aml-r04.json"
 import { dec, pct, Steps } from "@/components/Model/Steps"
 import { Section } from "@/components/Staff/Section"
+import { Button } from "@/components/ui/button"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -146,9 +147,26 @@ function Model() {
       <PageHeader
         title="Mô hình phát hiện rửa tiền"
         meta={
-          <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs">
+          <span className="rounded-md bg-muted px-2.5 py-0.5 text-xs">
             r04 · XGBoost · kiểm định 7–8/9
           </span>
+        }
+        actions={
+          <>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/rules">Quy chuẩn AML</Link>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link
+                to="/copilot"
+                search={{
+                  q: "Kiểm tra độ trôi mô hình (PSI > 0.2) và các cụm mạng lưới đang mở",
+                }}
+              >
+                Hỏi Trợ lý AML
+              </Link>
+            </Button>
+          </>
         }
       />
       <Headline />

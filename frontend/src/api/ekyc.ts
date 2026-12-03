@@ -2,7 +2,19 @@
 // yet. They go through the same axios instance, so the base URL, the token and, in mock mode,
 // the mock adapter apply to them exactly as to the generated services.
 
-import type { PipelineStatus } from "@/client"
+import type {
+  AmlRules,
+  ChatFeedbackRequest,
+  ChatFeedbackResponse,
+  ChatRequest,
+  ChatResponse,
+  Conversation,
+  ConversationDeleted,
+  ConversationList,
+  ConversationSummary,
+  CopilotContext,
+  PipelineStatus,
+} from "@/client"
 import { client } from "@/client/client.gen"
 import { type IdempotencyHeaders, sendOnce } from "@/lib/idempotent"
 import { MOCK } from "@/lib/role"
@@ -14,10 +26,6 @@ import type {
   AmlAlert,
   AmlNetwork,
   CardField,
-  ChatFeedbackRequest,
-  ChatFeedbackResponse,
-  ChatRequest,
-  ChatResponse,
   LogEntry,
   ModelInfo,
   MyApplication,
@@ -48,11 +56,18 @@ const get = async <T>(url: string, params?: object) =>
       paramsSerializer: { indexes: null },
     })
   ).data
-const write = <T>(method: "post" | "patch", url: string, body?: unknown) =>
+const write = <T>(
+  method: "post" | "patch" | "delete",
+  url: string,
+  body?: unknown,
+) =>
   sendOnce(
     async (headers: IdempotencyHeaders) =>
       (
-        await http()[method]<T>(url, body ?? {}, {
+        await http().request<T>({
+          method,
+          url,
+          data: method === "delete" ? undefined : (body ?? {}),
           baseURL: baseURL(),
           headers,
         })
@@ -292,12 +307,40 @@ export const advanceReplayClock = async () =>
       }
     : real.advanceReplayClock()
 
-// ------------------------------------------------------------------ AML Reviewer Copilot
+// ------------------------------------------------------------------ reviewer copilot
 
-/** Send a question to AML Reviewer Copilot (idempotent write via sendOnce, D-039). */
+/** Every AML rule code as the copilot explains it (the rules page a rule citation opens). */
+export const getAmlRules = () => get<AmlRules>("/api/v1/aml-rules")
+
+/** Loaded replay window and catalog counts for the reviewer copilot. */
+export const getCopilotContext = () =>
+  get<CopilotContext>("/api/v1/copilot/context")
+
+/** Send a question to the reviewer copilot (idempotent write via sendOnce, D-039). */
 export const sendChatMessage = (body: ChatRequest) =>
   write<ChatResponse>("post", "/api/v1/chat", body)
 
-/** Record thumbs-up / thumbs-down feedback for a Copilot response (D-039). */
+/** The reviewer's own stored conversations, newest first. */
+export const listConversations = () =>
+  get<ConversationList>("/api/v1/copilot/conversations")
+
+/** One stored conversation with its turns in the shape `sendChatMessage` answers. */
+export const getConversation = (id: string) =>
+  get<Conversation>(`/api/v1/copilot/conversations/${encodeURIComponent(id)}`)
+
+export const renameConversation = (id: string, title: string) =>
+  write<ConversationSummary>(
+    "patch",
+    `/api/v1/copilot/conversations/${encodeURIComponent(id)}`,
+    { title },
+  )
+
+export const deleteConversation = (id: string) =>
+  write<ConversationDeleted>(
+    "delete",
+    `/api/v1/copilot/conversations/${encodeURIComponent(id)}`,
+  )
+
+/** Record thumbs-up / thumbs-down feedback on a copilot answer (D-039). */
 export const sendChatFeedback = (body: ChatFeedbackRequest) =>
   write<ChatFeedbackResponse>("post", "/api/v1/feedback", body)

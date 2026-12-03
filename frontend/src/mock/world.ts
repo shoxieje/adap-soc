@@ -71,8 +71,8 @@ export interface MockAlert {
   opened_at: number
   from: number
   to: number
-  rules: AlertRule[]
-  shap: ShapItem[]
+  rules: Omit<AlertRule, "legal_refs">[]
+  shap: Omit<ShapItem, "code">[]
   txns: string[]
   note: string
   status: "open" | "decided"
@@ -1019,10 +1019,10 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
           ? 1
           : 0,
     }
-    const rules: AlertRule[] = []
+    const rules: MockAlert["rules"] = []
     if (f.in_n >= 3)
       rules.push({
-        code: "FAN_IN",
+        code: "RAPID_FAN_IN",
         label: "Gom tiền",
         detail: `${f.in_n} tài khoản chuyển vào trong 1 giờ`,
       })
@@ -1034,7 +1034,7 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
       })
     if (f.n_out >= 10)
       rules.push({
-        code: "BURST",
+        code: "BURST_OUT",
         label: "Chuyển dồn dập",
         detail: `${f.n_out} lần chuyển trong 1 giờ`,
       })
@@ -1075,7 +1075,7 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
       t1,
     )
     if (score < THRESHOLD) continue
-    const shap: ShapItem[] = Object.entries(c)
+    const shap: MockAlert["shap"] = Object.entries(c)
       .filter(([, v]) => v > 0)
       .map(([k, v]) => ({ feature: k, label: FEATURES[k], value: v / 8 }))
       .sort((a, b) => b.value - a.value)
@@ -1087,9 +1087,12 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
       ratio,
       t0,
       t1,
-      score,
       ins.length,
     )
+    const hitSummary = (hits: MockAlert["rules"]) =>
+      hits.length > 0
+        ? ` Quy tắc bị chạm: ${hits.map((hit) => hit.code).join(", ")}.`
+        : ""
     const open = s.alerts.find((a) => a.account === id && a.status === "open")
     if (open) {
       const fresh = tx.filter((x) => !open.txns.includes(x.id))
@@ -1101,7 +1104,7 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
         ...rules.filter((r) => !open.rules.some((o) => o.code === r.code)),
       ]
       open.to = t1
-      open.note = note
+      open.note = note + hitSummary(open.rules)
       log(
         s,
         "agent",
@@ -1120,7 +1123,7 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
         rules,
         shap,
         txns: tx.map((x) => x.id),
-        note,
+        note: note + hitSummary(rules),
         status: "open",
         decision: null,
       }
@@ -1151,7 +1154,6 @@ function investigatorNote(
   ratio: number,
   t0: number,
   t1: number,
-  score: number,
   nIn: number,
 ) {
   const parts: string[] = []
@@ -1167,11 +1169,7 @@ function investigatorNote(
   let s = `Từ ${hhmm(t0)} đến ${hhmm(t1)} ngày ${ddmm(t0)}, tài khoản ${acc.number} ${parts.join(", rồi ")}.`
   if (f.fresh) s += " Tài khoản mở chưa đến 7 ngày."
   if (f.night) s += " Có giao dịch lúc nửa đêm."
-  s +=
-    score >= 0.85
-      ? " Nên khoá tài khoản và hỏi khách về nguồn tiền."
-      : " Nên xem lịch sử giao dịch trước khi quyết định."
-  return s
+  return `${s} Kiểm tra nguồn tiền và lịch sử giao dịch trước khi quyết định.`
 }
 
 export function decideAlert(

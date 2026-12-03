@@ -1,5 +1,5 @@
 """The chatbot's tool contract as shared models (`ekyc.contracts.chatbot`): what every tool
-takes and answers, with the decisions the chatbot lead fixed on top of the JSON contract."""
+takes and answers."""
 
 import ast
 import inspect
@@ -28,10 +28,10 @@ from app.chatbot.tools_knowledge import (
 )
 from app.chatbot.tools_legal import (
     get_legal_article,
+    get_legal_outline,
     list_legal_documents,
     search_legal_articles,
 )
-from app.chatbot.tools_web import search_banking_web
 from ekyc.contracts import chatbot as c
 from ekyc.contracts.case import CaseStatus
 from ekyc.risk.aml.features import PAYMENT_FORMATS
@@ -46,10 +46,10 @@ TOOLS = (
     "list_aml_rules",
     "get_aml_rule_detail",
     "lookup_banking_term",
+    "get_legal_outline",
     "get_legal_article",
     "search_legal_articles",
     "list_legal_documents",
-    "search_banking_web",
 )
 ANALYTICS = TOOLS[:5]
 
@@ -91,20 +91,28 @@ def test_the_contract_has_every_tool() -> None:
     assert tuple(c.TOOL_MODELS) == TOOLS
 
 
-def test_export_json_schemas_gives_every_tools_params_and_data() -> None:
-    schemas = c.export_json_schemas()
+def _schemas() -> dict[str, dict[str, Any]]:
+    return {
+        name: {"params": params.model_json_schema(), "data": data.model_json_schema()}
+        for name, (params, data) in c.TOOL_MODELS.items()
+    }
+
+
+def test_every_tool_has_a_params_and_a_data_schema() -> None:
+    schemas = _schemas()
     assert tuple(schemas) == TOOLS
     for name, pair in schemas.items():
-        assert set(pair) == {"params", "data"}, name
         assert pair["params"]["type"] == "object", name
         assert "properties" in pair["params"], name  # empty for a tool with no argument
         assert pair["data"]["type"] == "object" and pair["data"]["properties"], name
-    json.dumps(schemas)  # plain JSON, ready for tools_contract.json
+        params_model, _ = c.TOOL_MODELS[name]
+        assert params_model.__doc__ and len(params_model.__doc__.strip()) >= 30, name
+    json.dumps(schemas)  # plain JSON
 
 
 def test_the_params_refuse_an_unknown_argument() -> None:
     for name in TOOLS:
-        assert c.export_json_schemas()[name]["params"]["additionalProperties"] is False
+        assert _schemas()[name]["params"]["additionalProperties"] is False
 
 
 # ---- decision 1: review status ---------------------------------------------------------
@@ -124,7 +132,7 @@ def test_review_status_is_the_case_lifecycle() -> None:
 
 
 def test_no_schema_says_claimed() -> None:
-    assert "claimed" not in json.dumps(c.export_json_schemas())
+    assert "claimed" not in json.dumps(_schemas())
 
 
 def test_the_summary_breaks_down_by_the_case_statuses() -> None:
@@ -162,7 +170,7 @@ def test_alert_rate_agrees_with_the_drift_report() -> None:
 
 @pytest.mark.parametrize("part", [0, 3])
 def test_a_rate_over_no_transaction_is_zero(part: int) -> None:
-    # the contract types the rate as a number, never null, and its mock answers 0.0
+    # rates are always numbers, never null, and return 0.0 over zero transactions
     assert c.alert_rate_pct(part, 0) == 0.0
     assert c.flagged_txn_rate_pct(part, 0) == 0.0
 
@@ -216,7 +224,7 @@ def test_no_analytics_model_keeps_a_field_with_no_source() -> None:
 
 @pytest.mark.parametrize("tool", ANALYTICS)
 def test_no_analytics_schema_keeps_an_old_us_dollar_name(tool: str) -> None:
-    schema = json.dumps(c.export_json_schemas()[tool])
+    schema = json.dumps(_schemas()[tool])
     for old in (
         "flagged_volume_usd_fx_v1",
         "total_amount_usd_fx_v1",
@@ -347,7 +355,7 @@ def _objects(schema: Any) -> list[dict[str, Any]]:
 
 def test_every_schema_object_refuses_an_unknown_field() -> None:
     schemas = [
-        c.export_json_schemas(),
+        _schemas(),
         c.ToolResponse.model_json_schema(),
         c.RefusalData.model_json_schema(),
     ]
@@ -383,10 +391,10 @@ BUILT: dict[str, Callable[..., dict[str, Any]]] = {
     "list_aml_rules": list_aml_rules,
     "get_aml_rule_detail": get_aml_rule_detail,
     "lookup_banking_term": lookup_banking_term,
+    "get_legal_outline": get_legal_outline,
     "get_legal_article": get_legal_article,
     "search_legal_articles": search_legal_articles,
     "list_legal_documents": list_legal_documents,
-    "search_banking_web": search_banking_web,
 }
 
 

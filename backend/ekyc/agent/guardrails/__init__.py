@@ -1,1 +1,1 @@
-"""Guardrails: output schema, claim-vs-status check, number provenance."""
+"""Shared agent guardrails. Import checks from their individual modules."""

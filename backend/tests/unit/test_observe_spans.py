@@ -2,11 +2,20 @@
 
 import json
 import logging
+from collections.abc import Sequence
 from datetime import date
 
 import pytest
 
-from ekyc.agent.llm import DisabledLLM, LLMUnavailable, ObservedLLM
+from ekyc.agent.llm import (
+    DisabledLLM,
+    LLMUnavailable,
+    Message,
+    ObservedLLM,
+    Step,
+    ToolRequest,
+    ToolSpec,
+)
 from ekyc.contracts.planner import PlannerAction
 from ekyc.observe import SpanRecord, collecting_spans, observe
 from ekyc.service.onboarding import run_onboarding
@@ -124,3 +133,58 @@ def test_a_blocked_llm_input_is_a_flag_span_not_an_error() -> None:
         )
     assert [(r.name, r.status) for r in records] == [("llm.call", "flag")]
     assert records[0].fields["outcome"] == "blocked"
+
+
+def test_observed_step_records_tools_tool_calls_and_flag_statuses() -> None:
+    class FixedStepLLM(DisabledLLM):
+        def step(
+            self,
+            *,
+            prompt_id: str,
+            messages: Sequence[Message],
+            tools: Sequence[ToolSpec],
+        ) -> Step:
+            del prompt_id, messages, tools
+            return Step(
+                text="",
+                tool_calls=(ToolRequest(id="c1", name="t", arguments={"k": "v"}),),
+            )
+
+    tool = ToolSpec(name="t", description="d", parameters={"type": "object"})
+    records: list[SpanRecord] = []
+    with collecting_spans(records.append):
+        ObservedLLM(FixedStepLLM()).step(
+            prompt_id="copilot_agent/v1",
+            messages=(Message(role="user", text="hi"),),
+            tools=(tool,),
+        )
+        with pytest.raises(LLMUnavailable):
+            ObservedLLM(DisabledLLM()).step(
+                prompt_id="copilot_agent/v1",
+                messages=(Message(role="user", text="hi"),),
+                tools=(tool,),
+            )
+        with pytest.raises(LLMUnavailable, match="LLM input blocked"):
+            ObservedLLM(FixedStepLLM()).step(
+                prompt_id="copilot_agent/v1",
+                messages=(
+                    Message(
+                        role="tool",
+                        tool_call_id="c1",
+                        tool_name="t",
+                        result={"id_number": "000000000001"},
+                    ),
+                ),
+                tools=(),
+            )
+
+    assert [(r.name, r.status, r.fields["outcome"]) for r in records] == [
+        ("llm.call", "ok", "ok"),
+        ("llm.call", "flag", "fallback"),
+        ("llm.call", "flag", "blocked"),
+    ]
+    assert records[0].fields["tools"] == 1
+    assert records[0].fields["tool_calls"] == 1
+    assert records[0].fields["client"] == "FixedStepLLM"
+    assert records[1].fields["tools"] == 1
+    assert records[2].fields["tools"] == 0

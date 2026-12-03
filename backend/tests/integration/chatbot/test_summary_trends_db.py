@@ -235,7 +235,9 @@ def test_the_summary_reads_the_current_run_and_its_played_days_only(
     )  # not 9 Sep's 5000, not the old run's 9999
     assert s.total_alerts == 3 and s.check_error_alerts == 1
     assert s.unique_flagged_accounts == 2
-    assert s.flagged_transaction_count == 65
+    assert (
+        s.flagged_transaction_count == 64
+    )  # the rows the money adds up, not after `until`
     assert s.risk_score_stats.max_score == 0.6
     assert s.review_status_breakdown.model_dump() == {
         "open": 1,
@@ -304,7 +306,10 @@ SELECT run.file_day,
          WHERE dr.run_id = run.run_id AND dr.window_start = run.file_day) AS txn_total,
        count(a.alert_id)                                                AS alerts_total,
        count(a.alert_id) FILTER (WHERE a.flag = 'CHECK_ERROR')          AS check_error_alerts,
-       coalesce(sum(cardinality(a.transaction_ids)), 0)                 AS flagged_txns
+       (SELECT count(*) FROM alert f
+          JOIN bank_transaction t ON t.txn_id = ANY(CAST(f.transaction_ids AS bigint[]))
+         WHERE f.run_id = run.run_id AND f.window_start = run.file_day
+           AND t.at < run.last_day + 1)                                 AS flagged_txns
 FROM run LEFT JOIN alert a ON a.run_id = run.run_id AND a.window_start = run.file_day
 GROUP BY run.run_id, run.file_day, run.last_day
 """

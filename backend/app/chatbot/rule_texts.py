@@ -7,7 +7,7 @@ and reason codes' names and descriptions are `ekyc.risk.aml.labels.LABELS`.
 Every number in a sentence is an imported constant, never typed: change `rules.py`, `psi.py`,
 `aml_network.py` or `models.yaml` and the sentence changes with it.
 
-Written by M3 for the chatbot (Người 1), to be reviewed by the chatbot lead: the names and
+Written by M3, to be reviewed by the chatbot lead: the names and
 logic of the four codes `LABELS` has no entry for (T1, CHECK_ERROR, PSI_DRIFT_FLAG,
 AML_NETWORK_CLUSTER), the threshold summaries, and `REVIEWER_GUIDANCE`.
 """
@@ -15,6 +15,7 @@ AML_NETWORK_CLUSTER), the threshold summaries, and `REVIEWER_GUIDANCE`.
 from typing import Final
 
 from app.aml_network import HUB, TOP_FEATURES
+from ekyc.contracts.chatbot import ReferenceKind
 from ekyc.risk.aml.rules import (
     BURST_OUT_MIN,
     PASS_THROUGH_TENTHS,
@@ -78,7 +79,7 @@ def t1_threshold_summary(threshold: float | None, model_version: str) -> str:
 
 # Names and logic of the codes `LABELS` has no entry for.
 NAME_VI: Final[dict[str, str]] = {
-    "T1": "Luật mở cảnh báo rửa tiền T1",
+    "T1": "Ngưỡng mở cảnh báo rửa tiền",
     "CHECK_ERROR": "Cờ CHECK_ERROR: mô hình #12 không chấm được điểm",
     "PSI_DRIFT_FLAG": "Cờ trôi phân phối (PSI)",
     "AML_NETWORK_CLUSTER": "Gom cụm mạng lưới cảnh báo",
@@ -87,13 +88,12 @@ NAME_VI: Final[dict[str, str]] = {
 
 def t1_logic(threshold: float | None, model_version: str) -> str:
     """`engine.py:218-249`, `service/monitoring.py:145-210`, D-008."""
-    cut = "chưa đặt" if threshold is None else repr(threshold)
+    cut = "chưa đặt" if threshold is None else f"{threshold:.4g}".replace(".", ",")
     return (
         f"Mở một cảnh báo cho mỗi tài khoản gửi trong một ngày khi điểm AML của mô hình "
-        f"{model_version} cho ít nhất một giao dịch của tài khoản đó lớn hơn hoặc bằng ngưỡng "
-        f"({cut}). Cảnh báo mở một hồ sơ cho thẩm định viên; không tài khoản nào bị khoá tự "
-        "động (D-008). Các luật vận tốc là đặc trưng và bằng chứng, không phải điều kiện mở "
-        "cảnh báo."
+        f"{model_version} cho ít nhất một giao dịch của tài khoản đó đạt ngưỡng {cut} trở "
+        "lên. Cảnh báo mở một hồ sơ cho thẩm định viên. Các luật vận tốc là bằng chứng đi "
+        "kèm, không phải điều kiện mở cảnh báo."
     )
 
 
@@ -159,7 +159,96 @@ REVIEWER_GUIDANCE: dict[str, str] = {
     "AMOUNT_THIS_TXN": "Đo số tiền của chính giao dịch được chấm điểm. Đối chiếu với các giao dịch thường ngày của tài khoản cùng loại tiền.",
     "PAYMENT_FORMAT": "Cho biết hình thức thanh toán của giao dịch, một trong những yếu tố mô hình dựa vào nhiều nhất. Đánh giá cùng các lý do khác, không kết luận chỉ dựa vào hình thức thanh toán.",
 }
+_FATF_URL: Final = (
+    "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/"
+    "Fatf-recommendations.html"
+)
+_WIKI_AML: Final = (
+    "Wikipedia: Money laundering",
+    "https://en.wikipedia.org/wiki/Money_laundering",
+    "wikipedia",
+)
+_WIKI_STRUCTURING: Final = (
+    "Wikipedia: Structuring (smurfing)",
+    "https://en.wikipedia.org/wiki/Structuring",
+    "wikipedia",
+)
+_WIKI_MULE: Final = (
+    "Wikipedia: Money mule",
+    "https://en.wikipedia.org/wiki/Money_mule",
+    "wikipedia",
+)
+_WIKI_DRIFT: Final = (
+    "Wikipedia: Concept drift",
+    "https://en.wikipedia.org/wiki/Concept_drift",
+    "wikipedia",
+)
+_WIKI_GRAPH: Final = (
+    "Wikipedia: Connected component (graph theory)",
+    "https://en.wikipedia.org/wiki/Component_(graph_theory)",
+    "wikipedia",
+)
+_WIKI_SHAP: Final = (
+    "Wikipedia: Shapley value",
+    "https://en.wikipedia.org/wiki/Shapley_value",
+    "wikipedia",
+)
+_WIKI_FAILSAFE: Final = (
+    "Wikipedia: Fail-safe",
+    "https://en.wikipedia.org/wiki/Fail-safe",
+    "wikipedia",
+)
+_STD_FATF: Final = ("FATF Recommendations", _FATF_URL, "standard")
+
+RefSpec = tuple[str, str, ReferenceKind]
+
+RULE_REFERENCES: Final[dict[str, tuple[RefSpec, ...]]] = {
+    "T1": (_STD_FATF, _WIKI_AML),
+    "CHECK_ERROR": (_WIKI_FAILSAFE,),
+    "RAPID_FAN_OUT": (_WIKI_STRUCTURING,),
+    "RAPID_FAN_IN": (_WIKI_MULE, _WIKI_STRUCTURING),
+    "BURST_OUT": (_WIKI_STRUCTURING,),
+    "PASS_THROUGH": (_WIKI_AML, _WIKI_MULE),
+    "PSI_DRIFT_FLAG": (_WIKI_DRIFT, _STD_FATF),
+    "AML_NETWORK_CLUSTER": (_WIKI_GRAPH, _WIKI_AML),
+    "TXN_COUNT": (_WIKI_SHAP,),
+    "FAN_OUT_COUNTERPARTIES": (_WIKI_SHAP, _WIKI_STRUCTURING),
+    "FAN_IN_COUNTERPARTIES": (_WIKI_SHAP, _WIKI_MULE),
+    "MANY_COUNTERPARTIES": (_WIKI_SHAP, _WIKI_AML),
+    "MULTI_CURRENCY": (_WIKI_SHAP, _WIKI_AML),
+    "CROSS_CURRENCY": (_WIKI_SHAP, _WIKI_AML),
+    "MULTI_PAYMENT_FORMAT": (_WIKI_SHAP, _WIKI_AML),
+    "AMOUNT_SENT": (_WIKI_SHAP,),
+    "AMOUNT_RECEIVED": (_WIKI_SHAP,),
+    "REACH_IN_TWO_STEPS": (_WIKI_GRAPH, _WIKI_SHAP),
+    "REACH_OUT_TWO_STEPS": (_WIKI_GRAPH, _WIKI_SHAP),
+    "MANY_PATHS_IN": (_WIKI_GRAPH, _WIKI_SHAP),
+    "MANY_PATHS_OUT": (_WIKI_GRAPH, _WIKI_SHAP),
+    "TXN_COUNT_DAYS": (_WIKI_SHAP,),
+    "FAN_OUT_DAYS": (_WIKI_SHAP, _WIKI_STRUCTURING),
+    "FAN_IN_DAYS": (_WIKI_SHAP, _WIKI_MULE),
+    "COUNTERPARTIES_DAYS": (_WIKI_SHAP, _WIKI_AML),
+    "ACTIVE_DAYS": (_WIKI_SHAP,),
+    "AMOUNT_SENT_DAYS": (_WIKI_SHAP,),
+    "AMOUNT_RECEIVED_DAYS": (_WIKI_SHAP,),
+    "PASS_THROUGH_DAYS": (_WIKI_SHAP, _WIKI_AML, _WIKI_MULE),
+    "SENT_TODAY_SHARE": (_WIKI_SHAP, _WIKI_AML),
+    "SHORT_CYCLE": (_WIKI_GRAPH, _WIKI_AML, _WIKI_SHAP),
+    "AMOUNT_THIS_TXN": (_WIKI_SHAP,),
+    "PAYMENT_FORMAT": (_WIKI_SHAP,),
+}
+
 """Bản nháp v2 (30/11/2026): reason code viết trung tính vì SHAP có thể tăng hoặc giảm
-điểm; chiều tác động lấy từ reasons().direction. Do Người 1 soạn ngày 30/11/2026 – chờ anh
+điểm; chiều tác động lấy từ reasons().direction. Do M3 soạn ngày 30/11/2026 – chờ anh
 phụ trách duyệt. Chỉ gợi ý điều cần kiểm tra, không gợi ý kết luận; không chứa số (ngưỡng
 nằm ở parameters, lấy từ code)."""
+
+
+# Context for interpreting signals. The matching thresholds come from the rule code.
+RULE_LEGAL_REFS: Final[dict[str, tuple[str, ...]]] = {
+    "T1": ("LPCRT_2022/D26/K1", "LPCRT_2022/D28/K1", "LPCRT_2022/D28/K2"),
+    "RAPID_FAN_OUT": ("LPCRT_2022/D28/K2",),
+    "RAPID_FAN_IN": ("LPCRT_2022/D28/K2",),
+    "BURST_OUT": ("LPCRT_2022/D28/K2",),
+    "PASS_THROUGH": ("LPCRT_2022/D28/K1",),
+}

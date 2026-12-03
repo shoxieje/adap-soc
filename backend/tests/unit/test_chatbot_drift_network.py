@@ -18,7 +18,7 @@ from app.chatbot import tools_analytics as t
 from app.chatbot._common import ClockSnapshot, DayWindow
 from app.chatbot.tools_knowledge import list_aml_rules
 from app.models import BusinessClock
-from ekyc.agent.copilot.evidence import contains_pii
+from ekyc.agent.guardrails.pii import contains_pii
 from ekyc.contracts.chatbot import (
     TOP_CLUSTERS_MAX,
     DriftNetworkData,

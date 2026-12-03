@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from ekyc.agent.llm import T
+from ekyc.agent.llm import DisabledLLM, T
 from ekyc.agent.onboarding.planner import fallback_plan, plan
 
 ORDER = ["quality_gate", "ocr"]
@@ -22,7 +22,7 @@ CASES = [
 ]
 
 
-class ScriptedLLM:
+class ScriptedLLM(DisabledLLM):
     def __init__(self, answer: dict[str, Any]) -> None:
         self.answer = answer
         self.calls = 0

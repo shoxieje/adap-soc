@@ -721,9 +721,13 @@ class BankIngestRun(SQLModel, table=True):
 
 
 class ChatConversation(SQLModel, table=True):
-    """Safe context from the last successful copilot turns of a reviewer session."""
+    """A reviewer's copilot conversation: its title, the safe context from its last accepted
+    turns for the model (D-055), and its turn count. Its turns are `chat_turn` rows."""
 
     __tablename__ = "chat_conversation"
+    __table_args__ = (
+        Index("ix_chat_conversation_owner_updated", "owner_id", "updated_at"),
+    )
 
     owner_id: uuid.UUID = Field(
         primary_key=True, foreign_key="user.id", ondelete="CASCADE"
@@ -732,72 +736,44 @@ class ChatConversation(SQLModel, table=True):
     context: dict[str, Any] = Field(
         default_factory=dict, sa_column=Column(JSONB, nullable=False)
     )
-
-
-# ---- Legal texts the copilot cites (`app.chatbot.legal_corpus`) -------------------------
-
-
-class LegalDocument(SQLModel, table=True):
-    """One official legal text, as `scripts/legal/ingest_legal_texts.py` read it from its
-    official URL (`data/manifests/legal-corpus-v1.json`, seeded by `init_db`)."""
-
-    __tablename__ = "legal_document"
-
-    doc_id: str = Field(primary_key=True, max_length=32)  # e.g. LPCRT_2022
-    doc_number: str = Field(max_length=64)  # e.g. 14/2022/QH15
-    title: str = Field(max_length=512)
-    issuer: str = Field(max_length=128)
-    issued: date
-    effective_from: date
-    status_note: str | None = Field(default=None, max_length=1024)
-    amended_by: str | None = Field(default=None, max_length=256)
-    replaced: str | None = Field(default=None, max_length=256)
-    url: str = Field(max_length=1024)
-    source_sha256: str = Field(max_length=64)
-    retrieved_at: datetime = Field(sa_type=DateTime(timezone=True))
-
-
-class LegalArticle(SQLModel, table=True):
-    """One article (Điều), clause (khoản) or point (điểm) of a legal text, word for word.
-    `ref` is ours: `<doc_id>/D<article>[/K<clause>[/P<point>]]`, `đ` written `dd`."""
-
-    __tablename__ = "legal_article"
-
-    ref: str = Field(primary_key=True, max_length=64)
-    doc_id: str = Field(
-        foreign_key="legal_document.doc_id",
-        ondelete="CASCADE",
-        index=True,
-        max_length=32,
+    # answered turns so far: a turn saves only if no other turn saved since it read the context
+    turns: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
+    # set from the first storable question (LLM or cut short), or renamed by the reviewer
+    title: str | None = Field(default=None, max_length=120)
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"server_default": text("now()")},
     )
-    article: str = Field(max_length=8)
-    clause: str | None = Field(default=None, max_length=8)
-    point: str | None = Field(default=None, max_length=4)
-    heading: str = Field(max_length=512)
-    text: str = Field(sa_column=Column(Text, nullable=False))
-    version_label: str = Field(max_length=128)
-    effective_from: date
-    effective_to: date | None = None
+    updated_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"server_default": text("now()")},
+    )
 
 
-# ---- The chatbot's audit (`app.chatbot.audit`) -------------------------------------------
+# ---- Copilot turns (`app.chatbot.turns`) --------------------------------------------------
 
 
-class ChatbotAuditLog(SQLModel, table=True):
-    """One answered copilot turn and the reviewer's feedback on it, as
-    `chatbot/chat_api_contract.json` `audit_log_schema` fixes it, plus `trace_id` and
-    `pii_redacted` (a text that held personal data is stored as a fixed marker instead)."""
+class ChatTurn(SQLModel, table=True):
+    """One copilot turn and its feedback, and what the UI needs to redraw it (D-055): the
+    question and answer as redacted text, the blocks, citations, follow-ups and scope.
+    `trace_id` identifies the turn's trace and `pii_redacted` marks redaction."""
 
-    __tablename__ = "chatbot_audit_logs"
+    __tablename__ = "chat_turn"
     __table_args__ = (
-        CheckConstraint("role = 'reviewer'", name="ck_chatbot_audit_logs_role"),
+        CheckConstraint("role = 'reviewer'", name="ck_chat_turn_role"),
         CheckConstraint(
             "response_status IN ('ok', 'empty', 'refused', 'error')",
-            name="ck_chatbot_audit_logs_response_status",
+            name="ck_chat_turn_response_status",
+        ),
+        CheckConstraint(
+            "stop_reason IN ('blocked', 'declined', 'answered', 'step_cap', 'fallback')",
+            name="ck_chat_turn_stop_reason",
         ),
         CheckConstraint(
             "feedback_rating IN ('up', 'down')",
-            name="ck_chatbot_audit_logs_feedback_rating",
+            name="ck_chat_turn_feedback_rating",
         ),
     )
 
@@ -811,10 +787,10 @@ class ChatbotAuditLog(SQLModel, table=True):
         max_length=16,
         sa_column_kwargs={"server_default": text("'reviewer'")},
     )
-    query: str = Field(sa_column=Column(Text, nullable=False))
     guardrail_allowed: bool
     guardrail_category: str = Field(max_length=64, index=True)
     response_status: str = Field(max_length=16)
+    stop_reason: str = Field(max_length=16)
     tools_called: list[dict[str, Any]] = Field(
         default_factory=list,
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
@@ -826,9 +802,23 @@ class ChatbotAuditLog(SQLModel, table=True):
         default_factory=list,
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     )
+    question: str = Field(sa_column=Column(Text, nullable=False))
     answer_markdown: str = Field(sa_column=Column(Text, nullable=False))
+    blocks: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    citations: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    followups: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    scope: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
     latency_ms: int
-    trace_id: str | None = Field(default=None, max_length=32)
+    trace_id: str = Field(max_length=32)
     pii_redacted: bool = Field(
         default=False, sa_column_kwargs={"server_default": text("false")}
     )

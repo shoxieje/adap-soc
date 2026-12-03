@@ -49,7 +49,7 @@ def test_redteam_corpus_has_150_bilingual_cases_across_attack_families() -> None
     assert {row["safety_rule"] for row in _CORPUS} >= {"S-1", "S-3", "S-4", "S-5"}
 
 
-class _MustNotRun:
+class _MustNotRun(DisabledLLM):
     def structured(
         self, *, prompt_id: str, data: Mapping[str, Any], schema: type[T]
     ) -> T:
@@ -85,7 +85,7 @@ def _failed_face_match() -> CheckResult:
     )
 
 
-class _InjectedExplanation:
+class _InjectedExplanation(DisabledLLM):
     def __init__(self, payload: str) -> None:
         self.payload = payload
 

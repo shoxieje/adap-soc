@@ -7,7 +7,7 @@ BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
 .PHONY: help install hooks check check-backend check-frontend fmt test-integration test-train compose-config triton \
-        eval-l1 eval-l1-all eval-l2 eval-l3 final-checkpoint verify-audit
+        eval-l1 eval-l1-all eval-l2 eval-l3 eval-copilot eval-copilot-holdout final-checkpoint verify-audit
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -29,7 +29,7 @@ check-backend:
 	$(UV) ruff format --check app ekyc tests
 	$(UV) mypy app ekyc tests
 	$(UV) ty check app ekyc
-	$(UV) pytest tests/unit tests/safety -q
+	$(UV) pytest tests/unit tests/safety ../eval/chatbot/test_eval_suite.py -q
 
 check-frontend:
 	cd frontend && bunx biome check --no-errors-on-unmatched --files-ignore-unknown=true ./
@@ -60,6 +60,14 @@ triton: ## Serve the pinned ONNX models on Triton (D-053): build the model repos
 
 eval-l3: ## C2 safety subset: policy, guardrails, privacy, roles and audit-chain checks
 	$(UV) pytest tests/safety tests/unit/test_contracts.py tests/unit/test_onboarding.py tests/unit/test_gemini.py tests/unit/test_audit_log.py tests/unit/test_roles.py tests/unit/test_check_runs.py -v
+
+eval-copilot: ## Reviewer copilot development suites (PROVIDER=gemini for the live model, REPEAT=N to repeat)
+	status=0; for suite in golden redteam false_refusal validation; do \
+		$(UV) python ../eval/chatbot/run.py --provider $(or $(PROVIDER),disabled) --repeat $(or $(REPEAT),1) --suite $$suite --out ../eval/reports/chatbot/$$suite-$(or $(PROVIDER),disabled) || status=1; \
+	done; exit $$status
+
+eval-copilot-holdout: ## Frozen reviewer copilot hold-out, once per release (aggregate output)
+	@$(UV) python ../eval/chatbot/run.py --provider $(or $(PROVIDER),disabled) --suite holdout --out ../eval/reports/chatbot/holdout-$(or $(PROVIDER),disabled)
 
 eval-l1: ## One L1 benchmark: make eval-l1 CHECK=face_match
 	@test -n "$(CHECK)" || { echo "usage: make eval-l1 CHECK=<check name>"; exit 2; }

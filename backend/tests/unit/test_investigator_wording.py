@@ -251,7 +251,7 @@ def test_every_currency_the_data_has_is_known_to_the_guard() -> None:
     import json
     from pathlib import Path
 
-    from ekyc.agent.investigator.wording import CURRENCY_NAMES
+    from ekyc.agent.guardrails.wording import CURRENCY_NAMES
 
     fx = json.loads(Path("../data/manifests/fx-v1.json").read_text())
     assert set(CURRENCY_NAMES) == set(fx["units_per_usd"])

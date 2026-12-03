@@ -1,7 +1,5 @@
-"""A masked cluster id (PR 12) passes the copilot's output check as `converse` runs it
-(`ekyc/agent/copilot/orchestrator.py`: `evidence_lines`, `present`, `output_guardrail(...,
-natural=True)`): its last 3 characters are no ungrounded number and the id is no PII. Only
-tests; role 2's code is not changed. No database."""
+"""A masked cluster id passes output checking, presentation, and LLM tool sanitization:
+its last 3 characters are no ungrounded number and the masked id is no PII."""
 
 from datetime import datetime
 from typing import Any
@@ -9,10 +7,11 @@ from typing import Any
 from app.aml_network import NetworkAlert
 from app.chatbot import tools_analytics as t
 from app.chatbot._common import ClockSnapshot, DayWindow
-from ekyc.agent.copilot.evidence import collect_facts
-from ekyc.agent.copilot.guardrails import evidence_lines, output_guardrail
-from ekyc.agent.copilot.presentation import present
-from ekyc.contracts.chatbot_api import ChatToolCall
+from ekyc.agent.copilot.fallback import render_fallback_answer
+from ekyc.agent.copilot.guardrails import check_output
+from ekyc.agent.copilot.orchestrator import _sanitize_tool_result
+from ekyc.agent.copilot.presentation import ExecutedCall, build_presentation
+from ekyc.contracts.chatbot import ToolResponse
 from ekyc.risk.replay.clock import REPLAY_DAYS
 
 TOOL = "get_aml_drift_and_network_overview"
@@ -40,12 +39,12 @@ def _alert(case: str, account: str, score: float, to: str) -> NetworkAlert:
     )
 
 
-def _outputs() -> list[dict[str, Any]]:
+def _result() -> ToolResponse:
     clock = ClockSnapshot(
         run_id="run", offset_days=0, last_day=REPLAY_DAYS[0], replay_days=REPLAY_DAYS
     )
     window = DayWindow(clock=clock, calendar_mode="file", file_days=(REPLAY_DAYS[0],))
-    result = t.overview(
+    raw = t.overview(
         window,
         [],
         [
@@ -55,19 +54,32 @@ def _outputs() -> list[dict[str, Any]]:
         top_clusters=5,
         fx_hash="h",
     ).as_dict()
-    return [{"tool_name": TOOL, "result": result}]
+    return ToolResponse.model_validate(raw)
 
 
-def test_the_tool_gives_the_masked_id() -> None:
-    [top] = _outputs()[0]["result"]["data"]["open_network_summary"]["top_clusters"]
+def _outputs() -> list[dict[str, Any]]:
+    return [{"tool_name": TOOL, "result": _result().as_dict()}]
+
+
+def test_the_tool_gives_the_masked_id_and_sanitization_preserves_it() -> None:
+    res = _result()
+    [top] = res.data["open_network_summary"]["top_clusters"]
     assert top["cluster_id"] == "•••••••••441"
 
+    sanitized = _sanitize_tool_result(res)
+    assert (
+        sanitized["data"]["open_network_summary"]["top_clusters"][0]["cluster_id"]
+        == "•••••••••441"
+    )
 
-def test_the_masked_id_is_a_fact_the_check_keeps() -> None:
-    facts = collect_facts(_outputs())
-    path = f"{TOOL}[0].open_network_summary.top_clusters[0].cluster_id"
-    assert facts[path].text == "•••••••••441"
-    assert any(line.endswith("`: •••••••••441") for line in evidence_lines(_outputs()))
+
+def test_masked_id_is_kept_in_presentation_table() -> None:
+    res = _result()
+    blocks, _, _ = build_presentation([ExecutedCall(TOOL, {}, res)])
+    cluster_table = next(
+        b for b in blocks if b.kind == "table" and "mạng lưới" in b.title.lower()
+    )
+    assert cluster_table.rows[0]["cluster_id"] == "•••••••••441"
 
 
 def test_a_sentence_naming_the_masked_id_and_its_numbers_passes() -> None:
@@ -75,28 +87,19 @@ def test_a_sentence_naming_the_masked_id_and_its_numbers_passes() -> None:
         "Cụm •••••••••441 có 2 cảnh báo mở, điểm cao nhất 0.9. "
         "Toàn mạng lưới có 2 cảnh báo mở trong 1 cụm."
     )
-    checked = output_guardrail(draft, _outputs(), natural=True)
-    assert checked["passed"], checked["issues"]
-    assert checked["final_answer"] == draft
+    checked = check_output(draft, _outputs())
+    assert checked.passed, checked.issues
 
 
 def test_a_wrong_id_digit_is_still_caught() -> None:
     draft = "Cụm •••••••••442 có 2 cảnh báo mở. Toàn mạng lưới có 1 cụm."
-    checked = output_guardrail(draft, _outputs(), natural=True)
-    assert not checked["passed"]
-    assert {i["code"] for i in checked["issues"]} == {"UNGROUNDED_NUMBER"}
+    checked = check_output(draft, _outputs())
+    assert not checked.passed
+    assert {i["code"] for i in checked.issues} == {"UNGROUNDED_NUMBER"}
 
 
-def test_the_answer_with_the_model_off_passes() -> None:
-    outputs = _outputs()
-    lines = evidence_lines(outputs)
-    draft, _table, _citations = present(
-        lines,
-        [ChatToolCall(name=TOOL, status="ok", latency_ms=1)],
-        [outputs[0]["result"]["meta"]["source"]],
-    )
-    checked = output_guardrail(draft, outputs, natural=True)
-    assert checked["passed"], (checked["issues"], draft)
-    # the model-off summary picks a few totals and names no cluster (role 2's
-    # presentation); the id still reaches the model through the evidence lines
-    assert any("•••••••••441" in line for line in lines)
+def test_the_fallback_answer_passes_output_guardrail() -> None:
+    res = _result()
+    draft = render_fallback_answer([(TOOL, res)])
+    checked = check_output(draft, [{"tool_name": TOOL, "result": res.as_dict()}])
+    assert checked.passed, (checked.issues, draft)

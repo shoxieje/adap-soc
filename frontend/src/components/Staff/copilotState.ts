@@ -1,96 +1,372 @@
-// Pure helpers for AML Reviewer Copilot: session_id storage, safe Markdown parsing,
-// and structured table cell formatting. Kept separate from React so bun test verifies them.
+import { isAxiosError } from "axios"
+import { money } from "@/lib/format"
+// Pure helpers for the reviewer copilot: safe Markdown parsing and URL validation,
+// format-aware cell formatting, context & suggestion
+// builders, tool step formatting, scope summaries, rule labels (shared with /rules),
+// citation formatting, and the conversation state reducer (a stored conversation loads from
+// the API; the state holds the open one).
 
-export const COPILOT_SESSION_KEY = "aml_copilot_session_id"
+import type {
+  ChatCitation,
+  ChatDataScope,
+  ChatFeedbackRequest,
+  ChatFollowup,
+  ChatResponse,
+  ChatToolCall,
+  Conversation,
+  CopilotContext,
+} from "@/client"
 
-export interface StorageLike {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
+import {
+  buildCitedLegalMap,
+  buildCitedRuleMap,
+  type CitedLegalInfo,
+  type CitedRuleInfo,
+  humanizeLegalRef,
+  namesLegalRef,
+  officialPdfUrl,
+  type RefSegment,
+  tokenizeRefs,
+  tokenizeRuleRefs,
+} from "@/components/References/references"
+
+import { formatIsoDay } from "@/lib/format"
+
+// ------------------------------------------------------------------ URL safety
+
+interface SafeHref {
+  href: string
+  external: boolean
 }
 
-function defaultStorage(): StorageLike | null {
+const FALLBACK_ORIGIN = "https://copilot.internal.invalid"
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
+/**
+ * Validate a link target for Markdown and tool references.
+ * Resolves internal paths with `new URL(trimmed, origin)` and requires `url.origin === origin`
+ * (blocking `/\evil.com`, `/\/evil.com`, `//evil.com`), allows `https:` external links, and
+ * rejects `javascript:`, `data:`, entity-encoded schemes, cross-origin `http:`, and control chars.
+ */
+export function sanitizeMarkdownHref(
+  rawUrl: string | null | undefined,
+  currentOrigin?: string,
+): SafeHref | null {
+  if (!rawUrl) return null
+  const trimmed = rawUrl.trim()
+  if (!trimmed || hasControlChar(trimmed)) return null
+
+  if (trimmed.startsWith("#")) {
+    return trimmed.length > 1 ? { href: trimmed, external: false } : null
+  }
+
+  const rootRelative = trimmed.startsWith("/")
+  if (
+    rootRelative ? /^\/[/\\]/.test(trimmed) : !/^https?:\/\//i.test(trimmed)
+  ) {
+    return null
+  }
+
+  const origin = currentOrigin ?? FALLBACK_ORIGIN
+  let parsed: URL
   try {
-    return typeof sessionStorage !== "undefined" ? sessionStorage : null
+    parsed = new URL(trimmed, origin)
   } catch {
     return null
   }
+
+  if (parsed.origin === origin && (currentOrigin || rootRelative)) {
+    // Removing the origin must still leave a path, even after dot-segment normalization.
+    if (parsed.pathname.startsWith("//")) return null
+    return {
+      href: `${parsed.pathname}${parsed.search}${parsed.hash}`,
+      external: false,
+    }
+  }
+
+  if (!rootRelative && parsed.protocol === "https:") {
+    return { href: parsed.href, external: true }
+  }
+
+  return null
 }
 
-export function getOrCreateCopilotSessionId(
-  storage: StorageLike | null = defaultStorage(),
-  makeId: () => string = () => crypto.randomUUID(),
-): string {
-  const existing = storage?.getItem(COPILOT_SESSION_KEY)?.trim()
-  if (existing) return existing
-  const created = makeId()
-  storage?.setItem(COPILOT_SESSION_KEY, created)
-  return created
-}
+const RULE_LIKE_LABEL =
+  /(?<![\p{L}\p{M}\p{N}_])[A-Z][A-Z\d_]*[_\d][A-Z\d_]*(?![\p{L}\p{M}\p{N}_])/u
 
-export function resetCopilotSessionId(
-  storage: StorageLike | null = defaultStorage(),
-  makeId: () => string = () => crypto.randomUUID(),
-): string {
-  const created = makeId()
-  storage?.setItem(COPILOT_SESSION_KEY, created)
-  return created
-}
+// ------------------------------------------------------------------ safe Markdown
 
-export function clearCopilotSession(
-  storage: StorageLike | null = defaultStorage(),
-): void {
-  storage?.removeItem(COPILOT_SESSION_KEY)
-}
-
-export type InlineToken =
-  | { kind: "text"; value: string }
-  | { kind: "bold"; value: string }
+export type InlineNode =
+  | RefSegment
   | { kind: "code"; value: string }
-  | { kind: "italic"; value: string }
+  | { kind: "bold"; children: InlineNode[] }
+  | { kind: "italic"; children: InlineNode[] }
+  | { kind: "link"; href: string; external: boolean; children: InlineNode[] }
 
-/** Parse inline bold (**x**), code (`x`) and italic (*x*) without HTML injection. */
-export function parseInlineTokens(line: string): InlineToken[] {
-  const tokens: InlineToken[] = []
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g
-  let last = 0
-  for (const match of line.matchAll(re)) {
-    const idx = match.index ?? 0
-    if (idx > last) {
-      tokens.push({ kind: "text", value: line.slice(last, idx) })
-    }
-    const raw = match[0]
-    if (raw.startsWith("**") && raw.endsWith("**")) {
-      tokens.push({ kind: "bold", value: raw.slice(2, -2) })
-    } else if (raw.startsWith("`") && raw.endsWith("`")) {
-      tokens.push({ kind: "code", value: raw.slice(1, -1) })
-    } else if (raw.startsWith("*") && raw.endsWith("*")) {
-      tokens.push({ kind: "italic", value: raw.slice(1, -1) })
-    }
-    last = idx + raw.length
+function decodeLinkPart(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
   }
-  if (last < line.length) {
-    tokens.push({ kind: "text", value: line.slice(last) })
-  }
-  return tokens.length > 0 ? tokens : [{ kind: "text", value: line }]
 }
 
-export type MarkdownBlock =
+function ruleHashFromHref(href: string): string | undefined {
+  const match = href.match(/^([^?#]+)(?:\?[^#]*)?#(.+)$/)
+  if (match && /^\/rules\/?$/i.test(decodeLinkPart(match[1]))) {
+    return decodeLinkPart(match[2])
+  }
+}
+
+/** Parse inline `code`, `[label](url)`, `**bold**`, `*italic*`, and cited rule ids without HTML injection. */
+export function parseInlineNodes(
+  line: string,
+  currentOrigin?: string,
+  citedRules?: ReadonlyMap<string, CitedRuleInfo>,
+  citedLegal?: ReadonlyMap<string, CitedLegalInfo>,
+): InlineNode[] {
+  const nodes: InlineNode[] = []
+  let i = 0
+  let plainStart = 0
+
+  const flushPlain = (end: number) => {
+    if (end <= plainStart) return
+    nodes.push(
+      ...tokenizeRefs(line.slice(plainStart, end), { citedRules, citedLegal }),
+    )
+  }
+
+  while (i < line.length) {
+    if (line[i] === "`") {
+      const close = line.indexOf("`", i + 1)
+      if (close > i + 1) {
+        flushPlain(i)
+        const codeValue = line.slice(i + 1, close)
+        const [first, ...rest] = tokenizeRefs(codeValue, {
+          citedRules,
+          citedLegal,
+        })
+        nodes.push(
+          first.kind !== "text" && rest.length === 0
+            ? first
+            : { kind: "code", value: codeValue },
+        )
+        i = close + 1
+        plainStart = i
+        continue
+      }
+    }
+
+    if (line[i] === "[") {
+      const parsedLink = readMarkdownLink(line, i)
+      if (parsedLink) {
+        flushPlain(i)
+        const children = parseInlineNodes(
+          parsedLink.label,
+          currentOrigin,
+          citedRules,
+          citedLegal,
+        )
+        const safe = sanitizeMarkdownHref(parsedLink.url, currentOrigin)
+        const ruleTarget =
+          safe && !safe.external ? ruleHashFromHref(safe.href) : undefined
+        const destination = ruleTarget
+          ? citedRules?.get(ruleTarget)?.href
+          : safe?.href
+        // The citation owns the destination even when the model supplies link syntax.
+        const containsRule = tokenizeRuleRefs(
+          parsedLink.label,
+          citedRules,
+        ).some((segment) => segment.kind === "rule")
+        if (
+          safe &&
+          destination &&
+          !containsRule &&
+          !namesLegalRef(parsedLink.label.replace(/[`*]/g, "")) &&
+          !officialPdfUrl(safe.href) &&
+          !/^\/laws(?:[/?#]|$)/i.test(decodeLinkPart(safe.href)) &&
+          !RULE_LIKE_LABEL.test(parsedLink.label.trim().replace(/[`*]/g, ""))
+        ) {
+          nodes.push({
+            kind: "link",
+            href: destination,
+            external: safe.external,
+            children,
+          })
+        } else {
+          nodes.push(...children)
+        }
+        i = parsedLink.nextIndex
+        plainStart = i
+        continue
+      }
+    }
+
+    if (line.startsWith("**", i)) {
+      const close = findClosingMarker(line, "**", i + 2)
+      if (close > i + 2) {
+        flushPlain(i)
+        nodes.push({
+          kind: "bold",
+          children: parseInlineNodes(
+            line.slice(i + 2, close),
+            currentOrigin,
+            citedRules,
+            citedLegal,
+          ),
+        })
+        i = close + 2
+        plainStart = i
+        continue
+      }
+    }
+
+    if (line[i] === "*" && !line.startsWith("**", i)) {
+      const close = findClosingSingleStar(line, i + 1)
+      if (close > i + 1) {
+        flushPlain(i)
+        nodes.push({
+          kind: "italic",
+          children: parseInlineNodes(
+            line.slice(i + 1, close),
+            currentOrigin,
+            citedRules,
+            citedLegal,
+          ),
+        })
+        i = close + 1
+        plainStart = i
+        continue
+      }
+    }
+
+    i += 1
+  }
+
+  flushPlain(line.length)
+  return nodes.length > 0 ? nodes : [{ kind: "text", value: line }]
+}
+
+function readMarkdownLink(
+  line: string,
+  start: number,
+): { label: string; url: string; nextIndex: number } | null {
+  let i = start + 1
+  let bracketDepth = 1
+  while (i < line.length && bracketDepth > 0) {
+    if (line[i] === "`") {
+      const codeClose = line.indexOf("`", i + 1)
+      if (codeClose !== -1) {
+        i = codeClose + 1
+        continue
+      }
+    }
+    if (line[i] === "[") bracketDepth += 1
+    else if (line[i] === "]") bracketDepth -= 1
+    i += 1
+  }
+  if (bracketDepth !== 0) return null
+  const labelEnd = i - 1
+  if (labelEnd <= start + 1 || line[labelEnd + 1] !== "(") return null
+
+  let j = labelEnd + 2
+  let parenDepth = 1
+  while (j < line.length && parenDepth > 0) {
+    if (line[j] === "(") parenDepth += 1
+    else if (line[j] === ")") parenDepth -= 1
+    j += 1
+  }
+  if (parenDepth !== 0) return null
+
+  const label = line.slice(start + 1, labelEnd)
+  const url = line.slice(labelEnd + 2, j - 1)
+  return { label, url, nextIndex: j }
+}
+
+function findClosingMarker(line: string, marker: string, from: number): number {
+  let i = from
+  while (i <= line.length - marker.length) {
+    if (line[i] === "`") {
+      const codeClose = line.indexOf("`", i + 1)
+      if (codeClose !== -1) {
+        i = codeClose + 1
+        continue
+      }
+    }
+    if (line.startsWith(marker, i)) {
+      return i
+    }
+    i += 1
+  }
+  return -1
+}
+
+function findClosingSingleStar(line: string, from: number): number {
+  let i = from
+  while (i < line.length) {
+    if (line[i] === "`") {
+      const codeClose = line.indexOf("`", i + 1)
+      if (codeClose !== -1) {
+        i = codeClose + 1
+        continue
+      }
+    }
+    if (line.startsWith("**", i)) {
+      const boldClose = findClosingMarker(line, "**", i + 2)
+      if (boldClose !== -1) {
+        i = boldClose + 2
+        continue
+      }
+    }
+    if (line[i] === "*") {
+      return i
+    }
+    i += 1
+  }
+  return -1
+}
+
+interface MarkdownListItem {
+  text: string
+  level: number
+}
+
+type MarkdownBlock =
   | { kind: "heading"; level: 1 | 2 | 3; text: string }
-  | { kind: "list"; items: string[] }
+  | { kind: "list"; ordered: boolean; items: MarkdownListItem[] }
+  | { kind: "blockquote"; lines: string[] }
+  | { kind: "code"; language: string; code: string }
   | { kind: "paragraph"; text: string }
 
-/** Parse simple Markdown (headings, bullet/numbered lists, paragraphs) safely into blocks. */
+/** Parse headings, ordered/nested lists, blockquotes, fenced code, and paragraphs safely. */
 export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = []
   const lines = markdown.replace(/\r\n/g, "\n").split("\n")
-  let listItems: string[] = []
+  let listItems: MarkdownListItem[] = []
+  let listOrdered = false
+  let quoteLines: string[] = []
   let paraLines: string[] = []
+  let inFence = false
+  let fenceLang = ""
+  let fenceLines: string[] = []
 
   const flushList = () => {
     if (listItems.length > 0) {
-      blocks.push({ kind: "list", items: listItems })
+      blocks.push({ kind: "list", ordered: listOrdered, items: listItems })
       listItems = []
+    }
+  }
+  const flushQuote = () => {
+    if (quoteLines.length > 0) {
+      blocks.push({ kind: "blockquote", lines: quoteLines })
+      quoteLines = []
     }
   }
   const flushPara = () => {
@@ -99,138 +375,282 @@ export function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
       paraLines = []
     }
   }
+  const flushAll = () => {
+    flushList()
+    flushQuote()
+    flushPara()
+  }
 
   for (const rawLine of lines) {
-    const line = rawLine.trim()
-    if (!line) {
-      flushList()
-      flushPara()
+    const trimmed = rawLine.trim()
+
+    if (inFence) {
+      if (trimmed.startsWith("```")) {
+        blocks.push({
+          kind: "code",
+          language: fenceLang,
+          code: fenceLines.join("\n"),
+        })
+        inFence = false
+        fenceLang = ""
+        fenceLines = []
+      } else {
+        fenceLines.push(rawLine)
+      }
       continue
     }
-    const heading = line.match(/^(#{1,3})\s+(.*)$/)
+
+    const fenceOpen = trimmed.match(/^```([A-Za-z0-9_-]*)\s*$/)
+    if (fenceOpen) {
+      flushAll()
+      inFence = true
+      fenceLang = fenceOpen[1] ?? ""
+      fenceLines = []
+      continue
+    }
+
+    if (!trimmed) {
+      flushAll()
+      continue
+    }
+
+    const heading = trimmed.match(/^(#{1,6})\s+(.*)$/)
     if (heading) {
-      flushList()
-      flushPara()
+      flushAll()
       const level = Math.min(heading[1].length, 3) as 1 | 2 | 3
       blocks.push({ kind: "heading", level, text: heading[2].trim() })
       continue
     }
-    const bullet = line.match(/^(?:[-*]|\d+\.)\s+(.*)$/)
-    if (bullet) {
+
+    const quote = trimmed.match(/^>\s?(.*)$/)
+    if (quote) {
+      flushList()
       flushPara()
-      listItems.push(bullet[1].trim())
+      quoteLines.push(quote[1].trim())
       continue
     }
+
+    const listMatch = rawLine.match(/^(\s*)(?:([-*])|(\d+)\.)\s+(.*)$/)
+    if (listMatch) {
+      flushQuote()
+      flushPara()
+      const ordered = Boolean(listMatch[3])
+      if (listItems.length > 0 && listOrdered !== ordered) {
+        flushList()
+      }
+      listOrdered = ordered
+      const indent = listMatch[1].replace(/\t/g, "  ").length
+      const level = Math.min(Math.floor(indent / 2), 2)
+      listItems.push({ text: listMatch[4].trim(), level })
+      continue
+    }
+
     flushList()
-    paraLines.push(line)
+    flushQuote()
+    paraLines.push(trimmed)
   }
-  flushList()
-  flushPara()
+
+  if (inFence) {
+    blocks.push({
+      kind: "code",
+      language: fenceLang,
+      code: fenceLines.join("\n"),
+    })
+  }
+  flushAll()
   return blocks
 }
 
-export function formatTableCell(
-  value: string | number | boolean | null | undefined,
+// ------------------------------------------------------------------ formatting
+
+export type CellFormat =
+  | "text"
+  | "int"
+  | "decimal"
+  | "pct"
+  | "usd"
+  | "score"
+  | "bool"
+  | "code"
+  | "date"
+
+function parseNumeric(value: string | number): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null
+  const trimmed = value.trim().replace(/%$/, "")
+  const ungrouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(trimmed)
+    ? trimmed.replace(/,/g, "")
+    : trimmed
+  if (!/^[+-]?\d+(?:\.\d+)?$/.test(ungrouped)) return null
+  const num = Number(ungrouped)
+  return Number.isFinite(num) ? num : null
+}
+
+type CellValue = string | number | boolean | null | undefined
+
+export function percentBarValue(
+  value: CellValue,
+  format: CellFormat,
+): number | null {
+  if (
+    format !== "pct" ||
+    (typeof value !== "number" && typeof value !== "string")
+  ) {
+    return null
+  }
+  const percent = parseNumeric(value)
+  return percent !== null && percent >= 0 && percent <= 100 ? percent : null
+}
+
+/** Format a cell or KPI value consistently in Vietnamese locale according to its declared format. */
+export function formatCellValue(
+  value: CellValue,
+  format: CellFormat = "text",
 ): string {
   if (value === null || value === undefined || value === "") return "–"
-  if (typeof value === "boolean") return value ? "Có" : "Không"
+  if (format === "bool" || typeof value === "boolean") {
+    if (typeof value === "boolean") return value ? "Có" : "Không"
+    return value === "Có" || value === "true" ? "Có" : "Không"
+  }
+  if (format === "date" && typeof value === "string") {
+    return formatIsoDay(value)
+  }
+  if (
+    format === "int" ||
+    format === "usd" ||
+    format === "decimal" ||
+    format === "pct" ||
+    format === "score"
+  ) {
+    const num = parseNumeric(value)
+    if (num !== null) {
+      if (format === "int") {
+        return num.toLocaleString("vi-VN", { maximumFractionDigits: 0 })
+      }
+      // An amount from 1.000 up reads without its cents.
+      const large = Math.abs(num) >= 1000
+      if (format === "usd") return money(large ? Math.round(num) : num, "USD")
+      if (format === "pct") {
+        return `${num.toLocaleString("vi-VN", { maximumFractionDigits: 4 })}%`
+      }
+      return num.toLocaleString("vi-VN", {
+        maximumFractionDigits: format === "decimal" && large ? 0 : 4,
+      })
+    }
+  }
   if (typeof value === "number") return value.toLocaleString("vi-VN")
   return String(value)
 }
 
-export type ToolCategory = "analytics" | "knowledge" | "other"
+// ------------------------------------------------------------------ empty state & scope
 
-export interface ToolDescriptor {
-  title: string
-  purpose: string
-  category: ToolCategory
+interface CopilotSuggestion {
+  label: string
+  query: string
 }
 
-const TOOL_CATALOG: Record<string, ToolDescriptor> = {
-  get_aml_summary: {
-    title: "Tổng hợp cảnh báo & khối lượng AML",
-    purpose:
-      "Đọc tổng số giao dịch giám sát, số cảnh báo, tỷ lệ cảnh báo, tổng tiền nguyên tệ kèm ước tính USD (fx_v1) và tiến độ thẩm định HITL.",
-    category: "analytics",
+const DATA_SUGGESTIONS: readonly CopilotSuggestion[] = [
+  {
+    label: "Tóm tắt cảnh báo ngày gần nhất",
+    query: "Tóm tắt cảnh báo rửa tiền và cơ cấu kênh ngày gần nhất",
   },
-  get_aml_trends: {
-    title: "Phân tích xu hướng theo thời gian",
-    purpose:
-      "So sánh chuỗi biến động số cảnh báo, mức tăng/giảm so với ngày trước theo ngày, kênh thanh toán, luật tốc độ hoặc loại tiền tệ.",
-    category: "analytics",
+  {
+    label: "Xu hướng và luật tốc độ nổi bật",
+    query:
+      "So sánh xu hướng cảnh báo các ngày gần nhất và giải thích luật tốc độ nổi bật nhất",
   },
-  get_top_flagged_rules: {
-    title: "Xếp hạng quy chuẩn & lý do nổi bật",
-    purpose:
-      "Thống kê các luật tốc độ và mã lý do SHAP xuất hiện nhiều nhất cùng điểm rủi ro trung bình trong khoảng ngày yêu cầu.",
-    category: "analytics",
+  {
+    label: "Độ trôi mô hình và mạng lưới",
+    query: "Kiểm tra độ trôi mô hình và các cụm mạng lưới đang mở",
   },
-  get_channel_and_currency_breakdown: {
-    title: "Phân bổ kênh thanh toán & nguyên tệ",
-    purpose:
-      "Phân rã giao dịch bị gắn cờ theo 7 kênh thanh toán (ACH, Wire, Bitcoin...) và 15 nguyên tệ kèm tỷ trọng giao dịch xuyên tiền tệ.",
-    category: "analytics",
+  {
+    label: "Điều 28 Luật PCRT quy định gì?",
+    query: "Điều 28 Luật PCRT quy định gì?",
   },
-  get_aml_drift_and_network_overview: {
-    title: "Giám sát trôi mô hình (PSI) & cụm mạng lưới",
-    purpose:
-      "Kiểm tra chỉ số trôi phân phối mô hình (PSI > 0.2) theo ngày và tổng quan các cụm tài khoản đang có cảnh báo mở.",
-    category: "analytics",
+]
+
+const CATALOG_ONLY_SUGGESTIONS: readonly CopilotSuggestion[] = [
+  {
+    label: "Danh mục quy chuẩn AML",
+    query: "Liệt kê các quy chuẩn AML đang áp dụng",
   },
-  list_aml_rules: {
-    title: "Liệt kê danh mục quy chuẩn AML",
-    purpose:
-      "Đọc danh mục 33 quy chuẩn AML thật trong mã nguồn theo nhóm (policy, velocity, drift, network, model_reason).",
-    category: "knowledge",
+  {
+    label: "Giải thích quy chuẩn PASS_THROUGH",
+    query: "Giải thích quy chuẩn PASS_THROUGH",
   },
-  get_aml_rule_detail: {
-    title: "Tra cứu chi tiết quy chuẩn & ngưỡng",
-    purpose:
-      "Đọc công thức, ngưỡng kích hoạt thực tế từ mã nguồn hệ thống và hướng dẫn thẩm định viên (không tự khóa tài khoản).",
-    category: "knowledge",
+  {
+    label: "Điều 28 Luật PCRT quy định gì?",
+    query: "Điều 28 Luật PCRT quy định gì?",
   },
-  lookup_banking_term: {
-    title: "Tra cứu từ điển nghiệp vụ & pháp lý AML",
-    purpose:
-      "Tra cứu định nghĩa thuật ngữ ngân hàng/AML chuẩn hóa, liên hệ trong hệ thống và trích dẫn văn bản pháp lý liên quan.",
-    category: "knowledge",
+  {
+    label: "Structuring là gì?",
+    query: "Structuring là gì trong phòng chống rửa tiền?",
   },
-  get_legal_article: {
-    title: "Đọc nguyên văn điều khoản pháp lý",
-    purpose:
-      "Truy xuất nguyên văn điều, khoản hoặc điểm của văn bản pháp luật phòng chống rửa tiền Việt Nam cùng hiệu lực áp dụng.",
-    category: "knowledge",
-  },
-  search_legal_articles: {
-    title: "Tìm kiếm điều khoản trong kho luật AML",
-    purpose:
-      "Tìm các điều, khoản phù hợp theo từ khóa hoặc cụm từ trong kho văn bản pháp quy PCRT (Luật 14/2022/QH15, Nghị định, Thông tư).",
-    category: "knowledge",
-  },
-  list_legal_documents: {
-    title: "Liệt kê văn bản pháp lý PCRT trong CSDL",
-    purpose:
-      "Hiển thị danh mục các văn bản luật, nghị định, thông tư PCRT hiện có trong cơ sở dữ liệu kèm tình trạng hiệu lực và nguồn gốc.",
-    category: "knowledge",
-  },
-  search_banking_web: {
-    title: "Tra cứu kiến thức ngân hàng trên Internet",
-    purpose:
-      "Tìm kiếm thông tin nghiệp vụ ngân hàng và tài chính công khai từ Internet khi kho dữ liệu nội bộ chưa có.",
-    category: "knowledge",
-  },
+]
+
+/** Suggestions for the empty state: no hardcoded dates; adapts when no replay data is loaded. */
+export function buildSuggestions(
+  ctx?: CopilotContext,
+): readonly CopilotSuggestion[] {
+  if (ctx && !ctx.has_data) return CATALOG_ONLY_SUGGESTIONS
+  return DATA_SUGGESTIONS
 }
 
-/** Human-readable Vietnamese title and purpose explaining what each AML tool does. */
-export function describeCopilotTool(name: string): ToolDescriptor {
-  return (
-    TOOL_CATALOG[name] ?? {
-      title: name,
-      purpose: "Truy vấn dữ liệu chỉ đọc từ công cụ AML đã cấp phép.",
-      category: "other",
-    }
-  )
+/** One short line summarizing what data, rules, and legal documents are available. */
+export function formatContextLine(ctx?: CopilotContext): string | null {
+  if (!ctx) return null
+  const catalog = `${ctx.rule_count.toLocaleString("vi-VN")} quy chuẩn AML và ${ctx.legal_doc_count.toLocaleString("vi-VN")} văn bản pháp lý PCRT`
+  if (ctx.has_data && ctx.business_start && ctx.business_end) {
+    const start = formatIsoDay(ctx.business_start)
+    const end = formatIsoDay(ctx.business_end)
+    const range = start === end ? start : `${start} – ${end}`
+    return `Tra cứu cảnh báo (${range}), ${catalog}.`
+  }
+  return `Tra cứu ${catalog} (chưa có dữ liệu giao dịch).`
 }
+
+export function formatScopeSummary(
+  scope: ChatDataScope | null | undefined,
+): string | null {
+  if (!scope) return null
+  const parts: string[] = []
+  if (scope.start_date && scope.end_date) {
+    const start = formatIsoDay(scope.start_date)
+    const end = formatIsoDay(scope.end_date)
+    parts.push(start === end ? start : `${start} – ${end}`)
+  } else if (scope.available_start_date && scope.available_end_date) {
+    const start = formatIsoDay(scope.available_start_date)
+    const end = formatIsoDay(scope.available_end_date)
+    parts.push(`Dữ liệu sẵn có: ${start === end ? start : `${start} – ${end}`}`)
+  }
+  if (scope.fx_version) {
+    parts.push("USD ước tính")
+  }
+  if (scope.is_mock) {
+    parts.push("Dữ liệu mô phỏng")
+  }
+  return parts.length > 0 ? parts.join(" · ") : null
+}
+
+// ------------------------------------------------------------------ rule labels (shared with /rules)
+
+export const RULE_CATEGORY_LABEL: Record<string, string> = {
+  policy: "Chính sách và ngưỡng",
+  velocity: "Luật tốc độ",
+  drift: "Độ trôi mô hình",
+  network: "Mạng lưới",
+  model_reason: "Lý do của mô hình",
+}
+
+export const RULE_ROLE_LABEL: Record<string, string> = {
+  alert_trigger: "Mở cảnh báo",
+  error_flag: "Cờ lỗi kiểm tra",
+  feature_and_evidence: "Đặc trưng và bằng chứng",
+  monitoring_flag: "Cờ giám sát",
+  network_grouping: "Gom cụm mạng lưới",
+  shap_reason_code: "Lý do SHAP",
+}
+
+// ------------------------------------------------------------------ work line / tool steps
 
 export interface ToolStatusMeta {
   label: string
@@ -238,73 +658,514 @@ export interface ToolStatusMeta {
 }
 
 export function describeToolStatus(
-  status: "ok" | "empty" | "not_found" | "error",
+  status: ChatToolCall["status"],
 ): ToolStatusMeta {
   if (status === "ok") return { label: "Hoàn tất", tone: "ok" }
   if (status === "empty") return { label: "Không có dữ liệu", tone: "empty" }
   if (status === "not_found")
     return { label: "Không tìm thấy", tone: "not_found" }
-  return { label: "Lỗi công cụ", tone: "error" }
+  return { label: "Lỗi", tone: "error" }
 }
 
-/** Format latency concisely in ms (<1s) or Vietnamese decimal seconds (>=1s). */
-export function formatDuration(ms: number): string {
-  const safe = Math.max(0, Math.round(ms))
-  if (safe < 1000) return `${safe} ms`
-  return `${(Math.round(safe / 100) / 10).toFixed(1).replace(".", ",")}s`
+const TOOL_STEP_LABEL: Record<string, string> = {
+  get_aml_summary: "Tổng hợp cảnh báo AML",
+  get_aml_trends: "Phân tích xu hướng cảnh báo",
+  get_top_flagged_rules: "Xếp hạng quy chuẩn nổi bật",
+  get_channel_and_currency_breakdown: "Phân bổ kênh và nguyên tệ",
+  get_aml_drift_and_network_overview: "Kiểm tra độ trôi và mạng lưới",
+  list_aml_rules: "Danh mục quy chuẩn AML",
+  get_aml_rule_detail: "Tra cứu quy chuẩn AML",
+  lookup_banking_term: "Tra cứu từ điển nghiệp vụ",
+  get_legal_article: "Đọc điều khoản pháp lý",
+  search_legal_articles: "Tìm điều khoản pháp lý",
+  list_legal_documents: "Danh mục văn bản pháp lý",
+  get_legal_outline: "Mục lục văn bản pháp lý",
 }
 
-export interface ThinkingStage {
-  id: string
-  title: string
-  detail: string
+const GROUP_BY_LABEL: Record<string, string> = {
+  day: "theo ngày",
+  payment_format: "theo kênh thanh toán",
+  currency: "theo tiền tệ",
+  velocity_rule: "theo luật tốc độ",
 }
 
-/** Resolve a clickable URL for a citation, including deep-links to `/aml-rules#<rule_id>`. */
-export function resolveCitationHref(
-  citation: {
-    source_type: string
-    source_id: string
-    reference: string
-  },
-  apiBase = "",
-): string | null {
-  if (citation.source_type === "aml_rule") {
-    const base = `${apiBase.replace(/\/+$/, "")}/aml-rules`
-    const ruleId = citation.source_id.trim()
-    if (ruleId && !ruleId.includes("[") && !ruleId.includes(" ")) {
-      return `${base}#${encodeURIComponent(ruleId)}`
+const BREAKDOWN_BY_LABEL: Record<string, string> = {
+  both: "kênh và tiền tệ",
+  payment_format: "kênh thanh toán",
+  currency: "tiền tệ",
+}
+
+const REVIEW_STATUS_LABEL: Record<string, string> = {
+  open: "đang mở",
+  in_review: "đang thẩm định",
+  decided: "đã quyết định",
+}
+
+/** Build a natural Vietnamese question from an internal legal ref. */
+export function buildLegalQuery(ref: string): string {
+  return `${humanizeLegalRef(ref)} quy định gì?`
+}
+
+/** Follow-ups to show under an answer: readable labels, and no clause the answer already shows. */
+export function visibleFollowups(res: {
+  followups?: ChatFollowup[] | null
+  blocks?: ReadonlyArray<{
+    kind?: string
+    entries?: ReadonlyArray<{ ref: string }>
+  }> | null
+}): ChatFollowup[] {
+  const shown = (res.blocks ?? []).flatMap((b) =>
+    b.kind === "legal" ? (b.entries ?? []).map((e) => e.ref) : [],
+  )
+  return (res.followups ?? [])
+    .filter(
+      (f) =>
+        !shown.some((ref) => f.query === ref || f.query.startsWith(`${ref}/`)),
+    )
+    .map(formatCopilotFollowup)
+}
+
+export function formatCopilotFollowup(followup: ChatFollowup): ChatFollowup {
+  const ref = humanizeLegalRef(followup.query)
+  return ref === followup.query
+    ? followup
+    : { label: `Đọc ${ref}`, query: buildLegalQuery(followup.query) }
+}
+
+function humanizeArgsSummary(raw: string | null | undefined): string {
+  if (!raw) return ""
+  const out: string[] = []
+  for (const part of raw.split(" · ")) {
+    const token = part.trim()
+    if (!token) continue
+    const rangeMatch = token.match(
+      /^(\d{4}-\d{2}-\d{2})(?:\.\.(\d{4}-\d{2}-\d{2}))?(?:\s+\((?:file|business)\))?$/,
+    )
+    if (rangeMatch) {
+      const start = formatIsoDay(rangeMatch[1])
+      const end = rangeMatch[2] ? formatIsoDay(rangeMatch[2]) : null
+      out.push(end && end !== start ? `${start} – ${end}` : start)
+      continue
     }
-    return base
+    const eqIdx = token.indexOf("=")
+    if (eqIdx === -1) {
+      out.push(humanizeLegalRef(token))
+      continue
+    }
+    const key = token.slice(0, eqIdx)
+    const val = token.slice(eqIdx + 1)
+    if (key === "top" || (key === "rule" && val === "unknown")) continue
+    if (key === "group_by") {
+      out.push(GROUP_BY_LABEL[val] ?? val)
+    } else if (key === "breakdown_by") {
+      if (BREAKDOWN_BY_LABEL[val]) out.push(BREAKDOWN_BY_LABEL[val])
+    } else if (key === "review_status") {
+      out.push(REVIEW_STATUS_LABEL[val] ?? val)
+    } else if (key === "category") {
+      out.push(RULE_CATEGORY_LABEL[val] ?? val)
+    } else if (key === "doc" || key === "ref") {
+      out.push(humanizeLegalRef(val))
+    } else if (key === "term") {
+      out.push(val.replace(/_/g, " "))
+    } else {
+      out.push(val)
+    }
   }
-  if (
-    (citation.source_type === "banking_glossary" ||
-      citation.source_type === "legal_document") &&
-    citation.reference.startsWith("https://")
-  ) {
-    return citation.reference
-  }
-  return null
+  return out.join(" · ")
 }
 
-/** Honest pipeline stages displayed inside the live Thinking disclosure while waiting for HTTP response. */
-export const THINKING_STAGES: readonly ThinkingStage[] = [
-  {
-    id: "router",
-    title: "Phân tích yêu cầu & chọn công cụ",
-    detail:
-      "Xác định ý định câu hỏi, khoảng thời gian và các công cụ tra cứu phù hợp.",
-  },
-  {
-    id: "tools",
-    title: "Thực thi công cụ tra cứu dữ liệu",
-    detail:
-      "Đọc số liệu xác định, quy chuẩn ngưỡng từ mã nguồn, kho luật và từ điển nghiệp vụ.",
-  },
-  {
-    id: "present",
-    title: "Tổng hợp câu trả lời & nguồn trích dẫn",
-    detail:
-      "Tạo bản tóm tắt, bảng dữ liệu và liên kết nguồn tham chiếu trực tiếp.",
-  },
-]
+interface ToolStepView {
+  label: string
+  target: string
+  status: ToolStatusMeta
+}
+
+/** Readable Vietnamese description of one real tool step: label, target and status. */
+export function describeToolStep(call: ChatToolCall): ToolStepView {
+  return {
+    label: TOOL_STEP_LABEL[call.name] ?? "Tra cứu dữ liệu",
+    target: humanizeArgsSummary(call.args_summary),
+    status: describeToolStatus(call.status),
+  }
+}
+
+// ------------------------------------------------------------------ sources / citations
+
+type InternalRoute = "/rules" | "/network" | "/model"
+
+interface SourceDisplay {
+  title: string
+  subtitle: string
+  href: string | null
+  external: boolean
+  siteHost: string | null
+  internalTo?: InternalRoute
+  internalHash?: string
+  legal?: CitedLegalInfo
+}
+
+const INTERNAL_SUBTITLE: Record<InternalRoute, string> = {
+  "/rules": "Quy chuẩn AML",
+  "/network": "Rửa tiền",
+  "/model": "Mô hình",
+}
+
+const PLAIN_SOURCE_SUBTITLE: Record<string, string> = {
+  banking_glossary: "Từ điển nghiệp vụ",
+  legal_document: "Văn bản pháp lý",
+  external_reference: "Tài liệu tham chiếu",
+}
+
+function resolveCitationHref(citation: ChatCitation): string | null {
+  if (citation.source_type === "aml_rule") {
+    return (
+      buildCitedRuleMap([citation]).get(citation.source_id)?.href ?? "/rules"
+    )
+  }
+  if (citation.source_type === "db_analytics") {
+    const sid = citation.source_id
+    if (sid.startsWith("get_top_flagged_rules")) return "/rules"
+    if (sid.startsWith("get_aml_drift")) return "/model"
+    return "/network"
+  }
+  if (citation.source_type === "legal_document") return null
+  const safe = sanitizeMarkdownHref(citation.reference)
+  return safe?.external ? safe.href : null
+}
+
+/**
+ * User-facing source entry: resolves to an internal staff screen, a verified `https:`
+ * external site, or plain non-linked text when no safe href exists.
+ */
+export function formatSourceDisplay(citation: ChatCitation): SourceDisplay {
+  const title =
+    citation.source_type === "legal_document"
+      ? humanizeLegalRef(citation.label)
+      : citation.label
+  const legal = buildCitedLegalMap([citation]).get(
+    citation.source_id.toLowerCase(),
+  )
+  if (legal) {
+    return {
+      title,
+      subtitle: "Văn bản pháp lý",
+      href: legal.href,
+      external: false,
+      siteHost: null,
+      legal,
+    }
+  }
+  const href = resolveCitationHref(citation)
+  if (href?.startsWith("https://")) {
+    const host = new URL(href).hostname
+    return {
+      title,
+      subtitle: host,
+      href,
+      external: true,
+      siteHost: host,
+    }
+  }
+
+  if (!href) {
+    return {
+      title,
+      subtitle: PLAIN_SOURCE_SUBTITLE[citation.source_type] ?? "Nguồn nội bộ",
+      href: null,
+      external: false,
+      siteHost: null,
+    }
+  }
+
+  const internalTo = href === "/model" || href === "/network" ? href : "/rules"
+  const internalHash = href.startsWith("/rules#")
+    ? href.slice("/rules#".length)
+    : undefined
+  const subtitle = internalHash
+    ? `${INTERNAL_SUBTITLE[internalTo]} · ${internalHash}`
+    : INTERNAL_SUBTITLE[internalTo]
+
+  return {
+    title,
+    subtitle,
+    href,
+    external: false,
+    siteHost: null,
+    internalTo,
+    internalHash,
+  }
+}
+
+/** Deduplicate formatted sources by destination and title while preserving order. */
+export function dedupeSources(citations: ChatCitation[]): SourceDisplay[] {
+  const seen = new Set<string>()
+  const out: SourceDisplay[] = []
+  for (const citation of citations) {
+    const item = formatSourceDisplay(citation)
+    const key = `${item.href ?? item.subtitle}::${item.title}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  return out
+}
+
+// ------------------------------------------------------------------ conversation state
+
+export type ChatFeedbackRating = ChatFeedbackRequest["rating"]
+
+interface SavedFeedback {
+  rating: ChatFeedbackRating
+  comment: string
+}
+
+type ChatTurn =
+  | { id: string; role: "user"; content: string }
+  | {
+      id: string
+      role: "assistant"
+      content: string
+      response: ChatResponse
+      feedback?: SavedFeedback
+    }
+
+export interface CopilotConversationState {
+  sessionId: string
+  /** A stored conversation whose turns have not arrived yet. */
+  loading: boolean
+  turns: ChatTurn[]
+  draft: string
+  pendingSince: number | null
+  announcement: { id: string; text: string } | null
+}
+
+export type CopilotAction =
+  | { type: "set_draft"; draft: string }
+  | { type: "send"; query: string; userTurnId: string; now: number }
+  | { type: "receive_answer"; sessionId: string; response: ChatResponse }
+  | {
+      type: "receive_error"
+      sessionId: string
+      errorId: string
+      message: string
+    }
+  | { type: "retry_error"; errorTurnId: string; now: number }
+  | { type: "open_conversation"; sessionId: string; stored: boolean }
+  | { type: "load_conversation"; conversation: Conversation }
+  | {
+      type: "save_feedback"
+      sessionId: string
+      messageId: string
+      rating: ChatFeedbackRating
+      comment: string
+    }
+
+/** Strip light Markdown formatting so screen-reader live announcements read cleanly. */
+export function stripMarkdownForSpeech(markdown: string): string {
+  const readInline = (nodes: InlineNode[]): string =>
+    nodes
+      .map((node) => {
+        if ("children" in node) return readInline(node.children)
+        if (node.kind === "ruleRef") return node.rule.ruleId
+        return node.value
+      })
+      .join("")
+
+  return parseMarkdownBlocks(markdown)
+    .map((block) => {
+      if (block.kind === "code") return block.code
+      const lines =
+        block.kind === "list"
+          ? block.items.map((item) => item.text)
+          : block.kind === "blockquote"
+            ? block.lines
+            : [block.text]
+      return lines.map((line) => readInline(parseInlineNodes(line))).join(" ")
+    })
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+export function createInitialCopilotState(
+  sessionId: string,
+  stored = false,
+): CopilotConversationState {
+  return {
+    sessionId,
+    loading: stored,
+    turns: [],
+    draft: "",
+    pendingSince: null,
+    announcement: null,
+  }
+}
+
+/** Pure state machine for copilot turns, retries (error turns only), feedback, and stale-session guards. */
+export function copilotReducer(
+  state: CopilotConversationState,
+  action: CopilotAction,
+): CopilotConversationState {
+  switch (action.type) {
+    case "set_draft":
+      return action.draft === state.draft
+        ? state
+        : { ...state, draft: action.draft }
+
+    case "send": {
+      const query = action.query.trim()
+      if (!query || state.pendingSince !== null || state.loading) return state
+      return {
+        ...state,
+        turns: [
+          ...state.turns,
+          { id: action.userTurnId, role: "user", content: query },
+        ],
+        draft: "",
+        pendingSince: action.now,
+        announcement: null,
+      }
+    }
+
+    case "receive_answer": {
+      if (action.sessionId !== state.sessionId || state.pendingSince === null)
+        return state
+      const res = action.response
+      return {
+        ...state,
+        pendingSince: null,
+        turns: [
+          ...state.turns,
+          {
+            id: res.message_id,
+            role: "assistant",
+            content: res.answer_markdown,
+            response: res,
+          },
+        ],
+        announcement: {
+          id: res.message_id,
+          text: stripMarkdownForSpeech(res.answer_markdown),
+        },
+      }
+    }
+
+    case "receive_error": {
+      return copilotReducer(state, {
+        type: "receive_answer",
+        sessionId: action.sessionId,
+        response: {
+          message_id: action.errorId,
+          status: "error",
+          answer_markdown: action.message,
+          citations: [],
+          tools_called: [],
+          latency_ms: 0,
+        },
+      })
+    }
+
+    case "retry_error": {
+      if (state.pendingSince !== null) return state
+      const target = state.turns[state.turns.length - 1]
+      if (
+        target?.role !== "assistant" ||
+        target.id !== action.errorTurnId ||
+        target.response.status !== "error" ||
+        state.turns[state.turns.length - 2]?.role !== "user"
+      )
+        return state
+      return {
+        ...state,
+        turns: state.turns.slice(0, -1),
+        pendingSince: action.now,
+        announcement: null,
+      }
+    }
+
+    case "open_conversation":
+      return createInitialCopilotState(action.sessionId, action.stored)
+
+    case "load_conversation": {
+      const { conversation } = action
+      if (conversation.id !== state.sessionId || !state.loading) return state
+      return {
+        ...state,
+        loading: false,
+        turns: conversation.turns.flatMap(
+          ({ question, response, feedback }): ChatTurn[] => [
+            { id: `q-${response.message_id}`, role: "user", content: question },
+            {
+              id: response.message_id,
+              role: "assistant",
+              content: response.answer_markdown,
+              response,
+              feedback: feedback
+                ? { rating: feedback.rating, comment: feedback.comment ?? "" }
+                : undefined,
+            },
+          ],
+        ),
+      }
+    }
+
+    case "save_feedback":
+      if (action.sessionId !== state.sessionId) return state
+      return {
+        ...state,
+        turns: state.turns.map((t) =>
+          t.role === "assistant" && t.id === action.messageId
+            ? {
+                ...t,
+                feedback: {
+                  rating: action.rating,
+                  comment: action.comment,
+                },
+              }
+            : t,
+        ),
+      }
+  }
+}
+
+// ------------------------------------------------------------------ send & failure handling
+
+/** True when the server rejected a chat turn because another turn of the same conversation
+ * saved first (409 CONVERSATION_BUSY). */
+export function isConversationBusy(error: unknown): boolean {
+  if (!isAxiosError(error) || error.response?.status !== 409) return false
+  const detail = (
+    error.response.data as { detail?: { code?: unknown } } | undefined
+  )?.detail
+  return detail?.code === "CONVERSATION_BUSY"
+}
+
+/** Re-send once when a concurrent turn overtook this one (each call runs through sendOnce
+ * with a fresh Idempotency-Key). */
+export async function retryOnConversationBusy<T>(
+  send: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await send()
+  } catch (error) {
+    if (!isConversationBusy(error)) throw error
+    return await send()
+  }
+}
+
+export function chatFailureText(error: unknown): string {
+  const status = isAxiosError(error) ? error.response?.status : undefined
+  if (status === 401 || status === 403) {
+    return "Phiên đăng nhập đã hết hạn hoặc bạn không có quyền dùng Trợ lý AML."
+  }
+  if (isConversationBusy(error)) {
+    return "Cuộc trò chuyện này đang được cập nhật ở tab khác. Vui lòng thử lại."
+  }
+  if (status === 409) {
+    return "Một câu hỏi khác trong cuộc trò chuyện này vừa được xử lý. Vui lòng thử lại."
+  }
+  if (status === 422) {
+    return "Câu hỏi quá dài (tối đa 2.000 ký tự). Vui lòng rút ngắn rồi gửi lại."
+  }
+  return "Chưa trả lời được yêu cầu này. Vui lòng thử lại."
+}

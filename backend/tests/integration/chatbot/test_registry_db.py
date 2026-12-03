@@ -1,6 +1,6 @@
-"""`build_tool_registry` on Postgres: a database error inside a tool leaves the request's
-transaction usable, a bound tool answers as the tool does, and `POST /api/v1/chat` reaches a
-real 2A tool."""
+"""`build_tool_registry` on Postgres: a database error inside a tool is `TOOL_UNAVAILABLE`
+and leaves no connection behind, a tool answers through the registry as it does directly,
+and `POST /api/v1/chat` reaches a real 2A tool."""
 
 import re
 from collections.abc import Generator
@@ -10,19 +10,18 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, text
-from sqlalchemy.exc import DBAPIError, OperationalError
+from sqlalchemy import func, text
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, col, select
 
 from app.chatbot import registry
 from app.chatbot.tools_analytics import get_aml_drift_and_network_overview
 from app.core.config import settings
+from app.core.db import engine
 from app.core.security import create_access_token
-from app.models import AlertRow, BusinessClock, Role, User
+from app.models import AlertRow, Role, User
 from ekyc.agent.guardrails.numbers import number_matches
-from tests.integration.utils.aml_network import D7, NOW, seeded_network
-
-PROBE = "registry-it-probe"
+from tests.integration.utils.aml_network import NOW, seeded_network
 
 
 def _timed_out(session: Session, **_kw: Any) -> dict[str, Any]:
@@ -33,47 +32,25 @@ def _timed_out(session: Session, **_kw: Any) -> dict[str, Any]:
     return {}
 
 
-@pytest.fixture
-def clean(db: Session) -> Generator[None]:
-    yield
-    db.rollback()
-    db.connection().execute(
-        delete(BusinessClock).where(col(BusinessClock.run_id) == PROBE)
-    )
-    db.commit()
+def _open() -> Session:
+    return Session(engine)
 
 
-@pytest.mark.usefixtures("clean")
-def test_a_database_error_leaves_the_transaction_usable(
-    db: Session, monkeypatch: pytest.MonkeyPatch
+def test_a_database_error_is_tool_unavailable_and_returns_the_connection(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with pytest.raises(OperationalError):  # the error is a real one
-        _timed_out(db)
-    db.rollback()
+        with _open() as s:
+            _timed_out(s)
 
+    checked_out = engine.pool.checkedout()  # type: ignore[attr-defined]
     monkeypatch.setitem(registry.ANALYTICS_TOOLS, "get_aml_summary", _timed_out)
-    out = registry.build_tool_registry(db)["get_aml_summary"](
+    out = registry.build_tool_registry(_open)["get_aml_summary"](
         start_date="2022-09-07", end_date="2022-09-07"
     )
-
     assert out["status"] == "error"
     assert out["data"] == {"error": "TOOL_UNAVAILABLE"}
-    # the same transaction still reads and writes, and the timeout went with the savepoint
-    assert db.exec(select(func.count()).select_from(BusinessClock)).one() >= 0
-    db.connection().execute(text("SELECT pg_sleep(0.05)"))
-    db.add(BusinessClock(run_id=PROBE, offset_days=0, is_current=False))
-    db.flush()
-    db.commit()
-    assert db.get(BusinessClock, PROBE) is not None
-
-
-def test_without_the_savepoint_the_transaction_would_be_aborted(db: Session) -> None:
-    """Why the registry needs its savepoint."""
-    with pytest.raises(OperationalError):
-        _timed_out(db)
-    with pytest.raises(DBAPIError, match="current transaction is aborted"):
-        db.connection().execute(text("SELECT 1"))
-    db.rollback()
+    assert engine.pool.checkedout() == checked_out  # type: ignore[attr-defined]
 
 
 @pytest.fixture
@@ -85,16 +62,13 @@ def seeded(db: Session) -> Generator[None]:
 @pytest.mark.usefixtures("seeded")
 def test_a_bound_tool_answers_as_the_tool(db: Session) -> None:
     args = {"calendar_mode": "file", "top_clusters": 10}
-    via = registry.build_tool_registry(db)["get_aml_drift_and_network_overview"](**args)
+    via = registry.build_tool_registry(_open)["get_aml_drift_and_network_overview"](
+        **args
+    )
     direct = get_aml_drift_and_network_overview(db, **args)
     via["meta"]["latency_ms"] = direct["meta"]["latency_ms"] = 0
     assert via["status"] == "ok"
     assert via == direct
-
-
-@pytest.mark.usefixtures("seeded")
-def test_the_available_days_are_the_seeded_runs(db: Session) -> None:
-    assert registry.available_days(db) == {"business": D7, "file": D7}
 
 
 @pytest.mark.usefixtures("seeded")

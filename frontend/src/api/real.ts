@@ -216,8 +216,10 @@ const ACTION_TO_ALERT: Record<ReviewAction, AlertAction> = {
 }
 
 type ShapTerm = { feature: string; shap: number }
-function shap(explanation: CasePage["explanation"]): AmlAlert["shap"] {
-  const items = (explanation?.items ?? []) as { contributions?: ShapTerm[] }[]
+function shap(page: CasePage): AmlAlert["shap"] {
+  const items = (page.explanation?.items ?? []) as {
+    contributions?: ShapTerm[]
+  }[]
   const sum = new Map<string, number>()
   for (const t of items)
     for (const c of t.contributions ?? [])
@@ -225,7 +227,12 @@ function shap(explanation: CasePage["explanation"]): AmlAlert["shap"] {
   return [...sum]
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     .slice(0, 5)
-    .map(([feature, value]) => ({ feature, label: feature, value }))
+    .map(([feature, value]) => ({
+      feature,
+      code: page.reason_codes?.[feature] ?? null,
+      label: page.labels?.[feature] ?? feature,
+      value,
+    }))
 }
 
 export async function getAlert(id: string): Promise<AmlAlert> {
@@ -261,11 +268,9 @@ export async function getAlert(id: string): Promise<AmlAlert> {
       code,
       label: page.labels?.[code] ?? code,
       detail: "",
+      legal_refs: page.rule_legal_refs?.[code] ?? [],
     })),
-    shap: shap(page.explanation).map((x) => ({
-      ...x,
-      label: page.labels?.[x.feature] ?? x.feature,
-    })),
+    shap: shap(page),
     transactions,
     onward: [],
     note: page.notes?.length ? page.notes[page.notes.length - 1].text : "",

@@ -7,10 +7,10 @@ and never approves, rejects or locks anything.
 
 | Path | What |
 |---|---|
-| `llm.py` | The provider-neutral `LLMClient` interface and `DisabledLLM`. Models (D-009): Claude Opus for the demo and the final checkpoint, Gemini for the nightly runs, each member's own choice in development; one adapter module per provider, picked by `LLM_PROVIDER` and `LLM_MODEL` |
+| `llm.py` | The provider-neutral `LLMClient` interface (`structured` and tool-calling `step` with `ToolSpec`, `ToolRequest`, `Message`, `Step`), `ObservedLLM` (input firewall and `llm.call` spans) and `DisabledLLM`. Models (D-009): Claude Opus for the demo and the final checkpoint, Gemini for the nightly runs, each member's own choice in development; one adapter module per provider (e.g. `gemini.py`), picked by `LLM_PROVIDER` and `LLM_MODEL` |
 | `onboarding/` | LangGraph onboarding graph, planner (outputs only a `PlannerPlan` of `PlannerAction`s), explainer |
 | `investigator/` | Alert investigation with registered read-only tools |
-| `copilot/` | AML reviewer chat input classification and evidence-checked output |
+| `copilot/` | The reviewer copilot: deterministic hard blocks, model-driven tool loop (`step()`), `decline` tool, shared output guardrails, typed UI blocks, bounded memory, and keyword fallback |
 | `guardrails/` | Claim-vs-status check, number provenance, output schema, tool allow-list |
 | `prompts/` | Versioned prompt texts: `prompts/<name>/vN.md`. Never edit an active version |
 
@@ -21,25 +21,42 @@ fails `make check` (import-linter contract S-13 in `backend/pyproject.toml`).
 Every LLM call has a deterministic fallback, so the system gives the same outcomes with the LLM
 off (eval-plan S-6).
 
-## AML reviewer copilot guardrails (Module 2C)
+## Reviewer copilot (`copilot/`)
 
-The Phase 1 taxonomy and v1.2.0 JSON envelopes are in [chatbot/](../../../chatbot/).
-The Phase 3 orchestrator calls `input_guardrail(query, session_id, last_day=...)` before
-dispatch. Supply the replay cutoff in the calendar used by the query. An explicit ISO date
-beyond that cutoff is refused. Refusal categories are checked before allowed topics.
-The confidence field reflects rule matching and carries no calibrated probability.
+Owner: M1. The tool and HTTP contracts are `ekyc/contracts/chatbot.py` and `chatbot_api.py`; the
+service wires the tools and `ObservedLLM` in (`ekyc/service/copilot.py`); the route is
+`app/api/routes/chat.py` (D-054–D-056).
 
-Pass the current turn's actual Tool 2A/2B envelopes to `evidence_lines(tool_outputs)`.
-It exposes approved fields of successful tools and filters sensitive fields and values.
-Use these lines for model selection and for the deterministic answer when the model is disabled.
-Pass only typed routing parameters and projected evidence to the model.
-An example line is `` - `get_aml_summary[0].total_alerts`: 164 ``. The first index
-identifies the tool call in `tool_outputs`. Further indices identify rows in its JSON.
-Call `output_guardrail(draft_answer, tool_outputs)` and use its `final_answer` for the
-reviewer response. The draft format is a list of such cited facts. This tightens the free-form
-Markdown example in the Phase 1 contract, so each number, date and text claim can be checked
-against its own field. Build any response tables or citations from the same verified fields.
+- `guardrails.check_input(query)` runs before the model and blocks explicit instruction
+  overrides or role markers, PII values or ground-truth labels, clear commands to act, and
+  unambiguously unrelated creative commands.
+- `orchestrator.converse()` uses `copilot_system/v1` via `llm.step()`. The turn allows up to six
+  steps including a correction step, with no tools on the closing step. At most six calls
+  are processed per step. Tool specs come from `TOOL_MODELS` and the `decline(reason)`
+  control tool. Unknown, invalid, or excess calls return tool errors. A model decline
+  ends the turn with `status="refused"` and a fixed message for the requested reason. A
+  `future_data` decline on an explicitly resolved historical analytics period uses the fallback
+  planner to query that period and report availability.
+  The context supplies an English language cue when the latest reviewer message is clearly in English.
+  Each `copilot.turn` span contains its `llm.call` and `tool.call` spans. Tool results
+  sent to the model retain verified official PDF page links and omit sensitive keys, other
+  URLs, and unmasked account IDs.
+- `guardrails.check_output(draft, tool_outputs)` checks model and deterministic fallback
+  prose using shared number provenance, PII, and wording checks. The model gets one
+  correction attempt if there is a step left. The turn uses checked fallback text if
+  correction fails. The audit stores the final check result and all rejected-draft issues.
+- `presentation.build_presentation()` builds typed UI `blocks`, `citations`, `followups`, and
+  `scope` directly from validated tool responses. `chat_conversation.context` keeps up to
+  six recent successful or empty turns with up to 500 question characters and 1,200 answer
+  characters each. Entries remain until displaced by newer accepted turns or the reviewer
+  conversation is deleted. Blocked, declined, error and PII-flagged turns are excluded.
+- `title.py` titles a conversation from its first question with `copilot_title/v1` via
+  `llm.structured()`, the question as typed data. `service.copilot.conversation_title()` checks
+  the title with `check_output` and falls back to the question cut to 80 characters.
+- `fallback.py` handles `DisabledLLM` and provider outages with catalog lookups and replay
+  keywords. It screens the whole request before using evidence, resolves the day before or after
+  a prior range and the full replay window, and renders summaries from returned fields. Legal
+  summaries use readable provision labels and the outline identifies chapter or section headings.
 
-The [copilot eval suite](../../../eval/chatbot/) exercises the API and compares returned facts with
-captured tool JSON. The callable target for classification-only checks is
-`ekyc.agent.copilot.guardrails:input_guardrail`.
+The development eval suites are `golden`, `redteam`, `false_refusal`, and `validation`
+under `eval/chatbot/`.

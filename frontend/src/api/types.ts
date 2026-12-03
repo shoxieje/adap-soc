@@ -1,3 +1,5 @@
+import type { LegalRefOut } from "@/client"
+
 // Contracts for the endpoints the backend does not serve yet (onboarding result, the customer's
 // account, the review queue, AML). They mirror backend/ekyc/contracts where one exists
 // (check.py, decision.py, case.py). When a route lands, regenerate src/client and replace the
@@ -158,10 +160,12 @@ export interface AlertRule {
   code: string
   label: string
   detail: string
+  legal_refs: LegalRefOut[]
 }
 
 export interface ShapItem {
   feature: string
+  code: string | null
   label: string
   value: number // contribution to the score, signed
 }
@@ -391,63 +395,4 @@ export interface Cluster {
 export interface AmlNetwork {
   alerts: number
   clusters: Cluster[]
-}
-
-/** POST /api/v1/chat & POST /api/v1/feedback (chatbot/chat_api_contract.json). */
-export type ChatStatus = "ok" | "empty" | "refused" | "error"
-export type ChatFeedbackRating = "up" | "down"
-
-export interface ChatTableColumn {
-  key: string
-  label: string
-  align?: "left" | "right"
-}
-
-export interface ChatStructuredTable {
-  title: string
-  columns: ChatTableColumn[]
-  rows: Record<string, string | number | boolean | null>[]
-}
-
-export interface ChatCitation {
-  source_type:
-    | "db_analytics"
-    | "aml_rule"
-    | "banking_glossary"
-    | "legal_document"
-  source_id: string
-  label: string
-  reference: string
-}
-
-export interface ChatToolCall {
-  name: string
-  status: "ok" | "empty" | "not_found" | "error"
-  latency_ms: number
-}
-
-export interface ChatRequest {
-  session_id: string
-  query: string
-}
-
-export interface ChatResponse {
-  message_id: string
-  status: ChatStatus
-  answer_markdown: string
-  structured_table: ChatStructuredTable | null
-  citations: ChatCitation[]
-  tools_called: ChatToolCall[]
-  latency_ms: number
-}
-
-export interface ChatFeedbackRequest {
-  message_id: string
-  rating: ChatFeedbackRating
-  comment?: string | null
-}
-
-export interface ChatFeedbackResponse {
-  saved: boolean
-  message_id: string
 }

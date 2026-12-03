@@ -18,6 +18,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAccountsRouteImport } from './routes/_layout/accounts'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
+import { Route as LayoutCopilotRouteImport } from './routes/_layout/copilot'
 import { Route as LayoutDashboardRouteImport } from './routes/_layout/dashboard'
 import { Route as LayoutHomeRouteImport } from './routes/_layout/home'
 import { Route as LayoutLogRouteImport } from './routes/_layout/log'
@@ -25,9 +26,11 @@ import { Route as LayoutModelRouteImport } from './routes/_layout/model'
 import { Route as LayoutNetworkRouteImport } from './routes/_layout/network'
 import { Route as LayoutOverviewRouteImport } from './routes/_layout/overview'
 import { Route as LayoutPipelineRouteImport } from './routes/_layout/pipeline'
+import { Route as LayoutRulesRouteImport } from './routes/_layout/rules'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutTransactionsRouteImport } from './routes/_layout/transactions'
 import { Route as LayoutUsersRouteImport } from './routes/_layout/users'
+import { Route as LawsDocIdRouteImport } from './routes/laws.$docId'
 import { Route as LayoutDashboardIndexRouteImport } from './routes/_layout/dashboard/index'
 import { Route as LayoutDashboardCaseIdRouteImport } from './routes/_layout/dashboard/$caseId'
 import { Route as LayoutNetworkAlertsAlertIdRouteImport } from './routes/_layout/network_.alerts.$alertId'
@@ -76,6 +79,11 @@ const LayoutAdminRoute = LayoutAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutCopilotRoute = LayoutCopilotRouteImport.update({
+  id: '/copilot',
+  path: '/copilot',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutDashboardRoute = LayoutDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -111,6 +119,11 @@ const LayoutPipelineRoute = LayoutPipelineRouteImport.update({
   path: '/pipeline',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutRulesRoute = LayoutRulesRouteImport.update({
+  id: '/rules',
+  path: '/rules',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -125,6 +138,11 @@ const LayoutUsersRoute = LayoutUsersRouteImport.update({
   id: '/users',
   path: '/users',
   getParentRoute: () => LayoutRoute,
+} as any)
+const LawsDocIdRoute = LawsDocIdRouteImport.update({
+  id: '/laws/$docId',
+  path: '/laws/$docId',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const LayoutDashboardIndexRoute = LayoutDashboardIndexRouteImport.update({
   id: '/',
@@ -152,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/accounts': typeof LayoutAccountsRoute
   '/admin': typeof LayoutAdminRoute
+  '/copilot': typeof LayoutCopilotRoute
   '/dashboard': typeof LayoutDashboardRouteWithChildren
   '/home': typeof LayoutHomeRoute
   '/log': typeof LayoutLogRoute
@@ -159,9 +178,11 @@ export interface FileRoutesByFullPath {
   '/network': typeof LayoutNetworkRoute
   '/overview': typeof LayoutOverviewRoute
   '/pipeline': typeof LayoutPipelineRoute
+  '/rules': typeof LayoutRulesRoute
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
+  '/laws/$docId': typeof LawsDocIdRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard/': typeof LayoutDashboardIndexRoute
   '/network/alerts/$alertId': typeof LayoutNetworkAlertsAlertIdRoute
@@ -174,15 +195,18 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/accounts': typeof LayoutAccountsRoute
   '/admin': typeof LayoutAdminRoute
+  '/copilot': typeof LayoutCopilotRoute
   '/home': typeof LayoutHomeRoute
   '/log': typeof LayoutLogRoute
   '/model': typeof LayoutModelRoute
   '/network': typeof LayoutNetworkRoute
   '/overview': typeof LayoutOverviewRoute
   '/pipeline': typeof LayoutPipelineRoute
+  '/rules': typeof LayoutRulesRoute
   '/settings': typeof LayoutSettingsRoute
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
+  '/laws/$docId': typeof LawsDocIdRoute
   '/': typeof LayoutIndexRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard': typeof LayoutDashboardIndexRoute
@@ -198,6 +222,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/_layout/accounts': typeof LayoutAccountsRoute
   '/_layout/admin': typeof LayoutAdminRoute
+  '/_layout/copilot': typeof LayoutCopilotRoute
   '/_layout/dashboard': typeof LayoutDashboardRouteWithChildren
   '/_layout/home': typeof LayoutHomeRoute
   '/_layout/log': typeof LayoutLogRoute
@@ -205,9 +230,11 @@ export interface FileRoutesById {
   '/_layout/network': typeof LayoutNetworkRoute
   '/_layout/overview': typeof LayoutOverviewRoute
   '/_layout/pipeline': typeof LayoutPipelineRoute
+  '/_layout/rules': typeof LayoutRulesRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/transactions': typeof LayoutTransactionsRoute
   '/_layout/users': typeof LayoutUsersRoute
+  '/laws/$docId': typeof LawsDocIdRoute
   '/_layout/': typeof LayoutIndexRoute
   '/_layout/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/_layout/dashboard/': typeof LayoutDashboardIndexRoute
@@ -224,6 +251,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/accounts'
     | '/admin'
+    | '/copilot'
     | '/dashboard'
     | '/home'
     | '/log'
@@ -231,9 +259,11 @@ export interface FileRouteTypes {
     | '/network'
     | '/overview'
     | '/pipeline'
+    | '/rules'
     | '/settings'
     | '/transactions'
     | '/users'
+    | '/laws/$docId'
     | '/dashboard/$caseId'
     | '/dashboard/'
     | '/network/alerts/$alertId'
@@ -246,15 +276,18 @@ export interface FileRouteTypes {
     | '/signup'
     | '/accounts'
     | '/admin'
+    | '/copilot'
     | '/home'
     | '/log'
     | '/model'
     | '/network'
     | '/overview'
     | '/pipeline'
+    | '/rules'
     | '/settings'
     | '/transactions'
     | '/users'
+    | '/laws/$docId'
     | '/'
     | '/dashboard/$caseId'
     | '/dashboard'
@@ -269,6 +302,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/_layout/accounts'
     | '/_layout/admin'
+    | '/_layout/copilot'
     | '/_layout/dashboard'
     | '/_layout/home'
     | '/_layout/log'
@@ -276,9 +310,11 @@ export interface FileRouteTypes {
     | '/_layout/network'
     | '/_layout/overview'
     | '/_layout/pipeline'
+    | '/_layout/rules'
     | '/_layout/settings'
     | '/_layout/transactions'
     | '/_layout/users'
+    | '/laws/$docId'
     | '/_layout/'
     | '/_layout/dashboard/$caseId'
     | '/_layout/dashboard/'
@@ -292,6 +328,7 @@ export interface RootRouteChildren {
   RecoverPasswordRoute: typeof RecoverPasswordRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  LawsDocIdRoute: typeof LawsDocIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -359,6 +396,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAdminRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/copilot': {
+      id: '/_layout/copilot'
+      path: '/copilot'
+      fullPath: '/copilot'
+      preLoaderRoute: typeof LayoutCopilotRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/dashboard': {
       id: '/_layout/dashboard'
       path: '/dashboard'
@@ -408,6 +452,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutPipelineRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/rules': {
+      id: '/_layout/rules'
+      path: '/rules'
+      fullPath: '/rules'
+      preLoaderRoute: typeof LayoutRulesRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/settings': {
       id: '/_layout/settings'
       path: '/settings'
@@ -428,6 +479,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/users'
       preLoaderRoute: typeof LayoutUsersRouteImport
       parentRoute: typeof LayoutRoute
+    }
+    '/laws/$docId': {
+      id: '/laws/$docId'
+      path: '/laws/$docId'
+      fullPath: '/laws/$docId'
+      preLoaderRoute: typeof LawsDocIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_layout/dashboard/': {
       id: '/_layout/dashboard/'
@@ -470,6 +528,7 @@ const LayoutDashboardRouteWithChildren = LayoutDashboardRoute._addFileChildren(
 interface LayoutRouteChildren {
   LayoutAccountsRoute: typeof LayoutAccountsRoute
   LayoutAdminRoute: typeof LayoutAdminRoute
+  LayoutCopilotRoute: typeof LayoutCopilotRoute
   LayoutDashboardRoute: typeof LayoutDashboardRouteWithChildren
   LayoutHomeRoute: typeof LayoutHomeRoute
   LayoutLogRoute: typeof LayoutLogRoute
@@ -477,6 +536,7 @@ interface LayoutRouteChildren {
   LayoutNetworkRoute: typeof LayoutNetworkRoute
   LayoutOverviewRoute: typeof LayoutOverviewRoute
   LayoutPipelineRoute: typeof LayoutPipelineRoute
+  LayoutRulesRoute: typeof LayoutRulesRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutTransactionsRoute: typeof LayoutTransactionsRoute
   LayoutUsersRoute: typeof LayoutUsersRoute
@@ -487,6 +547,7 @@ interface LayoutRouteChildren {
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAccountsRoute: LayoutAccountsRoute,
   LayoutAdminRoute: LayoutAdminRoute,
+  LayoutCopilotRoute: LayoutCopilotRoute,
   LayoutDashboardRoute: LayoutDashboardRouteWithChildren,
   LayoutHomeRoute: LayoutHomeRoute,
   LayoutLogRoute: LayoutLogRoute,
@@ -494,6 +555,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutNetworkRoute: LayoutNetworkRoute,
   LayoutOverviewRoute: LayoutOverviewRoute,
   LayoutPipelineRoute: LayoutPipelineRoute,
+  LayoutRulesRoute: LayoutRulesRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutTransactionsRoute: LayoutTransactionsRoute,
   LayoutUsersRoute: LayoutUsersRoute,
@@ -511,6 +573,7 @@ const rootRouteChildren: RootRouteChildren = {
   RecoverPasswordRoute: RecoverPasswordRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  LawsDocIdRoute: LawsDocIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -10,12 +10,13 @@ from decimal import Decimal
 import pytest
 from pydantic import BaseModel
 
+from ekyc.agent.guardrails.numbers import numbers_come_from_tools
+from ekyc.agent.guardrails.wording import BANNED
 from ekyc.agent.investigator import (
     InvestigationTools,
     ToolCall,
     investigate,
 )
-from ekyc.agent.investigator.wording import BANNED, numbers_come_from_tools
 from ekyc.agent.llm import DisabledLLM, ObservedLLM
 from ekyc.contracts.alert import (
     Alert,
