@@ -1,7 +1,13 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 
-import { getTraces, getTraceUsers } from "@/api/ekyc"
+import {
+  getAlert,
+  getCase,
+  getTrace,
+  getTraces,
+  getTraceUsers,
+} from "@/api/ekyc"
 import type { Outcome, TraceUser } from "@/api/types"
 import { OutcomeBadge } from "@/components/Dashboard/badges"
 import {
@@ -78,8 +84,17 @@ const COLUMNS: Column<TraceUser>[] = [
   },
 ]
 
+const USER_TRACE_SKELETONS = [
+  { name: "w-28", subject: "w-24", badge: "w-16" },
+  { name: "w-32", subject: "w-20", badge: "w-14" },
+  { name: "w-24", subject: "w-24", badge: "w-20" },
+  { name: "w-36", subject: "w-16", badge: "w-16" },
+  { name: "w-28", subject: "w-20", badge: "w-14" },
+]
+
 function UserPanel({ user }: { user: TraceUser }) {
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const traces = useQuery({
     queryKey: ["user-traces", user.user_id],
     queryFn: () =>
@@ -90,117 +105,190 @@ function UserPanel({ user }: { user: TraceUser }) {
         limit: 50,
       }),
   })
+  const prefetchTrace = (traceId: string) =>
+    void qc.prefetchQuery({
+      queryKey: ["trace", traceId],
+      queryFn: () => getTrace(traceId),
+      staleTime: 30_000,
+    })
+  const prefetchCase = (caseId: string) =>
+    void qc.prefetchQuery({
+      queryKey: ["case", caseId],
+      queryFn: () => getCase(caseId),
+      staleTime: 30_000,
+    })
+  const prefetchAlert = (alertId: string) =>
+    void qc.prefetchQuery({
+      queryKey: ["alert", alertId],
+      queryFn: () => getAlert(alertId),
+      staleTime: 30_000,
+    })
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-base font-semibold">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="text-lg font-semibold tracking-tight">
           {user.user_name ?? user.user_id}
         </h2>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums">
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
           <span>{user.traces.toLocaleString("vi-VN")} lượt chạy</span>
           <span>Token {tokens(user.tokens)}</span>
           <span>Chi phí {cost(user.cost_usd, user.unpriced)}</span>
         </p>
       </div>
 
-      <Section title="Các lượt chạy">
-        {traces.isPending ? (
-          <Skeleton className="h-40" />
-        ) : (
-          <div className="overflow-x-auto rounded-md border">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b text-left text-muted-foreground">
-                  <th className="px-3 py-2 font-normal">Thời gian</th>
-                  <th className="px-3 py-2 font-normal">Tên</th>
-                  <th className="px-3 py-2 font-normal">Hồ sơ</th>
-                  <th className="px-3 py-2 font-normal">Kết quả</th>
-                  <th className="px-3 py-2 text-right font-normal">
-                    Thời gian chạy
-                  </th>
-                  <th className="px-3 py-2 text-right font-normal">Token</th>
-                  <th className="px-3 py-2 text-right font-normal">Chi phí</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(traces.data?.items ?? []).map((r) => (
+      <Section title="Các lượt chạy" variant="plain">
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-[13px]">
+            <thead className="bg-muted/60">
+              <tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="h-9 px-3 font-medium whitespace-nowrap">
+                  Thời gian
+                </th>
+                <th className="h-9 px-3 font-medium whitespace-nowrap">Tên</th>
+                <th className="h-9 px-3 font-medium whitespace-nowrap">
+                  Hồ sơ
+                </th>
+                <th className="h-9 px-3 font-medium whitespace-nowrap">
+                  Kết quả
+                </th>
+                <th className="h-9 px-3 text-right font-medium whitespace-nowrap">
+                  Thời gian chạy
+                </th>
+                <th className="h-9 px-3 text-right font-medium whitespace-nowrap">
+                  Token
+                </th>
+                <th className="h-9 px-3 text-right font-medium whitespace-nowrap">
+                  Chi phí
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {traces.isPending &&
+                USER_TRACE_SKELETONS.map((row, i) => (
                   <tr
-                    key={r.trace_id}
-                    onClick={() =>
-                      navigate({ to: "/log", search: { trace: r.trace_id } })
-                    }
-                    className="cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/50"
+                    key={i}
+                    className="border-b border-border-subtle last:border-0"
                   >
-                    <td className="px-3 py-2 whitespace-nowrap tabular-nums text-muted-foreground">
-                      {dateTime(r.started_at)}
+                    <td className="px-3 py-2.5">
+                      <Skeleton className="h-4 w-28" />
                     </td>
-                    <td className="px-3 py-2">{spanLabel(r.name)}</td>
-                    <td className="px-3 py-2 tabular-nums">
-                      {r.name === "replay.day" || !r.subject_id ? (
-                        "—"
-                      ) : /^\d{4}-\d{2}-\d{2}$/.test(r.subject_id) ? (
-                        r.subject_id
-                      ) : r.subject_id.startsWith("AML-") ? (
-                        <Link
-                          to="/network/alerts/$alertId"
-                          params={{ alertId: r.subject_id }}
-                          onClick={(e) => e.stopPropagation()}
-                          className="hover:underline"
-                        >
-                          {r.subject_id}
-                        </Link>
-                      ) : r.outcome === "GREEN" || r.outcome === "retake" ? (
-                        <span className="text-xs tabular-nums">
-                          {r.subject_id}
-                        </span>
-                      ) : (
-                        <Link
-                          to="/dashboard/$caseId"
-                          params={{ caseId: r.subject_id }}
-                          onClick={(e) => e.stopPropagation()}
-                          className="hover:underline"
-                        >
-                          {r.subject_id}
-                        </Link>
-                      )}
+                    <td className="px-3 py-2.5">
+                      <Skeleton className={`h-4 ${row.name}`} />
                     </td>
-                    <td className="px-3 py-2">
-                      {isOutcome(r.outcome) ? (
-                        <OutcomeBadge outcome={r.outcome} />
-                      ) : (
-                        <span className="text-muted-foreground">
-                          {r.outcome
-                            ? (OUTCOME_LABEL[r.outcome] ?? r.outcome)
-                            : "–"}
-                        </span>
-                      )}
+                    <td className="px-3 py-2.5">
+                      <Skeleton className={`h-4 ${row.subject}`} />
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {ms(r.duration_ms)}
+                    <td className="px-3 py-2.5">
+                      <Skeleton className={`h-5 rounded-full ${row.badge}`} />
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {tokens(r.tokens_in + r.tokens_out)}
+                    <td className="px-3 py-2.5">
+                      <Skeleton className="ml-auto h-4 w-12" />
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {cost(r.cost_usd, r.unpriced)}
+                    <td className="px-3 py-2.5">
+                      <Skeleton className="ml-auto h-4 w-10" />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <Skeleton className="ml-auto h-4 w-14" />
                     </td>
                   </tr>
                 ))}
-                {traces.isSuccess && traces.data.items.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="px-3 py-8 text-center text-muted-foreground"
+              {traces.isError && (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="px-3 py-8 text-center text-muted-foreground"
+                  >
+                    <span>Không tải được dữ liệu. </span>
+                    <button
+                      type="button"
+                      onClick={() => void traces.refetch()}
+                      className="text-primary underline underline-offset-4 hover:text-primary-hover"
                     >
-                      Không có lượt chạy nào
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
+                      Thử lại
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {(traces.data?.items ?? []).map((r) => (
+                <tr
+                  key={r.trace_id}
+                  onMouseEnter={() => prefetchTrace(r.trace_id)}
+                  onClick={() =>
+                    navigate({ to: "/log", search: { trace: r.trace_id } })
+                  }
+                  className="cursor-pointer border-b border-border-subtle transition-colors last:border-0 hover:bg-accent"
+                >
+                  <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-muted-foreground">
+                    {dateTime(r.started_at)}
+                  </td>
+                  <td className="px-3 py-2.5">{spanLabel(r.name)}</td>
+                  <td className="px-3 py-2.5 font-mono text-xs">
+                    {r.name === "replay.day" || !r.subject_id ? (
+                      "—"
+                    ) : /^\d{4}-\d{2}-\d{2}$/.test(r.subject_id) ? (
+                      r.subject_id
+                    ) : r.subject_id.startsWith("AML-") ? (
+                      <Link
+                        to="/network/alerts/$alertId"
+                        params={{ alertId: r.subject_id }}
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseEnter={() => prefetchAlert(r.subject_id!)}
+                        onFocus={() => prefetchAlert(r.subject_id!)}
+                        className="hover:text-primary hover:underline"
+                      >
+                        {r.subject_id}
+                      </Link>
+                    ) : r.outcome === "GREEN" || r.outcome === "retake" ? (
+                      <span>{r.subject_id}</span>
+                    ) : (
+                      <Link
+                        to="/dashboard/$caseId"
+                        params={{ caseId: r.subject_id }}
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseEnter={() => prefetchCase(r.subject_id!)}
+                        onFocus={() => prefetchCase(r.subject_id!)}
+                        className="hover:text-primary hover:underline"
+                      >
+                        {r.subject_id}
+                      </Link>
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    {isOutcome(r.outcome) ? (
+                      <OutcomeBadge outcome={r.outcome} />
+                    ) : (
+                      <span className="text-muted-foreground">
+                        {r.outcome
+                          ? (OUTCOME_LABEL[r.outcome] ?? r.outcome)
+                          : "–"}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">
+                    {ms(r.duration_ms)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">
+                    {tokens(r.tokens_in + r.tokens_out)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">
+                    {cost(r.cost_usd, r.unpriced)}
+                  </td>
+                </tr>
+              ))}
+              {traces.isSuccess && traces.data.items.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="px-3 py-8 text-center text-muted-foreground"
+                  >
+                    Không có lượt chạy nào
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </Section>
     </div>
   )

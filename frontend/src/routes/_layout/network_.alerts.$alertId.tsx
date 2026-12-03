@@ -20,7 +20,7 @@ import {
   DecisionRecord,
 } from "@/components/Staff/DecisionForm"
 import { EgoGraph } from "@/components/Staff/EgoGraph"
-import { ALERT_ACTION, CHANNEL } from "@/components/Staff/labels"
+import { AI_LABEL, ALERT_ACTION, CHANNEL } from "@/components/Staff/labels"
 import { MoneyTrail } from "@/components/Staff/MoneyTrail"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
 import { AiNote, Section } from "@/components/Staff/Section"
@@ -85,11 +85,28 @@ function AlertView() {
     },
   })
 
-  if (query.isPending) return <Skeleton className="h-96" />
   if (query.isError)
     return (
-      <p className="text-sm text-muted-foreground">Không tìm thấy cảnh báo.</p>
+      <div className="flex flex-col gap-6">
+        <Link
+          to="/network"
+          className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-3.5" /> Rửa tiền
+        </Link>
+        <p className="py-12 text-center text-sm text-muted-foreground">
+          <span>Không tải được dữ liệu. </span>
+          <button
+            type="button"
+            onClick={() => query.refetch()}
+            className="text-primary underline underline-offset-4 hover:text-primary-hover"
+          >
+            Thử lại
+          </button>
+        </p>
+      </div>
     )
+  if (query.isPending) return <AlertSkeleton alertId={alertId} />
   const a = query.data
   const refs = alertReferences(a.rules)
   const spans = a.trace.length > 0 ? a.trace : (traceQuery.data?.spans ?? [])
@@ -98,35 +115,37 @@ function AlertView() {
     id ? (names.data?.[id]?.holder ?? id) : "Ngân hàng khác"
 
   return (
-    <div className="flex flex-col gap-8">
-      <Link
-        to="/network"
-        className="-mb-4 inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" /> Rửa tiền
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <Header a={a} />
-        <LoadingButton
-          size="sm"
-          variant="outline"
-          loading={runAgent.isPending}
-          onClick={() => runAgent.mutate()}
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <Link
+          to="/network"
+          className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
         >
-          <Sparkles className="size-3.5" />
-          Chạy Trợ lý AI điều tra
-        </LoadingButton>
+          <ArrowLeft className="size-3.5" /> Rửa tiền
+        </Link>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <Header a={a} />
+          <LoadingButton
+            size="sm"
+            variant="outline"
+            loading={runAgent.isPending}
+            onClick={() => runAgent.mutate()}
+          >
+            <Sparkles className="size-3.5" />
+            Chạy Trợ lý AI điều tra
+          </LoadingButton>
+        </div>
       </div>
 
       {a.note && <AiNote text={a.note} refs={refs} />}
 
-      <div className="grid gap-8 xl:grid-cols-[1fr_340px]">
-        <div className="flex flex-col gap-8">
+      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="flex min-w-0 flex-col gap-6">
           <Section
             title="Dòng tiền"
             note={`${dateTime(a.window.from)} – ${time(a.window.to)}`}
           >
-            <div className="rounded-md border p-2">
+            <div>
               <EgoGraph
                 center={a.account.id}
                 transactions={a.transactions}
@@ -190,10 +209,41 @@ function AlertView() {
               </Table>
             </div>
           </Section>
+          {spans.length > 0 && (
+            <Section
+              title="Các bước xử lý"
+              note={duration(traceDuration)}
+              variant="plain"
+            >
+              <AgentLoop
+                spans={spans}
+                durationMs={traceDuration}
+                llmMs={traceQuery.data?.trace.llm_ms}
+              />
+              <Trace spans={spans} />
+            </Section>
+          )}
         </div>
 
-        <div className="flex flex-col gap-8">
-          <Section title="Quy tắc bị chạm">
+        <aside className="flex flex-col gap-6 xl:sticky xl:top-[4.75rem] xl:max-h-[calc(100svh-6.25rem)] xl:overflow-y-auto">
+          <Section title="Quyết định">
+            {a.decision ? (
+              <DecisionRecord
+                label={ALERT_ACTION[a.decision.action]}
+                reason={a.decision.note}
+                by={a.decision.by}
+                at={a.decision.at}
+              />
+            ) : (
+              <DecisionForm
+                key={a.id}
+                options={ALERT_OPTIONS}
+                pending={decide.isPending}
+                onSubmit={(action, note) => decide.mutate({ action, note })}
+              />
+            )}
+          </Section>
+          <Section title="Quy tắc bị chạm" variant="plain">
             {a.rules.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Không quy tắc nào. Chỉ mô hình báo.
@@ -220,73 +270,217 @@ function AlertView() {
               </ul>
             )}
           </Section>
-          <Section title="Mô hình dựa vào">
+          <Section title="Mô hình dựa vào" variant="plain">
             <Shap items={a.shap} />
           </Section>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function AlertSkeleton({ alertId }: { alertId: string }) {
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <Link
+          to="/network"
+          className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-3.5" /> Rửa tiền
+        </Link>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Skeleton className="h-7 w-44" />
+              <Skeleton className="h-5 w-14 rounded-full" />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+              <span className="font-mono text-xs">{alertId}</span>
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-3.5 w-32" />
+              <Skeleton className="h-3.5 w-28" />
+            </div>
+          </div>
+          <LoadingButton size="sm" variant="outline" disabled>
+            <Sparkles className="size-3.5" />
+            Chạy Trợ lý AI điều tra
+          </LoadingButton>
         </div>
       </div>
 
-      {spans.length > 0 && (
-        <Section title="Các bước xử lý" note={duration(traceDuration)}>
-          <AgentLoop
-            spans={spans}
-            durationMs={traceDuration}
-            llmMs={traceQuery.data?.trace.llm_ms}
-          />
-          <Trace spans={spans} />
-        </Section>
-      )}
+      <div className="flex flex-col gap-2 rounded-lg bg-muted px-4 py-3">
+        <p className="text-xs font-medium text-muted-foreground">{AI_LABEL}</p>
+        <Skeleton className="h-4 w-4/5 max-w-2xl" />
+        <Skeleton className="h-4 w-3/5 max-w-xl" />
+      </div>
 
-      <Section title="Quyết định">
-        {a.decision ? (
-          <DecisionRecord
-            label={ALERT_ACTION[a.decision.action]}
-            reason={a.decision.note}
-            by={a.decision.by}
-            at={a.decision.at}
-          />
-        ) : (
-          <DecisionForm
-            key={a.id}
-            options={ALERT_OPTIONS}
-            pending={decide.isPending}
-            onSubmit={(action, note) => decide.mutate({ action, note })}
-          />
-        )}
-      </Section>
+      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section title="Dòng tiền" note={<Skeleton className="h-3.5 w-36" />}>
+            <div className="grid aspect-[720/220] grid-cols-[1fr_auto_1fr] items-center gap-8 px-10 py-6">
+              <div className="flex flex-col items-end gap-4">
+                <Skeleton className="h-3.5 w-28" />
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-3.5 w-32" />
+              </div>
+              <div className="flex flex-col items-center gap-2">
+                <Skeleton className="size-5 rounded-full" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+              <div className="flex flex-col items-start gap-4">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-3.5 w-32" />
+                <Skeleton className="h-3.5 w-20" />
+              </div>
+            </div>
+          </Section>
+
+          <Section
+            title="Giao dịch trong cảnh báo"
+            note={<Skeleton className="h-3.5 w-20" />}
+          >
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Giờ</TableHead>
+                  <TableHead>Từ</TableHead>
+                  <TableHead>Đến</TableHead>
+                  <TableHead>Kênh</TableHead>
+                  <TableHead className="text-right">Số tiền</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[
+                  { id: "t1", from: "w-28", to: "w-32", amt: "w-16" },
+                  { id: "t2", from: "w-36", to: "w-24", amt: "w-20" },
+                  { id: "t3", from: "w-24", to: "w-36", amt: "w-14" },
+                  { id: "t4", from: "w-32", to: "w-28", amt: "w-16" },
+                  { id: "t5", from: "w-28", to: "w-32", amt: "w-20" },
+                ].map((r) => (
+                  <TableRow key={r.id} className="hover:bg-transparent">
+                    <TableCell>
+                      <Skeleton className="h-4 w-12" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className={cn("h-4", r.from)} />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className={cn("h-4", r.to)} />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-20" />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Skeleton className={cn("ml-auto h-4", r.amt)} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Section>
+        </div>
+
+        <aside className="flex flex-col gap-6 xl:sticky xl:top-[4.75rem] xl:max-h-[calc(100svh-6.25rem)] xl:overflow-y-auto">
+          <Section title="Quyết định">
+            <div className="flex flex-col gap-3.5">
+              <div className="flex flex-col gap-1.5">
+                {["o1", "o2", "o3"].map((k) => (
+                  <div
+                    key={k}
+                    className="flex items-center gap-3 rounded-md border px-3 py-2"
+                  >
+                    <Skeleton className="size-4 shrink-0 rounded-full" />
+                    <div className="flex flex-col gap-1">
+                      <Skeleton className="h-4 w-24" />
+                      <Skeleton className="h-3 w-36" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid gap-1.5">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-[74px] w-full rounded-md" />
+              </div>
+              <Skeleton className="h-9 w-full rounded-md" />
+            </div>
+          </Section>
+
+          <Section title="Quy tắc bị chạm" variant="plain">
+            <ul className="flex flex-col divide-y border-y">
+              {[
+                { id: "r1", t: "w-40", d: "w-56" },
+                { id: "r2", t: "w-32", d: "w-48" },
+                { id: "r3", t: "w-44", d: "w-52" },
+              ].map((r) => (
+                <li key={r.id} className="flex flex-col gap-1.5 py-2.5">
+                  <Skeleton className={cn("h-4", r.t)} />
+                  <Skeleton className={cn("h-3", r.d)} />
+                </li>
+              ))}
+            </ul>
+          </Section>
+
+          <Section title="Mô hình dựa vào" variant="plain">
+            <ul className="flex flex-col divide-y border-y">
+              {[
+                { id: "s1", l: "w-36", b: "w-4/5" },
+                { id: "s2", l: "w-28", b: "w-3/5" },
+                { id: "s3", l: "w-40", b: "w-1/2" },
+                { id: "s4", l: "w-32", b: "w-1/3" },
+              ].map((s) => (
+                <li key={s.id} className="flex flex-col gap-1.5 py-2">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <Skeleton className={cn("h-4", s.l)} />
+                    <Skeleton className="h-3 w-14" />
+                  </div>
+                  <div className="h-1 rounded-full bg-muted">
+                    <Skeleton className={cn("h-full rounded-full", s.b)} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        </aside>
+      </div>
     </div>
   )
 }
 
 function Header({ a }: { a: AmlAlert }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold">{a.account.holder}</h1>
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <h1 className="text-xl font-semibold tracking-tight">
+          {a.account.holder}
+        </h1>
         <ScoreDot score={a.score} threshold={a.threshold} />
         {a.account.status === "locked" && (
-          <span className="inline-flex items-center gap-1 rounded-md border border-foreground px-1.5 py-0.5 text-xs font-medium">
+          <span className="inline-flex items-center gap-1 rounded-full border border-foreground px-2.5 py-0.5 text-xs font-medium">
             <Lock className="size-3" /> Đã khoá
           </span>
         )}
       </div>
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        <span className="tabular-nums">{a.id}</span>
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+        <span className="font-mono text-xs">{a.id}</span>
         <Link
           to="/accounts"
           search={{ open: a.account.id }}
-          className="tabular-nums hover:text-foreground"
+          className="font-mono text-xs hover:text-foreground"
         >
           {accountNumber(a.account.number)}
         </Link>
         {MOCK && <span>Số dư {vnd(a.account.balance ?? 0)}</span>}
-        <span>{dateTime(a.opened_at)}</span>
-        <span>Ngưỡng cảnh báo {a.threshold.toFixed(2)}</span>
+        <span className="tabular-nums">{dateTime(a.opened_at)}</span>
+        <span>
+          Ngưỡng cảnh báo{" "}
+          <span className="font-mono text-xs">{a.threshold.toFixed(2)}</span>
+        </span>
         {a.trace_id && (
           <Link
             to="/log"
             search={{ trace: a.trace_id }}
-            className="hover:text-foreground hover:underline"
+            className="text-foreground underline-offset-4 hover:text-primary hover:underline"
           >
             Xem lượt chạy
           </Link>

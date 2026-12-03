@@ -302,6 +302,32 @@ export interface TraceRow {
   unpriced?: number
 }
 
+/** One LLM call, where it ran and how it went; never the prompt or the answer (S-10). */
+export interface AiCall {
+  span_id: string
+  trace_id: string
+  where: string // the run: "onboarding.run" | "agent.explainer" | "investigator.run" | "copilot.chat" | "replay.day"
+  subject_id: string | null // the case, alert case, conversation or replay day
+  user_name: string | null
+  at: string
+  prompt_id: string | null
+  model: string | null
+  outcome: "ok" | "fallback" | "blocked" | "error"
+  tokens_in: number
+  tokens_out: number
+  cost_usd: number | null
+  dur_ms: number
+}
+
+export interface AiCallQuery {
+  q?: string
+  prompt_id?: string[]
+  outcome?: string[]
+  model?: string[]
+  offset?: number
+  limit?: number
+}
+
 export interface TraceDetail {
   trace: TraceRow
   spans: Span[]
@@ -330,10 +356,46 @@ export interface TraceUser {
   unpriced?: number
 }
 
+/** One prompt's LLM calls: an agent, where it works and how it fares. `fallback`: the provider
+ * did not answer and the deterministic path took over; `blocked`: the input guard refused it. */
+export interface OverviewAgent {
+  prompt_id: string
+  calls: number
+  ok: number
+  fallback: number
+  blocked: number
+  error: number
+  tokens_in: number
+  tokens_out: number
+  cost_usd: number | null
+  p50_ms: number
+  p95_ms: number
+}
+
+/** One check's runs (classifiers and rules #1-#10): passed, flagged, or could not run. */
+export interface OverviewCheck {
+  check: string
+  runs: number
+  ok: number
+  flag: number
+  error: number
+  p50_ms: number
+  p95_ms: number
+}
+
+export interface OverviewTool {
+  tool: string
+  calls: number
+  error: number
+  p95_ms: number
+}
+
 export interface Overview {
   traces: number
   spans: number
   tokens: number
+  tokens_in: number
+  tokens_out: number
   cost_usd: number | null
   unpriced?: number
   latency: {
@@ -347,8 +409,13 @@ export interface Overview {
     model: string
     calls: number
     tokens: number
+    tokens_in: number
+    tokens_out: number
     cost_usd: number | null
   }[]
+  agents: OverviewAgent[]
+  checks: OverviewCheck[]
+  tools: OverviewTool[]
   by_name: {
     name: string
     traces: number

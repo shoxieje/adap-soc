@@ -1,13 +1,25 @@
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { type ReactNode, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 
 import { getOverview } from "@/api/ekyc"
-import type { Overview as OverviewData } from "@/api/types"
+import type { Outcome, Overview as OverviewData } from "@/api/types"
+import { PageHeader } from "@/components/Common/PageHeader"
+import { Panel } from "@/components/Common/Panel"
+import { StatTile } from "@/components/Common/StatTile"
+import { OutcomeBadge } from "@/components/Dashboard/badges"
+import {
+  AgentTable,
+  count,
+  MetricTable,
+  ModelTable,
+  percent,
+  ToolTable,
+} from "@/components/Observability/Metrics"
 import { OUTCOME_LABEL, spanLabel } from "@/components/Staff/labels"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ms, usd } from "@/lib/format"
+import { ms, tokens, usd } from "@/lib/format"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -16,14 +28,6 @@ export const Route = createFileRoute("/_layout/overview")({
   beforeLoad: requireApp("staff"),
   head: () => ({ meta: [{ title: "Tổng quan · Agentic KYC/AML" }] }),
 })
-
-const OUTCOME_META: Record<string, { label: string; color: string }> = {
-  GREEN: { label: "Xanh", color: "var(--outcome-green)" },
-  AMBER: { label: "Vàng", color: "var(--outcome-amber)" },
-  RED: { label: "Đỏ", color: "var(--outcome-red)" },
-  retake: { label: "Chụp lại thẻ", color: "var(--outcome-amber)" },
-  error: { label: "Lỗi", color: "var(--outcome-red)" },
-}
 
 type RangeKey = "24h" | "7d" | "30d"
 const RANGES: { key: RangeKey; label: string; hours: number }[] = [
@@ -34,38 +38,6 @@ const RANGES: { key: RangeKey; label: string; hours: number }[] = [
 
 const shortDay = (isoDay: string) =>
   `${isoDay.slice(8, 10)}/${isoDay.slice(5, 7)}`
-const trim = (s: string, n = 22) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
-
-function Card({
-  title,
-  note,
-  className,
-  children,
-}: {
-  title: string
-  note?: string
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <section
-      className={cn(
-        "flex flex-col gap-4 rounded-lg border bg-card p-5",
-        className,
-      )}
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-medium">{title}</h2>
-        {note && (
-          <span className="text-xs tabular-nums text-muted-foreground">
-            {note}
-          </span>
-        )}
-      </div>
-      {children}
-    </section>
-  )
-}
 
 function Empty() {
   return (
@@ -75,31 +47,58 @@ function Empty() {
   )
 }
 
-function DailyCostLine({ data }: { data: OverviewData["by_day"] }) {
+function RangeControl({
+  value,
+  onChange,
+}: {
+  value: RangeKey
+  onChange: (r: RangeKey) => void
+}) {
+  return (
+    <fieldset
+      className="inline-flex rounded-lg bg-muted p-0.5 text-xs"
+      aria-label="Khoảng thời gian"
+    >
+      {RANGES.map((r) => (
+        <button
+          key={r.key}
+          type="button"
+          onClick={() => onChange(r.key)}
+          className={cn(
+            "rounded-md px-3 py-1 font-medium transition-colors",
+            value === r.key
+              ? "bg-background text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {r.label}
+        </button>
+      ))}
+    </fieldset>
+  )
+}
+
+/** Runs per day as quiet bars, cost per day as the one crimson line. */
+function DailyChart({ data }: { data: OverviewData["by_day"] }) {
   if (data.length === 0) return <Empty />
   const W = 900
-  const H = 200
-  const pad = { top: 16, right: 20, bottom: 28, left: 60 }
+  const H = 220
+  const pad = { top: 16, right: 44, bottom: 28, left: 80 }
   const cw = W - pad.left - pad.right
   const ch = H - pad.top - pad.bottom
-  const max = Math.max(...data.map((d) => d.cost_usd ?? 0), 1e-6)
-  const x = (i: number) =>
-    pad.left + (data.length === 1 ? cw / 2 : (i / (data.length - 1)) * cw)
-  const y = (v: number) => pad.top + ch - (v / max) * ch
+  const maxCost = Math.max(...data.map((d) => d.cost_usd ?? 0), 1e-6)
+  const maxRuns = Math.max(...data.map((d) => d.traces), 1)
+  const slot = cw / data.length
+  const x = (i: number) => pad.left + slot * i + slot / 2
+  const y = (v: number) => pad.top + ch - (v / maxCost) * ch
+  const yRuns = (v: number) => (v / maxRuns) * ch
   // An unpriced day (cost null) is a gap in the line, never a fall to $0.
-  const pts = data
-    .map((d, i) => (d.cost_usd === null ? null : `${x(i)},${y(d.cost_usd)}`))
-    .filter(Boolean)
-    .join(" ")
-  const tickIdx =
-    data.length <= 4
-      ? data.map((_, i) => i)
-      : [
-          0,
-          Math.floor((data.length - 1) / 3),
-          Math.floor(((data.length - 1) * 2) / 3),
-          data.length - 1,
-        ]
+  const segments: string[][] = [[]]
+  for (const [i, d] of data.entries()) {
+    if (d.cost_usd === null) segments.push([])
+    else segments[segments.length - 1].push(`${x(i)},${y(d.cost_usd)}`)
+  }
+  const tickEvery = Math.max(1, Math.ceil(data.length / 7))
 
   return (
     <svg
@@ -108,7 +107,7 @@ function DailyCostLine({ data }: { data: OverviewData["by_day"] }) {
       className="block h-auto w-full text-foreground"
       role="img"
     >
-      <title>Chi phí theo ngày</title>
+      <title>Chi phí và lượt chạy theo ngày</title>
       {[0, 0.5, 1].map((t) => {
         const py = pad.top + ch * (1 - t)
         return (
@@ -119,7 +118,7 @@ function DailyCostLine({ data }: { data: OverviewData["by_day"] }) {
               y1={py}
               y2={py}
               stroke="currentColor"
-              strokeOpacity="0.1"
+              strokeOpacity="0.08"
             />
             <text
               x={pad.left - 8}
@@ -127,259 +126,178 @@ function DailyCostLine({ data }: { data: OverviewData["by_day"] }) {
               textAnchor="end"
               className="fill-muted-foreground text-[11px] tabular-nums"
             >
-              {usd(max * t)}
+              {usd(maxCost * t)}
             </text>
-          </g>
-        )
-      })}
-      {data.length === 1 && data[0].cost_usd !== null && (
-        <>
-          <line
-            x1={pad.left}
-            x2={W - pad.right}
-            y1={y(data[0].cost_usd)}
-            y2={y(data[0].cost_usd)}
-            stroke="currentColor"
-            strokeOpacity="0.25"
-            strokeDasharray="4 4"
-          />
-          <text
-            x={x(0)}
-            y={Math.max(pad.top + 10, y(data[0].cost_usd) - 10)}
-            textAnchor="middle"
-            className="fill-foreground text-[11px] font-medium tabular-nums"
-          >
-            {usd(data[0].cost_usd)}
-          </text>
-        </>
-      )}
-      <polyline
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        points={pts}
-      />
-      {data.map((d, i) =>
-        d.cost_usd === null ? null : (
-          <circle
-            key={d.day}
-            cx={x(i)}
-            cy={y(d.cost_usd)}
-            r="3"
-            fill="currentColor"
-          >
-            <title>{`${shortDay(d.day)}: ${usd(d.cost_usd)}`}</title>
-          </circle>
-        ),
-      )}
-      {tickIdx.map((i) => (
-        <text
-          key={data[i].day}
-          x={x(i)}
-          y={H - 6}
-          textAnchor="middle"
-          className="fill-muted-foreground text-[11px] tabular-nums"
-        >
-          {shortDay(data[i].day)}
-        </text>
-      ))}
-    </svg>
-  )
-}
-
-function VerticalBars({
-  title,
-  items,
-}: {
-  title: string
-  items: { label: string; value: number; text: string; sub?: string }[]
-}) {
-  if (items.length === 0) return <Empty />
-  const W = 480
-  const H = 200
-  const pad = { top: 24, right: 16, bottom: 42, left: 16 }
-  const cw = W - pad.left - pad.right
-  const ch = H - pad.top - pad.bottom
-  const max = Math.max(...items.map((x) => x.value), 1e-6)
-  const slot = cw / items.length
-  const bw = Math.min(56, slot * 0.5)
-
-  return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      width="100%"
-      className="block h-auto w-full text-foreground"
-      role="img"
-    >
-      <title>{title}</title>
-      <line
-        x1={pad.left}
-        x2={W - pad.right}
-        y1={pad.top + ch}
-        y2={pad.top + ch}
-        stroke="currentColor"
-        strokeOpacity="0.12"
-      />
-      {items.map((it, i) => {
-        const bh = Math.max(2, (it.value / max) * ch)
-        const cx = pad.left + slot * i + slot / 2
-        const by = pad.top + ch - bh
-        return (
-          <g key={it.label}>
-            <rect
-              x={cx - bw / 2}
-              y={by}
-              width={bw}
-              height={bh}
-              rx="2"
-              fill="currentColor"
-              fillOpacity="0.75"
-            >
-              <title>{`${it.label}: ${it.text}${it.sub ? ` (${it.sub})` : ""}`}</title>
-            </rect>
-            <text
-              x={cx}
-              y={by - 6}
-              textAnchor="middle"
-              className="fill-muted-foreground text-[11px] tabular-nums"
-            >
-              {it.text}
-            </text>
-            <text
-              x={cx}
-              y={H - 22}
-              textAnchor="middle"
-              className="fill-foreground text-[11px]"
-            >
-              {trim(it.label, 24)}
-            </text>
-            {it.sub && (
+            {t !== 0.5 && (
               <text
-                x={cx}
-                y={H - 7}
-                textAnchor="middle"
-                className="fill-muted-foreground text-[10px] tabular-nums"
+                x={W - pad.right + 8}
+                y={py + 3}
+                className="fill-muted-foreground text-[11px] tabular-nums"
               >
-                {it.sub}
+                {count(maxRuns * t)}
               </text>
             )}
           </g>
         )
       })}
+      {data.map((d, i) => {
+        const h = yRuns(d.traces)
+        const bw = Math.min(28, slot * 0.55)
+        return (
+          <rect
+            key={`b-${d.day}`}
+            x={x(i) - bw / 2}
+            y={pad.top + ch - h}
+            width={bw}
+            height={h}
+            rx="2"
+            className="fill-chart-3"
+          >
+            <title>{`${shortDay(d.day)}: ${count(d.traces)} lượt chạy`}</title>
+          </rect>
+        )
+      })}
+      {segments
+        .filter((s) => s.length > 0)
+        .map((s) => (
+          <polyline
+            key={s[0]}
+            fill="none"
+            className="stroke-chart-4"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            points={s.join(" ")}
+          />
+        ))}
+      {data.map((d, i) =>
+        d.cost_usd === null ? null : (
+          <circle
+            key={`c-${d.day}`}
+            cx={x(i)}
+            cy={y(d.cost_usd)}
+            r="3"
+            className="fill-background stroke-chart-4"
+            strokeWidth="2"
+          >
+            <title>{`${shortDay(d.day)}: ${usd(d.cost_usd)}`}</title>
+          </circle>
+        ),
+      )}
+      {data.map((d, i) =>
+        i % tickEvery === 0 || i === data.length - 1 ? (
+          <text
+            key={`t-${d.day}`}
+            x={x(i)}
+            y={H - 6}
+            textAnchor="middle"
+            className="fill-muted-foreground text-[11px] tabular-nums"
+          >
+            {shortDay(d.day)}
+          </text>
+        ) : null,
+      )}
     </svg>
   )
 }
 
-function LatencyShareBar({ latency }: { latency: OverviewData["latency"] }) {
-  const llm = Math.min(100, Math.round(latency.llm_share * 100))
-  const tool = Math.min(100 - llm, Math.round(latency.tool_share * 100))
-  const other = Math.max(0, 100 - llm - tool)
-  const parts = [
-    { label: "AI", pct: llm, cls: "bg-blue-600 dark:bg-blue-500" },
-    { label: "Công cụ", pct: tool, cls: "bg-sky-400 dark:bg-sky-400" },
-    { label: "Khác", pct: other, cls: "bg-blue-200 dark:bg-blue-950" },
-  ]
+const CHART_SKELETON_BARS = [38, 62, 48, 78, 54, 70, 44]
+
+function DailyChartSkeleton() {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex h-5 w-full overflow-hidden rounded-sm bg-muted">
-        {parts.map((p) =>
-          p.pct > 0 ? (
-            <div
-              key={p.label}
-              className={cn("h-full", p.cls)}
-              style={{ width: `${p.pct}%` }}
-              title={`${p.label}: ${p.pct}%`}
-            />
-          ) : null,
-        )}
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Đang tải biểu đồ"
+      className="relative aspect-[900/220] w-full"
+    >
+      <div className="absolute right-[4.9%] left-[8.9%] top-[7.3%] bottom-[12.7%] flex flex-col justify-between">
+        <div className="h-px bg-border-subtle" />
+        <div className="h-px bg-border-subtle" />
+        <div className="h-px bg-border-subtle" />
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
-          {parts.map((p) => (
-            <li key={p.label} className="flex items-center gap-2">
-              <span className={cn("size-2.5 rounded-[2px]", p.cls)} />
-              <span>{p.label}</span>
-              <span className="tabular-nums text-muted-foreground">
-                {p.pct}%
-              </span>
-            </li>
-          ))}
-        </ul>
+      <div className="absolute inset-y-[7.3%] left-0 flex w-[7.5%] flex-col items-end justify-between">
+        <Skeleton className="h-3 w-11" />
+        <Skeleton className="h-3 w-10" />
+        <Skeleton className="h-3 w-9" />
+      </div>
+      <div className="absolute right-[5.5%] left-[10%] top-[12%] bottom-[12.7%] flex items-end justify-around gap-3">
+        {CHART_SKELETON_BARS.map((pct, i) => (
+          <Skeleton
+            key={i}
+            className="w-6 max-w-7 rounded-t-[2px] rounded-b-none"
+            style={{ height: `${pct}%` }}
+          />
+        ))}
+      </div>
+      <div className="absolute right-[5.5%] left-[10%] bottom-0 flex justify-around">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Skeleton key={i} className="h-2.5 w-8" />
+        ))}
       </div>
     </div>
   )
 }
 
-function OutcomeDonut({ data }: { data: OverviewData["outcomes"] }) {
-  const total = data.reduce((a, x) => a + x.count, 0)
-  if (total === 0) return <Empty />
-  const r = 52
-  const c = 2 * Math.PI * r
-  let offset = 0
-
+function Legend({ items }: { items: { label: string; cls: string }[] }) {
   return (
-    <div className="flex flex-wrap items-center justify-around gap-6 py-2">
-      <svg
-        viewBox="0 0 140 140"
-        width="100%"
-        className="block size-36 max-w-36 shrink-0"
-        role="img"
-      >
-        <title>Kết quả</title>
-        <g transform="rotate(-90 70 70)">
-          {data.map((d) => {
-            const len = (d.count / total) * c
-            const seg = (
-              <circle
-                key={d.outcome}
-                cx="70"
-                cy="70"
-                r={r}
-                fill="none"
-                strokeWidth="16"
-                stroke={OUTCOME_META[d.outcome]?.color ?? "currentColor"}
-                strokeOpacity={OUTCOME_META[d.outcome] ? 1 : 0.3}
-                strokeDasharray={`${len} ${c - len}`}
-                strokeDashoffset={-offset}
-              >
-                <title>
-                  {`${OUTCOME_META[d.outcome]?.label ?? OUTCOME_LABEL[d.outcome] ?? d.outcome}: ${d.count}`}
-                </title>
-              </circle>
-            )
-            offset += len
-            return seg
-          })}
-        </g>
-        <text
-          x="70"
-          y="75"
-          textAnchor="middle"
-          className="fill-foreground text-xl font-semibold tabular-nums"
-        >
-          {total.toLocaleString("vi-VN")}
-        </text>
-      </svg>
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {items.map((i) => (
+        <li key={i.label} className="flex items-center gap-1.5">
+          <span className={cn("size-2 rounded-[2px]", i.cls)} />
+          {i.label}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
-      <ul className="flex flex-col gap-2 text-sm">
-        {data.map((d) => (
-          <li key={d.outcome} className="flex items-center gap-2">
-            <span
-              className="size-2.5 rounded-full"
-              style={{
-                backgroundColor:
-                  OUTCOME_META[d.outcome]?.color ?? "currentColor",
-                opacity: OUTCOME_META[d.outcome] ? 1 : 0.3,
-              }}
-            />
-            <span>
-              {OUTCOME_META[d.outcome]?.label ??
-                OUTCOME_LABEL[d.outcome] ??
-                d.outcome}
-            </span>
-            <span className="ml-2 tabular-nums text-muted-foreground">
-              {d.count.toLocaleString("vi-VN")}
-            </span>
+function LatencySplit({
+  latency,
+  loading,
+}: {
+  latency?: OverviewData["latency"]
+  loading?: boolean
+}) {
+  const llm = latency ? Math.min(100, Math.round(latency.llm_share * 100)) : 0
+  const tool = latency
+    ? Math.min(100 - llm, Math.round(latency.tool_share * 100))
+    : 0
+  const other = Math.max(0, 100 - llm - tool)
+  const parts = [
+    { label: "AI", pct: llm, cls: "bg-chart-1" },
+    { label: "Công cụ", pct: tool, cls: "bg-chart-2" },
+    { label: "Khác", pct: other, cls: "bg-chart-3" },
+  ]
+  return (
+    <div className="flex flex-col gap-3">
+      {loading ? (
+        <Skeleton className="h-2 w-full rounded-full" />
+      ) : (
+        <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
+          {parts.map((p) =>
+            p.pct > 0 ? (
+              <div
+                key={p.label}
+                className={cn("h-full", p.cls)}
+                style={{ width: `${p.pct}%` }}
+                title={`${p.label}: ${p.pct}%`}
+              />
+            ) : null,
+          )}
+        </div>
+      )}
+      <ul className="flex flex-col gap-1.5 text-[13px]">
+        {parts.map((p) => (
+          <li key={p.label} className="flex items-center gap-2">
+            <span className={cn("size-2 rounded-[2px]", p.cls)} />
+            <span className="flex-1">{p.label}</span>
+            {loading ? (
+              <Skeleton className="h-4 w-8" />
+            ) : (
+              <span className="tabular-nums text-muted-foreground">
+                {p.pct}%
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -387,32 +305,118 @@ function OutcomeDonut({ data }: { data: OverviewData["outcomes"] }) {
   )
 }
 
-function HorizontalBars({ data }: { data: OverviewData["top_users"] }) {
+const isVerdict = (v: string): v is Outcome =>
+  v === "GREEN" || v === "AMBER" || v === "RED"
+
+const OUTCOME_SKELETON_W = ["w-20", "w-24", "w-16"]
+
+function Outcomes({
+  data,
+  loading,
+}: {
+  data: OverviewData["outcomes"]
+  loading?: boolean
+}) {
+  if (loading) {
+    return (
+      <ul className="flex flex-col gap-2">
+        {OUTCOME_SKELETON_W.map((w, i) => (
+          <li key={i} className="flex items-center gap-3 text-[13px]">
+            <span className="flex-1">
+              <Skeleton className={cn("h-5 rounded-full", w)} />
+            </span>
+            <Skeleton className="h-4 w-8" />
+            <Skeleton className="h-4 w-10" />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  const total = data.reduce((a, x) => a + x.count, 0)
+  if (total === 0) return <Empty />
+  return (
+    <ul className="flex flex-col gap-2">
+      {data.map((d) => (
+        <li key={d.outcome} className="flex items-center gap-3 text-[13px]">
+          <span className="flex-1">
+            {isVerdict(d.outcome) ? (
+              <OutcomeBadge outcome={d.outcome} />
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                <span className="size-1.5 rounded-full bg-muted-foreground" />
+                {OUTCOME_LABEL[d.outcome] ?? d.outcome}
+              </span>
+            )}
+          </span>
+          <span className="tabular-nums">{count(d.count)}</span>
+          <span className="w-12 text-right tabular-nums text-muted-foreground">
+            {percent(d.count, total)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const TOP_USER_SKELETONS = [
+  { name: "w-28", bar: "82%" },
+  { name: "w-32", bar: "64%" },
+  { name: "w-24", bar: "48%" },
+  { name: "w-36", bar: "34%" },
+  { name: "w-28", bar: "22%" },
+]
+
+function TopUsers({
+  data,
+  loading,
+}: {
+  data: OverviewData["top_users"]
+  loading?: boolean
+}) {
+  if (loading) {
+    return (
+      <ul className="-mx-2 flex flex-col">
+        {TOP_USER_SKELETONS.map((row, i) => (
+          <li
+            key={i}
+            className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 px-2 py-1.5 text-[13px]"
+          >
+            <Skeleton className={cn("h-4", row.name)} />
+            <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+              <Skeleton
+                className="h-full rounded-full"
+                style={{ width: row.bar }}
+              />
+            </span>
+            <Skeleton className="ml-auto h-4 w-14" />
+          </li>
+        ))}
+      </ul>
+    )
+  }
   if (data.length === 0) return <Empty />
   const max = Math.max(...data.map((x) => x.cost_usd ?? 0), 1e-6)
-
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="-mx-2 flex flex-col">
       {data.map((u) => {
         const v = u.cost_usd ?? 0
         const pct = v > 0 ? Math.max(2, (v / max) * 100) : 0
-        const name = u.user_name ?? u.user_id
         return (
           <li key={u.user_id}>
             <Link
               to="/users"
-              className="grid grid-cols-[minmax(0,9.5rem)_1fr_auto] items-center gap-3 rounded-sm px-1 py-1 text-xs transition-colors hover:bg-muted/60"
+              className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 rounded-md px-2 py-1.5 text-[13px] transition-colors hover:bg-accent"
             >
-              <span className="truncate">{name}</span>
-              <span className="h-3 overflow-hidden rounded-[2px] bg-muted/50">
+              <span className="truncate">{u.user_name ?? u.user_id}</span>
+              <span className="h-1.5 overflow-hidden rounded-full bg-muted">
                 {pct > 0 && (
                   <span
-                    className="block h-full rounded-[2px] bg-foreground/75"
+                    className="block h-full rounded-full bg-chart-2"
                     style={{ width: `${pct}%` }}
                   />
                 )}
               </span>
-              <span className="min-w-16 text-right tabular-nums text-muted-foreground">
+              <span className="min-w-20 text-right tabular-nums text-muted-foreground">
                 {usd(u.cost_usd)}
               </span>
             </Link>
@@ -420,6 +424,22 @@ function HorizontalBars({ data }: { data: OverviewData["top_users"] }) {
         )
       })}
     </ul>
+  )
+}
+
+function TileFigureSkeleton({ width = "w-20" }: { width?: string }) {
+  return (
+    <span className="flex h-[35px] items-center">
+      <Skeleton className={cn("h-7", width)} />
+    </span>
+  )
+}
+
+function TileSubSkeleton({ width = "w-24" }: { width?: string }) {
+  return (
+    <span className="flex h-4 items-center">
+      <Skeleton className={cn("h-3.5", width)} />
+    </span>
   )
 }
 
@@ -432,127 +452,233 @@ function Overview() {
   const query = useQuery({
     queryKey: ["overview", range, from],
     queryFn: () => getOverview({ from }),
+    placeholderData: keepPreviousData,
   })
   const d = query.data
+  const loading = query.isPending && !d
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-base font-semibold">Tổng quan</h1>
-        <fieldset
-          className="inline-flex rounded-md border bg-background p-0.5 text-xs"
-          aria-label="Khoảng thời gian"
-        >
-          {RANGES.map((r) => (
-            <button
-              key={r.key}
-              type="button"
-              onClick={() => setRange(r.key)}
-              className={cn(
-                "rounded-sm px-2.5 py-1 transition-colors",
-                range === r.key
-                  ? "bg-muted font-medium text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {r.label}
-            </button>
-          ))}
-        </fieldset>
-      </div>
+    <div className="flex flex-col">
+      <PageHeader
+        title="Tổng quan"
+        actions={<RangeControl value={range} onChange={setRange} />}
+      />
 
       {query.isError ? (
-        <div className="flex flex-col items-center gap-3 rounded-lg border bg-card py-14 text-sm text-muted-foreground">
-          <p>Không tải được số liệu tổng quan.</p>
+        <div className="flex items-center gap-3 rounded-lg border bg-card px-5 py-4 text-sm text-muted-foreground">
+          <span>Không tải được số liệu tổng quan.</span>
           <Button variant="outline" size="sm" onClick={() => query.refetch()}>
             Thử lại
           </Button>
         </div>
-      ) : query.isPending || !d ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-24" />
-          ))}
-        </div>
       ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {(
-              [
-                ["Lượt chạy", d.traces.toLocaleString("vi-VN"), null],
-                ["Bước", d.spans.toLocaleString("vi-VN"), null],
-                ["Token", d.tokens.toLocaleString("vi-VN"), null],
-                [
-                  "Chi phí",
-                  usd(d.cost_usd),
-                  d.unpriced ? `${d.unpriced} lượt chưa có giá` : null,
-                ],
-                [
-                  "Thời gian chạy p95",
-                  ms(d.latency.p95_ms),
-                  `p50 ${ms(d.latency.p50_ms)}`,
-                ],
-              ] as const
-            ).map(([label, value, sub]) => (
-              <div
-                key={label}
-                className="flex flex-col gap-1 rounded-lg border bg-card p-5"
-              >
-                <span className="text-xs text-muted-foreground">{label}</span>
-                <span className="text-3xl font-semibold tabular-nums">
-                  {value}
-                </span>
-                {sub && (
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {sub}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card title="Chi phí theo ngày" className="lg:col-span-2">
-              <DailyCostLine data={d.by_day} />
-            </Card>
-            <Card
-              title="AI / Công cụ / Khác"
-              note={`p50 ${ms(d.latency.p50_ms)} · p95 ${ms(d.latency.p95_ms)}`}
-              className="lg:col-span-2"
-            >
-              <LatencyShareBar latency={d.latency} />
-            </Card>
-            <Card title="Chi phí theo mô hình">
-              <VerticalBars
-                title="Chi phí theo mô hình"
-                items={d.by_model.map((m) => ({
-                  label: m.model,
-                  value: m.cost_usd ?? 0,
-                  text: usd(m.cost_usd),
-                  sub: `${m.calls.toLocaleString("vi-VN")} lượt gọi`,
-                }))}
-              />
-            </Card>
-            <Card title="Lượt chạy theo tên">
-              <VerticalBars
-                title="Lượt chạy theo tên"
-                items={d.by_name.map((n) => ({
-                  label: spanLabel(n.name),
-                  value: n.traces,
-                  text: n.traces.toLocaleString("vi-VN"),
-                  sub: `p95 ${ms(n.p95_ms)}`,
-                }))}
-              />
-            </Card>
-            <Card title="Kết quả">
-              <OutcomeDonut data={d.outcomes} />
-            </Card>
-            <Card title="Top người dùng theo chi phí">
-              <HorizontalBars data={d.top_users} />
-            </Card>
-          </div>
-        </>
+        <Body d={d} loading={loading} refetching={query.isPlaceholderData} />
       )}
+    </div>
+  )
+}
+
+function Body({
+  d,
+  loading,
+  refetching,
+}: {
+  d?: OverviewData
+  loading: boolean
+  refetching: boolean
+}) {
+  const calls = d ? d.agents.reduce((a, x) => a + x.calls, 0) : 0
+  const ok = d ? d.agents.reduce((a, x) => a + x.ok, 0) : 0
+  const notOk = calls - ok
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-8 transition-opacity",
+        refetching && "opacity-60",
+      )}
+    >
+      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <StatTile
+          label="Lượt chạy"
+          value={
+            loading || !d ? (
+              <TileFigureSkeleton width="w-16" />
+            ) : (
+              count(d.traces)
+            )
+          }
+          sub={
+            loading || !d ? (
+              <TileSubSkeleton width="w-20" />
+            ) : (
+              `${count(d.spans)} bước`
+            )
+          }
+        />
+        <StatTile
+          label="Lượt gọi AI"
+          value={
+            loading || !d ? <TileFigureSkeleton width="w-16" /> : count(calls)
+          }
+          sub={
+            loading || !d ? (
+              <TileSubSkeleton width="w-28" />
+            ) : (
+              `${d.agents.length} tác tử · ${d.by_model.length} mô hình`
+            )
+          }
+        />
+        <StatTile
+          label="Token vào / ra"
+          value={
+            loading || !d ? (
+              <TileFigureSkeleton width="w-28" />
+            ) : (
+              <span className="whitespace-nowrap">
+                {tokens(d.tokens_in)}
+                <span className="text-lg font-medium text-muted-foreground">
+                  {" "}
+                  / {tokens(d.tokens_out)}
+                </span>
+              </span>
+            )
+          }
+          sub={
+            loading || !d ? (
+              <TileSubSkeleton width="w-20" />
+            ) : (
+              `${tokens(d.tokens)} tổng`
+            )
+          }
+        />
+        <StatTile
+          label="Chi phí"
+          value={
+            loading || !d ? (
+              <TileFigureSkeleton width="w-20" />
+            ) : (
+              usd(d.cost_usd)
+            )
+          }
+          sub={
+            loading || !d ? (
+              <TileSubSkeleton width="w-24" />
+            ) : d.unpriced ? (
+              `${d.unpriced} lượt chưa có giá`
+            ) : undefined
+          }
+        />
+        <StatTile
+          label="Thời gian p95"
+          value={
+            loading || !d ? (
+              <TileFigureSkeleton width="w-16" />
+            ) : (
+              ms(d.latency.p95_ms)
+            )
+          }
+          sub={
+            loading || !d ? (
+              <TileSubSkeleton width="w-20" />
+            ) : (
+              `p50 ${ms(d.latency.p50_ms)}`
+            )
+          }
+        />
+        <StatTile
+          label="Tỷ lệ thành công AI"
+          value={
+            loading || !d ? (
+              <TileFigureSkeleton width="w-20" />
+            ) : (
+              percent(ok, calls)
+            )
+          }
+          sub={
+            loading || !d ? (
+              <TileSubSkeleton width="w-28" />
+            ) : calls > 0 ? (
+              notOk > 0 ? (
+                `${count(notOk)} lượt không thành công`
+              ) : (
+                "Không có lượt lỗi"
+              )
+            ) : undefined
+          }
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel
+          title="Chi phí theo ngày"
+          actions={
+            <Legend
+              items={[
+                { label: "Chi phí", cls: "bg-chart-4" },
+                { label: "Lượt chạy", cls: "bg-chart-3" },
+              ]}
+            />
+          }
+          className="lg:col-span-2"
+        >
+          {loading || !d ? (
+            <DailyChartSkeleton />
+          ) : (
+            <DailyChart data={d.by_day} />
+          )}
+        </Panel>
+        <div className="flex flex-col gap-4">
+          <Panel title="Kết quả">
+            <Outcomes data={d?.outcomes ?? []} loading={loading} />
+          </Panel>
+          <Panel
+            title="Thời gian chạy"
+            note={
+              loading || !d ? (
+                <Skeleton className="h-3.5 w-28" />
+              ) : (
+                `p50 ${ms(d.latency.p50_ms)} · p95 ${ms(d.latency.p95_ms)}`
+              )
+            }
+          >
+            <LatencySplit latency={d?.latency} loading={loading} />
+          </Panel>
+        </div>
+      </div>
+
+      <AgentTable agents={d?.agents ?? []} loading={loading} />
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <ModelTable models={d?.by_model ?? []} loading={loading} />
+        <ToolTable tools={d?.tools ?? []} loading={loading} />
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <MetricTable
+          title="Lượt chạy theo loại"
+          columns={[
+            { label: "Loại", cell: (n) => spanLabel(n.name) },
+            {
+              label: "Lượt chạy",
+              align: "right",
+              cell: (n) => count(n.traces),
+            },
+            { label: "p95", align: "right", cell: (n) => ms(n.p95_ms) },
+            {
+              label: "Chi phí",
+              align: "right",
+              cell: (n) => usd(n.cost_usd),
+            },
+          ]}
+          rows={d?.by_name ?? []}
+          rowKey={(n) => n.name}
+          loading={loading}
+          skeletonRows={4}
+        />
+        <Panel title="Người dùng tốn chi phí nhất">
+          <TopUsers data={d?.top_users ?? []} loading={loading} />
+        </Panel>
+      </div>
     </div>
   )
 }

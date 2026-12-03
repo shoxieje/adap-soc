@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -457,6 +458,129 @@ def test_overview_shares_percentiles_and_unpriced_count(
     }
 
 
+def test_overview_splits_tokens_and_groups_agents_checks_and_tools(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    seeded: dict[str, str],
+    db: Session,
+) -> None:
+    tag, t1 = seeded["tag"], seeded["t1"]
+    root = f"{tag}s1root"
+
+    def span(
+        sid: str, name: str, kind: str, dur: float, status: str, **kw: Any
+    ) -> TraceSpan:
+        return TraceSpan(
+            id=f"{tag}{sid}",
+            trace_id=t1,
+            parent_id=root,
+            name=name,
+            kind=kind,
+            start_ms=50.0,
+            duration_ms=dur,
+            status=status,
+            **kw,
+        )
+
+    db.add_all(
+        [
+            span(
+                "fb",
+                "llm.call",
+                "llm",
+                30.0,
+                "ok",
+                attrs={"prompt_id": "planner/v1", "outcome": "fallback"},
+            ),
+            span(
+                "c1",
+                "check.run",
+                "check",
+                200.0,
+                "ok",
+                attrs={"check": "ocr", "status": "pass"},
+            ),
+            span(
+                "c2",
+                "check.run",
+                "check",
+                400.0,
+                "flag",
+                attrs={"check": "ocr", "status": "review"},
+            ),
+            span(
+                "c3",
+                "check.run",
+                "check",
+                100.0,
+                "error",
+                attrs={"check": "liveness", "status": "error"},
+            ),
+            span("t1", "tool.call", "tool", 20.0, "ok", attrs={"tool": "window"}),
+            span("t2", "tool.call", "tool", 40.0, "error", attrs={"tool": "window"}),
+        ]
+    )
+    db.commit()
+
+    data = client.get(
+        f"{API}/metrics/overview",
+        headers=superuser_token_headers,
+        params={"from": WIN_FROM, "to": WIN_TO},
+    ).json()
+    assert (data["tokens_in"], data["tokens_out"]) == (1700, 400)
+    models = {m["model"]: m for m in data["by_model"]}
+    assert models["gemini-3.1-flash-lite"]["tokens_in"] == 1500
+    assert models["gemini-3.1-flash-lite"]["tokens_out"] == 300
+
+    agents = {a["prompt_id"]: a for a in data["agents"]}
+    planner = agents["planner/v1"]
+    # The seeded call carries no outcome attribute; only a noted "ok" counts as ok.
+    assert (planner["calls"], planner["ok"], planner["fallback"]) == (2, 0, 1)
+    assert (planner["tokens_in"], planner["tokens_out"]) == (1000, 200)
+    assert planner["cost_usd"] == pytest.approx(0.00055)
+
+    checks = {c["check"]: c for c in data["checks"]}
+    assert (checks["ocr"]["runs"], checks["ocr"]["ok"], checks["ocr"]["flag"]) == (
+        2,
+        1,
+        1,
+    )
+    assert checks["ocr"]["p95_ms"] == pytest.approx(390.0)
+    assert (checks["liveness"]["runs"], checks["liveness"]["error"]) == (1, 1)
+
+    assert data["tools"] == [
+        {"tool": "window", "calls": 2, "error": 1, "p95_ms": pytest.approx(39.0)}
+    ]
+
+
+def test_ai_calls_lists_llm_calls_with_where_and_facets(
+    client: TestClient,
+    superuser_token_headers: dict[str, str],
+    seeded: dict[str, str],
+) -> None:
+    h = superuser_token_headers
+    base = {"from": WIN_FROM, "to": WIN_TO}
+    page = client.get(f"{API}/ai-calls", headers=h, params=base).json()
+    assert page["total"] == 3
+    # Newest run first; each call names the run it ran in and its subject.
+    first = page["items"][0]
+    assert (first["trace_id"], first["where"], first["model"]) == (
+        seeded["t3"],
+        "replay.day",
+        "unpriced-model",
+    )
+    assert first["outcome"] == "ok" and first["cost_usd"] is None
+    assert first["user_name"] == seeded["u2_email"]
+    facet = {f["value"]: f["count"] for f in page["facets"]["model"]}
+    assert facet == {"gemini-3.1-flash-lite": 2, "unpriced-model": 1}
+
+    planner = client.get(
+        f"{API}/ai-calls", headers=h, params={**base, "prompt_id": "planner/v1"}
+    ).json()
+    assert [i["trace_id"] for i in planner["items"]] == [seeded["t1"]]
+    assert planner["items"][0]["subject_id"] == f"case-{seeded['tag']}-alpha"
+
+
 def test_non_reviewer_is_forbidden_on_all_trace_endpoints(
     client: TestClient,
     normal_user_token_headers: dict[str, str],
@@ -467,5 +591,6 @@ def test_non_reviewer_is_forbidden_on_all_trace_endpoints(
         f"{API}/traces/any-id",
         f"{API}/trace-users",
         f"{API}/metrics/overview",
+        f"{API}/ai-calls",
     ):
         assert client.get(path, headers=h).status_code == 403

@@ -1,0 +1,400 @@
+import { useQuery } from "@tanstack/react-query"
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
+import {
+  Activity,
+  ArrowLeftRight,
+  Cpu,
+  Landmark,
+  LayoutDashboard,
+  type LucideIcon,
+  Menu,
+  MessageSquare,
+  Network,
+  ScrollText,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  UserCog,
+  Users,
+} from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+
+import { getNetwork, getQueue } from "@/api/ekyc"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import useAuth from "@/hooks/useAuth"
+import { isAdmin, MOCK } from "@/lib/role"
+import { cn } from "@/lib/utils"
+import { UserMenu } from "./UserMenu"
+import { Wordmark } from "./Wordmark"
+
+type StaffRoute =
+  | "/overview"
+  | "/log"
+  | "/ai-log"
+  | "/users"
+  | "/dashboard"
+  | "/accounts"
+  | "/transactions"
+  | "/network"
+  | "/copilot"
+  | "/model"
+  | "/rules"
+  | "/pipeline"
+  | "/admin"
+
+interface NavItem {
+  to: StaffRoute
+  label: string
+  icon: LucideIcon
+  count?: number
+}
+
+/** Open counts, from the same queries (and cache) the queue and network pages use. */
+function useCachedCounts() {
+  const queue = useQuery({ queryKey: ["queue"], queryFn: getQueue })
+  const network = useQuery({ queryKey: ["network"], queryFn: getNetwork })
+  const open = (kind: string) =>
+    queue.data?.filter((q) => q.kind === kind && q.status === "open").length
+  return {
+    kyc: open("kyc"),
+    aml: network.data?.alerts ?? open("aml"),
+  }
+}
+
+export interface Section {
+  label: string
+  icon: LucideIcon
+  count?: number
+  /** The section's pages, first one is where the top-bar item goes; one page = no tab row. */
+  pages: NavItem[]
+}
+
+/** The staff app's sections, in order: the reviewer's work first, then watching, data, admin. */
+export function useSections(): Section[] {
+  const { user } = useAuth()
+  const counts = useCachedCounts()
+  const page = (to: StaffRoute, label: string, icon: LucideIcon): NavItem => ({
+    to,
+    label,
+    icon,
+  })
+  return [
+    {
+      label: "Mở tài khoản",
+      icon: UserCheck,
+      count: counts.kyc,
+      pages: [page("/dashboard", "Mở tài khoản", UserCheck)],
+    },
+    {
+      label: "Rửa tiền",
+      icon: Network,
+      count: counts.aml,
+      pages: [page("/network", "Rửa tiền", Network)],
+    },
+    {
+      label: "Trợ lý AML",
+      icon: MessageSquare,
+      pages: [page("/copilot", "Trợ lý AML", MessageSquare)],
+    },
+    {
+      label: "Giám sát",
+      icon: LayoutDashboard,
+      pages: [
+        page("/overview", "Tổng quan", LayoutDashboard),
+        page("/ai-log", "Nhật ký AI", Sparkles),
+        page("/log", "Nhật ký", ScrollText),
+        page("/model", "MLOps", Cpu),
+        page("/users", "Người dùng", Users),
+      ],
+    },
+    {
+      label: "Dữ liệu",
+      icon: Landmark,
+      pages: [
+        page("/accounts", "Tài khoản", Landmark),
+        // Transactions have no API yet: mock only.
+        ...(MOCK ? [page("/transactions", "Giao dịch", ArrowLeftRight)] : []),
+      ],
+    },
+    {
+      label: "Quản trị",
+      icon: ShieldCheck,
+      pages: [
+        page("/rules", "Quy chuẩn AML", ShieldCheck),
+        ...(isAdmin(user)
+          ? [
+              page("/pipeline", "Vận hành", Activity),
+              page("/admin", "Nhân viên", UserCog),
+            ]
+          : []),
+      ],
+    },
+  ]
+}
+
+function useIsHere() {
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  return (to: string) => path === to || path.startsWith(`${to}/`)
+}
+
+const tab =
+  "relative inline-flex items-center gap-1.5 px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+/** The current section: dark text over a crimson underline on the bar's bottom edge. */
+const tabHere =
+  "font-medium text-foreground after:absolute after:inset-x-2.5 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary"
+
+function Count({ n, here }: { n?: number; here: boolean }) {
+  if (!n) return null
+  return (
+    <span
+      className={cn(
+        "min-w-4.5 rounded-full px-1.5 text-center text-[11px] leading-4.5 font-medium",
+        here ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+      )}
+    >
+      {n}
+    </span>
+  )
+}
+
+/** The current section's pages as a tab row under the top bar; nothing for one-page sections. */
+export function SectionTabs() {
+  const isHere = useIsHere()
+  const section = useSections().find((s) => s.pages.some((p) => isHere(p.to)))
+  if (!section || section.pages.length < 2) return null
+  return (
+    <nav
+      aria-label={section.label}
+      className="mb-6 flex items-center gap-5 overflow-x-auto border-b"
+    >
+      {section.pages.map((p) => (
+        <Link
+          key={p.to}
+          to={p.to}
+          className={cn(
+            "-mb-px border-b-2 border-transparent py-2.5 text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+            isHere(p.to) && "border-primary font-medium text-foreground",
+          )}
+        >
+          {p.label}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+/** Vietnamese without tone marks, so "mo tai khoan" finds "Mở tài khoản". */
+const fold = (s: string) =>
+  s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").toLowerCase()
+
+/** ⌘K: type a page name, Enter to go. */
+function CommandMenu({
+  open,
+  onOpenChange,
+  items,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  items: (NavItem & { group: string })[]
+}) {
+  const navigate = useNavigate()
+  const [q, setQ] = useState("")
+  const [at, setAt] = useState(0)
+  const hits = useMemo(
+    () => items.filter((i) => fold(`${i.label} ${i.group}`).includes(fold(q))),
+    [items, q],
+  )
+  useEffect(() => {
+    if (open) {
+      setQ("")
+      setAt(0)
+    }
+  }, [open])
+  const go = (item?: NavItem) => {
+    if (!item) return
+    onOpenChange(false)
+    navigate({ to: item.to })
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg"
+      >
+        <DialogTitle className="sr-only">Đi tới trang</DialogTitle>
+        <div className="flex items-center gap-2.5 border-b px-4">
+          <Search className="size-4 text-muted-foreground" strokeWidth={1.75} />
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setAt(0)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault()
+                setAt((a) => Math.min(a + 1, hits.length - 1))
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault()
+                setAt((a) => Math.max(a - 1, 0))
+              } else if (e.key === "Enter") {
+                go(hits[at])
+              }
+            }}
+            placeholder="Đi tới trang…"
+            className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          />
+        </div>
+        <ul className="max-h-80 overflow-y-auto p-1.5">
+          {hits.map((item, i) => (
+            <li key={item.to}>
+              <button
+                type="button"
+                onMouseMove={() => setAt(i)}
+                onClick={() => go(item)}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left text-sm",
+                  i === at && "bg-accent",
+                )}
+              >
+                <item.icon
+                  className="size-4 text-muted-foreground"
+                  strokeWidth={1.75}
+                />
+                {item.label}
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {item.group}
+                </span>
+              </button>
+            </li>
+          ))}
+          {hits.length === 0 && (
+            <li className="px-2.5 py-6 text-center text-sm text-muted-foreground">
+              Không có trang nào
+            </li>
+          )}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The staff app's one bar: product, the sections, ⌘K, theme, account. A section's own pages
+ * are tabs under it (`SectionTabs`), never in this bar. */
+export function StaffNav() {
+  const sections = useSections()
+  const isHere = useIsHere()
+  const [palette, setPalette] = useState(false)
+  const [sheet, setSheet] = useState(false)
+  const all = useMemo(
+    () =>
+      sections.flatMap((s) =>
+        s.pages.map((p) => ({
+          ...p,
+          group: s.pages.length > 1 ? s.label : "",
+        })),
+      ),
+    [sections],
+  )
+  const here = (s: Section) => s.pages.some((p) => isHere(p.to))
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        setPalette((o) => !o)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+
+  return (
+    <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur-md">
+      <div className="mx-auto flex h-13 w-full max-w-[1440px] items-center gap-1 px-4 md:px-6">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Mở menu"
+          className="md:hidden"
+          onClick={() => setSheet(true)}
+        >
+          <Menu className="size-4" strokeWidth={1.75} />
+        </Button>
+        <Wordmark className="mr-4 text-sm whitespace-nowrap" />
+        <nav
+          aria-label="Điều hướng nhân viên"
+          className="hidden items-center gap-0.5 md:flex"
+        >
+          {sections.map((s, i) => (
+            <span key={s.label} className="flex items-center gap-0.5">
+              {i === 3 && (
+                <span aria-hidden className="mx-2 h-4 w-px bg-border" />
+              )}
+              <Link
+                to={s.pages[0].to}
+                className={cn(tab, "h-13", here(s) && tabHere)}
+              >
+                {s.label}
+                <Count n={s.count} here={here(s)} />
+              </Link>
+            </span>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setPalette(true)}
+            className="hidden h-8 w-52 items-center gap-2 rounded-md border bg-card px-2.5 text-[13px] text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground lg:flex"
+          >
+            <Search className="size-3.5" strokeWidth={1.75} />
+            Đi tới trang
+            <kbd className="ml-auto font-mono text-[11px]">⌘K</kbd>
+          </button>
+          <UserMenu />
+        </div>
+      </div>
+
+      <CommandMenu open={palette} onOpenChange={setPalette} items={all} />
+
+      <Sheet open={sheet} onOpenChange={setSheet}>
+        <SheetContent side="left" className="flex w-64 flex-col gap-4 p-4">
+          <SheetTitle className="font-normal">
+            <Wordmark asLink={false} className="text-sm" />
+          </SheetTitle>
+          {sections.map((s) => (
+            <div key={s.label} className="flex flex-col gap-0.5">
+              {s.pages.length > 1 && (
+                <span className="px-2.5 pb-1 text-xs text-muted-foreground">
+                  {s.label}
+                </span>
+              )}
+              {s.pages.map((p) => (
+                <Link
+                  key={p.to}
+                  to={p.to}
+                  onClick={() => setSheet(false)}
+                  className={cn(
+                    tab,
+                    "h-9 rounded-md",
+                    isHere(p.to) && "font-medium text-foreground",
+                  )}
+                >
+                  <p.icon className="size-4" strokeWidth={1.75} />
+                  {p.label}
+                  {s.pages.length === 1 && (
+                    <Count n={s.count} here={isHere(p.to)} />
+                  )}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </SheetContent>
+      </Sheet>
+    </header>
+  )
+}

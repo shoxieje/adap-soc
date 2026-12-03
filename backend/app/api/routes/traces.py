@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import func, literal_column, or_
+from sqlalchemy import case, func, literal_column, or_
 from sqlalchemy import select as sa_select
 from sqlmodel import col, select
 
@@ -69,6 +69,30 @@ class Span(BaseModel):
     attrs: dict[str, Any]
 
 
+class AiCall(BaseModel):
+    """One LLM call, where it ran and how it went; never the prompt or the answer (S-10)."""
+
+    span_id: str
+    trace_id: str
+    where: str  # the run it ran in: "onboarding.run", "copilot.chat", ...
+    subject_id: str | None  # the case, alert case, conversation or replay day
+    user_name: str | None
+    at: datetime
+    prompt_id: str | None
+    model: str | None
+    outcome: str  # "ok" | "fallback" | "blocked" | "error"
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float | None
+    dur_ms: float
+
+
+class AiCallPage(BaseModel):
+    items: list[AiCall]
+    total: int
+    facets: dict[str, list[FacetCount]]
+
+
 class TraceDetail(BaseModel):
     trace: TraceRow
     spans: list[Span]
@@ -107,7 +131,47 @@ class OverviewModel(BaseModel):
     model: str
     calls: int
     tokens: int
+    tokens_in: int
+    tokens_out: int
     cost_usd: float | None  # null: this model has no price
+
+
+class OverviewAgent(BaseModel):
+    """One prompt's LLM calls: where an agent works and how it fares. `fallback` is a call the
+    provider could not answer (the deterministic path took over); `blocked` a call the input
+    guard refused before it left; `error` a call that crashed."""
+
+    prompt_id: str
+    calls: int
+    ok: int
+    fallback: int
+    blocked: int
+    error: int
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float | None  # null: some call ran on a model with no price
+    p50_ms: float
+    p95_ms: float
+
+
+class OverviewCheck(BaseModel):
+    """One check's runs (the classifiers and rules #1-#10): passed, flagged for review, or
+    could not run."""
+
+    check: str
+    runs: int
+    ok: int
+    flag: int
+    error: int
+    p50_ms: float
+    p95_ms: float
+
+
+class OverviewTool(BaseModel):
+    tool: str
+    calls: int
+    error: int
+    p95_ms: float
 
 
 class OverviewName(BaseModel):
@@ -132,11 +196,16 @@ class Overview(BaseModel):
     traces: int
     spans: int
     tokens: int
+    tokens_in: int
+    tokens_out: int
     cost_usd: float  # priced calls only
     unpriced: int  # LLM calls with tokens but no price
     latency: OverviewLatency
     by_day: list[OverviewDay]
     by_model: list[OverviewModel]
+    agents: list[OverviewAgent]
+    checks: list[OverviewCheck]
+    tools: list[OverviewTool]
     by_name: list[OverviewName]
     outcomes: list[OverviewOutcome]
     top_users: list[OverviewTopUser]
@@ -360,6 +429,141 @@ def list_traces(
     )
 
 
+@router.get("/ai-calls", response_model=AiCallPage)
+def list_ai_calls(
+    session: SessionDep,
+    _: ReviewerUser,
+    q: str | None = None,
+    prompt_id: Annotated[list[str] | None, Query()] = None,
+    outcome: Annotated[list[str] | None, Query()] = None,
+    model: Annotated[list[str] | None, Query()] = None,
+    from_: Annotated[str | None, Query(alias="from")] = None,
+    to: str | None = None,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> AiCallPage:
+    """Every LLM call, newest first, filterable by agent (prompt), outcome and model."""
+    try:
+        start = parse_time_bound(from_)
+        end = parse_time_bound(to, upper=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    prompt = col(TraceSpan.attrs)["prompt_id"].astext
+    out = case(
+        (col(TraceSpan.status) == "error", "error"),
+        else_=func.coalesce(col(TraceSpan.attrs)["outcome"].astext, "ok"),
+    )
+    base: list[Any] = [col(TraceSpan.kind) == "llm"]
+    if needle := (q or "").strip():
+        esc = escape_like(needle)
+        base.append(col(Trace.subject_id).ilike(f"%{esc}%", escape="\\"))
+    if start is not None:
+        base.append(col(Trace.started_at) >= start)
+    if end is not None:
+        base.append(col(Trace.started_at) <= end)
+    filters = {
+        "prompt_id": (prompt, [v for v in (prompt_id or []) if v]),
+        "outcome": (out, [v for v in (outcome or []) if v]),
+        "model": (col(TraceSpan.model), [v for v in (model or []) if v]),
+    }
+
+    def where(skip: str | None = None) -> list[Any]:
+        return [
+            *base,
+            *(e.in_(vals) for k, (e, vals) in filters.items() if vals and k != skip),
+        ]
+
+    def joined(*cols: Any) -> Any:
+        return (
+            sa_select(*cols)
+            .select_from(TraceSpan)
+            .join(Trace, col(Trace.trace_id) == col(TraceSpan.trace_id))
+            .outerjoin(User, col(User.id) == col(Trace.user_id))
+        )
+
+    conn = session.connection()
+    rows = conn.execute(
+        joined(
+            col(TraceSpan.id),
+            col(Trace.trace_id),
+            col(Trace.name),
+            col(Trace.subject_id),
+            col(User.full_name),
+            col(User.email),
+            col(Trace.started_at),
+            col(TraceSpan.start_ms),
+            prompt,
+            col(TraceSpan.model),
+            out,
+            col(TraceSpan.tokens_in),
+            col(TraceSpan.tokens_out),
+            col(TraceSpan.cost_usd),
+            col(TraceSpan.duration_ms),
+        )
+        .where(*where())
+        .order_by(
+            col(Trace.started_at).desc(),
+            col(TraceSpan.start_ms).desc(),
+            col(TraceSpan.id).asc(),
+        )
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    total = conn.execute(joined(func.count()).where(*where())).scalar_one()
+    facets = {
+        k: build_facets(
+            [
+                (v, int(n))
+                for v, n in conn.execute(
+                    joined(e, func.count())
+                    .where(*where(skip=k), e.is_not(None))
+                    .group_by(e)
+                ).all()
+            ]
+        )
+        for k, (e, _vals) in filters.items()
+    }
+    return AiCallPage(
+        items=[
+            AiCall(
+                span_id=sid,
+                trace_id=tid,
+                where=name,
+                subject_id=subj,
+                user_name=display_name(fn, em),
+                at=_utc(started) + timedelta(milliseconds=start_ms),
+                prompt_id=pid,
+                model=mdl,
+                outcome=str(o),
+                tokens_in=int(t_in),
+                tokens_out=int(t_out),
+                cost_usd=_round_cost(cost),
+                dur_ms=float(dur),
+            )
+            for (
+                sid,
+                tid,
+                name,
+                subj,
+                fn,
+                em,
+                started,
+                start_ms,
+                pid,
+                mdl,
+                o,
+                t_in,
+                t_out,
+                cost,
+                dur,
+            ) in rows
+        ],
+        total=int(total),
+        facets=facets,
+    )
+
+
 @router.get("/traces/{trace_id}", response_model=TraceDetail)
 def get_trace(
     trace_id: str,
@@ -534,6 +738,97 @@ def list_trace_users(
     )
 
 
+def _span_groups(conn: Any, conds: list[Any]) -> dict[str, Any]:
+    """The overview's per-agent, per-check and per-tool rows, from the spans of the runs in
+    range: an agent is the prompt its LLM calls use, a check and a tool their span attribute."""
+    attrs = col(TraceSpan.attrs)
+    dur = col(TraceSpan.duration_ms)
+    status = col(TraceSpan.status)
+
+    def n_where(cond: Any) -> Any:
+        return func.count(col(TraceSpan.id)).filter(cond)
+
+    def pct(q: float) -> Any:
+        return func.coalesce(func.percentile_cont(q).within_group(dur), 0.0)
+
+    def grouped(key: Any, kind: str, *cols: Any) -> Sequence[Any]:
+        k = key.label("k")
+        rows: Sequence[Any] = conn.execute(
+            sa_select(k, func.count(col(TraceSpan.id)), *cols)
+            .select_from(TraceSpan)
+            .join(Trace, col(Trace.trace_id) == col(TraceSpan.trace_id))
+            .where(*conds, col(TraceSpan.kind) == kind, key.is_not(None))
+            .group_by(literal_column("k"))
+            .order_by(func.count(col(TraceSpan.id)).desc(), literal_column("k").asc())
+        ).all()
+        return rows
+
+    outcome = attrs["outcome"].astext
+    priced_all = func.bool_and(col(TraceSpan.cost_usd).is_not(None)).filter(
+        col(TraceSpan.tokens_in) + col(TraceSpan.tokens_out) > 0
+    )
+    agent_rows = grouped(
+        attrs["prompt_id"].astext,
+        "llm",
+        n_where((outcome == "ok") & (status != "error")),
+        n_where(outcome == "fallback"),
+        n_where(outcome == "blocked"),
+        n_where(status == "error"),
+        func.coalesce(func.sum(col(TraceSpan.tokens_in)), 0),
+        func.coalesce(func.sum(col(TraceSpan.tokens_out)), 0),
+        func.sum(col(TraceSpan.cost_usd)),
+        priced_all,
+        pct(0.5),
+        pct(0.95),
+    )
+    check_rows = grouped(
+        attrs["check"].astext,
+        "check",
+        n_where(status == "ok"),
+        n_where(status == "flag"),
+        n_where(status == "error"),
+        pct(0.5),
+        pct(0.95),
+    )
+    tool_rows = grouped(
+        attrs["tool"].astext, "tool", n_where(status == "error"), pct(0.95)
+    )
+    return {
+        "agents": [
+            OverviewAgent(
+                prompt_id=str(k),
+                calls=int(n),
+                ok=int(ok),
+                fallback=int(fb),
+                blocked=int(bl),
+                error=int(er),
+                tokens_in=int(t_in),
+                tokens_out=int(t_out),
+                cost_usd=_round_cost(cost) if priced is not False else None,
+                p50_ms=float(p50),
+                p95_ms=float(p95),
+            )
+            for k, n, ok, fb, bl, er, t_in, t_out, cost, priced, p50, p95 in agent_rows
+        ],
+        "checks": [
+            OverviewCheck(
+                check=str(k),
+                runs=int(n),
+                ok=int(ok),
+                flag=int(fl),
+                error=int(er),
+                p50_ms=float(p50),
+                p95_ms=float(p95),
+            )
+            for k, n, ok, fl, er, p50, p95 in check_rows
+        ],
+        "tools": [
+            OverviewTool(tool=str(k), calls=int(n), error=int(er), p95_ms=float(p95))
+            for k, n, er, p95 in tool_rows
+        ],
+    }
+
+
 @router.get("/metrics/overview", response_model=Overview)
 def get_overview(
     session: SessionDep,
@@ -556,7 +851,8 @@ def get_overview(
     (
         traces_n,
         spans_n,
-        tokens_n,
+        tokens_in_n,
+        tokens_out_n,
         total_cost,
         unpriced_n,
         p50_ms,
@@ -568,7 +864,8 @@ def get_overview(
         sa_select(
             runs,
             func.coalesce(func.sum(col(Trace.spans)), 0),
-            func.coalesce(func.sum(col(Trace.tokens_in) + col(Trace.tokens_out)), 0),
+            func.coalesce(func.sum(col(Trace.tokens_in)), 0),
+            func.coalesce(func.sum(col(Trace.tokens_out)), 0),
             _sum_cost(col(Trace.cost_usd)),
             func.coalesce(func.sum(col(Trace.unpriced)), 0),
             func.coalesce(
@@ -602,9 +899,8 @@ def get_overview(
         sa_select(
             col(TraceSpan.model),
             func.count(col(TraceSpan.id)),
-            func.coalesce(
-                func.sum(col(TraceSpan.tokens_in) + col(TraceSpan.tokens_out)), 0
-            ),
+            func.coalesce(func.sum(col(TraceSpan.tokens_in)), 0),
+            func.coalesce(func.sum(col(TraceSpan.tokens_out)), 0),
             model_cost,
         )
         .join(Trace, col(Trace.trace_id) == col(TraceSpan.trace_id))
@@ -612,6 +908,9 @@ def get_overview(
         .group_by(col(TraceSpan.model))
         .order_by(model_cost.desc().nulls_last(), col(TraceSpan.model).asc())
     ).all()
+
+    span_conds = [*conds, col(Trace.trace_id) == col(TraceSpan.trace_id)]
+    span_rows = _span_groups(conn, span_conds)
 
     name_count = func.count(col(Trace.trace_id)).label("traces")
     name_rows = conn.execute(
@@ -653,7 +952,9 @@ def get_overview(
     return Overview(
         traces=int(traces_n),
         spans=int(spans_n),
-        tokens=int(tokens_n),
+        tokens=int(tokens_in_n) + int(tokens_out_n),
+        tokens_in=int(tokens_in_n),
+        tokens_out=int(tokens_out_n),
         cost_usd=_cost(total_cost),
         unpriced=int(unpriced_n),
         latency=OverviewLatency(
@@ -670,11 +971,14 @@ def get_overview(
             OverviewModel(
                 model=str(model),
                 calls=int(calls),
-                tokens=int(tokens),
+                tokens=int(t_in) + int(t_out),
+                tokens_in=int(t_in),
+                tokens_out=int(t_out),
                 cost_usd=_round_cost(cost),
             )
-            for model, calls, tokens, cost in model_rows
+            for model, calls, t_in, t_out, cost in model_rows
         ],
+        **span_rows,
         by_name=[
             OverviewName(
                 name=str(name),

@@ -1,0 +1,279 @@
+import { useQueryClient } from "@tanstack/react-query"
+import { createFileRoute, Link } from "@tanstack/react-router"
+import { z } from "zod"
+
+import { getAiCalls, getAlert, getCase, getTrace } from "@/api/ekyc"
+import type { AiCall } from "@/api/types"
+import { PageHeader } from "@/components/Common/PageHeader"
+import {
+  type Column,
+  type Facet,
+  type Source,
+  StaffTable,
+} from "@/components/Data/StaffTable"
+import {
+  AiOutcomeBadge,
+  aiOutcomeLabel,
+} from "@/components/Observability/Metrics"
+import { AGENT_LABEL, agentName, spanLabel } from "@/components/Staff/labels"
+import { dateTime, formatIsoDay, ms, tokens, usd } from "@/lib/format"
+import { requireApp } from "@/lib/role"
+
+export const Route = createFileRoute("/_layout/ai-log")({
+  component: AiLog,
+  beforeLoad: requireApp("staff"),
+  validateSearch: z.object({ prompt: z.string().optional() }),
+  head: () => ({ meta: [{ title: "Nhật ký AI · Agentic KYC/AML" }] }),
+})
+
+const linkCls = "font-mono text-xs hover:text-primary hover:underline"
+
+/** Where the reader finds what this call wrote: the case, the alert, the conversation or the run. */
+function Subject({ c }: { c: AiCall }) {
+  const qc = useQueryClient()
+  const id = c.subject_id
+  if (!id) return <span className="text-muted-foreground">—</span>
+  const prefetchCase = () =>
+    void qc.prefetchQuery({
+      queryKey: ["case", id],
+      queryFn: () => getCase(id),
+      staleTime: 30_000,
+    })
+  const prefetchAlert = () =>
+    void qc.prefetchQuery({
+      queryKey: ["alert", id],
+      queryFn: () => getAlert(id),
+      staleTime: 30_000,
+    })
+  const prefetchTrace = () =>
+    void qc.prefetchQuery({
+      queryKey: ["trace", c.trace_id],
+      queryFn: () => getTrace(c.trace_id),
+      staleTime: 30_000,
+    })
+  switch (c.where) {
+    case "onboarding.run":
+    case "agent.explainer":
+      return (
+        <Link
+          to="/dashboard/$caseId"
+          params={{ caseId: id }}
+          onMouseEnter={prefetchCase}
+          onFocus={prefetchCase}
+          className={linkCls}
+        >
+          {id}
+        </Link>
+      )
+    case "investigator.run":
+      return (
+        <Link
+          to="/network/alerts/$alertId"
+          params={{ alertId: id }}
+          onMouseEnter={prefetchAlert}
+          onFocus={prefetchAlert}
+          className={linkCls}
+        >
+          {id}
+        </Link>
+      )
+    case "copilot.chat":
+      return (
+        <Link to="/copilot" search={{ id }} className={linkCls}>
+          {id.length > 14 ? `${id.slice(0, 13)}…` : id}
+        </Link>
+      )
+    case "replay.day":
+      return (
+        <Link
+          to="/log"
+          search={{ trace: c.trace_id }}
+          onMouseEnter={prefetchTrace}
+          onFocus={prefetchTrace}
+          className="tabular-nums hover:text-primary hover:underline"
+        >
+          {formatIsoDay(id)}
+        </Link>
+      )
+    default:
+      return <span className="font-mono text-xs">{id}</span>
+  }
+}
+
+function TraceLink({ traceId }: { traceId: string }) {
+  const qc = useQueryClient()
+  const prefetch = () =>
+    void qc.prefetchQuery({
+      queryKey: ["trace", traceId],
+      queryFn: () => getTrace(traceId),
+      staleTime: 30_000,
+    })
+  return (
+    <Link
+      to="/log"
+      search={{ trace: traceId }}
+      onMouseEnter={prefetch}
+      onFocus={prefetch}
+      className="text-muted-foreground hover:text-primary hover:underline"
+    >
+      Xem
+    </Link>
+  )
+}
+
+function facet(
+  id: string,
+  label: string,
+  items: { value: string; count: number }[] | undefined,
+  selected: string[] | undefined,
+  labelOf: (v: string) => string,
+): Facet {
+  const map = new Map<string, number>()
+  for (const x of items ?? []) map.set(x.value, x.count)
+  for (const v of selected ?? []) if (!map.has(v)) map.set(v, 0)
+  return {
+    id,
+    label,
+    values: [...map].map(([value, count]) => ({
+      value,
+      label: labelOf(value),
+      count,
+    })),
+  }
+}
+
+const source: Source<AiCall> = async (s) => {
+  const res = await getAiCalls({
+    q: s.q || undefined,
+    prompt_id: s.filters.prompt_id?.length ? s.filters.prompt_id : undefined,
+    outcome: s.filters.outcome?.length ? s.filters.outcome : undefined,
+    model: s.filters.model?.length ? s.filters.model : undefined,
+    offset: s.page * s.size,
+    limit: s.size,
+  })
+  return {
+    rows: res.items,
+    total: res.total,
+    facets: [
+      facet(
+        "prompt_id",
+        "Tác tử",
+        res.facets?.prompt_id,
+        s.filters.prompt_id,
+        (v) => agentName(v),
+      ),
+      facet(
+        "outcome",
+        "Kết quả",
+        res.facets?.outcome,
+        s.filters.outcome,
+        aiOutcomeLabel,
+      ),
+      facet("model", "Mô hình", res.facets?.model, s.filters.model, (v) => v),
+    ],
+  }
+}
+
+const COLUMNS: Column<AiCall>[] = [
+  {
+    id: "at",
+    label: "Thời gian",
+    className: "whitespace-nowrap tabular-nums text-muted-foreground",
+    cell: (c) => dateTime(c.at),
+  },
+  {
+    id: "prompt_id",
+    label: "Tác tử",
+    cell: (c) => (
+      <span className="flex flex-col leading-tight">
+        <span className="font-medium">{agentName(c.prompt_id)}</span>
+        {c.prompt_id && AGENT_LABEL[c.prompt_id] && (
+          <span className="text-xs text-muted-foreground">
+            {AGENT_LABEL[c.prompt_id].where}
+          </span>
+        )}
+      </span>
+    ),
+  },
+  {
+    id: "where",
+    label: "Nơi chạy",
+    cell: (c) => (
+      <span className="flex flex-col leading-tight">
+        <span>{spanLabel(c.where)}</span>
+        <Subject c={c} />
+      </span>
+    ),
+  },
+  {
+    id: "user_name",
+    label: "Người dùng",
+    hidden: true,
+    cell: (c) => c.user_name ?? "—",
+  },
+  {
+    id: "model",
+    label: "Mô hình",
+    cell: (c) =>
+      c.model ? (
+        <span className="font-mono text-xs">{c.model}</span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  },
+  {
+    id: "outcome",
+    label: "Kết quả",
+    cell: (c) => <AiOutcomeBadge outcome={c.outcome} />,
+  },
+  {
+    id: "tokens",
+    label: "Token vào / ra",
+    align: "right",
+    cell: (c) => (
+      <>
+        {tokens(c.tokens_in)}
+        <span className="text-muted-foreground"> / {tokens(c.tokens_out)}</span>
+      </>
+    ),
+  },
+  {
+    id: "dur_ms",
+    label: "Độ trễ",
+    align: "right",
+    cell: (c) => ms(c.dur_ms),
+  },
+  {
+    id: "cost_usd",
+    label: "Chi phí",
+    align: "right",
+    cell: (c) => usd(c.cost_usd),
+  },
+  {
+    id: "trace",
+    label: "Lượt chạy",
+    align: "right",
+    cell: (c) => <TraceLink traceId={c.trace_id} />,
+  },
+]
+
+function AiLog() {
+  const { prompt } = Route.useSearch()
+  return (
+    <div className="flex flex-col">
+      <PageHeader
+        title="Nhật ký AI"
+        description="Không lưu câu lệnh và câu trả lời (S-10). Liên kết mở kết quả đã lưu."
+      />
+      <StaffTable
+        key={prompt ?? ""}
+        id="ai-calls"
+        columns={COLUMNS}
+        source={source}
+        rowId={(c) => `${c.trace_id}:${c.span_id}`}
+        initialFilters={prompt ? { prompt_id: [prompt] } : {}}
+        searchHint="Tìm theo mã hồ sơ, cảnh báo hoặc hội thoại"
+      />
+    </div>
+  )
+}

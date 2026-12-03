@@ -172,8 +172,8 @@ test("staff: login and Clean Slate", async () => {
     await staff.getByTestId("email-input").fill(firstSuperuser)
     await staff.getByTestId("password-input").fill(firstSuperuserPassword)
     await staff.getByRole("button", { name: "Đăng nhập" }).click()
-    await staff.waitForURL(/\/dashboard/)
-    await shot(staff, "01-staff-dashboard-after-login")
+    await staff.waitForURL(/\/overview/)
+    await shot(staff, "01-staff-overview-after-login")
   })
 
   await step("pipeline page loads", async () => {
@@ -336,6 +336,10 @@ test("staff: cohort, queue and case review", async () => {
 
   await step("queue opens a case with checks and trace", async () => {
     await staff.goto("/dashboard")
+    await staff
+      .locator('a[href^="/dashboard/"]')
+      .first()
+      .click({ timeout: 30_000 })
     await staff.waitForURL(/\/dashboard\/.+/, { timeout: 30_000 })
     await expect(staff.getByText("Kiểm tra").first()).toBeVisible()
     await staff.waitForTimeout(1500)

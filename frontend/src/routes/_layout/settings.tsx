@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/Common/PageHeader"
 import ChangePassword from "@/components/UserSettings/ChangePassword"
 import DeleteAccount from "@/components/UserSettings/DeleteAccount"
 import UserInformation from "@/components/UserSettings/UserInformation"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import useAuth from "@/hooks/useAuth"
 
@@ -24,31 +25,67 @@ export const Route = createFileRoute("/_layout/settings")({
   }),
 })
 
+function ProfileSkeleton() {
+  return (
+    <div className="flex flex-col gap-5">
+      <h2 className="text-base font-medium">User Information</h2>
+      <div className="flex flex-col gap-4">
+        <div className="grid gap-2">
+          <span className="text-sm leading-none font-medium">Full name</span>
+          <Skeleton className="h-5 w-44" />
+        </div>
+        <div className="grid gap-2">
+          <span className="text-sm leading-none font-medium">Email</span>
+          <Skeleton className="h-5 w-56" />
+        </div>
+        <div className="flex gap-2 pt-1">
+          <Skeleton className="h-9 w-16 rounded-md" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function UserSettings() {
   const { user: currentUser } = useAuth()
   const finalTabs = currentUser?.is_superuser
     ? tabsConfig.slice(0, 3)
     : tabsConfig
 
-  if (!currentUser) {
-    return null
-  }
-
   return (
-    <div className="flex flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col">
       <PageHeader title="Settings" description="Your profile and password." />
 
-      <Tabs defaultValue="my-profile">
-        <TabsList>
+      <Tabs
+        defaultValue="my-profile"
+        orientation="vertical"
+        className="grid items-start gap-8 md:grid-cols-[12rem_minmax(0,1fr)]"
+      >
+        <TabsList
+          variant="line"
+          className="h-fit w-full flex-col items-stretch gap-0.5 border-0"
+        >
           {finalTabs.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value}>
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className="h-8 justify-start rounded-md! px-3! after:hidden hover:bg-accent data-[state=active]:bg-accent!"
+            >
               {tab.title}
             </TabsTrigger>
           ))}
         </TabsList>
         {finalTabs.map((tab) => (
-          <TabsContent key={tab.value} value={tab.value}>
-            <tab.component />
+          <TabsContent
+            key={tab.value}
+            value={tab.value}
+            className="max-w-xl rounded-lg border bg-card p-6"
+          >
+            {tab.value === "my-profile" && !currentUser ? (
+              <ProfileSkeleton />
+            ) : (
+              <tab.component />
+            )}
           </TabsContent>
         ))}
       </Tabs>

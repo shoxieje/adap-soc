@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import {
   deleteConversation,
+  getConversation,
   listConversations,
   renameConversation,
 } from "@/api/ekyc"
@@ -37,10 +38,19 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 import { formatRelative, groupConversations } from "./conversationGroups"
 
 export const CONVERSATIONS_KEY = ["copilot-conversations"] as const
 const TITLE_MAX = 80
+const HISTORY_SKELETONS = [
+  { id: "h1", w: "w-4/5" },
+  { id: "h2", w: "w-3/5" },
+  { id: "h3", w: "w-11/12" },
+  { id: "h4", w: "w-2/3" },
+  { id: "h5", w: "w-3/4" },
+]
 
 /** The reviewer's stored conversations, grouped by age, with rename and delete. */
 export function CopilotHistory({
@@ -91,15 +101,45 @@ export function CopilotHistory({
 
   const now = new Date()
   const groups = groupConversations(list.data?.conversations ?? [], now)
+  const prefetch = (id: string) => {
+    void queryClient.prefetchQuery({
+      queryKey: ["copilot-conversation", id],
+      queryFn: () => getConversation(id),
+      staleTime: 10_000,
+      gcTime: 30_000,
+    })
+  }
 
   return (
     <nav aria-label="Lịch sử trò chuyện" className="flex flex-col gap-4">
       {list.isPending && (
-        <p className="px-2 text-xs text-muted-foreground">Đang tải…</p>
+        <section className="flex flex-col gap-0.5">
+          <div className="px-2 pb-1">
+            <Skeleton className="h-3.5 w-14" />
+          </div>
+          <ul className="flex flex-col gap-0.5">
+            {HISTORY_SKELETONS.map((row) => (
+              <li
+                key={row.id}
+                className="flex flex-col gap-1.5 rounded-md py-1.5 pr-8 pl-2"
+              >
+                <Skeleton className={cn("h-4", row.w)} />
+                <Skeleton className="h-3 w-14" />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {list.isError && (
         <p className="px-2 text-xs text-muted-foreground">
-          Chưa tải được lịch sử.
+          <span>Chưa tải được lịch sử. </span>
+          <button
+            type="button"
+            onClick={() => list.refetch()}
+            className="text-primary underline underline-offset-4 hover:text-primary-hover"
+          >
+            Thử lại
+          </button>
         </p>
       )}
       {list.isSuccess && groups.length === 0 && (
@@ -119,13 +159,15 @@ export function CopilotHistory({
                 <li
                   key={c.id}
                   className={`group relative flex items-center rounded-md ${
-                    active ? "bg-muted" : "hover:bg-muted/60"
+                    active ? "bg-accent" : "hover:bg-accent/70"
                   }`}
                 >
                   <Link
                     to="/copilot"
                     search={{ id: c.id }}
                     onClick={onOpen}
+                    onMouseEnter={() => prefetch(c.id)}
+                    onFocus={() => prefetch(c.id)}
                     aria-current={active ? "page" : undefined}
                     className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md py-1.5 pr-8 pl-2 focus-visible:outline-2 focus-visible:outline-ring"
                   >

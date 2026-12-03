@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 import { z } from "zod"
-import { getLog, getTrace, getTraces } from "@/api/ekyc"
+import { getAlert, getCase, getLog, getTrace, getTraces } from "@/api/ekyc"
 import type { LogEntry, Outcome, Span, TraceQuery, TraceRow } from "@/api/types"
+import { PageHeader } from "@/components/Common/PageHeader"
 import { OutcomeBadge } from "@/components/Dashboard/badges"
 import { Chip } from "@/components/Data/Chip"
 import {
@@ -27,6 +28,7 @@ import {
   Trace,
   traceShares,
 } from "@/components/Staff/Trace"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cost, dateTime, ms, tokens, usd } from "@/lib/format"
@@ -54,31 +56,51 @@ function SubjectLink({
   outcome?: string | null
   stop?: boolean
 }) {
+  const qc = useQueryClient()
   if (!subjectId) return <span className="text-muted-foreground">—</span>
   if (name === "replay.day" || /^\d{4}-\d{2}-\d{2}$/.test(subjectId))
-    return <span className="tabular-nums">{subjectId}</span>
-  const cls = "tabular-nums hover:underline"
+    return (
+      <span className="tabular-nums text-muted-foreground">{subjectId}</span>
+    )
+  const cls = "font-mono text-xs hover:text-primary hover:underline"
   const onClick = stop
     ? (e: React.MouseEvent) => e.stopPropagation()
     : undefined
-  if (subjectId.startsWith("AML-"))
+  if (subjectId.startsWith("AML-")) {
+    const prefetch = () =>
+      void qc.prefetchQuery({
+        queryKey: ["alert", subjectId],
+        queryFn: () => getAlert(subjectId),
+        staleTime: 30_000,
+      })
     return (
       <Link
         to="/network/alerts/$alertId"
         params={{ alertId: subjectId }}
         onClick={onClick}
+        onMouseEnter={prefetch}
+        onFocus={prefetch}
         className={cls}
       >
         {subjectId}
       </Link>
     )
+  }
   if (outcome === "GREEN" || outcome === "retake")
-    return <span className="text-xs tabular-nums">{subjectId}</span>
+    return <span className="font-mono text-xs">{subjectId}</span>
+  const prefetch = () =>
+    void qc.prefetchQuery({
+      queryKey: ["case", subjectId],
+      queryFn: () => getCase(subjectId),
+      staleTime: 30_000,
+    })
   return (
     <Link
       to="/dashboard/$caseId"
       params={{ caseId: subjectId }}
       onClick={onClick}
+      onMouseEnter={prefetch}
+      onFocus={prefetch}
       className={cls}
     >
       {subjectId}
@@ -205,6 +227,81 @@ const TRACE_COLUMNS: Column<TraceRow>[] = [
   },
 ]
 
+const WATERFALL_SKELETONS = [
+  { indent: 0, label: "w-32", left: "0%", width: "100%", dur: "w-12" },
+  { indent: 1, label: "w-28", left: "4%", width: "34%", dur: "w-10" },
+  { indent: 1, label: "w-36", left: "26%", width: "28%", dur: "w-11" },
+  { indent: 1, label: "w-24", left: "54%", width: "30%", dur: "w-10" },
+  { indent: 2, label: "w-32", left: "68%", width: "26%", dur: "w-12" },
+]
+
+function TraceBodySkeleton({ hasAi = false }: { hasAi?: boolean }) {
+  return (
+    <>
+      {hasAi && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {["w-32", "w-28", "w-36", "w-28"].map((w, i) => (
+              <div
+                key={i}
+                className="flex flex-col gap-1 rounded-md border border-border-subtle px-2.5 py-1.5"
+              >
+                <Skeleton className={cn("h-3.5", w)} />
+                <Skeleton className="h-3 w-10" />
+              </div>
+            ))}
+          </div>
+          <Skeleton className="h-3.5 w-48" />
+        </div>
+      )}
+      <Section title="Các bước chạy" note={<Skeleton className="h-3.5 w-14" />}>
+        <div className="grid grid-cols-[minmax(0,15rem)_1fr_6.5rem] text-xs">
+          <div />
+          <div className="flex h-6 items-center justify-between">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-3 w-8" />
+            ))}
+          </div>
+          <div />
+          {WATERFALL_SKELETONS.map((row, i) => (
+            <div
+              key={i}
+              className="col-span-3 grid grid-cols-subgrid items-center py-1.5"
+            >
+              <span
+                className="flex items-center pr-3"
+                style={{ paddingLeft: `${row.indent * 1}rem` }}
+              >
+                <Skeleton className={cn("h-3.5", row.label)} />
+              </span>
+              <span className="relative h-5">
+                <Skeleton
+                  className="absolute top-1/2 h-2.5 -translate-y-1/2 rounded-[2px]"
+                  style={{ left: row.left, width: row.width }}
+                />
+              </span>
+              <span className="flex justify-end">
+                <Skeleton className={cn("h-3.5", row.dur)} />
+              </span>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Chi tiết bước" note={<Skeleton className="h-3.5 w-14" />}>
+        <div className="divide-y divide-border-subtle overflow-hidden rounded-lg border text-xs">
+          {WATERFALL_SKELETONS.map((row, i) => (
+            <div key={i} className="flex h-9 items-center gap-3 px-3">
+              <Skeleton className={cn("h-3.5", row.label)} />
+              <Skeleton className={cn("ml-auto h-3.5", row.dur)} />
+            </div>
+          ))}
+        </div>
+      </Section>
+    </>
+  )
+}
+
 function TracePanel({
   traceId,
   row,
@@ -222,10 +319,41 @@ function TracePanel({
   const span = spans.find((s) => s.id === picked) ?? null
 
   if (!t) {
-    return detail.isError ? (
-      <p className="text-sm text-muted-foreground">Không tìm thấy lượt chạy.</p>
-    ) : (
-      <Skeleton className="h-48" />
+    if (detail.isError) {
+      return (
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          <span>Không tìm thấy lượt chạy.</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void detail.refetch()}
+          >
+            Thử lại
+          </Button>
+        </div>
+      )
+    }
+    return (
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2">
+          <p className="font-mono text-[11px] text-muted-foreground">
+            {traceId}
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-5 w-16 rounded-full" />
+            <Skeleton className="h-4 w-24" />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Skeleton className="h-6 w-28 rounded-md" />
+            <Skeleton className="h-6 w-16 rounded-md" />
+            <Skeleton className="h-6 w-24 rounded-md" />
+            <Skeleton className="h-6 w-16 rounded-md" />
+            <Skeleton className="h-6 w-40 rounded-md" />
+          </div>
+        </div>
+        <TraceBodySkeleton hasAi />
+      </div>
     )
   }
 
@@ -240,11 +368,13 @@ function TracePanel({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
-        <p className="text-[11px] text-muted-foreground tabular-nums">
+        <p className="font-mono text-[11px] text-muted-foreground">
           {t.trace_id}
         </p>
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-base font-semibold">{spanLabel(t.name)}</h2>
+          <h2 className="text-lg font-semibold tracking-tight">
+            {spanLabel(t.name)}
+          </h2>
           {isOutcome(t.outcome) ? (
             <OutcomeBadge outcome={t.outcome} />
           ) : (
@@ -270,17 +400,28 @@ function TracePanel({
           </Chip>
           <Chip>{cost(t.cost_usd, t.unpriced)}</Chip>
           <Chip>
-            AI {shares.llm}% · Công cụ {shares.tool}% · Khác {shares.other}%
+            {t.llm_ms == null && detail.isPending ? (
+              <Skeleton className="my-0.5 h-3 w-36" />
+            ) : (
+              `AI ${shares.llm}% · Công cụ ${shares.tool}% · Khác ${shares.other}%`
+            )}
           </Chip>
         </div>
       </div>
 
       {detail.isPending ? (
-        <Skeleton className="h-48" />
+        <TraceBodySkeleton hasAi={(t.llm_ms ?? 0) > 0 || totalTokens > 0} />
       ) : detail.isError ? (
-        <p className="text-sm text-muted-foreground">
-          Không tải được chi tiết lượt chạy.
-        </p>
+        <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
+          <span>Không tải được chi tiết lượt chạy.</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void detail.refetch()}
+          >
+            Thử lại
+          </Button>
+        </div>
       ) : (
         <>
           <AgentLoop
@@ -308,7 +449,7 @@ function TracePanel({
                 : `${spans.length.toLocaleString("vi-VN")} bước`
             }
           >
-            <div className="divide-y rounded-md border text-xs">
+            <div className="divide-y divide-border-subtle overflow-hidden rounded-lg border text-xs">
               {spans.map((s) => (
                 <SpanItem
                   key={s.id}
@@ -345,22 +486,24 @@ function SpanItem({
         type="button"
         onClick={onToggle}
         className={cn(
-          "flex h-8 w-full items-center gap-3 px-2.5 text-left transition-colors hover:bg-muted/50",
-          open && "bg-muted",
+          "flex h-9 w-full items-center gap-3 px-3 text-left transition-colors hover:bg-accent",
+          open && "bg-accent",
         )}
       >
         <span className="min-w-0 flex-1 truncate font-medium">
           {spanLabel(s.name, s.attrs)}
         </span>
         {s.model && (
-          <span className="text-xs text-muted-foreground">{s.model}</span>
+          <span className="font-mono text-[11px] text-muted-foreground">
+            {s.model}
+          </span>
         )}
         <span className="text-xs tabular-nums text-muted-foreground">
           {ms(s.dur_ms)}
         </span>
       </button>
       {open && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t bg-muted/30 px-3 py-2 text-xs">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 border-t border-border-subtle bg-muted px-3 py-2.5 text-xs">
           {s.model && (
             <>
               <dt className="text-muted-foreground">Mô hình</dt>
@@ -402,23 +545,46 @@ function SpanItem({
 }
 
 function Ref({ r }: { r: NonNullable<LogEntry["ref"]> }) {
-  const cls = "tabular-nums text-xs text-muted-foreground hover:text-foreground"
-  if (r.kind === "kyc")
-    return (
-      <Link to="/dashboard/$caseId" params={{ caseId: r.id }} className={cls}>
-        {r.id}
-      </Link>
-    )
-  if (r.kind === "aml")
+  const qc = useQueryClient()
+  const cls = "font-mono text-xs text-muted-foreground hover:text-primary"
+  if (r.kind === "kyc") {
+    const prefetch = () =>
+      void qc.prefetchQuery({
+        queryKey: ["case", r.id],
+        queryFn: () => getCase(r.id),
+        staleTime: 30_000,
+      })
     return (
       <Link
-        to="/network/alerts/$alertId"
-        params={{ alertId: r.id }}
+        to="/dashboard/$caseId"
+        params={{ caseId: r.id }}
+        onMouseEnter={prefetch}
+        onFocus={prefetch}
         className={cls}
       >
         {r.id}
       </Link>
     )
+  }
+  if (r.kind === "aml") {
+    const prefetch = () =>
+      void qc.prefetchQuery({
+        queryKey: ["alert", r.id],
+        queryFn: () => getAlert(r.id),
+        staleTime: 30_000,
+      })
+    return (
+      <Link
+        to="/network/alerts/$alertId"
+        params={{ alertId: r.id }}
+        onMouseEnter={prefetch}
+        onFocus={prefetch}
+        className={cls}
+      >
+        {r.id}
+      </Link>
+    )
+  }
   return (
     <Link to="/accounts" search={{ open: r.id }} className={cls}>
       tài khoản
@@ -480,13 +646,10 @@ function Log() {
   const navigate = useNavigate({ from: Route.fullPath })
 
   return (
-    <div className="flex flex-col gap-5">
-      <h1 className="text-base font-semibold">Nhật ký</h1>
-      <Tabs defaultValue="traces" className="gap-5">
-        <TabsList
-          variant="line"
-          className="w-full justify-start rounded-none border-b p-0"
-        >
+    <div className="flex flex-col">
+      <PageHeader title="Nhật ký" />
+      <Tabs defaultValue="traces" className="gap-4">
+        <TabsList variant="line" className="w-full justify-start">
           <TabsTrigger value="traces" className="flex-none px-3">
             Lượt chạy
           </TabsTrigger>

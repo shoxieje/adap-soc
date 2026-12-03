@@ -50,42 +50,66 @@ export function DecisionForm<A extends string>({
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-3.5"
       onSubmit={(e) => {
         e.preventDefault()
         if (ready && action) onSubmit(action, reason.trim() || null)
       }}
     >
-      <div className="grid gap-2 sm:grid-cols-3">
-        {options.map((o) => (
-          <button
-            key={o.action}
-            type="button"
-            onClick={() => setAction(o.action)}
-            aria-pressed={action === o.action}
-            className={cn(
-              "flex flex-col gap-0.5 rounded-md border px-3 py-2.5 text-left transition-colors",
-              action === o.action
-                ? o.destructive
-                  ? "border-destructive ring-1 ring-destructive"
-                  : "border-foreground ring-1 ring-foreground"
-                : "hover:bg-accent/60",
-            )}
-          >
-            <span
+      <div className="flex flex-col gap-1.5">
+        {options.map((o) => {
+          const on = action === o.action
+          return (
+            <button
+              key={o.action}
+              type="button"
+              onClick={() => setAction(o.action)}
+              aria-pressed={on}
               className={cn(
-                "text-sm font-medium",
-                o.destructive && "text-destructive",
+                "flex items-center gap-3 rounded-md border px-3 py-2 text-left transition-colors",
+                on
+                  ? o.destructive
+                    ? "border-destructive bg-accent ring-1 ring-destructive"
+                    : "border-foreground bg-accent ring-1 ring-foreground"
+                  : "hover:bg-accent",
               )}
             >
-              {o.label}
-            </span>
-            <span className="text-xs text-muted-foreground">{o.hint}</span>
-          </button>
-        ))}
+              <span
+                aria-hidden
+                className={cn(
+                  "flex size-4 shrink-0 items-center justify-center rounded-full border",
+                  on &&
+                    (o.destructive
+                      ? "border-destructive"
+                      : "border-foreground"),
+                )}
+              >
+                {on && (
+                  <span
+                    className={cn(
+                      "size-2 rounded-full",
+                      o.destructive ? "bg-destructive" : "bg-foreground",
+                    )}
+                  />
+                )}
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span
+                  className={cn(
+                    "text-sm font-medium",
+                    o.destructive && "text-outcome-red-fg",
+                  )}
+                >
+                  {o.label}
+                </span>
+                <span className="text-xs text-muted-foreground">{o.hint}</span>
+              </span>
+            </button>
+          )
+        })}
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="reason" className="text-muted-foreground">
+        <Label htmlFor="reason" className="text-xs text-muted-foreground">
           Lý do{needsReason ? "" : " (không bắt buộc)"}
         </Label>
         <Textarea
@@ -97,7 +121,7 @@ export function DecisionForm<A extends string>({
       </div>
       <LoadingButton
         type="submit"
-        className="self-start"
+        className="w-full"
         variant={chosen?.destructive ? "destructive" : "default"}
         disabled={!ready}
         loading={pending}

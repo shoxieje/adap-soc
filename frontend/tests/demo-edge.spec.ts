@@ -389,7 +389,7 @@ test("cross-host logins are refused", async ({ browser }) => {
   })
   await step("staff login on the staff host", async () => {
     await loginUi(staff, firstSuperuser, firstSuperuserPassword)
-    await staff.waitForURL(/\/dashboard/, { timeout: 30_000 })
+    await staff.waitForURL(/\/overview/, { timeout: 30_000 })
   })
 })
 

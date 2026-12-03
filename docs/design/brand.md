@@ -14,31 +14,49 @@ nằm trong [wireframes/](wireframes/).
 
 ## Tên
 
-- Tên hiển thị là dòng chữ **Agentic KYC/AML**, dùng phông chữ của giao diện, độ đậm vừa. Không
-  có ảnh logo. **kiểm tra tự động**
+- Tên hiển thị là dòng chữ **Agentic KYC/AML**, đi kèm ô vuông nhỏ màu đỏ thẫm (Crimson), dùng
+  phông chữ của giao diện, độ đậm vừa. Không có ảnh logo. **kiểm tra tự động**
 - Sản phẩm gồm hai luồng, luôn theo thứ tự này và quan trọng ngang nhau: **KYC** (người đăng ký
   mở tài khoản) rồi **AML** (giao dịch của họ được giám sát). Thanh điều hướng, bộ wireframe và
   buổi demo đều theo thứ tự đó.
 
 ## Màu
 
-- Đơn sắc. Đen, trắng và các sắc xám tạo nên toàn bộ giao diện.
-- Màu duy nhất là ba chấm kết luận (GREEN, AMBER, RED) và màu đỏ trên nút tác động trực tiếp lên
-  tài khoản của người khác mà không hoàn tác được: khoá tài khoản, xoá dữ liệu. Các lựa chọn trong
-  biểu mẫu quyết định (duyệt, từ chối, yêu cầu thêm giấy tờ) là nút thường; quyết định chỉ được ghi
-  khi bấm nút chính. Vì vậy màu luôn có nghĩa là rủi ro hoặc nguy hiểm, không bao giờ để trang trí.
+- Chỉ có giao diện sáng, theo bảng màu **Raycast Light**, và một màu thương hiệu duy nhất là **đỏ
+  thẫm (Crimson)**. Nền trang, thẻ, bảng và thanh điều hướng đều màu trắng (`#FFFFFF`); chữ màu
+  đen. Mọi sắc xám là màu đen với độ trong suốt thấp: đường viền mảnh, nền khi rê chuột, nền mục
+  đang chọn, chữ phụ. Mục đang chọn chỉ đổi nền xám, không có vạch màu bên cạnh.
+- Màu chính là Crimson-600 (`#C23B3B`). Crimson chỉ xuất hiện ở nút chính, viền tiêu điểm của nút, ô vuông
+  của tên hiển thị, số đếm ở mục đang mở, gạch chân của thẻ đang chọn và kết luận RED. Vì mọi thứ
+  khác là trắng và đen, màu đỏ luôn là điểm nhìn đầu tiên. Ô nhập liệu khi đang nhập chỉ
+  đổi viền sang màu chữ, không có vòng sáng màu.
+- Màu kết luận theo tông của Raycast: xanh lục (`#006B4F`, GREEN), hổ phách (`#F8A300`, AMBER) và
+  đỏ thẫm (`#C23B3B`, RED), hiển thị dưới dạng nhãn nền pha nhạt có chấm màu đi kèm chữ.
+- Hành động tác động trực tiếp lên tài khoản của người khác mà không hoàn tác được (khoá tài
+  khoản, xoá dữ liệu) dùng Crimson-800 (`#6D1216`), luôn đặt sau hộp thoại xác nhận và khác hẳn
+  nút chính. Các lựa chọn trong biểu mẫu quyết định (duyệt, từ chối, yêu cầu thêm giấy tờ) là nút
+  thường; quyết định chỉ được ghi khi bấm nút chính.
+- Biểu đồ dùng các mức đen trong suốt cho chuỗi thường và Crimson cho một chuỗi cần nhấn mạnh;
+  chỉ dùng xanh lục, hổ phách, đỏ thẫm khi chuỗi dữ liệu chính là kết luận. Không dùng xanh dương
+  hay tông màu thứ hai nào khác.
 - Kết luận không bao giờ chỉ thể hiện bằng màu: chấm màu luôn đi kèm chữ.
-- Giá trị màu chỉ nằm ở một chỗ, `frontend/src/index.css` (`:root` và `.dark`). Không nơi nào
+- Giá trị màu chỉ nằm ở một chỗ, `frontend/src/index.css` (`:root`). Không nơi nào
   khác định nghĩa màu. Wireframe dùng `docs/design/wireframes/tokens.css`, là bản sao các biến
   của tệp đó. **kiểm tra tự động**
 
 ## Chữ và hình khối
 
-- Dùng phông chữ của hệ điều hành (`--font-sans`, `--font-mono`), để tiếng Việt hiển thị đúng và
-  không phải tải gì. Không dùng họ phông nào khác. **kiểm tra tự động**
-- Một độ bo góc duy nhất, 6px (`--radius`), cho mọi nút, thẻ và khung giữ chỗ.
-- Thứ bậc thể hiện bằng cỡ chữ, độ đậm và khoảng trống, không bằng màu hay đường viền. Mỗi màn
-  hình chỉ có một nút chính.
+- Dùng hai họ phông chữ tự lưu trữ nội bộ (không tải từ CDN): **Be Vietnam Pro** (`--font-sans`,
+  độ đậm 400, 500, 600, hỗ trợ đầy đủ tiếng Việt) cho giao diện và **JetBrains Mono**
+  (`--font-mono`, độ đậm 400, 500) chỉ cho mã định danh, số tài khoản, điểm số, mã băm và mã nguồn.
+  Bật chữ số đều cột (`tabular-nums`) trên toàn thân trang; số tiền và số đếm dùng phông sans.
+  Không dùng họ phông nào khác. **kiểm tra tự động**
+- Một độ bo góc duy nhất, 8px (`--radius: 0.5rem`), cho mọi nút, ô nhập, thẻ và bảng; nhãn trạng
+  thái và thẻ nhỏ (chip) bo tròn hoàn toàn.
+- Thứ bậc thể hiện bằng cỡ chữ, độ đậm và khoảng trống, không bằng khung viền dày hay đổ bóng trang
+  trí. Nhóm nội dung bằng khoảng trống và đường kẻ mảnh; chỉ đóng khung những thứ là một khối
+  (ô số liệu, bảng, ảnh, biểu mẫu). Đổ bóng chỉ xuất hiện trên thành phần nổi (trình đơn thả xuống, hộp thoại, ngăn trượt). Mỗi
+  màn hình chỉ có một nút chính.
 
 ## Giọng văn
 
@@ -50,14 +68,23 @@ nằm trong [wireframes/](wireframes/).
 - Hướng dẫn phải cụ thể: "Ảnh bị loá, hãy nghiêng thẻ", không viết "Ảnh không hợp lệ".
 - Lỗi về rủi ro dùng câu chữ chung chung. Không bao giờ cho người đăng ký thấy điểm, ngưỡng hay
   tên bước kiểm tra bị trượt (FR-6, S-9).
-- Mọi nội dung do LLM viết đều ghi "Do AI viết, không có giá trị quyết định" (FR-11).
+- Mọi nội dung do LLM viết đều ghi "Do AI viết, không có giá trị quyết định" (FR-11), đặt trên nền
+  xám rất nhạt với một đường kẻ mảnh bên trái.
 
 ## Bố cục
 
 - Màn hình của người đăng ký thiết kế cho điện thoại trước (rộng 390px), mỗi màn một việc, nút
   chính ở dưới cùng.
-- Màn hình của nhân viên (thẩm định viên, quản trị viên) thiết kế cho máy tính (rộng 1280px):
-  hàng đợi bên trái, hồ sơ bên phải.
+- Màn hình của nhân viên (thẩm định viên, quản trị viên) thiết kế cho máy tính (rộng từ 1280px,
+  khung nội dung tối đa 1440px). Không có thanh bên: một thanh trên cùng màu trắng gồm tên hiển
+  thị, các mục Mở tài khoản, Rửa tiền, Trợ lý AML (kèm số việc đang chờ), Giám sát, Dữ liệu,
+  Quản trị, và ô "Đi tới trang" (⌘K). Thanh trên không có nền xám: mục đang mở là chữ đậm với
+  gạch chân Crimson; các trang con của một mục là hàng thẻ gạch chân ngay dưới thanh. Thẩm định
+  viên đăng nhập vào trang Tổng quan.
+- Thẩm định một hồ sơ: trang danh sách hồ sơ đang chờ, rồi mỗi hồ sơ là một trang rộng đủ màn hình
+  có nút hồ sơ trước, hồ sơ tiếp. Trên cùng là nhận định của AI và mỗi kiểm tra một chấm màu; giữa
+  là ba ảnh và thông tin trên thẻ; cột phải cố định là ô quyết định rồi danh sách kiểm tra, kiểm
+  tra chưa đạt đứng đầu. Các bước xử lý thu gọn ở cuối trang.
 
 ## Hình ảnh
 
@@ -68,6 +95,7 @@ nằm trong [wireframes/](wireframes/).
 
 ## Không bao giờ
 
-- Thêm một màu nhấn thứ hai, dải màu chuyển sắc, hay đổ bóng để làm nổi bật.
+- Thêm một màu nhấn thứ hai ngoài Crimson, dải màu chuyển sắc (ngoại trừ thang rủi ro mạng lưới từ
+  Crimson-50 đến Crimson-700), hay đổ bóng trên thẻ và nút tĩnh để làm nổi bật.
 - Viết màu, phông chữ hay độ bo góc bằng giá trị cụ thể thay vì dùng biến đã định nghĩa.
 - Câu chữ đổ lỗi cho người đăng ký hoặc để lộ vì sao một bước kiểm tra rủi ro bị trượt.

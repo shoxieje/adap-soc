@@ -8,6 +8,7 @@ import {
   kycTrace,
   MOCK_LLM_MODEL,
   PRICE_PER_M,
+  queryAiCalls,
   queryTraces,
   queryTraceUsers,
   replayDayTrace,
@@ -35,6 +36,17 @@ describe("mock span shapes and llm usage", () => {
     expect(llms.length).toBeGreaterThanOrEqual(2)
     for (const llm of llms) {
       expect(llm.kind).toBe("llm")
+      expect(llm.attrs.prompt_id).toBeDefined()
+      if (llm.attrs.outcome === "fallback") {
+        // The provider did not answer: no model, no tokens, no cost.
+        expect([llm.model, llm.tokens_in, llm.cost_usd]).toEqual([
+          null,
+          0,
+          null,
+        ])
+        continue
+      }
+      expect(llm.attrs.outcome).toBe("ok")
       expect(llm.model).toBe(MOCK_LLM_MODEL)
       expect(llm.tokens_in).toBeGreaterThanOrEqual(400)
       expect(llm.tokens_out).toBeGreaterThanOrEqual(40)
@@ -284,5 +296,31 @@ describe("queryTraceUsers & buildOverview", () => {
 
     expect(ov.outcomes.find((x) => x.outcome === "RED")?.count).toBe(1)
     expect(ov.top_users).toHaveLength(2)
+
+    expect(ov.tokens_in + ov.tokens_out).toBe(ov.tokens)
+    const agents = Object.fromEntries(ov.agents.map((a) => [a.prompt_id, a]))
+    expect(agents["planner_system/v1"]?.calls).toBeGreaterThan(0)
+    for (const a of ov.agents)
+      expect(a.ok + a.fallback + a.blocked + a.error).toBe(a.calls)
+    const ocr = ov.checks.find((c) => c.check === "ocr")
+    expect(ocr && ocr.ok + ocr.flag + ocr.error).toBe(ocr?.runs)
+    expect(ov.tools.find((t) => t.tool === "window")?.calls).toBe(1)
+  })
+
+  test("queryAiCalls lists every LLM call newest first, with facets", () => {
+    const details = sampleDetails()
+    const all = queryAiCalls(details, {})
+    const llms = details.flatMap((d) => d.spans.filter((s) => s.kind === "llm"))
+    expect(all.total).toBe(llms.length)
+    const ats = all.items.map((c) => c.at)
+    expect([...ats].sort().reverse()).toEqual(ats)
+    const planner = queryAiCalls(details, { prompt_id: ["planner_system/v1"] })
+    expect(
+      planner.items.every((c) => c.prompt_id === "planner_system/v1"),
+    ).toBe(true)
+    // A facet ignores its own filter, so the other agents stay pickable.
+    expect(planner.facets?.prompt_id?.length).toBe(
+      all.facets?.prompt_id?.length,
+    )
   })
 })

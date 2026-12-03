@@ -3,6 +3,8 @@
 // read returns the same trace.
 
 import type {
+  AiCall,
+  AiCallQuery,
   CheckResult,
   Facets,
   LiveSpan,
@@ -21,16 +23,35 @@ export const MOCK_LLM_MODEL = "gemini-3.1-flash-lite"
 /** USD per 1M tokens: input $0.10/M, output $0.40/M. */
 export const PRICE_PER_M = { in: 0.1, out: 0.4 } as const
 
+/** An LLM call's usage and attributes, as `ObservedLLM` notes them: the prompt that names the
+ * agent, and its outcome. About one call in twenty falls back (the provider did not answer, the
+ * deterministic path took over): no model, no tokens. */
 function llmUsage(
   n: (a: number, b: number) => number,
+  prompt_id: string,
   inRange: [number, number] = [600, 1600],
   outRange: [number, number] = [60, 220],
 ) {
+  if (n(0, 99) < 5) {
+    return {
+      model: null,
+      tokens_in: 0,
+      tokens_out: 0,
+      cost_usd: null,
+      attrs: { prompt_id, outcome: "fallback" },
+    }
+  }
   const tokens_in = n(inRange[0], inRange[1])
   const tokens_out = n(outRange[0], outRange[1])
   const cost_usd =
     (tokens_in * PRICE_PER_M.in + tokens_out * PRICE_PER_M.out) / 1e6
-  return { model: MOCK_LLM_MODEL, tokens_in, tokens_out, cost_usd }
+  return {
+    model: MOCK_LLM_MODEL,
+    tokens_in,
+    tokens_out,
+    cost_usd,
+    attrs: { prompt_id, outcome: "ok" },
+  }
 }
 
 function seeded(seed: string) {
@@ -119,7 +140,7 @@ export function kycTrace(
     const p = add("planner.step", "step", parent, start, 0)
     const llm = Object.assign(
       add("llm.call", "llm", p.id, start + 4, n(260, 440)),
-      llmUsage(n, [450, 950], [45, 110]),
+      llmUsage(n, "planner_system/v1", [450, 950], [45, 110]),
     )
     p.dur_ms = end(llm) - p.start_ms + 4
     return p
@@ -177,7 +198,7 @@ export function kycTrace(
     )
     const llm = Object.assign(
       add("llm.call", "llm", wording.id, wording.start_ms + 4, n(950, 1650)),
-      llmUsage(n, [900, 1800], [100, 240]),
+      llmUsage(n, "reviewer_explanation/v1", [900, 1800], [100, 240]),
     )
     wording.dur_ms = end(llm) - wording.start_ms + 4
     const guard = add(
@@ -220,7 +241,7 @@ function appendInvestigator(
   const p1 = add("planner.step", "step", inv.id, start + 4, 0)
   const l1 = Object.assign(
     add("llm.call", "llm", p1.id, p1.start_ms + 4, n(280, 440)),
-    llmUsage(n, [500, 1000], [50, 120]),
+    llmUsage(n, "investigator_system/v1", [500, 1000], [50, 120]),
   )
   p1.dur_ms = end(l1) - p1.start_ms + 4
 
@@ -243,14 +264,14 @@ function appendInvestigator(
   const p2 = add("planner.step", "step", inv.id, cur, 0)
   const l2 = Object.assign(
     add("llm.call", "llm", p2.id, p2.start_ms + 4, n(260, 420)),
-    llmUsage(n, [600, 1150], [50, 120]),
+    llmUsage(n, "investigator_system/v1", [600, 1150], [50, 120]),
   )
   p2.dur_ms = end(l2) - p2.start_ms + 4
 
   const wording = add("investigator.wording", "step", inv.id, end(p2) + 4, 0)
   const l3 = Object.assign(
     add("llm.call", "llm", wording.id, wording.start_ms + 4, n(950, 1650)),
-    llmUsage(n, [950, 1900], [110, 250]),
+    llmUsage(n, "investigator_system/v1", [950, 1900], [110, 250]),
   )
   wording.dur_ms = end(l3) - wording.start_ms + 4
 
@@ -501,10 +522,21 @@ export function buildOverview(
   const durations: number[] = []
   let maxMs = now
   const dayMap = new Map<string, { traces: number; costs: (number | null)[] }>()
+  let tokensIn = 0
+  let tokensOut = 0
   const modelMap = new Map<
     string,
-    { calls: number; tokens: number; costs: (number | null)[] }
+    { calls: number; tin: number; tout: number; costs: (number | null)[] }
   >()
+  const agentMap = new Map<string, { spans: Span[] }>()
+  const checkMap = new Map<string, { spans: Span[] }>()
+  const toolMap = new Map<string, { spans: Span[] }>()
+  const group = (m: Map<string, { spans: Span[] }>, k: unknown, sp: Span) => {
+    if (typeof k !== "string") return
+    const g = m.get(k) ?? { spans: [] }
+    g.spans.push(sp)
+    m.set(k, g)
+  }
   const nameMap = new Map<
     string,
     { traces: number; durations: number[]; costs: (number | null)[] }
@@ -518,6 +550,8 @@ export function buildOverview(
   for (const { trace: t, spans } of list) {
     spansTotal += t.spans
     tokensTotal += t.tokens_in + t.tokens_out
+    tokensIn += t.tokens_in
+    tokensOut += t.tokens_out
     allCosts.push(t.cost_usd)
     durations.push(t.duration_ms)
     durTotal += t.duration_ms
@@ -552,10 +586,19 @@ export function buildOverview(
     }
 
     for (const sp of spans) {
+      if (sp.kind === "llm") group(agentMap, sp.attrs.prompt_id, sp)
+      if (sp.kind === "check") group(checkMap, sp.attrs.check, sp)
+      if (sp.kind === "tool") group(toolMap, sp.attrs.tool, sp)
       if (!sp.model) continue
-      const m = modelMap.get(sp.model) ?? { calls: 0, tokens: 0, costs: [] }
+      const m = modelMap.get(sp.model) ?? {
+        calls: 0,
+        tin: 0,
+        tout: 0,
+        costs: [],
+      }
       m.calls += 1
-      m.tokens += (sp.tokens_in ?? 0) + (sp.tokens_out ?? 0)
+      m.tin += sp.tokens_in ?? 0
+      m.tout += sp.tokens_out ?? 0
       m.costs.push(sp.cost_usd ?? null)
       modelMap.set(sp.model, m)
     }
@@ -580,6 +623,8 @@ export function buildOverview(
     traces: list.length,
     spans: spansTotal,
     tokens: tokensTotal,
+    tokens_in: tokensIn,
+    tokens_out: tokensOut,
     cost_usd: sumCost(allCosts),
     latency: {
       p50_ms: percentile(durations, 0.5),
@@ -592,10 +637,62 @@ export function buildOverview(
       .map(([model, v]) => ({
         model,
         calls: v.calls,
-        tokens: v.tokens,
+        tokens: v.tin + v.tout,
+        tokens_in: v.tin,
+        tokens_out: v.tout,
         cost_usd: sumCost(v.costs),
       }))
       .sort((a, b) => compareNullableCost(a.cost_usd, b.cost_usd, -1)),
+    agents: byCount(agentMap).map(([prompt_id, sp]) => {
+      const out = (o: string) =>
+        sp.filter((x) => x.status !== "error" && x.attrs.outcome === o).length
+      const used = sp.filter((x) => (x.tokens_in ?? 0) + (x.tokens_out ?? 0))
+      return {
+        prompt_id,
+        calls: sp.length,
+        ok: out("ok"),
+        fallback: out("fallback"),
+        blocked: out("blocked"),
+        error: sp.filter((x) => x.status === "error").length,
+        tokens_in: sp.reduce((a, x) => a + (x.tokens_in ?? 0), 0),
+        tokens_out: sp.reduce((a, x) => a + (x.tokens_out ?? 0), 0),
+        cost_usd: used.some((x) => x.cost_usd == null)
+          ? null
+          : sumCost(used.map((x) => x.cost_usd ?? null)),
+        p50_ms: percentile(
+          sp.map((x) => x.dur_ms),
+          0.5,
+        ),
+        p95_ms: percentile(
+          sp.map((x) => x.dur_ms),
+          0.95,
+        ),
+      }
+    }),
+    checks: byCount(checkMap).map(([check, sp]) => ({
+      check,
+      runs: sp.length,
+      ok: sp.filter((x) => x.status === "ok").length,
+      flag: sp.filter((x) => x.status === "flag").length,
+      error: sp.filter((x) => x.status === "error").length,
+      p50_ms: percentile(
+        sp.map((x) => x.dur_ms),
+        0.5,
+      ),
+      p95_ms: percentile(
+        sp.map((x) => x.dur_ms),
+        0.95,
+      ),
+    })),
+    tools: byCount(toolMap).map(([tool, sp]) => ({
+      tool,
+      calls: sp.length,
+      error: sp.filter((x) => x.status === "error").length,
+      p95_ms: percentile(
+        sp.map((x) => x.dur_ms),
+        0.95,
+      ),
+    })),
     by_name: [...nameMap]
       .map(([name, v]) => ({
         name,
@@ -611,5 +708,72 @@ export function buildOverview(
       .map(({ costs, ...u }) => ({ ...u, cost_usd: sumCost(costs) }))
       .sort((a, b) => compareNullableCost(a.cost_usd, b.cost_usd, -1))
       .slice(0, 8),
+  }
+}
+
+/** A group's spans, most first, then by key: the API's order. */
+function byCount(m: Map<string, { spans: Span[] }>): [string, Span[]][] {
+  return [...m]
+    .map(([k, v]): [string, Span[]] => [k, v.spans])
+    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+}
+
+/** GET /ai-calls: every LLM call, newest first, filtered and faceted like the API. */
+export function queryAiCalls(
+  list: TraceDetail[],
+  query: AiCallQuery,
+): Paged<AiCall> {
+  const needle = (query.q ?? "").trim().toLowerCase()
+  const all: AiCall[] = []
+  for (const { trace: t, spans } of list) {
+    if (needle && !(t.subject_id ?? "").toLowerCase().includes(needle)) continue
+    for (const sp of spans) {
+      if (sp.kind !== "llm") continue
+      all.push({
+        span_id: sp.id,
+        trace_id: t.trace_id,
+        where: t.name,
+        subject_id: t.subject_id,
+        user_name: t.user_name,
+        at: new Date(Date.parse(t.started_at) + sp.start_ms).toISOString(),
+        prompt_id:
+          typeof sp.attrs.prompt_id === "string" ? sp.attrs.prompt_id : null,
+        model: sp.model ?? null,
+        outcome:
+          sp.status === "error"
+            ? "error"
+            : ((sp.attrs.outcome as AiCall["outcome"] | undefined) ?? "ok"),
+        tokens_in: sp.tokens_in ?? 0,
+        tokens_out: sp.tokens_out ?? 0,
+        cost_usd: sp.cost_usd ?? null,
+        dur_ms: sp.dur_ms,
+      })
+    }
+  }
+  all.sort((a, b) => b.at.localeCompare(a.at))
+  const keys = ["prompt_id", "outcome", "model"] as const
+  const pass = (c: AiCall, skip?: (typeof keys)[number]) =>
+    keys.every((k) => {
+      const want = query[k]
+      return k === skip || !want?.length || want.includes(String(c[k]))
+    })
+  const hits = all.filter((c) => pass(c))
+  const facets: Facets = {}
+  for (const k of keys) {
+    const counts = new Map<string, number>()
+    for (const c of all) {
+      const v = c[k]
+      if (v == null || !pass(c, k)) continue
+      counts.set(v, (counts.get(v) ?? 0) + 1)
+    }
+    facets[k] = [...counts]
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count)
+  }
+  const offset = query.offset ?? 0
+  return {
+    items: hits.slice(offset, offset + (query.limit ?? 50)),
+    total: hits.length,
+    facets,
   }
 }

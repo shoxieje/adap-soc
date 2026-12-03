@@ -1,54 +1,62 @@
-/* Generated from frontend/src/index.css by the wireframe skill (check.py --sync). Do not edit. */
+/* Copy of CSS variables from frontend/src/index.css for wireframes. */
 :root {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 :root {
-  --radius: 0.375rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.15 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.15 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.15 0 0);
-  --primary: oklch(0.15 0 0);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.965 0 0);
-  --secondary-foreground: oklch(0.15 0 0);
-  --muted: oklch(0.965 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.955 0 0);
-  --accent-foreground: oklch(0.15 0 0);
-  --destructive: oklch(0.55 0.2 27);
-  --border: oklch(0.91 0 0);
-  --input: oklch(0.88 0 0);
-  --ring: oklch(0.15 0 0);
-  --outcome-green: oklch(0.6 0.13 155);
-  --outcome-amber: oklch(0.75 0.15 75);
-  --outcome-red: oklch(0.58 0.2 27);
-}
+  --radius: 0.5rem;
 
-.dark {
-  --background: oklch(0.13 0 0);
-  --foreground: oklch(0.96 0 0);
-  --card: oklch(0.13 0 0);
-  --card-foreground: oklch(0.96 0 0);
-  --popover: oklch(0.17 0 0);
-  --popover-foreground: oklch(0.96 0 0);
-  --primary: oklch(0.96 0 0);
-  --primary-foreground: oklch(0.13 0 0);
-  --secondary: oklch(0.2 0 0);
-  --secondary-foreground: oklch(0.96 0 0);
-  --muted: oklch(0.2 0 0);
-  --muted-foreground: oklch(0.65 0 0);
-  --accent: oklch(0.22 0 0);
-  --accent-foreground: oklch(0.96 0 0);
-  --destructive: oklch(0.65 0.19 25);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.96 0 0);
-  --outcome-green: oklch(0.7 0.14 155);
-  --outcome-amber: oklch(0.8 0.15 80);
-  --outcome-red: oklch(0.66 0.19 25);
+  --crimson-50: #fef4f3;
+  --crimson-100: #ffe4e1;
+  --crimson-200: #ffc8c3;
+  --crimson-300: #ffa099;
+  --crimson-400: #f17771;
+  --crimson-500: #d95450;
+  --crimson-600: #c23b3b;
+  --crimson-700: #912727;
+  --crimson-800: #6d1216;
+  --crimson-900: #4a0107;
+
+  --background: #ffffff;
+  --foreground: rgb(0 0 0 / 88%);
+  --card: #ffffff;
+  --card-foreground: rgb(0 0 0 / 88%);
+  --popover: #ffffff;
+  --popover-foreground: rgb(0 0 0 / 88%);
+
+  --primary: #c23b3b;
+  --primary-hover: #912727;
+  --primary-foreground: #ffffff;
+
+  --secondary: rgb(0 0 0 / 4%);
+  --secondary-foreground: rgb(0 0 0 / 88%);
+  --muted: rgb(0 0 0 / 3%);
+  --muted-foreground: rgb(0 0 0 / 52%);
+  --accent: rgb(0 0 0 / 5%);
+  --accent-foreground: rgb(0 0 0 / 88%);
+
+  --destructive: #6d1216;
+  --destructive-hover: #4a0107;
+  --destructive-foreground: #ffffff;
+
+  --border: rgb(0 0 0 / 9%);
+  --border-subtle: rgb(0 0 0 / 6%);
+  --input: rgb(0 0 0 / 12%);
+  --ring: #c23b3b;
+
+  --chart-1: rgb(0 0 0 / 82%);
+  --chart-2: rgb(0 0 0 / 42%);
+  --chart-3: rgb(0 0 0 / 16%);
+  --chart-4: #c23b3b;
+
+  --outcome-green: #006b4f;
+  --outcome-green-bg: rgb(0 107 79 / 9%);
+  --outcome-green-fg: #00563f;
+  --outcome-amber: #f8a300;
+  --outcome-amber-bg: rgb(248 163 0 / 14%);
+  --outcome-amber-fg: #8a5a00;
+  --outcome-red: #c23b3b;
+  --outcome-red-bg: rgb(194 59 59 / 9%);
+  --outcome-red-fg: #912727;
 }

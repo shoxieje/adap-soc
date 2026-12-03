@@ -81,8 +81,8 @@ const UserInformation = () => {
   }
 
   return (
-    <div className="max-w-md">
-      <h3 className="text-lg font-semibold py-4">User Information</h3>
+    <div className="flex flex-col gap-5">
+      <h2 className="text-base font-medium">User Information</h2>
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
@@ -105,7 +105,7 @@ const UserInformation = () => {
                   <FormLabel>Full name</FormLabel>
                   <p
                     className={cn(
-                      "py-2 truncate max-w-sm",
+                      "truncate text-sm",
                       !field.value && "text-muted-foreground",
                     )}
                   >
@@ -131,13 +131,13 @@ const UserInformation = () => {
               ) : (
                 <FormItem>
                   <FormLabel>Email</FormLabel>
-                  <p className="py-2 truncate max-w-sm">{field.value}</p>
+                  <p className="truncate text-sm">{field.value}</p>
                 </FormItem>
               )
             }
           />
 
-          <div className="flex gap-3">
+          <div className="flex gap-2 pt-1">
             {editMode ? (
               <>
                 <LoadingButton

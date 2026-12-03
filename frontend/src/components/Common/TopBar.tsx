@@ -1,4 +1,3 @@
-import { ThemeMenu } from "./ThemeMenu"
 import { UserMenu } from "./UserMenu"
 import { Wordmark } from "./Wordmark"
 
@@ -8,7 +7,6 @@ export function TopBar() {
       <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-6 px-4 sm:px-6">
         <Wordmark />
         <div className="ml-auto flex items-center gap-1">
-          <ThemeMenu />
           <UserMenu />
         </div>
       </div>

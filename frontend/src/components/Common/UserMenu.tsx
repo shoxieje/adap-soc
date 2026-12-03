@@ -25,7 +25,7 @@ export function UserMenu() {
           size="icon-sm"
           aria-label="Tài khoản"
           data-testid="user-menu"
-          className="rounded-full border text-xs font-medium"
+          className="rounded-full border bg-card text-xs font-medium text-foreground hover:bg-accent"
         >
           {getInitials(name)}
         </Button>

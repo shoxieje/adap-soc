@@ -18,6 +18,7 @@ import {
 } from "@/components/References/RefText"
 import { buildLegalMap, buildRuleMap } from "@/components/References/references"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { formatIsoDay } from "@/lib/format"
 import { requireAccount, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
@@ -112,8 +113,8 @@ function Provision({
         id={node.ref}
         tabIndex={targeted ? -1 : undefined}
         className={cn(
-          "scroll-mt-6 space-y-2 rounded-md px-3 py-2",
-          targeted && "bg-accent ring-2 ring-ring",
+          "scroll-mt-6 space-y-2 rounded-md px-3 py-2 outline-none",
+          targeted && "bg-accent",
         )}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -160,6 +161,66 @@ function Provision({
   )
 }
 
+const OUTLINE_SKELETONS = [
+  { w: "w-20", indent: false },
+  { w: "w-36", indent: false },
+  { w: "w-32", indent: true },
+  { w: "w-40", indent: true },
+  { w: "w-28", indent: true },
+  { w: "w-36", indent: false },
+]
+
+const ARTICLE_SKELETONS = [
+  { title: "w-56", l1: "w-[94%]", l2: "w-[86%]", l3: "w-[58%]" },
+  { title: "w-64", l1: "w-[90%]", l2: "w-[78%]", l3: "w-[48%]" },
+  { title: "w-48", l1: "w-[92%]", l2: "w-[82%]", l3: "w-[64%]" },
+  { title: "w-60", l1: "w-[88%]", l2: "w-[74%]", l3: "w-[52%]" },
+]
+
+function LawReaderSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Đang tải văn bản pháp lý"
+      className="grid items-start gap-6 lg:grid-cols-[minmax(13rem,17rem)_minmax(0,1fr)]"
+    >
+      <nav
+        aria-label="Mục lục"
+        className="max-h-72 overflow-y-auto rounded-lg border bg-card p-3 lg:sticky lg:top-4 lg:max-h-[75vh]"
+      >
+        <h2 className="px-2 pb-2 text-xs font-medium text-muted-foreground">
+          Mục lục
+        </h2>
+        <ul className="space-y-1.5">
+          {OUTLINE_SKELETONS.map((item, i) => (
+            <li key={i} className={cn("px-2 py-1", item.indent && "pl-5")}>
+              <Skeleton className={cn("h-3.5", item.w)} />
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="space-y-4">
+        <div className="space-y-2 px-3 py-2">
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="h-4 w-[86%]" />
+          <Skeleton className="h-4 w-[64%]" />
+        </div>
+        {ARTICLE_SKELETONS.map((art, i) => (
+          <section key={i} className="border-t pt-4">
+            <div className="space-y-2 px-3 py-2">
+              <Skeleton className={cn("h-5", art.title)} />
+              <Skeleton className={cn("h-4", art.l1)} />
+              <Skeleton className={cn("h-4", art.l2)} />
+              <Skeleton className={cn("h-4", art.l3)} />
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function LawReader() {
   const { docId } = Route.useParams()
   const hash = useLocation({ select: (location) => location.hash })
@@ -183,14 +244,43 @@ function LawReader() {
     element?.focus({ preventScroll: true })
   }, [hash, tree])
 
-  if (query.isPending) return <p role="status">Đang tải văn bản pháp lý…</p>
+  const backAction = (
+    <Button asChild variant="outline" size="sm">
+      <Link to="/copilot">
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        Trợ lý AML
+      </Link>
+    </Button>
+  )
+
+  if (query.isPending) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={<Skeleton className="h-7 w-72 sm:w-96" />}
+          description={<Skeleton className="mt-0.5 h-4 w-44" />}
+          actions={backAction}
+        />
+        <Skeleton className="h-4 w-96 max-w-full" />
+        <LawReaderSkeleton />
+      </div>
+    )
+  }
+
   if (!tree || query.isError) {
     return (
-      <div className="space-y-3">
-        <p role="alert">Không tải được văn bản pháp lý.</p>
-        <Button variant="outline" onClick={() => void query.refetch()}>
-          Thử lại
-        </Button>
+      <div className="space-y-6">
+        <PageHeader title="Văn bản pháp lý" actions={backAction} />
+        <div className="flex items-center gap-3 rounded-lg border bg-card px-5 py-4 text-sm text-muted-foreground">
+          <p role="alert">Không tải được văn bản pháp lý.</p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void query.refetch()}
+          >
+            Thử lại
+          </Button>
+        </div>
       </div>
     )
   }
@@ -202,17 +292,10 @@ function LawReader() {
       <PageHeader
         title={tree.document.title}
         description={tree.document.doc_number}
-        actions={
-          <Button asChild variant="outline" size="sm">
-            <Link to="/copilot">
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              Trợ lý AML
-            </Link>
-          </Button>
-        }
+        actions={backAction}
       />
       {tree.document.status_note && (
-        <p className="max-w-3xl text-sm text-muted-foreground">
+        <p className="max-w-3xl text-[13px] text-muted-foreground">
           {tree.document.status_note}
         </p>
       )}
@@ -225,9 +308,11 @@ function LawReader() {
         <nav
           ref={outline}
           aria-label="Mục lục"
-          className="max-h-72 overflow-y-auto rounded-md border p-3 lg:sticky lg:top-4 lg:max-h-[75vh]"
+          className="max-h-72 overflow-y-auto rounded-lg border bg-card p-3 lg:sticky lg:top-4 lg:max-h-[75vh]"
         >
-          <h2 className="px-2 pb-2 text-sm font-semibold">Mục lục</h2>
+          <h2 className="px-2 pb-2 text-xs font-medium text-muted-foreground">
+            Mục lục
+          </h2>
           <ul className="space-y-1">
             {tree.nodes
               .filter((node) => node.kind !== "clause" && node.kind !== "point")
@@ -242,7 +327,7 @@ function LawReader() {
                         : undefined
                     }
                     className={cn(
-                      "block rounded-sm px-2 py-1 text-xs leading-relaxed hover:bg-accent aria-[current=location]:bg-accent",
+                      "block rounded-md px-2 py-1 text-xs leading-relaxed transition-colors hover:bg-accent aria-[current=location]:bg-accent aria-[current=location]:font-medium",
                       node.kind === "article" && "pl-5",
                     )}
                   >

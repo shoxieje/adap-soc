@@ -1,3 +1,13 @@
+import "@fontsource/be-vietnam-pro/latin-400.css"
+import "@fontsource/be-vietnam-pro/latin-500.css"
+import "@fontsource/be-vietnam-pro/latin-600.css"
+import "@fontsource/be-vietnam-pro/vietnamese-400.css"
+import "@fontsource/be-vietnam-pro/vietnamese-500.css"
+import "@fontsource/be-vietnam-pro/vietnamese-600.css"
+import "@fontsource/jetbrains-mono/latin-400.css"
+import "@fontsource/jetbrains-mono/latin-500.css"
+import "@fontsource/jetbrains-mono/vietnamese-400.css"
+import "@fontsource/jetbrains-mono/vietnamese-500.css"
 import {
   MutationCache,
   QueryCache,
@@ -9,7 +19,6 @@ import { AxiosError } from "axios"
 import { type ReactNode, StrictMode } from "react"
 import ReactDOM from "react-dom/client"
 import { client } from "./client/client.gen"
-import { ThemeProvider } from "./components/theme-provider"
 import { Toaster } from "./components/ui/sonner"
 import "./index.css"
 import { MOCK, TOKEN } from "./lib/role"
@@ -61,13 +70,11 @@ async function start() {
   }
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <ThemeProvider defaultTheme="light" storageKey="vite-ui-theme">
-        <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
-          {MockBar && <MockBar />}
-          <Toaster closeButton position="top-center" />
-        </QueryClientProvider>
-      </ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        {MockBar && <MockBar />}
+        <Toaster closeButton position="top-center" />
+      </QueryClientProvider>
     </StrictMode>,
   )
 }

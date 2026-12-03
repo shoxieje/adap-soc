@@ -134,7 +134,7 @@ const COLUMNS: Column<TxnRow>[] = [
           to="/network/alerts/$alertId"
           params={{ alertId: t.alert }}
           onClick={stop}
-          className="inline-flex items-center gap-1.5 tabular-nums text-xs hover:underline"
+          className="inline-flex items-center gap-1.5 font-mono text-xs hover:underline"
         >
           <span className="size-2 rounded-full bg-outcome-red" />
           {t.alert}
@@ -153,14 +153,14 @@ function TransactionPanel({ txn }: { txn: TxnRow }) {
           {money(txn.amount, txn.currency)}
         </h2>
         <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          <span className="tabular-nums">{txn.id}</span>
+          <span className="font-mono text-xs">{txn.id}</span>
           <span>{dateTime(txn.at)}</span>
           <span>{CHANNEL[txn.channel]}</span>
         </p>
       </div>
 
-      <Section title="Chi tiết giao dịch">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 border-y py-3 text-sm">
+      <Section title="Chi tiết giao dịch" variant="plain">
+        <dl className="grid grid-cols-[7.5rem_1fr] gap-x-6 gap-y-2.5 border-y py-3 text-sm">
           <dt className="text-muted-foreground">Từ</dt>
           <dd>
             {txn.from ? (
@@ -197,8 +197,8 @@ function TransactionPanel({ txn }: { txn: TxnRow }) {
       </Section>
 
       {txn.alert && (
-        <Section title="Cảnh báo liên quan">
-          <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5 text-sm">
+        <Section title="Cảnh báo liên quan" variant="plain">
+          <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-sm">
             <span className="inline-flex items-center gap-2 font-medium tabular-nums">
               <span className="size-2 rounded-full bg-outcome-red" />
               {txn.alert}
@@ -218,6 +218,11 @@ function TransactionPanel({ txn }: { txn: TxnRow }) {
   )
 }
 
+const FACET_PLACEHOLDERS = [
+  { label: "Kênh", rows: 4 },
+  { label: "Có cảnh báo", rows: 2 },
+]
+
 function Transactions() {
   return (
     <StaffTable
@@ -228,6 +233,7 @@ function Transactions() {
       rowId={(t) => t.id}
       initialSort={{ id: "at", desc: true }}
       searchHint="Tìm theo tên, nội dung hoặc mã giao dịch"
+      facetPlaceholders={FACET_PLACEHOLDERS}
       detail={(row) => <TransactionPanel key={row.id} txn={row} />}
     />
   )

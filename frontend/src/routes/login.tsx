@@ -78,11 +78,11 @@ function Login() {
           onChange={() => loginMutation.error && loginMutation.reset()}
           className="flex flex-col gap-6"
         >
-          <div className="flex flex-col gap-1.5">
-            <h1 className="text-2xl font-semibold">
+          <div className="flex flex-col gap-1.5 text-center">
+            <h1 className="text-xl font-semibold tracking-tight">
               {APP === "staff" ? "Đăng nhập nhân viên" : "Đăng nhập"}
             </h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-[13px] text-muted-foreground">
               {APP === "staff"
                 ? "Dành cho thẩm định viên. Tài khoản do quản trị viên tạo."
                 : "Dùng email và mật khẩu bạn đã đăng ký."}
@@ -135,14 +135,18 @@ function Login() {
               )}
             />
 
-            <LoadingButton type="submit" loading={loginMutation.isPending}>
+            <LoadingButton
+              type="submit"
+              className="mt-1 w-full"
+              loading={loginMutation.isPending}
+            >
               Đăng nhập
             </LoadingButton>
 
             {loginMutation.error && (
               <p
                 role="alert"
-                className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive"
+                className="rounded-md bg-outcome-red-bg px-3 py-2 text-[13px] text-outcome-red-fg"
               >
                 {extractErrorMessage(loginMutation.error)}
               </p>
@@ -150,7 +154,7 @@ function Login() {
           </div>
 
           {MOCK && (
-            <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+            <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
               Dữ liệu mẫu: đăng nhập bằng{" "}
               <span className="tabular-nums">
                 {APP === "staff" ? "reviewer@example.com" : "khach@example.com"}
@@ -160,7 +164,7 @@ function Login() {
           )}
 
           {APP === "applicant" && (
-            <div className="text-sm text-muted-foreground">
+            <div className="text-center text-[13px] text-muted-foreground">
               Chưa có tài khoản?{" "}
               <RouterLink
                 to="/signup"

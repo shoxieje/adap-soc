@@ -43,7 +43,7 @@ export const APP: App = pickApp()
  * tab side by side stay logged in as two people. */
 export const TOKEN = MOCK ? `${MOCK_TOKEN_PREFIX}${APP}` : "access_token"
 
-export const HOME = APP === "staff" ? "/dashboard" : "/home"
+export const HOME = APP === "staff" ? "/overview" : "/home"
 
 /** Whether this account may use the app on this host. */
 export function belongsHere(user: UserPublic): boolean {
@@ -70,6 +70,25 @@ export const WRONG_APP_MESSAGE =
 export const isAdmin = (user: UserPublic | null | undefined) =>
   user?.role === "reviewer" && user.is_superuser === true
 
+// The signed-in user, asked once per token and page load: route guards run on every
+// navigation, and waiting for /users/me each time held every page blank for a round trip.
+let me: { token: string; user: Promise<UserPublic | null> } | null = null
+function currentUser() {
+  const token = localStorage.getItem(TOKEN)
+  if (token === null) return Promise.resolve(null)
+  if (me?.token !== token) {
+    const user = UsersService.readUserMe()
+      .then((r) => r.data ?? null)
+      .catch(() => null)
+    me = { token, user }
+    // A failed answer is not kept: the next navigation asks again.
+    void user.then((u) => {
+      if (u === null && me?.user === user) me = null
+    })
+  }
+  return me.user
+}
+
 /**
  * A route `beforeLoad` guard: the route exists only in the given app, and, with `admin`, only
  * for admins. Anyone else goes to their home page.
@@ -78,23 +97,21 @@ export function requireApp(app: App, { admin = false } = {}) {
   return async () => {
     if (APP !== app) throw redirect({ to: HOME })
     if (admin) {
-      const { data } = await UsersService.readUserMe()
-      if (!isAdmin(data)) throw redirect({ to: HOME })
+      if (!isAdmin(await currentUser())) throw redirect({ to: HOME })
     }
   }
 }
 
 /**
  * A route `beforeLoad` guard for every logged-in page: a session from the other app (an old
- * token, or a role changed by an admin) is ended and sent to this app's login.
+ * token, or a role changed by an admin, seen at the next page load) is ended and sent to this
+ * app's login.
  */
 export async function requireAccount() {
   if (localStorage.getItem(TOKEN) === null) throw redirect({ to: "/login" })
   // An expired or foreign token (say, one left from the real backend when the mock runs on
   // the same localhost) answers 401: treat it as logged out, not as a crash.
-  const data = await UsersService.readUserMe()
-    .then((r) => r.data)
-    .catch(() => null)
+  const data = await currentUser()
   if (!data || !belongsHere(data)) {
     localStorage.removeItem(TOKEN)
     throw redirect({ to: "/login" })

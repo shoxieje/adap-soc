@@ -74,7 +74,7 @@ const COLUMNS: Column<AccountSummary>[] = [
   {
     id: "number",
     label: "Số tài khoản",
-    className: "tabular-nums text-muted-foreground whitespace-nowrap",
+    className: "font-mono text-xs text-muted-foreground whitespace-nowrap",
     cell: (a) => accountNumber(a.number),
   },
   {
@@ -116,9 +116,12 @@ const COLUMNS: Column<AccountSummary>[] = [
   },
 ]
 
+const FACET_PLACEHOLDERS = [{ label: "Trạng thái", rows: 3 }]
+
 function Accounts() {
   const { open } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
+  const queryClient = useQueryClient()
 
   return (
     <StaffTable
@@ -130,6 +133,14 @@ function Accounts() {
       initialSort={{ id: "max_score", desc: true }}
       searchHint="Tìm theo tên hoặc số tài khoản"
       refetchInterval={5000}
+      facetPlaceholders={FACET_PLACEHOLDERS}
+      onRowPrefetch={(a) => {
+        void queryClient.prefetchQuery({
+          queryKey: ["account", a.id],
+          queryFn: () => getAccount(a.id),
+          staleTime: 30_000,
+        })
+      }}
       openId={open ?? null}
       onOpenChange={(id) => navigate({ search: id ? { open: id } : {} })}
       detailById={(id) => <AccountPanel key={id} id={id} />}
@@ -140,13 +151,12 @@ function Accounts() {
 function StatusText({ a }: { a: AccountSummary }) {
   if (a.status === "locked")
     return (
-      <span className="inline-flex items-center gap-1 text-sm font-medium">
+      <span className="inline-flex items-center gap-1 font-medium">
         <Lock className="size-3" /> Hạn chế
       </span>
     )
-  if (a.open_alerts > 0)
-    return <span className="text-sm">{a.open_alerts} cảnh báo</span>
-  return <span className="text-sm text-muted-foreground">Bình thường</span>
+  if (a.open_alerts > 0) return <span>{a.open_alerts} cảnh báo</span>
+  return <span className="text-muted-foreground">Bình thường</span>
 }
 
 function AccountPanel({ id }: { id: string }) {
@@ -166,13 +176,73 @@ function AccountPanel({ id }: { id: string }) {
     },
   })
 
-  if (!detail.data) return <Skeleton className="h-80" />
+  if (detail.isError) {
+    return (
+      <div className="py-12 text-center text-sm text-muted-foreground">
+        <span>Không tải được dữ liệu. </span>
+        <button
+          type="button"
+          onClick={() => detail.refetch()}
+          className="text-primary underline underline-offset-4 hover:text-primary-hover"
+        >
+          Thử lại
+        </button>
+      </div>
+    )
+  }
+
+  if (detail.isPending) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-36" />
+          <Skeleton className="h-4 w-56" />
+        </div>
+
+        <Section title="Dòng tiền gần đây" variant="plain">
+          <div className="rounded-lg border p-1">
+            <div className="grid aspect-[720/220] grid-cols-[1fr_auto_1fr] items-center gap-8 px-8 py-6">
+              <div className="flex flex-col items-end gap-4">
+                <Skeleton className="h-3.5 w-28" />
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-3.5 w-32" />
+              </div>
+              <div className="flex flex-col items-center gap-2">
+                <Skeleton className="size-5 rounded-full" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+              <div className="flex flex-col items-start gap-4">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-3.5 w-32" />
+                <Skeleton className="h-3.5 w-20" />
+              </div>
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Giao dịch gần đây" variant="plain">
+          <ul className="flex flex-col divide-y border-y text-sm">
+            {["w-44", "w-36", "w-52", "w-40", "w-48"].map((w) => (
+              <li key={w} className="flex items-center gap-3 py-2">
+                <Skeleton className="h-3.5 w-20 shrink-0" />
+                <Skeleton className={cn("h-4", w)} />
+                <Skeleton className="ml-auto h-4 w-20 shrink-0" />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h2 className="text-xl font-semibold">{detail.data.account.holder}</h2>
-        <p className="tabular-nums text-sm text-muted-foreground">
+        <h2 className="text-xl font-semibold tracking-tight">
+          {detail.data.account.holder}
+        </h2>
+        <p className="font-mono text-xs text-muted-foreground">
           {accountNumber(detail.data.account.number)}
         </p>
         {detail.data.account.email && (
@@ -189,7 +259,7 @@ function AccountPanel({ id }: { id: string }) {
       </div>
 
       {detail.data.account.status === "locked" && (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-foreground px-3 py-2 text-sm">
+        <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm">
           <span className="flex items-center gap-1.5 font-medium">
             <Lock className="size-4" /> Đang hạn chế
           </span>
@@ -207,14 +277,14 @@ function AccountPanel({ id }: { id: string }) {
       )}
 
       {detail.data.alerts.length > 0 && (
-        <Section title="Cảnh báo">
+        <Section title="Cảnh báo" variant="plain">
           <div className="flex flex-wrap gap-2">
             {detail.data.alerts.map((alertId, i) => (
               <Link
                 key={alertId}
                 to="/network/alerts/$alertId"
                 params={{ alertId }}
-                className="rounded-md border px-2 py-1 tabular-nums text-xs hover:bg-accent"
+                className="rounded-full border px-2.5 py-0.5 font-mono text-xs hover:bg-accent"
               >
                 {MOCK ? alertId : `Cảnh báo ${i + 1}`}
               </Link>
@@ -223,8 +293,8 @@ function AccountPanel({ id }: { id: string }) {
         </Section>
       )}
 
-      <Section title="Dòng tiền gần đây">
-        <div className="rounded-md border p-1">
+      <Section title="Dòng tiền gần đây" variant="plain">
+        <div className="rounded-lg border p-1">
           <EgoGraph
             center={id}
             transactions={detail.data.transactions}
@@ -234,7 +304,7 @@ function AccountPanel({ id }: { id: string }) {
         </div>
       </Section>
 
-      <Section title="Giao dịch gần đây">
+      <Section title="Giao dịch gần đây" variant="plain">
         <ul className="flex flex-col divide-y border-y text-sm">
           {detail.data.transactions.slice(0, 20).map((t) => {
             const inbound = t.to === id

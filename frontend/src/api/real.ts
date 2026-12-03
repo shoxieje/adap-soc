@@ -593,12 +593,6 @@ export async function getPipelineStatus(): Promise<PipelineStatus> {
   return (await PipelineService.readPipeline()).data
 }
 
-export async function resetPipeline(): Promise<PipelineStatus> {
-  return (
-    await sendOnce((headers) => PipelineService.resetPipeline({ headers }))
-  ).data
-}
-
 export async function seedOnboarding(count?: number) {
   return (
     await sendOnce((headers) =>

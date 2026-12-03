@@ -194,7 +194,9 @@ def chat(
     session.rollback()  # end the read: the turn below holds no transaction
     with (
         trace_scope() as trace_id,
-        record_trace("copilot.chat", user_id=owner_id) as trace,
+        record_trace(
+            "copilot.chat", subject_id=body.session_id, user_id=owner_id
+        ) as trace,
         configured_llm() as llm,
     ):
         reply, next_context, audit = run_chat(

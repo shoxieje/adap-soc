@@ -50,8 +50,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
 import useAuth from "@/hooks/useAuth"
 import { requireApp } from "@/lib/role"
+import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/copilot")({
   component: CopilotPage,
@@ -68,7 +70,16 @@ const NEAR_BOTTOM_PX = 120
 
 function CopilotPage() {
   const { user } = useAuth()
-  return user ? <CopilotWorkbench key={user.id} /> : null
+  const lastUserId = useRef<string | null>(null)
+  const [mountKey, setMountKey] = useState(0)
+  useEffect(() => {
+    if (!user) return
+    if (lastUserId.current && lastUserId.current !== user.id) {
+      setMountKey((k) => k + 1)
+    }
+    lastUserId.current = user.id
+  }, [user])
+  return <CopilotWorkbench key={mountKey} />
 }
 
 /** The open conversation: a pure reducer, with the next state readable at once so a turn
@@ -268,10 +279,13 @@ function CopilotWorkbench() {
   const ctx = contextQuery.data
   const contextLine = formatContextLine(ctx)
   const suggestions = buildSuggestions(ctx)
+  const listedTitle = listed.data?.conversations.find(
+    (c) => c.id === sessionId,
+  )?.title
   const firstUserTitle =
-    listed.data?.conversations.find((c) => c.id === sessionId)?.title ??
-    turns.find((t) => t.role === "user")?.content ??
-    "Trợ lý AML"
+    listedTitle ?? turns.find((t) => t.role === "user")?.content ?? "Trợ lý AML"
+  const titlePending =
+    loading && !stored.isError && !listedTitle && turns.length === 0
   const lastScope = [...turns]
     .reverse()
     .map((t) => t.role === "assistant" && formatScopeSummary(t.response.scope))
@@ -287,9 +301,9 @@ function CopilotWorkbench() {
   )
 
   return (
-    <div className="-mx-4 -my-6 flex h-[calc(100svh-3rem)] min-h-0 md:-mx-6 md:-my-8 md:h-svh">
-      <aside className="hidden w-60 shrink-0 flex-col border-r lg:flex">
-        <div className="flex h-12 shrink-0 items-center border-b px-4 text-sm text-foreground">
+    <div className="-mx-4 -my-6 flex h-[calc(100svh-3.25rem)] min-h-0 md:-mx-6">
+      <aside className="hidden w-70 shrink-0 flex-col border-r lg:flex">
+        <div className="flex h-12 shrink-0 items-center border-b px-4 text-sm font-medium text-foreground">
           Lịch sử
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-2">{history}</div>
@@ -313,7 +327,12 @@ function CopilotWorkbench() {
             <span key={announcement.id}>{announcement.text}</span>
           )}
         </div>
-        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-6">
+        <header
+          className={cn(
+            "flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-6",
+            empty && id === undefined && "lg:hidden",
+          )}
+        >
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Button
               type="button"
@@ -325,9 +344,14 @@ function CopilotWorkbench() {
             >
               <History aria-hidden="true" />
             </Button>
-            <h1 className="min-w-0 truncate text-sm font-medium text-foreground">
-              {empty ? "Trợ lý AML" : firstUserTitle}
-            </h1>
+            {!empty &&
+              (titlePending ? (
+                <Skeleton className="h-4 w-48" />
+              ) : (
+                <h1 className="min-w-0 truncate text-sm font-medium text-foreground">
+                  {firstUserTitle}
+                </h1>
+              ))}
             {lastScope && (
               <span className="hidden shrink-0 text-xs tabular-nums text-muted-foreground xl:inline">
                 {lastScope}
@@ -354,12 +378,19 @@ function CopilotWorkbench() {
 
         {empty ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 sm:px-6">
-            <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-5 py-8 pb-[10vh]">
-              {contextLine && (
-                <p className="text-sm text-muted-foreground tabular-nums">
-                  {contextLine}
-                </p>
-              )}
+            <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-5 py-8 pb-[12vh]">
+              <div className="flex flex-col items-center gap-1.5 text-center">
+                <h1 className="text-xl font-semibold tracking-tight">
+                  Trợ lý AML
+                </h1>
+                {contextLine ? (
+                  <p className="text-[13px] text-muted-foreground tabular-nums">
+                    {contextLine}
+                  </p>
+                ) : contextQuery.isPending ? (
+                  <Skeleton className="my-[2px] h-4 w-72" />
+                ) : null}
+              </div>
 
               <CopilotComposer
                 roomy
@@ -371,20 +402,22 @@ function CopilotWorkbench() {
                 busy={pending}
               />
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap justify-center gap-2">
                 {suggestions.map((s) => (
                   <button
                     key={s.query}
                     type="button"
                     onClick={() => sendQuery(s.query)}
-                    className="rounded-md border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
+                    className="rounded-full border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
                   >
                     {s.label}
                   </button>
                 ))}
               </div>
 
-              <p className="text-xs text-muted-foreground">{AI_LABEL}</p>
+              <p className="text-center text-xs text-muted-foreground">
+                {AI_LABEL}
+              </p>
             </div>
           </div>
         ) : (
@@ -394,7 +427,7 @@ function CopilotWorkbench() {
                 ref={attachViewport}
                 className="h-full [&_[data-slot=scroll-area-viewport]>div]:block!"
               >
-                <div className="mx-auto flex w-full max-w-3xl flex-col px-4 pt-6 sm:px-6">
+                <div className="mx-auto flex w-full max-w-[760px] flex-col px-4 pt-8 sm:px-6">
                   {notFound ? (
                     <div className="flex flex-col items-start gap-3 py-10 text-sm">
                       <p className="text-foreground">
@@ -410,11 +443,38 @@ function CopilotWorkbench() {
                       </Button>
                     </div>
                   ) : loading ? (
-                    <p className="py-10 text-sm text-muted-foreground">
-                      {stored.isError
-                        ? "Chưa tải được cuộc trò chuyện. Vui lòng tải lại trang."
-                        : "Đang tải cuộc trò chuyện…"}
-                    </p>
+                    stored.isError ? (
+                      <p className="py-10 text-sm text-muted-foreground">
+                        <span>Chưa tải được cuộc trò chuyện. </span>
+                        <button
+                          type="button"
+                          onClick={() => stored.refetch()}
+                          className="text-primary underline underline-offset-4 hover:text-primary-hover"
+                        >
+                          Thử lại
+                        </button>
+                      </p>
+                    ) : (
+                      <ol className="flex flex-1 flex-col gap-8 pb-6">
+                        <li className="w-72 max-w-[80%] self-end rounded-xl bg-secondary px-4 py-3">
+                          <Skeleton className="h-4 w-full" />
+                        </li>
+                        <li className="flex flex-col gap-2.5">
+                          <Skeleton className="h-3.5 w-36" />
+                          <Skeleton className="h-4 w-full" />
+                          <Skeleton className="h-4 w-11/12" />
+                          <Skeleton className="h-4 w-3/4" />
+                        </li>
+                        <li className="w-56 max-w-[80%] self-end rounded-xl bg-secondary px-4 py-3">
+                          <Skeleton className="h-4 w-full" />
+                        </li>
+                        <li className="flex flex-col gap-2.5">
+                          <Skeleton className="h-3.5 w-28" />
+                          <Skeleton className="h-4 w-5/6" />
+                          <Skeleton className="h-4 w-2/3" />
+                        </li>
+                      </ol>
+                    )
                   ) : (
                     <ol className="flex flex-1 flex-col gap-8 pb-6">
                       {turns.map((turn, index) => {
@@ -422,7 +482,7 @@ function CopilotWorkbench() {
                           return (
                             <li
                               key={turn.id}
-                              className="max-w-[85%] self-end rounded-md bg-muted px-4 py-2.5 text-sm leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground sm:max-w-[80%]"
+                              className="max-w-[85%] self-end rounded-xl bg-secondary px-4 py-2.5 text-sm leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground sm:max-w-[80%]"
                             >
                               {turn.content}
                             </li>
@@ -518,7 +578,7 @@ function CopilotWorkbench() {
                                     key={fu.query}
                                     type="button"
                                     onClick={() => sendQuery(fu.query)}
-                                    className="rounded-md border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
+                                    className="rounded-full border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
                                   >
                                     {fu.label}
                                   </button>
@@ -567,8 +627,8 @@ function CopilotWorkbench() {
               )}
             </div>
 
-            <div className="shrink-0 border-t bg-background px-4 pt-3 pb-2 sm:px-6">
-              <div className="mx-auto w-full max-w-3xl">
+            <div className="shrink-0 bg-background px-4 pt-2 pb-3 sm:px-6">
+              <div className="mx-auto w-full max-w-[712px]">
                 <CopilotComposer
                   autoFocus
                   inputRef={composerRef}

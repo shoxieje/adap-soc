@@ -41,6 +41,7 @@ import { specimen } from "./specimen"
 import {
   buildOverview,
   investigatorTrace,
+  queryAiCalls,
   queryTraces,
   queryTraceUsers,
   replayDayTrace,
@@ -989,6 +990,22 @@ const routes: [string, string, Handler][] = [
   ],
   [
     "GET",
+    "/api/v1/ai-calls",
+    (r) => {
+      needStaff(r)
+      const list = (k: string) => r.queryList[k] ?? r.queryList[`${k}[]`]
+      return queryAiCalls(allTraces(world()), {
+        q: r.query.q,
+        prompt_id: list("prompt_id"),
+        outcome: list("outcome"),
+        model: list("model"),
+        offset: r.query.offset ? Number(r.query.offset) : undefined,
+        limit: r.query.limit ? Number(r.query.limit) : undefined,
+      })
+    },
+  ],
+  [
+    "GET",
     "/api/v1/metrics/overview",
     (r) => {
       needStaff(r)
@@ -1161,7 +1178,9 @@ export const mockAdapter: AxiosAdapter = async (config) => {
       // form-encoded: leave as text
     }
   }
-  await new Promise((r) => setTimeout(r, 120 + Math.random() * 180))
+  // localStorage "mock-latency" (ms) slows every answer, to look at loading states.
+  const slow = Number(localStorage.getItem("mock-latency")) || 0
+  await new Promise((r) => setTimeout(r, slow || 120 + Math.random() * 180))
   if (settleDue(world())) mutate(settle)
   const respond = (status: number, data: unknown): AxiosResponse => ({
     data,

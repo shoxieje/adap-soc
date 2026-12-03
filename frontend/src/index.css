@@ -1,22 +1,36 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
-
 /*
- * Monochrome. Black, white and greys carry the whole interface; the only colour is the three
- * outcome dots (GREEN / AMBER / RED), and the destructive red on irreversible actions.
- * One radius (6px) everywhere. System fonts, so Vietnamese renders natively and nothing loads.
+ * Raycast Light + Crimson. White everywhere, black ink, and every grey is black at low alpha
+ * (hairline borders, hover, selection), so the one brand colour, Crimson #C23B3B, carries the
+ * primary action, focus, the active place and RED. Verdicts: green #006B4F, amber #F8A300,
+ * crimson; always a dot with its word. Light only.
+ * Be Vietnam Pro for the interface, JetBrains Mono for IDs, scores and hashes (self-hosted).
  */
 @theme inline {
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
   --radius-sm: var(--radius);
   --radius-md: var(--radius);
   --radius-lg: var(--radius);
   --radius-xl: var(--radius);
+
+  --color-crimson-50: var(--crimson-50);
+  --color-crimson-100: var(--crimson-100);
+  --color-crimson-200: var(--crimson-200);
+  --color-crimson-300: var(--crimson-300);
+  --color-crimson-400: var(--crimson-400);
+  --color-crimson-500: var(--crimson-500);
+  --color-crimson-600: var(--crimson-600);
+  --color-crimson-700: var(--crimson-700);
+  --color-crimson-800: var(--crimson-800);
+  --color-crimson-900: var(--crimson-900);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -24,6 +38,7 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -32,61 +47,84 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+
   --color-outcome-green: var(--outcome-green);
+  --color-outcome-green-bg: var(--outcome-green-bg);
+  --color-outcome-green-fg: var(--outcome-green-fg);
   --color-outcome-amber: var(--outcome-amber);
+  --color-outcome-amber-bg: var(--outcome-amber-bg);
+  --color-outcome-amber-fg: var(--outcome-amber-fg);
   --color-outcome-red: var(--outcome-red);
+  --color-outcome-red-bg: var(--outcome-red-bg);
+  --color-outcome-red-fg: var(--outcome-red-fg);
 }
 
 :root {
-  --radius: 0.375rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.15 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.15 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.15 0 0);
-  --primary: oklch(0.15 0 0);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.965 0 0);
-  --secondary-foreground: oklch(0.15 0 0);
-  --muted: oklch(0.965 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.955 0 0);
-  --accent-foreground: oklch(0.15 0 0);
-  --destructive: oklch(0.55 0.2 27);
-  --border: oklch(0.91 0 0);
-  --input: oklch(0.88 0 0);
-  --ring: oklch(0.15 0 0);
-  --outcome-green: oklch(0.6 0.13 155);
-  --outcome-amber: oklch(0.75 0.15 75);
-  --outcome-red: oklch(0.58 0.2 27);
-}
+  --radius: 0.5rem;
 
-.dark {
-  --background: oklch(0.13 0 0);
-  --foreground: oklch(0.96 0 0);
-  --card: oklch(0.13 0 0);
-  --card-foreground: oklch(0.96 0 0);
-  --popover: oklch(0.17 0 0);
-  --popover-foreground: oklch(0.96 0 0);
-  --primary: oklch(0.96 0 0);
-  --primary-foreground: oklch(0.13 0 0);
-  --secondary: oklch(0.2 0 0);
-  --secondary-foreground: oklch(0.96 0 0);
-  --muted: oklch(0.2 0 0);
-  --muted-foreground: oklch(0.65 0 0);
-  --accent: oklch(0.22 0 0);
-  --accent-foreground: oklch(0.96 0 0);
-  --destructive: oklch(0.65 0.19 25);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.96 0 0);
-  --outcome-green: oklch(0.7 0.14 155);
-  --outcome-amber: oklch(0.8 0.15 80);
-  --outcome-red: oklch(0.66 0.19 25);
+  --crimson-50: #fef4f3;
+  --crimson-100: #ffe4e1;
+  --crimson-200: #ffc8c3;
+  --crimson-300: #ffa099;
+  --crimson-400: #f17771;
+  --crimson-500: #d95450;
+  --crimson-600: #c23b3b;
+  --crimson-700: #912727;
+  --crimson-800: #6d1216;
+  --crimson-900: #4a0107;
+
+  --background: #ffffff;
+  --foreground: rgb(0 0 0 / 88%);
+  --card: #ffffff;
+  --card-foreground: rgb(0 0 0 / 88%);
+  --popover: #ffffff;
+  --popover-foreground: rgb(0 0 0 / 88%);
+
+  --primary: #c23b3b;
+  --primary-hover: #912727;
+  --primary-foreground: #ffffff;
+
+  --secondary: rgb(0 0 0 / 4%);
+  --secondary-foreground: rgb(0 0 0 / 88%);
+  --muted: rgb(0 0 0 / 3%);
+  --muted-foreground: rgb(0 0 0 / 52%);
+  --accent: rgb(0 0 0 / 5%);
+  --accent-foreground: rgb(0 0 0 / 88%);
+
+  --destructive: #6d1216;
+  --destructive-hover: #4a0107;
+  --destructive-foreground: #ffffff;
+
+  --border: rgb(0 0 0 / 9%);
+  --border-subtle: rgb(0 0 0 / 6%);
+  --input: rgb(0 0 0 / 12%);
+  --ring: #c23b3b;
+
+  --chart-1: rgb(0 0 0 / 82%);
+  --chart-2: rgb(0 0 0 / 42%);
+  --chart-3: rgb(0 0 0 / 16%);
+  --chart-4: #c23b3b;
+
+  --outcome-green: #006b4f;
+  --outcome-green-bg: rgb(0 107 79 / 9%);
+  --outcome-green-fg: #00563f;
+  --outcome-amber: #f8a300;
+  --outcome-amber-bg: rgb(248 163 0 / 14%);
+  --outcome-amber-fg: #8a5a00;
+  --outcome-red: #c23b3b;
+  --outcome-red-bg: rgb(194 59 59 / 9%);
+  --outcome-red-fg: #912727;
 }
 
 @layer base {
@@ -99,7 +137,7 @@
   }
   body {
     @apply bg-background font-sans text-foreground;
-    font-feature-settings: "cv11", "ss01";
+    font-variant-numeric: tabular-nums;
   }
   h1,
   h2,
@@ -122,5 +160,23 @@
     animation-iteration-count: 1 !important;
     /* biome-ignore lint/complexity/noImportantStyles: reduced motion must override every animation */
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Skeletons stay invisible for the first 200ms, so a fast answer never flashes one, then pulse softly. */
+@utility animate-skeleton {
+  animation:
+    skeleton-wait 200ms step-end,
+    skeleton-pulse 1.8s ease-in-out 200ms infinite;
+}
+@keyframes skeleton-wait {
+  from,
+  to {
+    opacity: 0;
+  }
+}
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
   }
 }

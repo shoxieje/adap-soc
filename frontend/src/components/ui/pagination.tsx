@@ -58,6 +58,8 @@ function PaginationLink({
           variant: isActive ? "outline" : "ghost",
           size,
         }),
+        isActive &&
+          "border-primary/40 bg-crimson-50 text-primary hover:bg-crimson-100/70",
         className
       )}
       {...props}

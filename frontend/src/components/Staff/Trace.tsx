@@ -134,11 +134,10 @@ export function agentLoopSummary(
 }
 
 const STEP_BOX: Record<SpanKind, string> = {
-  llm: "border-blue-600 bg-blue-600 text-white dark:border-blue-500 dark:bg-blue-500",
-  tool: "border-sky-300 bg-sky-50 text-sky-950 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-100",
-  check:
-    "border-blue-200 bg-blue-50/50 text-foreground dark:border-blue-900 dark:bg-blue-950/30",
-  step: "border-blue-100 bg-blue-50/30 text-muted-foreground dark:border-blue-950 dark:bg-blue-950/20",
+  llm: "border-primary/35 bg-primary/5 text-primary",
+  tool: "border-border bg-card text-foreground",
+  check: "border-border bg-muted text-foreground",
+  step: "border-border-subtle bg-muted/60 text-muted-foreground",
 }
 
 export function AgentLoop({
@@ -173,14 +172,7 @@ export function AgentLoop({
               <span className="max-w-44 truncate font-medium">
                 {step.label}
               </span>
-              <span
-                className={cn(
-                  "tabular-nums text-[11px]",
-                  step.kind === "llm"
-                    ? "text-white/80"
-                    : "text-muted-foreground",
-                )}
-              >
+              <span className="tabular-nums text-[11px] text-muted-foreground">
                 {duration(step.dur_ms)}
               </span>
             </div>
@@ -197,17 +189,17 @@ export function AgentLoop({
 }
 
 const KIND_BAR: Record<SpanKind, string> = {
-  llm: "h-2.5 bg-blue-600 dark:bg-blue-500",
-  tool: "h-2.5 bg-sky-400",
-  check: "h-2.5 bg-blue-300 dark:bg-blue-400/70",
-  step: "h-1 bg-blue-200 dark:bg-blue-900",
+  llm: "h-2.5 bg-chart-4",
+  tool: "h-2.5 bg-chart-1",
+  check: "h-2.5 bg-chart-2",
+  step: "h-1 bg-chart-3",
 }
 
 function barClass(s: AnySpan, depth: number) {
   if (s.status === "error") return "h-2.5 bg-outcome-red"
   if (s.status === "flag") return "h-2.5 bg-outcome-amber"
-  if (s.status === "running") return "h-2.5 bg-blue-400/50 animate-pulse"
-  if (depth === 0) return "h-1 bg-blue-200 dark:bg-blue-900"
+  if (s.status === "running") return "h-2.5 bg-chart-4/60 animate-pulse"
+  if (depth === 0) return "h-1 bg-chart-3"
   const k = spanKind(s)
   return KIND_BAR[k === "llm" && !isAiCall(s) ? "step" : k]
 }

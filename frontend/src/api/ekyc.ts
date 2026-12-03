@@ -22,6 +22,8 @@ import * as real from "./real"
 import type {
   Account,
   AccountSummary,
+  AiCall,
+  AiCallQuery,
   AlertAction,
   AmlAlert,
   AmlNetwork,
@@ -229,6 +231,8 @@ export const getTraceUsers = (query: {
   offset?: number
   limit?: number
 }) => get<Paged<TraceUser>>("/api/v1/trace-users", query)
+export const getAiCalls = (query: AiCallQuery) =>
+  get<Paged<AiCall>>("/api/v1/ai-calls", query)
 export const getOverview = (range: { from?: string; to?: string }) =>
   get<Overview>("/api/v1/metrics/overview", range)
 // The model card line is mock only until the API serves models.yaml.
@@ -277,9 +281,6 @@ const EMPTY_PIPELINE: PipelineStatus = {
 
 export const getPipelineStatus = async (): Promise<PipelineStatus> =>
   MOCK ? EMPTY_PIPELINE : real.getPipelineStatus()
-
-export const resetPipeline = async (): Promise<PipelineStatus> =>
-  MOCK ? EMPTY_PIPELINE : real.resetPipeline()
 
 export const seedOnboarding = async (count?: number) =>
   MOCK

@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
 
-import { ThemeMenu } from "@/components/Common/ThemeMenu"
 import { UserMenu } from "@/components/Common/UserMenu"
 import { Wordmark } from "@/components/Common/Wordmark"
 import { cn } from "@/lib/utils"
@@ -37,7 +36,6 @@ export function OnboardingShell({
           <Wordmark asLink={false} />
           <span />
           <div className="flex items-center justify-end gap-1">
-            <ThemeMenu />
             <UserMenu />
           </div>
         </div>

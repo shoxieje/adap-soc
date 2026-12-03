@@ -99,6 +99,7 @@ export const SPAN_LABEL: Record<string, string> = {
   onboarding: "Kiểm tra hồ sơ",
   policy: "Ra kết quả",
   "agent.explainer": "Trợ lý AI viết ghi chú",
+  "copilot.chat": "Hội thoại Trợ lý AML",
   "agent.investigator": "Trợ lý AI điều tra",
   "tool.read_checks": "Công cụ: đọc kết quả các bước",
   "tool.transactions": "Công cụ: đọc giao dịch",
@@ -121,6 +122,22 @@ export const spanLabel = (
   if (name === "rule" && attrs?.["quy tắc"]) return String(attrs["quy tắc"])
   return SPAN_LABEL[name] ?? name
 }
+
+/** An LLM prompt (one agent) in the reviewer's words, and the area it works in. */
+export const AGENT_LABEL: Record<string, { name: string; where: string }> = {
+  "planner_system/v1": { name: "Lập kế hoạch kiểm tra", where: "Mở tài khoản" },
+  "reviewer_explanation/v1": {
+    name: "Tóm tắt cho thẩm định viên",
+    where: "Mở tài khoản",
+  },
+  "investigator_system/v1": { name: "Điều tra cảnh báo", where: "Rửa tiền" },
+  "copilot_system/v1": { name: "Trả lời câu hỏi", where: "Trợ lý AML" },
+  "copilot_title/v1": { name: "Đặt tiêu đề hội thoại", where: "Trợ lý AML" },
+}
+
+/** An agent's name; an unknown prompt id shows as it is. */
+export const agentName = (promptId: string | null) =>
+  promptId ? (AGENT_LABEL[promptId]?.name ?? promptId) : "—"
 
 export const OUTCOME_LABEL: Record<string, string> = {
   GREEN: "Xanh",

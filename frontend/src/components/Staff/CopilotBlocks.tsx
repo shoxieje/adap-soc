@@ -31,6 +31,7 @@ import {
   humanizeLegalRef,
   type References,
 } from "@/components/References/references"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -676,9 +677,11 @@ function LegalEntryCard({
       </div>
       <div className="max-w-prose space-y-2.5 break-words leading-relaxed">
         {shouldLoad && query.isPending ? (
-          <p role="status" className="text-muted-foreground">
-            Đang tải điều khoản…
-          </p>
+          <div className="flex flex-col gap-2 py-0.5">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
         ) : (
           <>
             {text && (
