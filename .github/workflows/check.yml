@@ -51,14 +51,13 @@ jobs:
         run: |
           cp .env.example .env
           cp frontend/.env.example frontend/.env
-      - name: Install uv and restore dependency cache
+      - name: Install uv with persistent local caches
         if: steps.changes.outputs.backend == 'true'
         uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           version: latest-known
-          enable-cache: true
-          cache-python: true
-          cache-suffix: ${{ runner.os }}-${{ runner.arch }}
+          enable-cache: false
+          prune-cache: false
       - name: Install Python dependencies
         if: steps.changes.outputs.backend == 'true'
         run: uv sync --all-packages --frozen
@@ -92,9 +91,8 @@ jobs:
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           version: latest-known
-          enable-cache: true
-          cache-python: true
-          cache-suffix: ${{ runner.os }}-${{ runner.arch }}
+          enable-cache: false
+          prune-cache: false
       - run: cp .env.example .env
       - name: API integration tests
         run: make test-integration
@@ -117,8 +115,7 @@ jobs:
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           version: latest-known
-          enable-cache: true
-          cache-python: true
-          cache-suffix: train-${{ runner.os }}-${{ runner.arch }}
+          enable-cache: false
+          prune-cache: false
       - name: Training implementation checks (synthetic fixtures, no fitting run)
         run: make test-train

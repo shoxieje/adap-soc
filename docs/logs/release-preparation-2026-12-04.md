@@ -37,17 +37,29 @@ Raw logs remain in ignored `data/generated/integration-*` in the integration che
   unsupported replacement, blur and blank-frame retakes. No classifier injection or tuning.
 - `make compose-config`, `actionlint`, shell checks, attribution/secret/large-file hooks and
   the import boundary pass. Frozen CSV bytes/CRLF are preserved for their recorded hashes.
-- ARM64 image build and private Docker rehearsal are still being completed; their results
-  will be added here before this is represented as fully rehearsed.
+- The combined ARM64 image built: `sha256:1f69771256011f51ff72c08e230941ca4e8e57148a3692973cb8379f5bd29081`.
+  The local network preferred a slow IPv6 route; an ignored build-only IPv4 override for the
+  public Python wheel CDN completed the build. Production configuration retains ordinary DNS.
+- Private `deploy-up` passed health checks. `deploy-check` passed the frontend/API, pgvector
+  0.8.7, admission schema, identical API/worker model pins/policy, and all nine 1x1 CPU models.
+- `deploy-rehearse` passed all six multipart upload probes and idempotent retries. The fresh
+  24-case cohort completed 288 checks: 4 approved, 20 in review, 0 unexpected check errors.
+  Ten documented input errors remained (9 ambiguous card portraits, 1 unreadable identity).
+  All 24 cases exercised the complete 12-check flow. Total local rehearsal time: 140.3 seconds,
+  with the laptop CI running concurrently; this is not a Graviton or accuracy benchmark.
 
 ## On-demand runner
 
 The user selected native macOS ARM64, installer 2.336.0, `team-163-shoxieje`, `team-163`.
 The official archive SHA-256 was verified. Registration succeeded with the user-supplied
 token; no alternative token was generated. Phoenix shows it online with
-`self-hosted, macOS, ARM64, team-163`, and `run.sh` reports version 2.336.0 listening for jobs.
+`self-hosted, macOS, ARM64, team-163`, and the initial `run.sh` connection reported version 2.336.0. GitHub then automatically updated
+the listener to 2.338.2; no alternative installer was substituted.
 No service/startup item is installed. The temporary unregistered Linux VM was stopped and
-removed after the user selected native macOS. A real CI dispatch is still to be verified.
+removed after the user selected native macOS. GitHub dispatched PR #130's `check` job to
+`team-163-shoxieje` in run `47368957433`; final CI conclusions are still being verified.
+The first run exposed unnecessary remote cache upload overhead. Self-hosted jobs now retain
+local uv/Bun caches without remote cache upload or global cache pruning.
 
 A controlled benchmark on the new EC2 host remains future work. It must record the actual
 image/model/configuration hashes and measure uploads, queue wait, worker latency, throughput,

@@ -41,8 +41,8 @@ verify the runner goes offline. Do not stop it while a job is executing. No `svc
 is installed. The runner keeps its configuration and caches for the next manual start.
 
 Prerequisites: Git, Docker/Compose (OrbStack on this laptop), and `libomp` for macOS XGBoost.
-Actions install uv and Bun; uv reads Python from `.python-version`. The GitHub runner's normal
-protocol may request updates; this setup does not replace the explicitly requested installer.
+Actions install uv and Bun; uv reads Python from `.python-version`. GitHub automatically updated the listener from the installed 2.336.0 to 2.338.2 when it
+connected on 04/12/2026; no alternate installer was substituted.
 
 ## CI and CD behavior
 
@@ -50,8 +50,9 @@ protocol may request updates; this setup does not replace the explicitly request
   accepts one job at a time. Required `check` always validates attribution. Documentation-only
   changes skip dependency installs and tests. Frontend-only changes do not start PostgreSQL.
   Backend contracts check both languages and the API. Workflow/lock changes exercise all gates.
-- Managed Python/dependency caches use OS/architecture-specific keys. Bun and the image builder
-  use frozen lockfiles and Bun 1.3.13. Persistent local caches avoid repeat downloads.
+- uv and Bun retain their caches locally on each self-hosted runner; CI neither uploads large
+  caches nor prunes the user's shared dependency cache. Bun and the image builder use frozen
+  lockfiles and Bun 1.3.13.
 - Database tests follow the fast gate. TestClient runs the real app in-process, so only
   PostgreSQL starts: no app image build, Mailpit, proxy, workers or model downloads. Each job
   gets a unique Compose project and loopback port and cleans up only its own volumes.
