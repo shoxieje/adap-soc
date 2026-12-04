@@ -43,7 +43,7 @@ const formSchema = z
     confirm_password: z
       .string()
       .min(1, { message: "Please confirm your password" }),
-    access: z.enum(["applicant", "reviewer", "admin"]),
+    access: z.enum(["applicant", "reviewer"]),
     is_active: z.boolean(),
   })
   .refine((data) => data.password === data.confirm_password, {

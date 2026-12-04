@@ -169,7 +169,7 @@ export function CopilotHistory({
                     onMouseEnter={() => prefetch(c.id)}
                     onFocus={() => prefetch(c.id)}
                     aria-current={active ? "page" : undefined}
-                    className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md py-1.5 pr-8 pl-2 focus-visible:outline-2 focus-visible:outline-ring"
+                    className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md py-1.5 pr-10 pl-2 focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span
                       className={`truncate text-[13px] ${
@@ -187,7 +187,7 @@ export function CopilotHistory({
                       <Button
                         type="button"
                         variant="ghost"
-                        size="icon-xs"
+                        size="icon-sm"
                         aria-label={`Tuỳ chọn: ${c.title}`}
                         className={`absolute right-1 text-muted-foreground data-[state=open]:opacity-100 focus-visible:opacity-100 ${
                           active

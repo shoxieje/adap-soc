@@ -34,12 +34,13 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
+import { ms, score } from "@/lib/format"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/pipeline")({
   component: PipelinePage,
-  beforeLoad: requireApp("staff", { admin: true }),
+  beforeLoad: requireApp("staff"),
   head: () => ({ meta: [{ title: "Vận hành · Agentic KYC/AML" }] }),
 })
 
@@ -693,7 +694,7 @@ function PipelinePage() {
                 </div>
                 {bank.latest_ingest?.duration_ms != null && (
                   <span className="tabular-nums">
-                    {(bank.latest_ingest.duration_ms / 1000).toFixed(1)} s
+                    {ms(bank.latest_ingest.duration_ms)}
                   </span>
                 )}
               </div>
@@ -904,10 +905,7 @@ function PipelinePage() {
                         </div>
                         <div className="flex items-center justify-between border-t border-border-subtle pt-2 tabular-nums">
                           <span className="text-muted-foreground">
-                            PSI:{" "}
-                            {played.score_psi != null
-                              ? played.score_psi.toFixed(4)
-                              : "—"}
+                            PSI: {score(played.score_psi, 4)}
                           </span>
                           {played.drift_flagged && (
                             <span className="inline-flex items-center gap-1 text-outcome-amber-fg">

@@ -77,9 +77,9 @@ def _alerted_account(client: TestClient, h: dict[str, str]) -> tuple[str, str]:
 
 
 def test_an_open_alert_restricts_the_account_until_it_is_dismissed(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     _empty_bank(db)
     account_id, case_id = _alerted_account(client, h)
     user, me = _customer(client, db)
@@ -117,9 +117,9 @@ def test_an_open_alert_restricts_the_account_until_it_is_dismissed(
 
 
 def test_a_locked_alert_keeps_the_restriction(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     _empty_bank(db)
     account_id, case_id = _alerted_account(client, h)
     user, me = _customer(client, db)
@@ -136,9 +136,9 @@ def test_a_locked_alert_keeps_the_restriction(
 
 
 def test_a_customer_sees_only_what_has_happened_on_the_business_calendar(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     _empty_bank(db)
     _play_a_day(client, h)  # 7 Sep played, shown as 23 Dec 2026
     run = db.exec(select(BusinessClock).where(BusinessClock.is_current)).one()
@@ -188,9 +188,9 @@ def test_a_customer_sees_only_what_has_happened_on_the_business_calendar(
 
 
 def test_an_approved_applicant_gets_the_next_kept_account_once(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     _empty_bank(db)
     db.add(BankAccount(account_id="888/KEPT0002", hold_order=2))
     db.add(BankAccount(account_id="888/KEPT0001", hold_order=1))
@@ -222,9 +222,9 @@ def test_an_approved_applicant_gets_the_next_kept_account_once(
 
 
 def test_a_rejected_applicant_gets_no_account(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     _empty_bank(db)
     db.add(BankAccount(account_id="888/KEPT0001", hold_order=1))
     user, me = _customer(client, db)

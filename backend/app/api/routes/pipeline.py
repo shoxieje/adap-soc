@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, text
 from sqlmodel import Session, col, select
 
-from app.api.deps import AdminUser, SessionDep
+from app.api.deps import ReviewerUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.api.routes.captures import StoreDep
 from app.api.routes.demo import ingest_liveness_frames
@@ -388,13 +388,13 @@ def read_pipeline_status(session: Session) -> PipelineStatus:
 
 
 @router.get("", response_model=PipelineStatus)
-def read_pipeline(session: SessionDep, _: AdminUser) -> Any:
+def read_pipeline(session: SessionDep, _: ReviewerUser) -> Any:
     return read_pipeline_status(session)
 
 
 @router.post("/reset", response_model=PipelineStatus)
 def reset_pipeline(
-    session: SessionDep, admin: AdminUser, store: StoreDep, key: IdempotencyKey
+    session: SessionDep, admin: ReviewerUser, store: StoreDep, key: IdempotencyKey
 ) -> Any:
     """Reset operational demo tables to a clean slate. Staff accounts, the decisions and
     the audit log are kept (append-only); the reset itself is an audit event. Image-store
@@ -495,7 +495,7 @@ def _ingest_dossier(
 def seed_onboarding(
     body: SeedOnboardingIn,
     session: SessionDep,
-    admin: AdminUser,
+    admin: ReviewerUser,
     store: StoreDep,
     key: IdempotencyKey,
 ) -> Any:
@@ -535,7 +535,6 @@ def seed_onboarding(
                 hashed_password=hashed,
                 is_active=True,
                 role=Role.applicant,
-                is_superuser=False,
             )
             session.add(user)
             session.flush()
@@ -603,7 +602,7 @@ def seed_onboarding(
 def populate_bank(
     body: PopulateBankIn,
     session: SessionDep,
-    admin: AdminUser,
+    admin: ReviewerUser,
     key: IdempotencyKey,
 ) -> Any:
     """Enqueue dynamic N - K bank population and CSV ingest on `worker-monitor`."""

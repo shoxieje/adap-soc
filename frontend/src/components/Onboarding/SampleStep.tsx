@@ -60,7 +60,7 @@ export function SampleStep(
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-black text-white">
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 px-4 pt-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 px-4 pt-[calc(max(0.75rem,var(--safe-top))+3.5rem)] pb-[max(1.5rem,var(--safe-bottom))]">
         <div className="flex min-h-0 w-full flex-1 items-center justify-center">
           {props.step === "selfie" ? (
             <FacePlayer
@@ -192,7 +192,7 @@ function FacePlayer({
 
   if (!urls?.length) return <Spinner className="size-8" />
   return (
-    <div className="aspect-[3/4] w-[min(18rem,72vw,45dvh)] overflow-hidden rounded-[50%] border-2 border-white">
+    <div className="aspect-[3/4] w-[min(18rem,calc(var(--screen-w)*0.72),calc(var(--screen-h)*0.45))] overflow-hidden rounded-[50%] border-2 border-white">
       <img
         src={urls[at]}
         alt="Ảnh mẫu khuôn mặt"

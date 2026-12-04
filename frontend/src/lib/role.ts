@@ -67,9 +67,6 @@ export const WRONG_APP_MESSAGE =
     ? "Đây không phải tài khoản nhân viên."
     : `Đây là tài khoản nhân viên. Đăng nhập ở ${window.location.protocol}//${staffHost()}`
 
-export const isAdmin = (user: UserPublic | null | undefined) =>
-  user?.role === "reviewer" && user.is_superuser === true
-
 // The signed-in user, asked once per token and page load: route guards run on every
 // navigation, and waiting for /users/me each time held every page blank for a round trip.
 let me: { token: string; user: Promise<UserPublic | null> } | null = null
@@ -89,16 +86,10 @@ function currentUser() {
   return me.user
 }
 
-/**
- * A route `beforeLoad` guard: the route exists only in the given app, and, with `admin`, only
- * for admins. Anyone else goes to their home page.
- */
-export function requireApp(app: App, { admin = false } = {}) {
+/** A route `beforeLoad` guard: the route exists only in the given app; elsewhere, home. */
+export function requireApp(app: App) {
   return async () => {
     if (APP !== app) throw redirect({ to: HOME })
-    if (admin) {
-      if (!isAdmin(await currentUser())) throw redirect({ to: HOME })
-    }
   }
 }
 

@@ -38,6 +38,7 @@ import {
   mockShapCodes,
 } from "./references"
 import { specimen } from "./specimen"
+import { mockSystem } from "./system"
 import {
   buildOverview,
   investigatorTrace,
@@ -459,7 +460,6 @@ const routes: [string, string, Handler][] = [
           email,
           full_name: b.full_name ?? "",
           role: "applicant",
-          is_superuser: false,
           created_at: iso(tick(s)),
         }
         s.users.push(u)
@@ -1015,6 +1015,15 @@ const routes: [string, string, Handler][] = [
       })
     },
   ],
+  [
+    "GET",
+    "/api/v1/system",
+    (r) => {
+      needStaff(r)
+      return mockSystem()
+    },
+  ],
+  ["GET", "/api/v1/utils/health-check/", () => true],
   [
     "GET",
     "/api/v1/aml/model",

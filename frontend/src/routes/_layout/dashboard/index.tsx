@@ -9,10 +9,12 @@ import { OutcomeBadge } from "@/components/Dashboard/badges"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ago } from "@/lib/format"
+import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/dashboard/")({
   component: Queue,
+  beforeLoad: requireApp("staff"),
   head: () => ({ meta: [{ title: "Mở tài khoản · Agentic KYC/AML" }] }),
 })
 
@@ -129,7 +131,9 @@ function Row({ q }: { q: QueueItem }) {
       onFocus={prefetch}
       className="-mx-3 grid grid-cols-[6rem_minmax(0,1fr)_auto_7rem] items-center gap-6 rounded-md px-3 py-3.5 transition-colors hover:bg-accent"
     >
-      <span className="font-mono text-xs text-muted-foreground">{q.id}</span>
+      <span className="font-mono text-xs text-muted-foreground" title={q.id}>
+        …{q.id.slice(-6)}
+      </span>
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate text-sm font-medium">{q.title}</span>
         <span className="truncate text-[13px] text-muted-foreground">

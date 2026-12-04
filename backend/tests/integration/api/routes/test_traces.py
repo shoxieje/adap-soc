@@ -192,10 +192,10 @@ def seeded(db: Session) -> Generator[dict[str, str]]:
 
 def test_traces_list_filters_sorts_and_facets(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     seeded: dict[str, str],
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     base = {"from": WIN_FROM, "to": WIN_TO}
 
     # Cost sorts on the priced sum; an unpriced call adds nothing and is counted.
@@ -264,10 +264,10 @@ def test_traces_list_filters_sorts_and_facets(
 
 def test_trace_detail_and_404(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     seeded: dict[str, str],
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     r = client.get(f"{API}/traces/{seeded['t1']}", headers=h)
     assert r.status_code == 200
     detail = r.json()
@@ -283,7 +283,7 @@ def test_trace_detail_and_404(
 
 def test_trace_detail_caps_spans_and_preserves_root_lookup(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     db: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -364,7 +364,7 @@ def test_trace_detail_caps_spans_and_preserves_root_lookup(
         )
         db.commit()
         monkeypatch.setattr(traces_route, "MAX_DETAIL_SPANS", 2)
-        h = superuser_token_headers
+        h = staff_token_headers
         whole = client.get(f"{API}/traces/{trace_id}", headers=h)
         assert whole.status_code == 200
         assert whole.json()["trace"]["spans"] == 5
@@ -385,10 +385,10 @@ def test_trace_detail_caps_spans_and_preserves_root_lookup(
 
 def test_trace_users_sum_priced_cost_and_count_unpriced(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     seeded: dict[str, str],
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     res = client.get(
         f"{API}/trace-users",
         headers=h,
@@ -410,10 +410,10 @@ def test_trace_users_sum_priced_cost_and_count_unpriced(
 
 def test_overview_shares_percentiles_and_unpriced_count(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     seeded: dict[str, str],
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     ov = client.get(
         f"{API}/metrics/overview", headers=h, params={"from": WIN_FROM, "to": WIN_TO}
     )
@@ -460,7 +460,7 @@ def test_overview_shares_percentiles_and_unpriced_count(
 
 def test_overview_splits_tokens_and_groups_agents_checks_and_tools(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     seeded: dict[str, str],
     db: Session,
 ) -> None:
@@ -524,7 +524,7 @@ def test_overview_splits_tokens_and_groups_agents_checks_and_tools(
 
     data = client.get(
         f"{API}/metrics/overview",
-        headers=superuser_token_headers,
+        headers=staff_token_headers,
         params={"from": WIN_FROM, "to": WIN_TO},
     ).json()
     assert (data["tokens_in"], data["tokens_out"]) == (1700, 400)
@@ -555,10 +555,10 @@ def test_overview_splits_tokens_and_groups_agents_checks_and_tools(
 
 def test_ai_calls_lists_llm_calls_with_where_and_facets(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     seeded: dict[str, str],
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     base = {"from": WIN_FROM, "to": WIN_TO}
     page = client.get(f"{API}/ai-calls", headers=h, params=base).json()
     assert page["total"] == 3

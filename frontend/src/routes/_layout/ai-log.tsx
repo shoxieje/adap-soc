@@ -214,6 +214,7 @@ const COLUMNS: Column<AiCall>[] = [
   {
     id: "model",
     label: "Mô hình",
+    hidden: true,
     cell: (c) =>
       c.model ? (
         <span className="font-mono text-xs">{c.model}</span>

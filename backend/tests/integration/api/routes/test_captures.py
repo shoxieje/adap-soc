@@ -89,12 +89,12 @@ def test_card_rejection_answers_with_a_code(client: TestClient, db: Session) -> 
 
 
 def test_reviewer_cannot_upload(
-    client: TestClient, superuser_token_headers: dict[str, str]
+    client: TestClient, staff_token_headers: dict[str, str]
 ) -> None:
     r = _post(
         client,
         f"{API}/card/front",
-        headers=superuser_token_headers,
+        headers=staff_token_headers,
         files={"image": ("front.jpg", make_jpeg(1280, 720), "image/jpeg")},
     )
     assert r.status_code == 403

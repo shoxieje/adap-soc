@@ -7,7 +7,6 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router"
 import {
   ArrowDownLeft,
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   ChevronRight,
@@ -17,10 +16,15 @@ import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
-import { decideAlert, getAlert, getNetwork, investigateAlert } from "@/api/ekyc"
+import {
+  decideAlert,
+  getAlert,
+  getNetwork,
+  getReplayClock,
+  investigateAlert,
+} from "@/api/ekyc"
 import type { AlertAction, Cluster } from "@/api/types"
 import { PageHeader } from "@/components/Common/PageHeader"
-import { StatTile } from "@/components/Common/StatTile"
 import {
   type Column,
   localSource,
@@ -29,14 +33,21 @@ import {
 import { alertReferences } from "@/components/References/alertReferences"
 import { RuleRef } from "@/components/References/RefText"
 import { buildRuleMap } from "@/components/References/references"
-import { ALERT_OPTIONS, DecisionForm } from "@/components/Staff/DecisionForm"
+import {
+  ALERT_OPTIONS,
+  DecisionForm,
+  type DecisionOption,
+  DecisionRecord,
+  withPresets,
+} from "@/components/Staff/DecisionForm"
 import { ALERT_ACTION } from "@/components/Staff/labels"
 import { NetworkMap, ranker, tone } from "@/components/Staff/NetworkMap"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
 import { AiNote } from "@/components/Staff/Section"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ago, day, moneyShort } from "@/lib/format"
+import { ago, day, formatIsoDay, moneyShort, score } from "@/lib/format"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -71,38 +82,146 @@ const MAP_SKELETON_DOTS = [
 
 const n = (x: number) => x.toLocaleString("vi-VN")
 
+/** The cluster's accounts, strongest first, each once (an account can carry several alerts). */
+const accountsOf = (c: Cluster) => [
+  ...new Set(c.alerts.map((a) => a.account_id)),
+]
+const holderOf = (c: Cluster, id: string) =>
+  c.nodes.find((x) => x.id === id)?.holder ?? id
+
 /** The holder of the cluster's strongest account. */
 function lead(c: Cluster) {
   const id = c.alerts[0]?.account_id
-  return c.nodes.find((x) => x.id === id)?.holder ?? id ?? c.id
+  return id ? holderOf(c, id) : c.id
 }
-/** Every account in the cluster by holder, strongest first: three names, then how many more. */
+/** Every holder in the cluster once, strongest first, with how many of their accounts it holds:
+ * three names, then how many more. */
 function holders(c: Cluster) {
-  const names = c.alerts.map(
-    (a) => c.nodes.find((x) => x.id === a.account_id)?.holder ?? a.account_id,
-  )
+  const count = new Map<string, number>()
+  for (const id of accountsOf(c)) {
+    const h = holderOf(c, id)
+    count.set(h, (count.get(h) ?? 0) + 1)
+  }
+  const names = [...count].map(([h, k]) => (k > 1 ? `${h} (${k} TK)` : h))
   const more = names.length - 3
   return (
     names.slice(0, 3).join(", ") + (more > 0 ? ` và ${more} người khác` : "")
   )
 }
-const kind = (c: Cluster) => c.reasons[0]?.label ?? "Điểm mô hình cao"
+/** The panel's title: the holder of a one-account cluster, else the group's size. */
+const title = (c: Cluster) =>
+  accountsOf(c).length === 1
+    ? lead(c)
+    : `Nhóm ${n(accountsOf(c).length)} tài khoản`
+
+/** A reason's name, short enough to tell the kinds apart in a table cell and a filter. The
+ * full label (with the side and the window) stays in the cell's title. */
+const SHORT: Record<string, string> = {
+  AMOUNT_THIS_TXN: "Số tiền giao dịch",
+  TXN_COUNT: "Số giao dịch gửi",
+  TXN_COUNT_DAYS: "Số giao dịch gửi",
+  FAN_OUT_COUNTERPARTIES: "Chuyển đến nhiều TK",
+  FAN_OUT_DAYS: "Chuyển đến nhiều TK",
+  FAN_IN_COUNTERPARTIES: "Nhận từ nhiều TK",
+  FAN_IN_DAYS: "Nhận từ nhiều TK",
+  MANY_COUNTERPARTIES: "Nhiều đối tác",
+  COUNTERPARTIES_DAYS: "Nhiều đối tác",
+  MULTI_CURRENCY: "Nhiều loại tiền",
+  CROSS_CURRENCY: "Đổi tiền tệ",
+  MULTI_PAYMENT_FORMAT: "Nhiều hình thức TT",
+  AMOUNT_SENT: "Số tiền đã gửi",
+  AMOUNT_SENT_DAYS: "Số tiền đã gửi",
+  AMOUNT_RECEIVED: "Số tiền đã nhận",
+  AMOUNT_RECEIVED_DAYS: "Số tiền đã nhận",
+  REACH_IN_TWO_STEPS: "Tiền vào qua 2 bước",
+  REACH_OUT_TWO_STEPS: "Tiền ra qua 2 bước",
+  MANY_PATHS_IN: "Trung gian, chiều vào",
+  MANY_PATHS_OUT: "Trung gian, chiều ra",
+  ACTIVE_DAYS: "Số ngày giao dịch",
+  PASS_THROUGH_DAYS: "Tiền vào rồi ra",
+  SENT_TODAY_SHARE: "Gửi dồn trong ngày",
+  SHORT_CYCLE: "Vòng chuyển tiền",
+}
+const DAYS: Record<string, number> = { ba: 3, năm: 5 }
+function shortReason(r: Cluster["reasons"][number]) {
+  if (r.code === "PAYMENT_FORMAT") {
+    // "Hình thức thanh toán: chuyển khoản ngân hàng (wire)" → "Thanh toán wire"
+    const format = r.label.split(": ")[1] ?? r.label
+    const m = format.match(/^(.*) \((.*)\)$/)
+    return `Thanh toán ${m ? (m[2].length < m[1].length ? m[2] : m[1]) : format}`
+  }
+  const base = SHORT[r.code]
+  if (!base) return r.label.replace(/ \(tài khoản (gửi|nhận)\)$/, "")
+  const span = r.label.match(/trong (\S+) ngày/)?.[1]
+  return span ? `${base}, ${DAYS[span] ?? span} ngày` : base
+}
+const kind = (c: Cluster) =>
+  c.reasons[0] ? shortReason(c.reasons[0]) : "Điểm mô hình cao"
 const size = (c: Cluster) =>
-  c.alerts.length > 1 ? "Từ 2 tài khoản" : "1 tài khoản"
+  accountsOf(c).length > 1 ? "Từ 2 tài khoản" : "1 tài khoản"
 /** When the cluster's oldest open alert came in: how long it has waited. */
 const oldest = (c: Cluster) => c.alerts.map((x) => x.opened_at).sort()[0] ?? ""
+
+const DAY_MS = 86_400_000
+/** An alert's age in replay days. Its time is the data file's (2022): it is set against the last
+ * data day the replay played, not against today, and shown with that day's business date. */
+function replayAge(
+  openedAt: string,
+  clock: { day: string; business_date: string } | null,
+) {
+  if (!openedAt) return { label: "–", title: undefined }
+  if (!clock) return { label: ago(openedAt), title: undefined }
+  const opened = openedAt.slice(0, 10)
+  const days = Math.max(
+    0,
+    Math.round((Date.parse(clock.day) - Date.parse(opened)) / DAY_MS),
+  )
+  const business = new Date(
+    Date.parse(clock.business_date) - days * DAY_MS,
+  ).toISOString()
+  return {
+    label: days === 0 ? "Trong ngày" : `${days} ngày`,
+    title: `Mở ngày ${formatIsoDay(business.slice(0, 10))} (ngày nghiệp vụ)`,
+  }
+}
+
+/** A cluster just decided: its alerts have left the list; its panel stays to offer the next. */
+interface Decided {
+  cluster: Cluster
+  action: AlertAction
+  note: string | null
+  at: string
+}
 
 function Network() {
   const { group } = Route.useSearch()
   const navigate = Route.useNavigate()
   const queryClient = useQueryClient()
   const net = useQuery({ queryKey: ["network"], queryFn: getNetwork })
+  const replay = useQuery({
+    queryKey: ["replay-clock"],
+    queryFn: getReplayClock,
+  })
+  const days = replay.data?.days ?? []
+  const played = days[days.length - 1] ?? null
+  const [view, setView] = useState<"queue" | "map">("queue")
+  const [decided, setDecided] = useState<Decided | null>(null)
 
   const all = net.data?.clusters ?? []
   const rank = useMemo(() => ranker(all.map((c) => c.score)), [all])
-  const selected = all.find((c) => c.id === group) ?? null
-  const select = (id: string | null) =>
-    navigate({ search: id ? { group: id } : {}, replace: true })
+  // The work queue by risk: the page opens on the riskiest cluster.
+  const ranked = useMemo(
+    () => [...all].sort((x, y) => (y.score ?? 0) - (x.score ?? 0)),
+    [all],
+  )
+  const done = decided && decided.cluster.id === group ? decided : null
+  const selected = done
+    ? null
+    : (all.find((c) => c.id === group) ?? ranked[0] ?? null)
+  const next = ranked.find((c) => c.id !== decided?.cluster.id) ?? null
+  // The table stays where the reader scrolled it: picking a row only changes the panel.
+  const select = (id: string) =>
+    navigate({ search: { group: id }, replace: true, resetScroll: false })
 
   // The work queue: the same clusters as the map, as a table sorted by risk.
   const source = useMemo(
@@ -123,7 +242,7 @@ function Network() {
           ],
           sort: {
             score: (c) => c.score ?? 0,
-            accounts: (c) => c.alerts.length,
+            accounts: (c) => accountsOf(c).length,
             amount: (c) => c.amount_usd,
             waited: (c) => -new Date(oldest(c)).getTime(),
           },
@@ -143,7 +262,7 @@ function Network() {
             className="size-2 rounded-full"
             style={{ background: tone(rank(c.score)) }}
           />
-          {c.score?.toFixed(3) ?? "–"}
+          {score(c.score, 3)}
         </span>
       ),
     },
@@ -152,7 +271,7 @@ function Network() {
       label: "Tài khoản",
       cell: (c) => (
         <span
-          className="block max-w-[28rem] truncate font-medium"
+          className="block max-w-[11rem] truncate font-medium"
           title={holders(c)}
         >
           {holders(c)}
@@ -164,20 +283,22 @@ function Network() {
       label: "Số TK",
       sortable: true,
       align: "right",
-      cell: (c) => n(c.alerts.length),
+      hidden: true, // the panel names the group's size; the table fits beside it at 1280
+
+      cell: (c) => n(accountsOf(c).length),
     },
     {
       id: "kind",
       label: "Kiểu",
-      cell: (c) => {
-        const reason = c.reasons[0]
-        const rule = reason
-          ? buildRuleMap([{ ruleId: reason.code, nameVi: reason.label }]).get(
-              reason.code,
-            )
-          : undefined
-        return rule ? <RuleRef rule={rule} label={reason.label} /> : kind(c)
-      },
+      // plain text: a click on the row opens the cluster; the rule's link is in the panel
+      cell: (c) => (
+        <span
+          className="block max-w-[11rem] truncate"
+          title={c.reasons[0]?.label ?? kind(c)}
+        >
+          {kind(c)}
+        </span>
+      ),
     },
     {
       id: "amount",
@@ -191,24 +312,50 @@ function Network() {
       label: "Chờ",
       sortable: true,
       align: "right",
-      cell: (c) => ago(oldest(c)),
+      cell: (c) => {
+        const age = replayAge(oldest(c), played)
+        return <span title={age.title}>{age.label}</span>
+      },
     },
   ]
 
-  const top = all.reduce<number | null>(
-    (m, c) => (c.score !== null && (m === null || c.score > m) ? c.score : m),
-    null,
-  )
   const total = all.reduce((sum, c) => sum + c.amount_usd, 0)
 
-  const showAside = Boolean(selected || (group && net.isPending))
-
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <PageHeader
-          title="Rửa tiền"
-          actions={
+    <div className="flex flex-col">
+      <PageHeader
+        title="Rửa tiền"
+        meta={
+          net.isPending ? (
+            <Skeleton className="h-4 w-64" />
+          ) : net.data ? (
+            <span className="text-[13px] tabular-nums text-muted-foreground">
+              {n(net.data.alerts)} cảnh báo · {n(all.length)} nhóm ·{" "}
+              {moneyShort(total, "USD")} qua lại
+            </span>
+          ) : null
+        }
+        actions={
+          <>
+            <ButtonGroup aria-label="Cách xem">
+              {(
+                [
+                  ["queue", "Hàng đợi"],
+                  ["map", "Toàn mạng lưới"],
+                ] as const
+              ).map(([v, label]) => (
+                <Button
+                  key={v}
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={view === v}
+                  onClick={() => setView(v)}
+                  className={cn(view === v && "bg-accent hover:bg-accent")}
+                >
+                  {label}
+                </Button>
+              ))}
+            </ButtonGroup>
             <Button variant="outline" size="sm" asChild>
               <Link
                 to="/copilot"
@@ -219,142 +366,95 @@ function Network() {
                 Hỏi Trợ lý AML
               </Link>
             </Button>
-          }
-        />
+          </>
+        }
+      />
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile
-            label="Cảnh báo"
-            value={
-              net.isPending ? (
-                <Skeleton className="my-[3.5px] h-7 w-16" />
-              ) : net.data ? (
-                n(net.data.alerts)
-              ) : (
-                "–"
-              )
-            }
-          />
-          <StatTile
-            label="Nhóm"
-            value={
-              net.isPending ? (
-                <Skeleton className="my-[3.5px] h-7 w-14" />
-              ) : net.data ? (
-                n(all.length)
-              ) : (
-                "–"
-              )
-            }
-          />
-          <StatTile
-            label="Tiền qua lại"
-            value={
-              net.isPending ? (
-                <Skeleton className="my-[3.5px] h-7 w-24" />
-              ) : net.data ? (
-                moneyShort(total, "USD")
-              ) : (
-                "–"
-              )
-            }
-          />
-          <StatTile
-            label="Điểm cao nhất"
-            value={
-              net.isPending ? (
-                <Skeleton className="my-[3.5px] h-7 w-16" />
-              ) : (
-                <span className="font-mono">{top?.toFixed(3) ?? "–"}</span>
-              )
-            }
-          />
+      {net.isError ? (
+        <div className="flex flex-col items-center justify-center rounded-lg border bg-card py-24 text-center text-sm text-muted-foreground">
+          <p>
+            <span>Không tải được dữ liệu. </span>
+            <button
+              type="button"
+              onClick={() => net.refetch()}
+              className="text-primary underline underline-offset-4 hover:text-primary-hover"
+            >
+              Thử lại
+            </button>
+          </p>
         </div>
-      </div>
-
-      <div
-        className={cn(
-          "grid items-start gap-6",
-          showAside && "xl:grid-cols-[minmax(0,1fr)_380px]",
-        )}
-      >
-        <div className="min-w-0">
-          {net.isPending ? (
-            <div className="relative overflow-hidden rounded-lg border bg-card">
-              <div
-                className="relative w-full"
-                style={{ aspectRatio: "1 / 0.45" }}
-              >
-                {MAP_SKELETON_DOTS.map((d) => (
-                  <Skeleton
-                    key={d.id}
-                    className={cn("absolute rounded-full", d.cls)}
+      ) : net.isSuccess && all.length === 0 && !done ? (
+        <p className="py-24 text-center text-lg font-medium">
+          Không còn cảnh báo nào
+        </p>
+      ) : (
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="min-w-0">
+            {view === "map" && (
+              <div className="relative overflow-hidden rounded-lg border bg-card">
+                {net.isPending ? (
+                  <div
+                    className="relative w-full"
+                    style={{ aspectRatio: "1 / 0.45" }}
+                  >
+                    {MAP_SKELETON_DOTS.map((d) => (
+                      <Skeleton
+                        key={d.id}
+                        className={cn("absolute rounded-full", d.cls)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <NetworkMap
+                    clusters={all}
+                    selected={selected?.id ?? null}
+                    onSelect={(id) => id && select(id)}
                   />
-                ))}
+                )}
+                <Legend />
               </div>
-              <Legend />
-            </div>
-          ) : net.isError ? (
-            <div className="flex flex-col items-center justify-center rounded-lg border bg-card py-24 text-center text-sm text-muted-foreground">
-              <p>
-                <span>Không tải được dữ liệu. </span>
-                <button
-                  type="button"
-                  onClick={() => net.refetch()}
-                  className="text-primary underline underline-offset-4 hover:text-primary-hover"
-                >
-                  Thử lại
-                </button>
-              </p>
-            </div>
-          ) : all.length === 0 ? (
-            <p className="py-24 text-center text-lg font-medium">
-              Không còn cảnh báo nào
-            </p>
-          ) : (
-            <div className="relative overflow-hidden rounded-lg border bg-card">
-              <NetworkMap
-                clusters={all}
-                selected={selected?.id ?? null}
-                onSelect={select}
+            )}
+            <div className={cn(view === "map" && "hidden")}>
+              <StaffTable
+                id="aml-clusters"
+                columns={columns}
+                source={source}
+                rowId={(c) => c.id}
+                searchHint="Tìm chủ tài khoản hoặc số tài khoản"
+                initialSort={{ id: "score", desc: true }}
+                facetPlaceholders={CLUSTER_FACET_PLACEHOLDERS}
+                openId={done ? done.cluster.id : (selected?.id ?? null)}
+                onOpenChange={(id) => id && select(id)}
+                // The cluster opens in the panel beside the table, not in the table's drawer.
+                detailById={() => null}
               />
-              <Legend />
             </div>
-          )}
-        </div>
-        {showAside && (
-          <aside className="flex min-w-0 flex-col rounded-lg border bg-card p-5 xl:sticky xl:top-[4.75rem] xl:max-h-[calc(100svh-6.25rem)]">
-            {selected ? (
+          </div>
+          <aside className="flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card xl:sticky xl:top-[4.75rem] xl:h-[calc(100svh-13.75rem)] xl:min-h-[30rem]">
+            {net.isPending ? (
+              <ClusterPanelSkeleton />
+            ) : done ? (
+              <DecidedPanel
+                decided={done}
+                hasNext={next !== null}
+                onNext={() => {
+                  setDecided(null)
+                  if (next) select(next.id)
+                }}
+              />
+            ) : selected ? (
               <ClusterPanel
                 key={selected.id}
                 cluster={selected}
                 strength={rank(selected.score)}
-                onClose={() => select(null)}
+                onDecided={(d) => {
+                  setDecided({ ...d, cluster: selected })
+                  select(selected.id)
+                }}
               />
-            ) : (
-              <ClusterPanelSkeleton onClose={() => select(null)} />
-            )}
+            ) : null}
           </aside>
-        )}
-      </div>
-
-      {!net.isError && (net.isPending || all.length > 0) && (
-        <StaffTable
-          id="aml-clusters"
-          columns={columns}
-          source={source}
-          rowId={(c) => c.id}
-          searchHint="Tìm chủ tài khoản hoặc số tài khoản"
-          initialSort={{ id: "score", desc: true }}
-          facetPlaceholders={CLUSTER_FACET_PLACEHOLDERS}
-          openId={group ?? null}
-          onOpenChange={(id) => {
-            select(id)
-            if (id) window.scrollTo({ top: 0, behavior: "smooth" })
-          }}
-          // The cluster opens beside the map above, not in the table's drawer.
-          detailById={() => null}
-        />
+        </div>
       )}
     </div>
   )
@@ -381,20 +481,10 @@ function Legend() {
   )
 }
 
-function ClusterPanelSkeleton({ onClose }: { onClose: () => void }) {
+function ClusterPanelSkeleton() {
   return (
-    <div className="flex min-h-0 flex-col gap-5">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Quay lại danh sách"
-          className="-ml-1 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-        </button>
-        <Skeleton className="h-5 w-40" />
-      </div>
+    <div className="flex min-h-0 flex-col gap-5 p-5">
+      <Skeleton className="h-5 w-40" />
       <dl className="grid grid-cols-3 gap-3 border-y py-3">
         <Figure label="Điểm cao nhất">
           <Skeleton className="h-5 w-14" />
@@ -406,6 +496,7 @@ function ClusterPanelSkeleton({ onClose }: { onClose: () => void }) {
           <Skeleton className="h-5 w-16" />
         </Figure>
       </dl>
+      <Skeleton className="aspect-[1/0.45] w-full rounded-lg" />
       <div className="flex flex-col gap-2">
         <h3 className="text-xs text-muted-foreground">Vì sao</h3>
         <div className="flex flex-wrap gap-1.5">
@@ -413,15 +504,39 @@ function ClusterPanelSkeleton({ onClose }: { onClose: () => void }) {
           <Skeleton className="h-6 w-36 rounded-md" />
         </div>
       </div>
-      <div className="flex flex-col gap-2">
-        <h3 className="text-xs text-muted-foreground">Tài khoản</h3>
-        {["w-36", "w-44", "w-32"].map((w) => (
-          <div key={w} className="flex items-center justify-between py-1.5">
-            <Skeleton className={cn("h-4", w)} />
-            <Skeleton className="h-4 w-12" />
-          </div>
-        ))}
-      </div>
+    </div>
+  )
+}
+
+/** What was just recorded on the cluster, and the way to the next open one. */
+function DecidedPanel({
+  decided: d,
+  hasNext,
+  onNext,
+}: {
+  decided: Decided
+  hasNext: boolean
+  onNext: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-4 p-5">
+      <h2 className="truncate text-base font-semibold">{title(d.cluster)}</h2>
+      <DecisionRecord
+        label={`${ALERT_ACTION[d.action]} · ${n(d.cluster.alerts.length)} cảnh báo`}
+        reason={d.note}
+        by=""
+        at={d.at}
+      />
+      {hasNext ? (
+        <Button className="w-full" onClick={onNext}>
+          Cảnh báo tiếp
+          <ArrowRight />
+        </Button>
+      ) : (
+        <p className="text-center text-xs text-muted-foreground">
+          Không còn cảnh báo chờ
+        </p>
+      )}
     </div>
   )
 }
@@ -429,16 +544,20 @@ function ClusterPanelSkeleton({ onClose }: { onClose: () => void }) {
 function ClusterPanel({
   cluster: c,
   strength,
-  onClose,
+  onDecided,
 }: {
   cluster: Cluster
   strength: number
-  onClose: () => void
+  onDecided: (d: Omit<Decided, "cluster">) => void
 }) {
   const queryClient = useQueryClient()
-  const holder = (id: string) => c.nodes.find((x) => x.id === id)?.holder ?? id
-  const single = c.alerts.length === 1
+  const holder = (id: string) => holderOf(c, id)
+  // One decision reaches every account of the cluster: the lock's confirmation names them all.
+  const accounts = accountsOf(c)
+  const single = accounts.length === 1
   const only = c.alerts[0]
+  const one = useMemo(() => [c], [c])
+  const [allReasons, setAllReasons] = useState(false)
   const traces = [
     ...new Map(
       c.alerts
@@ -454,7 +573,7 @@ function ClusterPanel({
       toast.success(
         `Đã ghi: ${ALERT_ACTION[b.action]} · ${n(c.alerts.length)} cảnh báo`,
       )
-      onClose()
+      onDecided({ ...b, at: new Date().toISOString() })
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["network"] })
@@ -466,165 +585,207 @@ function ClusterPanel({
   const reasonRefs = buildRuleMap(
     c.reasons.map(({ code, label }) => ({ ruleId: code, nameVi: label })),
   )
+  const reasons = allReasons ? c.reasons : c.reasons.slice(0, 3)
+  // The cluster's own top reasons, as one-click reasons to watch or lock it.
+  const own = c.reasons.slice(0, 2).map(shortReason)
+  const options: DecisionOption<AlertAction>[] = withPresets(ALERT_OPTIONS, {
+    watch: own,
+    lock: own.map((r) => `Nghi rửa tiền: ${r}`),
+  }).map((o) =>
+    o.destructive && accounts.length > 1
+      ? {
+          ...o,
+          destructive: {
+            ...o.destructive,
+            question: `Khoá ${n(accounts.length)} tài khoản?`,
+          },
+        }
+      : o,
+  )
   return (
-    <div className="flex min-h-0 flex-col gap-5 overflow-y-auto">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Quay lại danh sách"
-          className="-ml-1 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-        </button>
-        {single ? (
-          <div className="flex min-w-0 flex-col">
-            <h2 className="truncate text-base font-semibold">{lead(c)}</h2>
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
+        <div className="flex min-w-0 flex-col">
+          <h2 className="truncate text-base font-semibold">{title(c)}</h2>
+          {single && (
             <span className="truncate text-xs text-muted-foreground">
               {only.account_id}
             </span>
-          </div>
-        ) : (
-          <h2 className="truncate text-base font-semibold">
-            Nhóm {n(c.alerts.length)} tài khoản
-          </h2>
-        )}
-      </div>
+          )}
+        </div>
 
-      <dl className="grid grid-cols-3 gap-3 border-y py-3">
-        <Figure label={single ? "Điểm" : "Điểm cao nhất"}>
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className="size-2 rounded-full"
-              style={{ background: tone(strength) }}
-            />
-            {c.score?.toFixed(3) ?? "–"}
-          </span>
-        </Figure>
-        {single ? (
-          <Figure label="Đối tác">{n(c.nodes.length - 1)}</Figure>
-        ) : (
-          <Figure label="Cảnh báo">{n(c.alerts.length)}</Figure>
-        )}
-        <Figure label="Tiền qua lại">{moneyShort(c.amount_usd, "USD")}</Figure>
-      </dl>
+        <dl className="grid grid-cols-3 gap-3 border-y py-3">
+          <Figure label={c.alerts.length === 1 ? "Điểm" : "Điểm cao nhất"}>
+            <span className="inline-flex items-center gap-1.5 font-mono">
+              <span
+                aria-hidden
+                className="size-2 rounded-full"
+                style={{ background: tone(strength) }}
+              />
+              {score(c.score, 3)}
+            </span>
+          </Figure>
+          {single ? (
+            <Figure label="Đối tác">{n(c.nodes.length - 1)}</Figure>
+          ) : (
+            <Figure label="Cảnh báo">{n(c.alerts.length)}</Figure>
+          )}
+          <Figure label="Tiền qua lại">
+            {moneyShort(c.amount_usd, "USD")}
+          </Figure>
+        </dl>
 
-      {c.reasons.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-xs text-muted-foreground">Vì sao</h3>
-          <ul className="flex flex-wrap gap-1.5">
-            {c.reasons.slice(0, 6).map((r) => {
-              const rule = reasonRefs.get(r.code)
-              return (
-                <li
-                  key={r.code}
-                  className="rounded-md bg-accent px-2 py-1 text-xs"
-                >
-                  {rule ? <RuleRef rule={rule} label={r.label} /> : r.label}
-                  {c.alerts.length > 1 && (
-                    <span className="text-muted-foreground tabular-nums">
-                      {" "}
-                      · {r.count}
-                    </span>
-                  )}
+        <div className="relative shrink-0 overflow-hidden rounded-lg border">
+          <NetworkMap clusters={one} selected={c.id} onSelect={() => {}} />
+        </div>
+
+        {c.reasons.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h3 className="text-xs text-muted-foreground">Vì sao</h3>
+            <ul className="flex flex-wrap gap-1.5">
+              {reasons.map((r) => {
+                const rule = reasonRefs.get(r.code)
+                return (
+                  <li
+                    key={r.code}
+                    className="rounded-md bg-accent px-2 py-1 text-xs"
+                  >
+                    {rule ? <RuleRef rule={rule} label={r.label} /> : r.label}
+                    {c.alerts.length > 1 && (
+                      <span className="text-muted-foreground tabular-nums">
+                        {" "}
+                        · {r.count}
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
+              {c.reasons.length > 3 && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setAllReasons((x) => !x)}
+                    className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    {allReasons ? "Thu gọn" : `+${c.reasons.length - 3} khác`}
+                  </button>
                 </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
+              )}
+            </ul>
+          </section>
+        )}
 
-      <AgentSummary
-        alerts={c.alerts.slice(0, 3)}
-        holder={holder}
-        named={!single}
-      />
+        <AgentSummary
+          alerts={c.alerts.slice(0, 3)}
+          holder={holder}
+          named={!single}
+        />
 
-      <Flows cluster={c} holder={holder} single={single} />
+        <Flows cluster={c} holder={holder} single={single} />
 
-      <section className="flex flex-col gap-1">
-        <h3 className="text-xs text-muted-foreground">
-          {single ? "Cảnh báo" : "Tài khoản"}
-        </h3>
-        <ul className="-mx-2 flex flex-col">
-          {c.alerts.map((a) => (
-            <li key={a.case_id}>
-              <Link
-                to="/network/alerts/$alertId"
-                params={{ alertId: a.case_id }}
-                onMouseEnter={() => {
-                  void queryClient.prefetchQuery({
-                    queryKey: ["alert", a.case_id],
-                    queryFn: () => getAlert(a.case_id),
-                    staleTime: 30_000,
-                  })
-                }}
-                onFocus={() => {
-                  void queryClient.prefetchQuery({
-                    queryKey: ["alert", a.case_id],
-                    queryFn: () => getAlert(a.case_id),
-                    staleTime: 30_000,
-                  })
-                }}
-                className="flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/60"
-              >
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm">
-                    {single ? "Mở cảnh báo đầy đủ" : holder(a.account_id)}
-                  </span>
-                  {!single && holder(a.account_id) !== a.account_id && (
-                    <span className="truncate text-xs text-muted-foreground">
-                      {a.account_id}
-                    </span>
-                  )}
-                </span>
-                {a.score !== null && (
-                  <ScoreDot
-                    score={a.score}
-                    threshold={a.threshold ?? undefined}
-                  />
-                )}
-                <ChevronRight className="size-4 text-muted-foreground" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {traces.length > 0 && (
         <section className="flex flex-col gap-1">
-          <h3 className="text-xs text-muted-foreground">Nhật ký</h3>
+          <h3 className="text-xs text-muted-foreground">
+            {single ? "Cảnh báo" : "Tài khoản"}
+          </h3>
           <ul className="-mx-2 flex flex-col">
-            {traces.map(([id, at]) => (
-              <li key={id}>
+            {c.alerts.map((a) => (
+              <li key={a.case_id}>
                 <Link
-                  to="/log"
-                  search={{ trace: id }}
-                  className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent/60"
+                  to="/network/alerts/$alertId"
+                  params={{ alertId: a.case_id }}
+                  onMouseEnter={() => {
+                    void queryClient.prefetchQuery({
+                      queryKey: ["alert", a.case_id],
+                      queryFn: () => getAlert(a.case_id),
+                      staleTime: 30_000,
+                    })
+                  }}
+                  onFocus={() => {
+                    void queryClient.prefetchQuery({
+                      queryKey: ["alert", a.case_id],
+                      queryFn: () => getAlert(a.case_id),
+                      staleTime: 30_000,
+                    })
+                  }}
+                  className="flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/60"
                 >
-                  <span className="flex-1">Lượt kiểm tra {day(at)}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-sm">
+                      {c.alerts.length === 1
+                        ? "Mở cảnh báo đầy đủ"
+                        : single
+                          ? `Cảnh báo ${day(a.opened_at)}`
+                          : holder(a.account_id)}
+                    </span>
+                    {!single && holder(a.account_id) !== a.account_id && (
+                      <span className="truncate text-xs text-muted-foreground">
+                        {a.account_id}
+                      </span>
+                    )}
+                  </span>
+                  {a.score !== null && (
+                    <ScoreDot
+                      score={a.score}
+                      threshold={a.threshold ?? undefined}
+                    />
+                  )}
                   <ChevronRight className="size-4 text-muted-foreground" />
                 </Link>
               </li>
             ))}
           </ul>
         </section>
-      )}
 
-      <section className="flex flex-col gap-2 border-t pt-4">
+        {traces.length > 0 && (
+          <section className="flex flex-col gap-1">
+            <h3 className="text-xs text-muted-foreground">Nhật ký</h3>
+            <ul className="-mx-2 flex flex-col">
+              {traces.map(([id, at]) => (
+                <li key={id}>
+                  <Link
+                    to="/log"
+                    search={{ trace: id }}
+                    className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent/60"
+                  >
+                    <span className="flex-1">Lượt kiểm tra {day(at)}</span>
+                    <ChevronRight className="size-4 text-muted-foreground" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+
+      {/* The decision stays in view; the evidence above it scrolls. */}
+      <section className="flex shrink-0 flex-col gap-2 border-t p-4">
         <h3 className="text-xs text-muted-foreground">
           {c.alerts.length > 1
             ? `Quyết định cho cả ${n(c.alerts.length)} cảnh báo`
             : "Quyết định"}
         </h3>
         <DecisionForm
-          options={ALERT_OPTIONS}
+          options={options}
           pending={decide.isPending}
           onSubmit={(action, note) => decide.mutate({ action, note })}
+          confirmDetail={
+            <ul className="flex max-h-60 flex-col divide-y overflow-y-auto border-y text-sm">
+              {accounts.map((id) => (
+                <li
+                  key={id}
+                  className="flex items-baseline justify-between gap-3 py-1.5"
+                >
+                  <span className="min-w-0 truncate">{holder(id)}</span>
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                    {id}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          }
         />
       </section>
-    </div>
+    </>
   )
 }
 

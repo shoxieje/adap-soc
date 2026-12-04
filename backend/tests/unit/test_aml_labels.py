@@ -94,7 +94,7 @@ def test_an_amount_column_is_money_and_its_words_hold_no_number() -> None:
     for name in money:
         words = LABELS[name].label + LABELS[name].description
         assert not re.search(r"\d", words), name
-        assert "công cụ tài chính" in words  # where the amount is seen
+        assert "công cụ" not in words  # read by a reviewer, not addressed to an agent
 
 
 def test_no_sentence_gives_a_verdict_or_a_cause() -> None:

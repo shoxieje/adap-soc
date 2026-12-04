@@ -6,7 +6,7 @@ import { Wordmark } from "./Wordmark"
 // In development the error itself is shown under the text, so a crash can be reported as is.
 const ErrorComponent = ({ error }: { error?: unknown }) => (
   <div
-    className="flex min-h-svh flex-col px-4 sm:px-6"
+    className="flex min-h-(--screen-h) flex-col px-4 sm:px-6"
     data-testid="error-component"
   >
     <header className="flex h-14 items-center">

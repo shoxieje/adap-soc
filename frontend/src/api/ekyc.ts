@@ -14,6 +14,7 @@ import type {
   ConversationSummary,
   CopilotContext,
   PipelineStatus,
+  SystemInfo,
 } from "@/client"
 import { client } from "@/client/client.gen"
 import { type IdempotencyHeaders, sendOnce } from "@/lib/idempotent"
@@ -235,6 +236,10 @@ export const getAiCalls = (query: AiCallQuery) =>
   get<Paged<AiCall>>("/api/v1/ai-calls", query)
 export const getOverview = (range: { from?: string; to?: string }) =>
   get<Overview>("/api/v1/metrics/overview", range)
+/** What this deployment runs: environment, policy version, LLM and the pinned models. */
+export const getSystem = () => get<SystemInfo>("/api/v1/system")
+/** The API's liveness probe (the same one the container healthcheck calls). */
+export const getHealth = () => get<boolean>("/api/v1/utils/health-check/")
 // The model card line is mock only until the API serves models.yaml.
 export const getModel = async () =>
   MOCK ? get<ModelInfo>("/api/v1/aml/model") : null

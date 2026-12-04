@@ -82,6 +82,6 @@ def test_each_step_shows_the_sample_and_makes_its_own_capture(
 
 @pytest.mark.usefixtures("samples")
 def test_staff_cannot_use_samples(
-    client: TestClient, superuser_token_headers: dict[str, str]
+    client: TestClient, staff_token_headers: dict[str, str]
 ) -> None:
-    assert client.get(API, headers=superuser_token_headers).status_code == 403
+    assert client.get(API, headers=staff_token_headers).status_code == 403

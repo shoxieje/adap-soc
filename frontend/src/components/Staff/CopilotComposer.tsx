@@ -39,7 +39,7 @@ export function CopilotComposer({
 
   return (
     <form onSubmit={handleSubmit} className="w-full">
-      <div className="rounded-xl border bg-card p-2 pl-3.5 shadow-sm transition-colors focus-within:border-foreground/25">
+      <div className="rounded-xl border bg-card p-2 pl-3.5 transition-colors focus-within:border-foreground/25">
         <label htmlFor={inputId} className="sr-only">
           Câu hỏi cho Trợ lý AML
         </label>

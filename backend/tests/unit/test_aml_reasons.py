@@ -15,7 +15,7 @@ from ekyc.contracts.alert import (
     FeatureContribution,
     TransactionExplanation,
 )
-from ekyc.risk.aml.labels import CODES, EFFECT_RULE_NO_SHAP, HIDDEN, LABELS
+from ekyc.risk.aml.labels import CODES, EFFECT_RULE_NO_SHAP, LABELS
 from ekyc.risk.aml.model import MODEL_INPUTS
 from ekyc.risk.aml.reasons import UnknownFeature, reasons
 from ekyc.risk.replay.window import score_window
@@ -147,10 +147,9 @@ def test_an_amount_is_never_printed_even_if_a_value_arrives() -> None:
         )
     )
 
-    assert [r.value for r in out] == [HIDDEN, HIDDEN]
+    assert [r.value for r in out] == [None, None]
     for r in out:
-        assert not re.search(r"\d", r.text + r.label + r.value)
-        assert "công cụ tài chính" in r.text
+        assert not re.search(r"\d", r.text + r.label)
 
 
 def test_values_are_formatted_for_a_reader() -> None:
@@ -291,9 +290,9 @@ def test_the_sample_alert_with_the_highest_score(tmp_path: Path) -> None:
     )
     for r in out:
         assert r.reason_code in CODES and set(r.features) <= set(MODEL_INPUTS)
-        assert r.text.endswith(".") and r.label and r.value
+        assert r.text.endswith(".") and r.label
         assert not any(w in r.text.lower() for w in BANNED)
-        if any(f.endswith("_usd_equiv") for f in r.features):
-            assert r.value == HIDDEN
+        amount = any(f.endswith("_usd_equiv") for f in r.features)
+        assert (r.value is None) == amount
     rest = [abs(r.shap or 0) for r in out if not r.is_rule]
     assert rest == sorted(rest, reverse=True)

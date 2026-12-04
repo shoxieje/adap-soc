@@ -30,8 +30,8 @@ export function OnboardingShell({
 }) {
   const of = STEP_NAMES.length
   return (
-    <div className="flex min-h-svh flex-col bg-background">
-      <header className="sticky top-0 z-20 bg-background/90 backdrop-blur">
+    <div className="flex min-h-(--screen-h) flex-col bg-background">
+      <header className="sticky top-0 z-20 bg-background/90 pt-(--safe-top) backdrop-blur">
         <div className="grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 sm:px-6">
           <Wordmark asLink={false} />
           <span />

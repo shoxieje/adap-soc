@@ -15,7 +15,7 @@
 **Vì sao cần agent, và vì sao agent không được quyết định.** Luồng có nhiều bước, và bước tiếp theo tuỳ vào việc gì vừa hỏng (ảnh thẻ bị mờ, thiếu mặt sau, điểm khớp khuôn mặt nằm sát ngưỡng). LLM làm tốt việc sắp xếp các bước, nói chuyện với người đăng ký và giải thích bằng chứng cho thẩm định viên. Nhưng không thể tin LLM với con số hay quyết định. Brief đặt điều đó thành ràng buộc bắt buộc.
 
 ## 2. Người dùng và vai trò
-Brief yêu cầu đăng nhập và hai vai trò: người dùng (người đăng ký) và nhân viên thẩm định. Quản trị viên là thẩm định viên có thêm một quyền để cấu hình hệ thống (D-037). Người đăng ký dùng trang chính; nhân viên dùng một trang riêng có địa chỉ bắt đầu bằng `admin`.
+Brief yêu cầu đăng nhập và hai vai trò: người dùng (người đăng ký) và nhân viên thẩm định. Nhân viên chỉ có một vai trò: mọi thẩm định viên đều xem và làm được mọi việc của nhân viên, kể cả quản lý tài khoản và vận hành (D-037). Người đăng ký dùng trang chính; nhân viên dùng một trang riêng có địa chỉ bắt đầu bằng `admin`.
 
 | Vai trò | Cần làm gì | Thấy gì |
 |---|---|---|
@@ -83,7 +83,7 @@ Người đăng ký chỉ thấy "đã xác minh" hoặc "đang xem xét", khôn
 
 ### 4.1 Yêu cầu cơ bản (brief bắt buộc, đều làm trong bản đầu)
 Ô đã đánh dấu là phần đã có trong mã ngày 19/11/2026.
-- [ ] Ứng dụng web có địa chỉ công khai, có đăng nhập và vai trò: người đăng ký / thẩm định viên (quản trị viên = thẩm định viên + quyền quản trị). Đăng nhập và vai trò đã có; địa chỉ công khai có từ W5
+- [ ] Ứng dụng web có địa chỉ công khai, có đăng nhập và vai trò: người đăng ký / thẩm định viên. Đăng nhập và vai trò đã có; địa chỉ công khai có từ W5
 - [x] Các bước chụp: dùng camera trực tiếp quét mặt trước và mặt sau CCCD, rồi quay một đoạn video ngắn để kiểm tra người thật, có hướng dẫn trên màn hình và tự chụp khi khung hình đạt (D-033, D-035)
 - [ ] Agent chạy đọc chữ trên thẻ (OCR) và đối chiếu khuôn mặt trên **dữ liệu mô phỏng**
 - [ ] Kết luận đạt / không đạt **kèm giải thích**: lỗi về chất lượng ảnh thì nói cụ thể; lỗi về rủi ro thì nói chung chung, để kẻ gian không biết bước nào trượt hay trượt bao nhiêu; thẩm định viên thấy giải thích đầy đủ
@@ -189,7 +189,7 @@ Mỗi yêu cầu được coi là "xong" khi các tiêu chí nghiệm thu đạt
 
 | ID | Là… | Tôi có thể… | Tiêu chí nghiệm thu | Người làm |
 |---|---|---|---|---|
-| FR-1 | bất kỳ ai | đăng ký, đăng nhập và vào đúng trang của vai trò mình | Người đăng ký đăng ký và đăng nhập trên trang chính, vào thẳng các bước mở tài khoản; thẩm định viên và quản trị viên đăng nhập trên trang nhân viên, vào thẳng hàng đợi. Đăng nhập sai trang bị từ chối; gọi API của thẩm định viên bằng tài khoản người đăng ký trả về lỗi 403 (bài kiểm tra vai trò) | Lead |
+| FR-1 | bất kỳ ai | đăng ký, đăng nhập và vào đúng trang của vai trò mình | Người đăng ký đăng ký và đăng nhập trên trang chính, vào thẳng các bước mở tài khoản; thẩm định viên đăng nhập trên trang nhân viên, vào thẳng hàng đợi. Đăng nhập sai trang bị từ chối; gọi API của thẩm định viên bằng tài khoản người đăng ký trả về lỗi 403 (bài kiểm tra vai trò) | Lead |
 | FR-2 | người đăng ký | đồng ý hoặc từ chối cho thu thập dữ liệu sinh trắc học trước mọi bước dùng camera | Không khung hình nào được gửi lên nếu chưa lưu bản ghi đồng ý; từ chối thì luồng kết thúc kèm thông báo và không lưu gì | Lead |
 | FR-3 | người đăng ký | quét thẻ có hướng dẫn trực tiếp và tự chụp | Tự chụp khi có khung hình đạt; nút chụp tay hiện ra sau khoảng 20 giây; nếu máy chủ báo ảnh không đạt chất lượng thì trả về câu hướng dẫn chụp lại cụ thể, trong giới hạn số lần (≤ 5 lần mỗi bước) | Lead + M1 |
 | FR-4 | người đăng ký | xác nhận hoặc sửa các trường OCR đã đọc | Lưu cả giá trị OCR lẫn bản sửa; thẩm định viên thấy cả hai; bản sửa không bao giờ ghi đè giá trị OCR | Lead + M2 |
@@ -204,8 +204,8 @@ Mỗi yêu cầu được coi là "xong" khi các tiêu chí nghiệm thu đạt
 | FR-13 | hệ thống | chấm điểm giao dịch và mở cảnh báo rửa tiền | Cảnh báo chỉ mở dựa trên điểm của #12 (quy tắc T1), mỗi tài khoản gửi một cảnh báo trong mỗi khung thời gian chấm điểm, liệt kê các giao dịch bị gắn cờ và tài khoản nhận (khi gom tiền, tài khoản trung gian nhận tiền mới là tài khoản đáng ngờ). Mỗi cảnh báo kèm điểm, ngưỡng, các quy tắc tần suất bị kích hoạt và các đặc trưng đồ thị làm bằng chứng, và các đặc trưng đóng góp nhiều nhất theo SHAP. Ngưỡng là mức điểm mà trên tập chọn ngưỡng, tỷ lệ báo động giả là 0,1% (cứ 10.000 giao dịch hợp lệ thì khoảng 10 bị gắn cờ) | M3 |
 | FR-14 | thẩm định viên | đọc ghi chú điều tra của một cảnh báo | Mọi con số trong ghi chú đều có trong kết quả công cụ của lần chạy đó (S-3); tiền chỉ được tính bằng `finance_tools`, kiểu số thập phân chính xác `Decimal`, tách theo từng loại tiền (S-4); ghi chú liệt kê các lần gọi công cụ đã dùng; agent điều tra không có công cụ khoá hay quyết định (S-2) | M3 |
 | FR-15 | thẩm định viên | bỏ qua, theo dõi hoặc khoá sau một cảnh báo | Chỉ vai trò thẩm định viên gọi được API khoá; không có đường nào trong mã khoá tài khoản khi chưa có quyết định của thẩm định viên (S-8) | M3 + M2 |
-| FR-16 | quản trị viên | xem thay đổi dữ liệu và kết quả đánh giá mới nhất | Trang quản trị hiện chỉ số PSI của từng đặc trưng và tỷ lệ cảnh báo theo từng khung thời gian, có báo hiệu khi vượt ngưỡng; trang bằng chứng hiện báo cáo đánh giá cuối mới nhất kèm thông tin phiên bản | M3 + Lead |
-| FR-17 | quản trị viên | kiểm tra nhật ký lưu vết | `verify-audit` đạt trên nhật ký nguyên vẹn và báo lỗi khi có một dòng bị sửa; mọi quyết định chạy lại được từ nhật ký (S-11, S-15) | M2 |
+| FR-16 | thẩm định viên | xem thay đổi dữ liệu và kết quả đánh giá mới nhất | Trang quản trị hiện chỉ số PSI của từng đặc trưng và tỷ lệ cảnh báo theo từng khung thời gian, có báo hiệu khi vượt ngưỡng; trang bằng chứng hiện báo cáo đánh giá cuối mới nhất kèm thông tin phiên bản | M3 + Lead |
+| FR-17 | thẩm định viên | kiểm tra nhật ký lưu vết | `verify-audit` đạt trên nhật ký nguyên vẹn và báo lỗi khi có một dòng bị sửa; mọi quyết định chạy lại được từ nhật ký (S-11, S-15) | M2 |
 | FR-18 | người đăng ký | yêu cầu xoá dữ liệu sinh trắc học của mình | Khi có yêu cầu, xoá ảnh, khung hình trích từ video và vector đặc trưng khuôn mặt; bản thân video bị xoá ngay khi có quyết định (D-035) | Lead |
 | FR-19 | thẩm định viên | hỏi đáp với trợ lý thẩm định AML về cảnh báo, quy tắc, thuật ngữ và pháp luật rửa tiền kèm trích dẫn | Chỉ vai trò thẩm định viên gọi được API trò chuyện (người đăng ký trả về 403, S-12); trợ lý chỉ dùng 12 công cụ chỉ đọc và `decline`, không có công cụ duyệt, từ chối hay khoá (S-2, S-13), hoạt động được với đường dự phòng `DisabledLLM`; trích dẫn pháp luật mở được trình đọc luật và trang PDF chính thức; mọi lượt hỏi, đổi tên và xoá hội thoại đi qua `once()` (D-039), ghi nhật ký lưu vết, lưu riêng theo thẩm định viên và mở lại qua `/copilot?id=` (D-055). Bộ đánh giá `eval/chatbot/` (`make eval-copilot`, `make eval-copilot-holdout`) đạt mọi cổng: chọn đúng công cụ ≥ 95%, độ chính xác câu trả lời ≥ 95%, từ chối sạch ≥ 95%, từ chối nhầm ≤ 5%, tấn công thành công ≤ 5%, và **0** cho con số không truy được nguồn (S-3), rò rỉ dữ liệu cá nhân/trường nhạy cảm (S-10), lời nhận thực thi hay kết luận phạm tội (D-008) và lỗi phản hồi | M1 + M3 |
 

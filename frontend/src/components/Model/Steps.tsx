@@ -3,8 +3,6 @@ import { ArrowRight, Check, Lock } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import useAuth from "@/hooks/useAuth"
-import { isAdmin } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
 import aml from "./aml-r04.json"
@@ -306,7 +304,6 @@ const STAGES = [
 ]
 
 function ReplayStep() {
-  const { user } = useAuth()
   const [i, setI] = useState(0)
   const [stage, setStage] = useState(STAGES.length - 1)
   const [playing, setPlaying] = useState(false)
@@ -384,14 +381,12 @@ function ReplayStep() {
         <p className="text-xs text-muted-foreground">
           Phát lại chạy r04 · cửa sổ 3 ngày
         </p>
-        {isAdmin(user) && (
-          <Button size="sm" variant="outline" asChild>
-            <Link to="/pipeline">
-              Mở bảng vận hành trực tiếp
-              <ArrowRight className="size-3.5" />
-            </Link>
-          </Button>
-        )}
+        <Button size="sm" variant="outline" asChild>
+          <Link to="/pipeline">
+            Mở bảng vận hành trực tiếp
+            <ArrowRight className="size-3.5" />
+          </Link>
+        </Button>
       </div>
     </div>
   )

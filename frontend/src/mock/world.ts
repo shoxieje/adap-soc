@@ -26,7 +26,6 @@ export interface MockUser {
   email: string
   full_name: string
   role: "applicant" | "reviewer"
-  is_superuser: boolean
   created_at: string
 }
 
@@ -126,7 +125,10 @@ function load(): MockState | null {
   try {
     const raw = localStorage.getItem(KEY)
     const s = raw ? (JSON.parse(raw) as MockState) : null
-    return s?.v === 3 ? s : null
+    if (s?.v !== 3) return null
+    // A world saved after "+24 giờ" may be ahead of now: bring it back.
+    if (s.clock > Date.now()) shift(s, Date.now() - s.clock)
+    return s
   } catch {
     return null
   }
@@ -922,8 +924,34 @@ export function plantLaunderers(s: MockState, share = 0.1, withinHours = 24) {
   return bad.length
 }
 
-/** Moves the world forward `hours`: everyday payments, planned episodes, then the hourly checks. */
+/** Moves every time in the world by `ms` (negative = earlier). `checks_from` is wall-clock
+ * and stays. */
+function shift(s: MockState, ms: number) {
+  const iso = (v: string) => new Date(Date.parse(v) + ms).toISOString()
+  s.clock += ms
+  s.lastEval += ms
+  for (const u of s.users) u.created_at = iso(u.created_at)
+  for (const a of s.apps) {
+    a.opened_at += ms
+    if (a.submitted_at !== null) a.submitted_at += ms
+    if (a.reviewer) a.reviewer.at = iso(a.reviewer.at)
+  }
+  for (const a of s.accounts) a.opened_at += ms
+  for (const x of [...s.txns, ...s.pending, ...s.log]) x.at += ms
+  for (const a of s.alerts) {
+    a.opened_at += ms
+    a.from += ms
+    a.to += ms
+    if (a.decision) a.decision.at += ms
+  }
+}
+
+/** Moves the world forward `hours`: everyday payments, planned episodes, then the hourly checks.
+ * The world never runs ahead of now: what would end in the future is moved back first, so the
+ * new hours end now and nothing is dated tomorrow. */
 export function simulate(s: MockState, hours: number) {
+  const ahead = s.clock + hours * HOUR - Date.now()
+  if (ahead > 0) shift(s, -ahead)
   const t1 = s.clock + hours * HOUR
   const active = s.accounts.filter((a) => a.status === "active")
   for (let t = s.clock; t < t1; t += 10 * MIN) {
@@ -1221,7 +1249,6 @@ function seed(): MockState {
     email: "reviewer@example.com",
     full_name: "Thẩm định viên Mẫu",
     role: "reviewer",
-    is_superuser: true,
     created_at: iso(now),
   })
   s.users.push({
@@ -1229,7 +1256,6 @@ function seed(): MockState {
     email: "khach@example.com",
     full_name: "Nguyễn Văn Mẫu",
     role: "applicant",
-    is_superuser: false,
     created_at: iso(now),
   })
   for (let i = 0; i < 38; i++) {
@@ -1266,7 +1292,6 @@ function seed(): MockState {
       email: `mau${s.seq}@example.com`,
       full_name,
       role: "applicant",
-      is_superuser: false,
       created_at: iso(s.clock),
     }
     s.users.push(u)

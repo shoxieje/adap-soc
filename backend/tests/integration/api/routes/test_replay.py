@@ -81,9 +81,9 @@ def _count_replay_jobs(run_id: str) -> int:
 
 
 def test_a_reset_then_each_click_plays_the_next_business_day(
-    client: TestClient, superuser_token_headers: dict[str, str]
+    client: TestClient, staff_token_headers: dict[str, str]
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     r = _post(client, "/reset", h, json={"business_start": "2026-12-23"})
     assert r.status_code == 200
     assert r.json()["next_business_date"] == "2026-12-23"
@@ -110,9 +110,9 @@ def test_a_reset_then_each_click_plays_the_next_business_day(
 
 
 def test_a_second_click_while_a_day_is_queued_is_refused_and_a_retry_replays(
-    client: TestClient, superuser_token_headers: dict[str, str]
+    client: TestClient, staff_token_headers: dict[str, str]
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     _post(client, "/reset", h, json={"business_start": str(date(2026, 12, 23))})
     key = uuid.uuid4().hex
     first = _post(client, "/advance", h, key=key)
@@ -135,10 +135,10 @@ def test_applicants_cannot_drive_the_replay(
 
 def test_rolled_back_advance_leaves_no_job(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     reset = _post(client, "/reset", h, json={"business_start": "2026-12-23"})
     assert reset.status_code == 200
     run_id = reset.json()["run_id"]
@@ -158,10 +158,10 @@ def test_rolled_back_advance_leaves_no_job(
 
 def test_committed_advance_hides_job_until_commit_then_leaves_one_job(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     reset = _post(client, "/reset", h, json={"business_start": "2026-12-23"})
     assert reset.status_code == 200
     run_id = reset.json()["run_id"]
@@ -187,13 +187,13 @@ def test_committed_advance_hides_job_until_commit_then_leaves_one_job(
 
 def test_an_alert_page_shows_only_its_own_investigation(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A played day's trace holds every alert's investigation; the alert's page asks for its
     own subtree of it, a few steps, not the whole day."""
     monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")  # no LLM trace of its own
-    h = superuser_token_headers
+    h = staff_token_headers
     reset = _post(client, "/reset", h, json={"business_start": "2026-12-23"})
     assert reset.status_code == 200
     assert _post(client, "/advance", h).status_code == 200

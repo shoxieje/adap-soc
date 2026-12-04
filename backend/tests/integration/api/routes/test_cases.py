@@ -47,9 +47,9 @@ def _play_a_day(client: TestClient, h: dict[str, str]) -> None:
 
 
 def test_a_played_day_fills_the_queue_highest_score_first(
-    client: TestClient, superuser_token_headers: dict[str, str]
+    client: TestClient, staff_token_headers: dict[str, str]
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     _play_a_day(client, h)
 
     queue = client.get(API, headers=h, params={"status": "open"}).json()
@@ -62,9 +62,9 @@ def test_a_played_day_fills_the_queue_highest_score_first(
 
 
 def test_a_reviewer_claims_then_decides_once_and_the_decision_is_audited(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     _play_a_day(client, h)
     case_id = client.get(API, headers=h).json()[0]["case"]["case_id"]
 
@@ -103,9 +103,9 @@ def test_a_reviewer_claims_then_decides_once_and_the_decision_is_audited(
 
 
 def test_onboarding_cases_list_oldest_first_and_a_missing_case_is_404(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     store = SqlCaseStore(db)
     ids = [f"onb-{uuid.uuid4().hex[:8]}" for _ in range(2)]
     for i, cid in enumerate(ids):
@@ -143,9 +143,9 @@ def _policy_amber(case_id: str) -> Decision:
 
 
 def test_an_onboarding_item_carries_its_latest_decision_and_the_queue_reads_it_once(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     cases, decisions = SqlCaseStore(db), SqlDecisionStore(db)
     ids = [f"onb-{uuid.uuid4().hex[:8]}" for _ in range(3)]
     for i, cid in enumerate(ids):
@@ -193,9 +193,9 @@ def test_an_onboarding_item_carries_its_latest_decision_and_the_queue_reads_it_o
 
 
 def test_the_queue_filters_by_several_statuses(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     store = SqlCaseStore(db)
     ids = [f"onb-{uuid.uuid4().hex[:8]}" for _ in range(3)]
     for i, cid in enumerate(ids):
@@ -321,7 +321,7 @@ def _image_view_events(
 
 def test_reviewer_views_case_images_through_signed_links_and_view_is_audited(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     normal_user_token_headers: dict[str, str],
     db: Session,
 ) -> None:
@@ -333,7 +333,7 @@ def test_reviewer_views_case_images_through_signed_links_and_view_is_audited(
         == 403
     )
 
-    r = client.get(f"{API}/{case_id}/images", headers=superuser_token_headers)
+    r = client.get(f"{API}/{case_id}/images", headers=staff_token_headers)
     assert r.status_code == 200
     items = r.json()["images"]
     assert [i["kind"] for i in items] == ["card_front", "card_back", "face"]
@@ -369,9 +369,9 @@ def test_reviewer_views_case_images_through_signed_links_and_view_is_audited(
 
 
 def test_case_images_rejects_unknown_and_transaction_alert_cases(
-    client: TestClient, superuser_token_headers: dict[str, str]
+    client: TestClient, staff_token_headers: dict[str, str]
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     missing = client.get(f"{API}/missing/images", headers=h)
     assert missing.status_code == 404
     assert missing.json()["detail"]["code"] == "CASE_NOT_FOUND"
@@ -384,7 +384,7 @@ def test_case_images_rejects_unknown_and_transaction_alert_cases(
 
 
 def test_an_erased_capture_gets_no_link_and_the_rest_still_show(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
     case_id, _, refs = _onboarding_case_with_photos(db)
     onboarding = db.get(OnboardingSession, case_id)
@@ -394,7 +394,7 @@ def test_an_erased_capture_gets_no_link_and_the_rest_still_show(
     store.delete(f"cap-{front_id}")
     store.delete(refs["card_front"])
 
-    r = client.get(f"{API}/{case_id}/images", headers=superuser_token_headers)
+    r = client.get(f"{API}/{case_id}/images", headers=staff_token_headers)
     assert r.status_code == 200
     assert [i["kind"] for i in r.json()["images"]] == ["card_back", "face"]
     (_, payload) = _image_view_events(db, case_id)[0]

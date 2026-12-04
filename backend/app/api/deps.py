@@ -49,32 +49,14 @@ def get_current_user(session: SessionDep, token: TokenDep) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-def get_current_active_superuser(current_user: CurrentUser) -> User:
-    if not current_user.is_superuser:
-        raise HTTPException(
-            status_code=403, detail="The user doesn't have enough privileges"
-        )
-    return current_user
-
-
 def get_current_reviewer(current_user: CurrentUser) -> User:
-    """Staff endpoints (review queue, decisions, alerts) take `ReviewerUser`."""
+    """Every staff endpoint (review, alerts, users, pipeline) takes `ReviewerUser`."""
     if current_user.role is not Role.reviewer:
         raise HTTPException(status_code=403, detail="Reviewers only")
     return current_user
 
 
 ReviewerUser = Annotated[User, Depends(get_current_reviewer)]
-
-
-def get_current_admin(reviewer: ReviewerUser) -> User:
-    """Admin endpoints (user admin, pipeline orchestration) take `AdminUser`."""
-    if not reviewer.is_superuser:
-        raise HTTPException(status_code=403, detail="Admins only")
-    return reviewer
-
-
-AdminUser = Annotated[User, Depends(get_current_admin)]
 
 
 def get_current_applicant(current_user: CurrentUser) -> User:

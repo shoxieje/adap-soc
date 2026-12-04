@@ -19,16 +19,20 @@ import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAccountsRouteImport } from './routes/_layout/accounts'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutAiLogRouteImport } from './routes/_layout/ai-log'
+import { Route as LayoutAiUsageRouteImport } from './routes/_layout/ai-usage'
 import { Route as LayoutCopilotRouteImport } from './routes/_layout/copilot'
 import { Route as LayoutDashboardRouteImport } from './routes/_layout/dashboard'
+import { Route as LayoutEvaluationRouteImport } from './routes/_layout/evaluation'
 import { Route as LayoutHomeRouteImport } from './routes/_layout/home'
 import { Route as LayoutLogRouteImport } from './routes/_layout/log'
 import { Route as LayoutModelRouteImport } from './routes/_layout/model'
 import { Route as LayoutNetworkRouteImport } from './routes/_layout/network'
 import { Route as LayoutOverviewRouteImport } from './routes/_layout/overview'
 import { Route as LayoutPipelineRouteImport } from './routes/_layout/pipeline'
+import { Route as LayoutRegistryRouteImport } from './routes/_layout/registry'
 import { Route as LayoutRulesRouteImport } from './routes/_layout/rules'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
+import { Route as LayoutSystemRouteImport } from './routes/_layout/system'
 import { Route as LayoutTransactionsRouteImport } from './routes/_layout/transactions'
 import { Route as LayoutUsersRouteImport } from './routes/_layout/users'
 import { Route as LawsDocIdRouteImport } from './routes/laws.$docId'
@@ -85,6 +89,11 @@ const LayoutAiLogRoute = LayoutAiLogRouteImport.update({
   path: '/ai-log',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutAiUsageRoute = LayoutAiUsageRouteImport.update({
+  id: '/ai-usage',
+  path: '/ai-usage',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutCopilotRoute = LayoutCopilotRouteImport.update({
   id: '/copilot',
   path: '/copilot',
@@ -93,6 +102,11 @@ const LayoutCopilotRoute = LayoutCopilotRouteImport.update({
 const LayoutDashboardRoute = LayoutDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutEvaluationRoute = LayoutEvaluationRouteImport.update({
+  id: '/evaluation',
+  path: '/evaluation',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutHomeRoute = LayoutHomeRouteImport.update({
@@ -125,6 +139,11 @@ const LayoutPipelineRoute = LayoutPipelineRouteImport.update({
   path: '/pipeline',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutRegistryRoute = LayoutRegistryRouteImport.update({
+  id: '/registry',
+  path: '/registry',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutRulesRoute = LayoutRulesRouteImport.update({
   id: '/rules',
   path: '/rules',
@@ -133,6 +152,11 @@ const LayoutRulesRoute = LayoutRulesRouteImport.update({
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutSystemRoute = LayoutSystemRouteImport.update({
+  id: '/system',
+  path: '/system',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutTransactionsRoute = LayoutTransactionsRouteImport.update({
@@ -177,16 +201,20 @@ export interface FileRoutesByFullPath {
   '/accounts': typeof LayoutAccountsRoute
   '/admin': typeof LayoutAdminRoute
   '/ai-log': typeof LayoutAiLogRoute
+  '/ai-usage': typeof LayoutAiUsageRoute
   '/copilot': typeof LayoutCopilotRoute
   '/dashboard': typeof LayoutDashboardRouteWithChildren
+  '/evaluation': typeof LayoutEvaluationRoute
   '/home': typeof LayoutHomeRoute
   '/log': typeof LayoutLogRoute
   '/model': typeof LayoutModelRoute
   '/network': typeof LayoutNetworkRoute
   '/overview': typeof LayoutOverviewRoute
   '/pipeline': typeof LayoutPipelineRoute
+  '/registry': typeof LayoutRegistryRoute
   '/rules': typeof LayoutRulesRoute
   '/settings': typeof LayoutSettingsRoute
+  '/system': typeof LayoutSystemRoute
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
   '/laws/$docId': typeof LawsDocIdRoute
@@ -203,15 +231,19 @@ export interface FileRoutesByTo {
   '/accounts': typeof LayoutAccountsRoute
   '/admin': typeof LayoutAdminRoute
   '/ai-log': typeof LayoutAiLogRoute
+  '/ai-usage': typeof LayoutAiUsageRoute
   '/copilot': typeof LayoutCopilotRoute
+  '/evaluation': typeof LayoutEvaluationRoute
   '/home': typeof LayoutHomeRoute
   '/log': typeof LayoutLogRoute
   '/model': typeof LayoutModelRoute
   '/network': typeof LayoutNetworkRoute
   '/overview': typeof LayoutOverviewRoute
   '/pipeline': typeof LayoutPipelineRoute
+  '/registry': typeof LayoutRegistryRoute
   '/rules': typeof LayoutRulesRoute
   '/settings': typeof LayoutSettingsRoute
+  '/system': typeof LayoutSystemRoute
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
   '/laws/$docId': typeof LawsDocIdRoute
@@ -231,16 +263,20 @@ export interface FileRoutesById {
   '/_layout/accounts': typeof LayoutAccountsRoute
   '/_layout/admin': typeof LayoutAdminRoute
   '/_layout/ai-log': typeof LayoutAiLogRoute
+  '/_layout/ai-usage': typeof LayoutAiUsageRoute
   '/_layout/copilot': typeof LayoutCopilotRoute
   '/_layout/dashboard': typeof LayoutDashboardRouteWithChildren
+  '/_layout/evaluation': typeof LayoutEvaluationRoute
   '/_layout/home': typeof LayoutHomeRoute
   '/_layout/log': typeof LayoutLogRoute
   '/_layout/model': typeof LayoutModelRoute
   '/_layout/network': typeof LayoutNetworkRoute
   '/_layout/overview': typeof LayoutOverviewRoute
   '/_layout/pipeline': typeof LayoutPipelineRoute
+  '/_layout/registry': typeof LayoutRegistryRoute
   '/_layout/rules': typeof LayoutRulesRoute
   '/_layout/settings': typeof LayoutSettingsRoute
+  '/_layout/system': typeof LayoutSystemRoute
   '/_layout/transactions': typeof LayoutTransactionsRoute
   '/_layout/users': typeof LayoutUsersRoute
   '/laws/$docId': typeof LawsDocIdRoute
@@ -261,16 +297,20 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/admin'
     | '/ai-log'
+    | '/ai-usage'
     | '/copilot'
     | '/dashboard'
+    | '/evaluation'
     | '/home'
     | '/log'
     | '/model'
     | '/network'
     | '/overview'
     | '/pipeline'
+    | '/registry'
     | '/rules'
     | '/settings'
+    | '/system'
     | '/transactions'
     | '/users'
     | '/laws/$docId'
@@ -287,15 +327,19 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/admin'
     | '/ai-log'
+    | '/ai-usage'
     | '/copilot'
+    | '/evaluation'
     | '/home'
     | '/log'
     | '/model'
     | '/network'
     | '/overview'
     | '/pipeline'
+    | '/registry'
     | '/rules'
     | '/settings'
+    | '/system'
     | '/transactions'
     | '/users'
     | '/laws/$docId'
@@ -314,16 +358,20 @@ export interface FileRouteTypes {
     | '/_layout/accounts'
     | '/_layout/admin'
     | '/_layout/ai-log'
+    | '/_layout/ai-usage'
     | '/_layout/copilot'
     | '/_layout/dashboard'
+    | '/_layout/evaluation'
     | '/_layout/home'
     | '/_layout/log'
     | '/_layout/model'
     | '/_layout/network'
     | '/_layout/overview'
     | '/_layout/pipeline'
+    | '/_layout/registry'
     | '/_layout/rules'
     | '/_layout/settings'
+    | '/_layout/system'
     | '/_layout/transactions'
     | '/_layout/users'
     | '/laws/$docId'
@@ -415,6 +463,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAiLogRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/ai-usage': {
+      id: '/_layout/ai-usage'
+      path: '/ai-usage'
+      fullPath: '/ai-usage'
+      preLoaderRoute: typeof LayoutAiUsageRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/copilot': {
       id: '/_layout/copilot'
       path: '/copilot'
@@ -427,6 +482,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof LayoutDashboardRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/evaluation': {
+      id: '/_layout/evaluation'
+      path: '/evaluation'
+      fullPath: '/evaluation'
+      preLoaderRoute: typeof LayoutEvaluationRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/home': {
@@ -471,6 +533,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutPipelineRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/registry': {
+      id: '/_layout/registry'
+      path: '/registry'
+      fullPath: '/registry'
+      preLoaderRoute: typeof LayoutRegistryRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/rules': {
       id: '/_layout/rules'
       path: '/rules'
@@ -483,6 +552,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof LayoutSettingsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/system': {
+      id: '/_layout/system'
+      path: '/system'
+      fullPath: '/system'
+      preLoaderRoute: typeof LayoutSystemRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/transactions': {
@@ -548,16 +624,20 @@ interface LayoutRouteChildren {
   LayoutAccountsRoute: typeof LayoutAccountsRoute
   LayoutAdminRoute: typeof LayoutAdminRoute
   LayoutAiLogRoute: typeof LayoutAiLogRoute
+  LayoutAiUsageRoute: typeof LayoutAiUsageRoute
   LayoutCopilotRoute: typeof LayoutCopilotRoute
   LayoutDashboardRoute: typeof LayoutDashboardRouteWithChildren
+  LayoutEvaluationRoute: typeof LayoutEvaluationRoute
   LayoutHomeRoute: typeof LayoutHomeRoute
   LayoutLogRoute: typeof LayoutLogRoute
   LayoutModelRoute: typeof LayoutModelRoute
   LayoutNetworkRoute: typeof LayoutNetworkRoute
   LayoutOverviewRoute: typeof LayoutOverviewRoute
   LayoutPipelineRoute: typeof LayoutPipelineRoute
+  LayoutRegistryRoute: typeof LayoutRegistryRoute
   LayoutRulesRoute: typeof LayoutRulesRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
+  LayoutSystemRoute: typeof LayoutSystemRoute
   LayoutTransactionsRoute: typeof LayoutTransactionsRoute
   LayoutUsersRoute: typeof LayoutUsersRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
@@ -568,16 +648,20 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAccountsRoute: LayoutAccountsRoute,
   LayoutAdminRoute: LayoutAdminRoute,
   LayoutAiLogRoute: LayoutAiLogRoute,
+  LayoutAiUsageRoute: LayoutAiUsageRoute,
   LayoutCopilotRoute: LayoutCopilotRoute,
   LayoutDashboardRoute: LayoutDashboardRouteWithChildren,
+  LayoutEvaluationRoute: LayoutEvaluationRoute,
   LayoutHomeRoute: LayoutHomeRoute,
   LayoutLogRoute: LayoutLogRoute,
   LayoutModelRoute: LayoutModelRoute,
   LayoutNetworkRoute: LayoutNetworkRoute,
   LayoutOverviewRoute: LayoutOverviewRoute,
   LayoutPipelineRoute: LayoutPipelineRoute,
+  LayoutRegistryRoute: LayoutRegistryRoute,
   LayoutRulesRoute: LayoutRulesRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
+  LayoutSystemRoute: LayoutSystemRoute,
   LayoutTransactionsRoute: LayoutTransactionsRoute,
   LayoutUsersRoute: LayoutUsersRoute,
   LayoutIndexRoute: LayoutIndexRoute,

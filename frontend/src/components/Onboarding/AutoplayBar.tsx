@@ -1,5 +1,6 @@
 import { Pause, Play, SkipForward, X } from "lucide-react"
 import { useEffect, useState } from "react"
+import { createPortal } from "react-dom"
 
 import { cn } from "@/lib/utils"
 import {
@@ -13,7 +14,8 @@ import {
 
 /**
  * Demo only: the run's controls, over every screen of a case. `outcome` is set on the screen
- * that shows a case's result: the bar counts down and opens the next case.
+ * that shows a case's result: the bar counts down and opens the next case. Drawn over the
+ * window, not the app: beside the drawn phone on a wide screen (PhoneFrame).
  */
 export function AutoplayBar({ outcome = false }: { outcome?: boolean }) {
   const a = useAutoplay()
@@ -40,8 +42,8 @@ export function AutoplayBar({ outcome = false }: { outcome?: boolean }) {
   const button =
     "flex size-8 items-center justify-center rounded-full hover:bg-white/15"
 
-  return (
-    <div className="fixed inset-x-0 bottom-4 z-[60] flex justify-center px-4">
+  return createPortal(
+    <div className="fixed inset-x-0 bottom-4 z-[60] flex justify-center px-4 phone-frame:inset-x-auto phone-frame:right-6 phone-frame:bottom-6 phone-frame:px-0">
       <div className="flex items-center gap-1 rounded-full bg-neutral-900/95 py-1 pr-1 pl-4 text-sm text-white shadow-lg ring-1 ring-white/10 backdrop-blur">
         <span className="tabular-nums text-white/60">
           {a.done ? "Xong" : "Ca"} {a.at + 1}/{a.cases.length}
@@ -89,6 +91,7 @@ export function AutoplayBar({ outcome = false }: { outcome?: boolean }) {
           <X className="size-4" />
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

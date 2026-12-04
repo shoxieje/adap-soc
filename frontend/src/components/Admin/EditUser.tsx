@@ -42,7 +42,7 @@ const formSchema = z
       .optional()
       .or(z.literal("")),
     confirm_password: z.string().optional(),
-    access: z.enum(["applicant", "reviewer", "admin"]),
+    access: z.enum(["applicant", "reviewer"]),
     is_active: z.boolean().optional(),
   })
   .refine((data) => !data.password || data.password === data.confirm_password, {

@@ -3,7 +3,11 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
 import {
   Activity,
   ArrowLeftRight,
+  BookText,
+  Boxes,
+  ChartColumn,
   Cpu,
+  FlaskConical,
   Landmark,
   LayoutDashboard,
   type LucideIcon,
@@ -12,26 +16,29 @@ import {
   Network,
   ScrollText,
   Search,
+  Server,
   ShieldCheck,
   Sparkles,
   UserCheck,
   UserCog,
   Users,
+  Workflow,
 } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { getNetwork, getQueue } from "@/api/ekyc"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
-import useAuth from "@/hooks/useAuth"
-import { isAdmin, MOCK } from "@/lib/role"
+import { MOCK } from "@/lib/role"
 import { cn } from "@/lib/utils"
+import { EnvBadge } from "./EnvBadge"
 import { UserMenu } from "./UserMenu"
 import { Wordmark } from "./Wordmark"
 
 type StaffRoute =
   | "/overview"
+  | "/ai-usage"
   | "/log"
   | "/ai-log"
   | "/users"
@@ -41,6 +48,9 @@ type StaffRoute =
   | "/network"
   | "/copilot"
   | "/model"
+  | "/registry"
+  | "/evaluation"
+  | "/system"
   | "/rules"
   | "/pipeline"
   | "/admin"
@@ -72,9 +82,9 @@ export interface Section {
   pages: NavItem[]
 }
 
-/** The staff app's sections, in order: the reviewer's work first, then watching, data, admin. */
+/** The staff app's sections, in order: the dashboard, the reviewer's work, then the models,
+ * watching and admin. */
 export function useSections(): Section[] {
-  const { user } = useAuth()
   const counts = useCachedCounts()
   const page = (to: StaffRoute, label: string, icon: LucideIcon): NavItem => ({
     to,
@@ -82,6 +92,11 @@ export function useSections(): Section[] {
     icon,
   })
   return [
+    {
+      label: "Tổng quan",
+      icon: LayoutDashboard,
+      pages: [page("/overview", "Tổng quan", LayoutDashboard)],
+    },
     {
       label: "Mở tài khoản",
       icon: UserCheck,
@@ -92,7 +107,13 @@ export function useSections(): Section[] {
       label: "Rửa tiền",
       icon: Network,
       count: counts.aml,
-      pages: [page("/network", "Rửa tiền", Network)],
+      pages: [
+        page("/network", "Cảnh báo", Network),
+        page("/accounts", "Tài khoản", Landmark),
+        // Transactions have no API yet: mock only.
+        ...(MOCK ? [page("/transactions", "Giao dịch", ArrowLeftRight)] : []),
+        page("/rules", "Quy chuẩn AML", BookText),
+      ],
     },
     {
       label: "Trợ lý AML",
@@ -100,36 +121,31 @@ export function useSections(): Section[] {
       pages: [page("/copilot", "Trợ lý AML", MessageSquare)],
     },
     {
-      label: "Giám sát",
-      icon: LayoutDashboard,
+      label: "MLOps",
+      icon: Cpu,
       pages: [
-        page("/overview", "Tổng quan", LayoutDashboard),
-        page("/ai-log", "Nhật ký AI", Sparkles),
-        page("/log", "Nhật ký", ScrollText),
-        page("/model", "MLOps", Cpu),
-        page("/users", "Người dùng", Users),
+        page("/model", "Mô hình AML", Cpu),
+        page("/registry", "Kho mô hình", Boxes),
+        page("/evaluation", "Đánh giá", FlaskConical),
+        page("/system", "Hệ thống", Server),
       ],
     },
     {
-      label: "Dữ liệu",
-      icon: Landmark,
+      label: "Giám sát",
+      icon: Activity,
       pages: [
-        page("/accounts", "Tài khoản", Landmark),
-        // Transactions have no API yet: mock only.
-        ...(MOCK ? [page("/transactions", "Giao dịch", ArrowLeftRight)] : []),
+        page("/ai-usage", "Hoạt động AI", ChartColumn),
+        page("/ai-log", "Nhật ký AI", Sparkles),
+        page("/log", "Nhật ký", ScrollText),
+        page("/users", "Người dùng", Users),
       ],
     },
     {
       label: "Quản trị",
       icon: ShieldCheck,
       pages: [
-        page("/rules", "Quy chuẩn AML", ShieldCheck),
-        ...(isAdmin(user)
-          ? [
-              page("/pipeline", "Vận hành", Activity),
-              page("/admin", "Nhân viên", UserCog),
-            ]
-          : []),
+        page("/pipeline", "Vận hành", Workflow),
+        page("/admin", "Nhân viên", UserCog),
       ],
     },
   ]
@@ -152,10 +168,12 @@ function Count({ n, here }: { n?: number; here: boolean }) {
     <span
       className={cn(
         "min-w-4.5 rounded-full px-1.5 text-center text-[11px] leading-4.5 font-medium",
-        here ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+        here
+          ? "bg-primary text-primary-foreground"
+          : "bg-muted text-muted-foreground",
       )}
     >
-      {n}
+      {n.toLocaleString("vi-VN")}
     </span>
   )
 }
@@ -203,6 +221,7 @@ function CommandMenu({
   const navigate = useNavigate()
   const [q, setQ] = useState("")
   const [at, setAt] = useState(0)
+  const list = useRef<HTMLUListElement>(null)
   const hits = useMemo(
     () => items.filter((i) => fold(`${i.label} ${i.group}`).includes(fold(q))),
     [items, q],
@@ -213,6 +232,10 @@ function CommandMenu({
       setAt(0)
     }
   }, [open])
+  // The arrow keys move the highlight past the fold: keep it in view.
+  useEffect(() => {
+    list.current?.children[at]?.scrollIntoView({ block: "nearest" })
+  }, [at])
   const go = (item?: NavItem) => {
     if (!item) return
     onOpenChange(false)
@@ -249,7 +272,11 @@ function CommandMenu({
             className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
         </div>
-        <ul className="max-h-80 overflow-y-auto p-1.5">
+        {/* Ten whole 36px rows and the padding: the list never stops mid-row. */}
+        <ul
+          ref={list}
+          className="max-h-[23.25rem] scroll-py-1.5 overflow-y-auto p-1.5"
+        >
           {hits.map((item, i) => (
             <li key={item.to}>
               <button
@@ -325,14 +352,15 @@ export function StaffNav() {
         >
           <Menu className="size-4" strokeWidth={1.75} />
         </Button>
-        <Wordmark className="mr-4 text-sm whitespace-nowrap" />
+        <Wordmark className="text-sm whitespace-nowrap" />
+        <EnvBadge className="mr-4 ml-2 hidden sm:inline-flex" />
         <nav
           aria-label="Điều hướng nhân viên"
           className="hidden items-center gap-0.5 md:flex"
         >
           {sections.map((s, i) => (
             <span key={s.label} className="flex items-center gap-0.5">
-              {i === 3 && (
+              {i === 4 && (
                 <span aria-hidden className="mx-2 h-4 w-px bg-border" />
               )}
               <Link

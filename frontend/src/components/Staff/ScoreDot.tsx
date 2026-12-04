@@ -1,3 +1,4 @@
+import { score as format } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /** An AML score: red dot above the alert threshold, amber near it, the mono number beside.
@@ -29,7 +30,7 @@ export function ScoreDot({
       )}
     >
       <span aria-hidden className={cn("size-1.5 rounded-full", dot)} />
-      {score.toFixed(3)}
+      {format(score, 3)}
     </span>
   )
 }

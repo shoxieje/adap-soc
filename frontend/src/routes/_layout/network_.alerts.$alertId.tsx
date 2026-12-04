@@ -1,12 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowLeft, Lock, Sparkles } from "lucide-react"
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Lock,
+  Sparkles,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import {
   decideAlert,
   getAlert,
   getNames,
+  getNetwork,
   getTrace,
   investigateAlert,
 } from "@/api/ekyc"
@@ -18,13 +26,15 @@ import {
   ALERT_OPTIONS,
   DecisionForm,
   DecisionRecord,
+  withPresets,
 } from "@/components/Staff/DecisionForm"
 import { EgoGraph } from "@/components/Staff/EgoGraph"
 import { AI_LABEL, ALERT_ACTION, CHANNEL } from "@/components/Staff/labels"
 import { MoneyTrail } from "@/components/Staff/MoneyTrail"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
-import { AiNote, Section } from "@/components/Staff/Section"
+import { AI_BLOCK, AiNote, Section } from "@/components/Staff/Section"
 import { AgentLoop, duration, Trace, traceEnd } from "@/components/Staff/Trace"
+import { Button } from "@/components/ui/button"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -35,7 +45,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { accountNumber, dateTime, money, time, vnd } from "@/lib/format"
+import { accountNumber, dateTime, money, score, time, vnd } from "@/lib/format"
 import { MOCK, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -50,6 +60,7 @@ export const Route = createFileRoute("/_layout/network_/alerts/$alertId")({
 function AlertView() {
   const { alertId } = Route.useParams()
   const queryClient = useQueryClient()
+  const { next } = useNeighbours(alertId)
   const query = useQuery({
     queryKey: ["alert", alertId],
     queryFn: () => getAlert(alertId),
@@ -69,6 +80,8 @@ function AlertView() {
     onSuccess: (a, b) => {
       queryClient.setQueryData(["alert", alertId], a)
       queryClient.invalidateQueries({ queryKey: ["queue"] })
+      queryClient.invalidateQueries({ queryKey: ["network"] })
+      queryClient.invalidateQueries({ queryKey: ["view", "aml-clusters"] })
       toast.success(`Đã ghi: ${ALERT_ACTION[b.action]}`)
     },
   })
@@ -88,12 +101,7 @@ function AlertView() {
   if (query.isError)
     return (
       <div className="flex flex-col gap-6">
-        <Link
-          to="/network"
-          className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" /> Rửa tiền
-        </Link>
+        <AlertNav alertId={alertId} />
         <p className="py-12 text-center text-sm text-muted-foreground">
           <span>Không tải được dữ liệu. </span>
           <button
@@ -117,12 +125,7 @@ function AlertView() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <Link
-          to="/network"
-          className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" /> Rửa tiền
-        </Link>
+        <AlertNav alertId={alertId} />
         <div className="flex flex-wrap items-start justify-between gap-4">
           <Header a={a} />
           <LoadingButton
@@ -137,10 +140,9 @@ function AlertView() {
         </div>
       </div>
 
-      {a.note && <AiNote text={a.note} refs={refs} />}
-
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-6">
+          {a.note && <AiNote text={a.note} refs={refs} />}
           <Section
             title="Dòng tiền"
             note={`${dateTime(a.window.from)} – ${time(a.window.to)}`}
@@ -210,39 +212,68 @@ function AlertView() {
             </div>
           </Section>
           {spans.length > 0 && (
-            <Section
-              title="Các bước xử lý"
-              note={duration(traceDuration)}
-              variant="plain"
-            >
-              <AgentLoop
-                spans={spans}
-                durationMs={traceDuration}
-                llmMs={traceQuery.data?.trace.llm_ms}
-              />
-              <Trace spans={spans} />
-            </Section>
+            <details className="group border-t pt-4">
+              <summary className="flex cursor-pointer list-none items-baseline gap-2 text-base font-medium">
+                Các bước xử lý
+                <span className="text-xs font-normal tabular-nums text-muted-foreground">
+                  {duration(traceDuration)}
+                </span>
+                <ChevronRight className="size-4 self-center text-muted-foreground transition-transform group-open:rotate-90" />
+              </summary>
+              <div className="mt-4 flex flex-col gap-4">
+                <AgentLoop
+                  spans={spans}
+                  durationMs={traceDuration}
+                  llmMs={traceQuery.data?.trace.llm_ms}
+                />
+                <Trace spans={spans} />
+              </div>
+            </details>
           )}
         </div>
 
-        <aside className="flex flex-col gap-6 xl:sticky xl:top-[4.75rem] xl:max-h-[calc(100svh-6.25rem)] xl:overflow-y-auto">
-          <Section title="Quyết định">
-            {a.decision ? (
-              <DecisionRecord
-                label={ALERT_ACTION[a.decision.action]}
-                reason={a.decision.note}
-                by={a.decision.by}
-                at={a.decision.at}
-              />
-            ) : (
-              <DecisionForm
-                key={a.id}
-                options={ALERT_OPTIONS}
-                pending={decide.isPending}
-                onSubmit={(action, note) => decide.mutate({ action, note })}
-              />
-            )}
-          </Section>
+        <aside className="flex flex-col gap-6 xl:self-stretch">
+          {/* Only the decision stays in view; the evidence under it scrolls with the page. */}
+          <div className="z-10 bg-background xl:sticky xl:top-13 xl:-mt-5 xl:pt-5">
+            <Section title="Quyết định">
+              {a.decision ? (
+                <div className="flex flex-col gap-3">
+                  <DecisionRecord
+                    label={ALERT_ACTION[a.decision.action]}
+                    reason={a.decision.note}
+                    by={a.decision.by}
+                    at={a.decision.at}
+                  />
+                  {next ? (
+                    <Button asChild className="w-full">
+                      <Link
+                        to="/network/alerts/$alertId"
+                        params={{ alertId: next }}
+                      >
+                        Cảnh báo tiếp
+                        <ArrowRight />
+                      </Link>
+                    </Button>
+                  ) : (
+                    <p className="text-center text-xs text-muted-foreground">
+                      Không còn cảnh báo chờ
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <DecisionForm
+                  key={a.id}
+                  // the rules the alert hit, as reasons to watch or lock
+                  options={withPresets(ALERT_OPTIONS, {
+                    watch: a.rules.map((r) => r.label),
+                    lock: a.rules.map((r) => r.label),
+                  })}
+                  pending={decide.isPending}
+                  onSubmit={(action, note) => decide.mutate({ action, note })}
+                />
+              )}
+            </Section>
+          </div>
           <Section title="Quy tắc bị chạm" variant="plain">
             {a.rules.length === 0 ? (
               <p className="text-sm text-muted-foreground">
@@ -283,12 +314,7 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <Link
-          to="/network"
-          className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" /> Rửa tiền
-        </Link>
+        <AlertNav alertId={alertId} />
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -309,14 +335,15 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 rounded-lg bg-muted px-4 py-3">
-        <p className="text-xs font-medium text-muted-foreground">{AI_LABEL}</p>
-        <Skeleton className="h-4 w-4/5 max-w-2xl" />
-        <Skeleton className="h-4 w-3/5 max-w-xl" />
-      </div>
-
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-6">
+          <div className={cn("flex flex-col gap-2 px-4 py-3", AI_BLOCK)}>
+            <p className="text-xs font-medium text-muted-foreground">
+              {AI_LABEL}
+            </p>
+            <Skeleton className="h-4 w-4/5 max-w-2xl" />
+            <Skeleton className="h-4 w-3/5 max-w-xl" />
+          </div>
           <Section title="Dòng tiền" note={<Skeleton className="h-3.5 w-36" />}>
             <div className="grid aspect-[720/220] grid-cols-[1fr_auto_1fr] items-center gap-8 px-10 py-6">
               <div className="flex flex-col items-end gap-4">
@@ -381,7 +408,7 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
           </Section>
         </div>
 
-        <aside className="flex flex-col gap-6 xl:sticky xl:top-[4.75rem] xl:max-h-[calc(100svh-6.25rem)] xl:overflow-y-auto">
+        <aside className="flex flex-col gap-6">
           <Section title="Quyết định">
             <div className="flex flex-col gap-3.5">
               <div className="flex flex-col gap-1.5">
@@ -447,6 +474,66 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
   )
 }
 
+/** Back to the list, and previous / next in the order of the list on Rửa tiền: clusters by
+ * risk, each cluster's alerts in turn. */
+function AlertNav({ alertId }: { alertId: string }) {
+  const queryClient = useQueryClient()
+  const { open, at, prev, next } = useNeighbours(alertId)
+  const prefetch = (id: string) => {
+    void queryClient.prefetchQuery({
+      queryKey: ["alert", id],
+      queryFn: () => getAlert(id),
+      staleTime: 30_000,
+    })
+  }
+  const step = (id: string | undefined, label: string, back: boolean) => {
+    const Icon = back ? ChevronLeft : ChevronRight
+    return (
+      <Button
+        variant="outline"
+        size="icon-sm"
+        asChild={!!id}
+        disabled={!id}
+        aria-label={!id ? label : undefined}
+      >
+        {id ? (
+          <Link
+            to="/network/alerts/$alertId"
+            params={{ alertId: id }}
+            aria-label={label}
+            onMouseEnter={() => prefetch(id)}
+            onFocus={() => prefetch(id)}
+          >
+            <Icon aria-hidden />
+          </Link>
+        ) : (
+          <Icon aria-hidden />
+        )}
+      </Button>
+    )
+  }
+  return (
+    <nav className="flex items-center justify-between gap-4 text-[13px]">
+      <Link
+        to="/network"
+        className="inline-flex w-fit items-center gap-1.5 text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="size-3.5" /> Rửa tiền
+      </Link>
+      <span className="flex items-center gap-2">
+        {at >= 0 && (
+          <span className="tabular-nums text-muted-foreground">
+            {(at + 1).toLocaleString("vi-VN")} /{" "}
+            {open.length.toLocaleString("vi-VN")} đang chờ
+          </span>
+        )}
+        {step(prev, "Cảnh báo trước", true)}
+        {step(next, "Cảnh báo tiếp", false)}
+      </span>
+    </nav>
+  )
+}
+
 function Header({ a }: { a: AmlAlert }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -474,7 +561,7 @@ function Header({ a }: { a: AmlAlert }) {
         <span className="tabular-nums">{dateTime(a.opened_at)}</span>
         <span>
           Ngưỡng cảnh báo{" "}
-          <span className="font-mono text-xs">{a.threshold.toFixed(2)}</span>
+          <span className="font-mono text-xs">{score(a.threshold, 3)}</span>
         </span>
         {a.trace_id && (
           <Link
@@ -525,4 +612,18 @@ function Shap({ items }: { items: AmlAlert["shap"] }) {
       })}
     </ul>
   )
+}
+
+/** Previous / next among the open alerts. A decided alert has left the list: its next is the
+ * first one still open. */
+function useNeighbours(alertId: string) {
+  const net = useQuery({ queryKey: ["network"], queryFn: getNetwork })
+  const open = [...(net.data?.clusters ?? [])]
+    .sort((x, y) => (y.score ?? 0) - (x.score ?? 0))
+    .flatMap((c) => c.alerts.map((x) => x.case_id))
+  const at = open.indexOf(alertId)
+  const prev = at > 0 ? open[at - 1] : undefined
+  const next =
+    (at >= 0 ? open[at + 1] : undefined) ?? open.find((id) => id !== alertId)
+  return { open, at, prev, next }
 }

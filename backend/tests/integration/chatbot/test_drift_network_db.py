@@ -73,10 +73,10 @@ def test_the_drift_days_are_the_current_runs_reports(db: Session) -> None:
 
 @pytest.mark.usefixtures("seeded")
 def test_the_network_agrees_with_the_network_screen(
-    db: Session, client: TestClient, superuser_token_headers: dict[str, str]
+    db: Session, client: TestClient, staff_token_headers: dict[str, str]
 ) -> None:
     screen = client.get(
-        f"{settings.API_V1_STR}/aml/network", headers=superuser_token_headers
+        f"{settings.API_V1_STR}/aml/network", headers=staff_token_headers
     ).json()
     net = _overview(db, top_clusters=10).open_network_summary
 

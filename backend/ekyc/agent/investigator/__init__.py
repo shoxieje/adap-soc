@@ -145,7 +145,9 @@ def investigate(
             "Lý do từ mô hình",
         ]
         lines.extend(
-            f"- {reason.label} ({reason.value}). {reason.text}"
+            f"- {reason.label}"
+            + (f" ({reason.value})" if reason.value is not None else "")
+            + f". {reason.text}"
             for reason in model_reasons
         )
         if not model_reasons:

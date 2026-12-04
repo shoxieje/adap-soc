@@ -413,7 +413,6 @@ def populate_bank(
                 users["hashed_password"] = hashed
                 users["is_active"] = True
                 users["role"] = "applicant"
-                users["is_superuser"] = False
                 users["created_at"] = BACKGROUND_CREATED_AT
                 _copy(cur, "user", list(users.columns), users)
                 bg_owner_ids: list[str | None] = list(users["id"])

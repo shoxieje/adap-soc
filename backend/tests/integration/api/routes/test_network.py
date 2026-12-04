@@ -114,9 +114,9 @@ EXPECTED = {
 
 @pytest.mark.usefixtures("seeded")
 def test_the_network_is_the_open_alerts_of_the_current_run(
-    client: TestClient, superuser_token_headers: dict[str, str]
+    client: TestClient, staff_token_headers: dict[str, str]
 ) -> None:
-    r = client.get(URL, headers=superuser_token_headers)
+    r = client.get(URL, headers=staff_token_headers)
 
     assert r.status_code == 200, r.text
     assert r.json() == EXPECTED

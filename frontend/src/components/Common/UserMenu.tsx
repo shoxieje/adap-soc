@@ -10,9 +10,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import useAuth from "@/hooks/useAuth"
+import { cn } from "@/lib/utils"
 import { getInitials } from "@/utils"
 
-export function UserMenu() {
+/** The person's initials; a tap opens their name, settings and log out. */
+export function UserMenu({ className }: { className?: string }) {
   const { user, logout } = useAuth()
   if (!user) return null
   const name = user.full_name || user.email
@@ -25,7 +27,10 @@ export function UserMenu() {
           size="icon-sm"
           aria-label="Tài khoản"
           data-testid="user-menu"
-          className="rounded-full border bg-card text-xs font-medium text-foreground hover:bg-accent"
+          className={cn(
+            "rounded-full border bg-card text-xs font-medium text-foreground hover:bg-accent",
+            className,
+          )}
         >
           {getInitials(name)}
         </Button>

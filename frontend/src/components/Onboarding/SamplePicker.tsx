@@ -3,20 +3,15 @@ import { useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 
 import { chooseSample, getSamples, pickSample } from "@/api/ekyc"
+import { Sheet } from "@/components/Home/Sheet"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { MOCK } from "@/lib/role"
 import { startAutoplay } from "./autoplay"
 
 /**
  * Demo only: pick a prepared applicant instead of the camera, or run them all one after another
  * (`autoplay`). The application then runs the same checks as any other. Hidden when the API
- * offers no samples.
+ * offers no samples. The list is a sheet inside the app, so it stays in the drawn phone.
  */
 export function SamplePicker() {
   const [open, setOpen] = useState(false)
@@ -37,7 +32,8 @@ export function SamplePicker() {
     },
   })
   const run = useMutation({ mutationFn: startAutoplay })
-  if (!samples.data?.length) return null
+  const list = samples.data
+  if (!list?.length) return null
 
   return (
     <>
@@ -48,13 +44,32 @@ export function SamplePicker() {
       >
         Dùng hồ sơ mẫu
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Hồ sơ mẫu</DialogTitle>
-          </DialogHeader>
+      {open && (
+        <Sheet
+          variant="sheet"
+          title="Hồ sơ mẫu"
+          onBack={() => setOpen(false)}
+          footer={
+            <>
+              {(pick.isError || run.isError) && (
+                <p role="alert" className="text-sm text-destructive">
+                  Chưa gửi được. Thử lại sau giây lát.
+                </p>
+              )}
+              {!MOCK && (
+                <Button
+                  size="lg"
+                  disabled={run.isPending}
+                  onClick={() => run.mutate(list)}
+                >
+                  Chạy tự động {list.length} ca
+                </Button>
+              )}
+            </>
+          }
+        >
           <ul className="flex flex-col divide-y border-y">
-            {samples.data.map((s) => (
+            {list.map((s) => (
               <li key={s.id}>
                 <button
                   type="button"
@@ -70,21 +85,8 @@ export function SamplePicker() {
               </li>
             ))}
           </ul>
-          {!MOCK && (
-            <Button
-              disabled={run.isPending}
-              onClick={() => samples.data && run.mutate(samples.data)}
-            >
-              Chạy tự động {samples.data.length} ca
-            </Button>
-          )}
-          {(pick.isError || run.isError) && (
-            <p className="text-sm text-destructive">
-              Chưa gửi được. Thử lại sau giây lát.
-            </p>
-          )}
-        </DialogContent>
-      </Dialog>
+        </Sheet>
+      )}
     </>
   )
 }

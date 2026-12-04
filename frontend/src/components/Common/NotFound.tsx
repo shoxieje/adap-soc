@@ -4,7 +4,10 @@ import { Button } from "@/components/ui/button"
 import { Wordmark } from "./Wordmark"
 
 const NotFound = () => (
-  <div className="flex min-h-svh flex-col px-4 sm:px-6" data-testid="not-found">
+  <div
+    className="flex min-h-(--screen-h) flex-col px-4 sm:px-6"
+    data-testid="not-found"
+  >
     <header className="flex h-14 items-center">
       <Wordmark />
     </header>

@@ -380,6 +380,8 @@ export function StaffTable<T>({
                         onFocus={
                           onRowPrefetch ? () => onRowPrefetch(row) : undefined
                         }
+                        // A row that opens is reached with Tab and opened with Enter or Space.
+                        tabIndex={hasDetail ? 0 : undefined}
                         onClick={
                           hasDetail
                             ? (event) => {
@@ -392,9 +394,23 @@ export function StaffTable<T>({
                               }
                             : undefined
                         }
+                        onKeyDown={
+                          hasDetail
+                            ? (event) => {
+                                if (
+                                  event.target !== event.currentTarget ||
+                                  (event.key !== "Enter" && event.key !== " ")
+                                )
+                                  return
+                                event.preventDefault()
+                                openRow(row)
+                              }
+                            : undefined
+                        }
                         className={cn(
                           "border-b border-border-subtle transition-colors last:border-0",
-                          hasDetail && "cursor-pointer hover:bg-muted",
+                          hasDetail &&
+                            "cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                           active && "bg-accent hover:bg-accent",
                         )}
                       >
@@ -531,7 +547,12 @@ function Filters({
                       checked={on.includes(v.value)}
                       onCheckedChange={() => onToggle(f.id, v.value, f.single)}
                     />
-                    <span className="min-w-0 flex-1 truncate">{v.label}</span>
+                    <span
+                      className="line-clamp-2 min-w-0 flex-1"
+                      title={v.label}
+                    >
+                      {v.label}
+                    </span>
                     {v.count !== null && (
                       <span className="tabular-nums text-muted-foreground">
                         {v.count.toLocaleString("vi-VN")}

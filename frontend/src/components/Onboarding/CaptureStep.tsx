@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { createPortal } from "react-dom"
 
 import { CapturesService } from "@/client"
 import { Button } from "@/components/ui/button"
@@ -83,7 +84,9 @@ export interface CaptureStepProps {
   onBack: () => void
 }
 
-/** Full-bleed live capture (D-033): the card sides and the liveness challenge (D-035). */
+/** Full-bleed live capture (D-033): the card sides and the liveness challenge (D-035). Over the
+ * whole window even where the app is drawn in a phone (PhoneFrame): the guide is sized from the
+ * view, and a phone-sized crop of a laptop camera would leave the card too few pixels. */
 export function CaptureStep(
   props: CaptureStepProps &
     (
@@ -96,7 +99,7 @@ export function CaptureStep(
       | { kind: "selfie"; onDone: (captureId: string) => void }
     ),
 ) {
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 overflow-hidden bg-black text-white">
       {props.kind === "card" ? (
         <CardCamera
@@ -108,14 +111,15 @@ export function CaptureStep(
         <SelfieCamera onDone={props.onDone} />
       )}
       <StepHeader {...props} />
-    </div>
+    </div>,
+    document.body,
   )
 }
 
 /** The bar over a full-bleed step: back, the step's name, the progress dots. */
 export function StepHeader({ title, progress, onBack }: CaptureStepProps) {
   return (
-    <header className="absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/70 to-transparent px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-8">
+    <header className="absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/70 to-transparent px-3 pt-[max(0.75rem,var(--safe-top))] pb-8">
       <Button
         variant="ghost"
         size="icon"

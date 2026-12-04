@@ -87,7 +87,16 @@ def _total(amounts: list[Decimal]) -> Decimal:
     # Digits from the highest place to the lowest are `highest - lowest + 1`; the carry of a sum
     # of n amounts adds at most len(str(n)) more.
     with localcontext(Context(prec=highest - lowest + 1 + len(str(len(amounts))))):
-        return sum(amounts, Decimal(0))
+        total = sum(amounts, Decimal(0))
+        # The same value without the zeros a storage scale pads past the cents:
+        # 16675.940000 -> 16675.94, 100.000000 -> 100.00, 0.01234500 -> 0.012345
+        if int(total.as_tuple().exponent) < -2:
+            total = max(total.normalize(), total.quantize(Decimal("0.01")), key=_places)
+        return total
+
+
+def _places(amount: Decimal) -> int:
+    return -int(amount.as_tuple().exponent)
 
 
 def _totals(grouped: dict[str, list[Decimal]]) -> dict[str, Decimal]:

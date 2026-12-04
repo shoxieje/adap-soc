@@ -35,7 +35,6 @@ from ekyc.contracts.alert import (
 from ekyc.risk.aml.labels import (
     EFFECT,
     EFFECT_RULE_NO_SHAP,
-    HIDDEN,
     LABELS,
     MERGED,
     Direction,
@@ -54,7 +53,8 @@ class Reason(BaseModel):
     reason_code: str
     label: str
     text: str  # what the factor measures, then how it moved the score
-    value: str  # formatted, "ẩn" for an amount, "kích hoạt" for a rule the alert hit
+    # formatted; "kích hoạt" for a rule the alert hit; None for an amount, never printed
+    value: str | None
     direction: Direction
     shap: (
         float | None
@@ -63,9 +63,9 @@ class Reason(BaseModel):
     is_rule: bool  # the reason of a velocity rule (B1)
 
 
-def _format(label: FeatureLabel, value: float | None, feature: str) -> str:
+def _format(label: FeatureLabel, value: float | None, feature: str) -> str | None:
     if label.unit == "money":
-        return HIDDEN  # whatever value came in: an amount is never printed
+        return None  # whatever value came in: an amount is never printed
     if value is None:
         raise UnknownFeature(f"{feature}: no value, and it is not an amount")
     if label.unit == "flag":

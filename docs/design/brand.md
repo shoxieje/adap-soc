@@ -73,14 +73,24 @@ nằm trong [wireframes/](wireframes/).
 
 ## Bố cục
 
-- Màn hình của người đăng ký thiết kế cho điện thoại trước (rộng 390px), mỗi màn một việc, nút
-  chính ở dưới cùng.
-- Màn hình của nhân viên (thẩm định viên, quản trị viên) thiết kế cho máy tính (rộng từ 1280px,
-  khung nội dung tối đa 1440px). Không có thanh bên: một thanh trên cùng màu trắng gồm tên hiển
-  thị, các mục Mở tài khoản, Rửa tiền, Trợ lý AML (kèm số việc đang chờ), Giám sát, Dữ liệu,
-  Quản trị, và ô "Đi tới trang" (⌘K). Thanh trên không có nền xám: mục đang mở là chữ đậm với
-  gạch chân Crimson; các trang con của một mục là hàng thẻ gạch chân ngay dưới thanh. Thẩm định
-  viên đăng nhập vào trang Tổng quan.
+- Màn hình của người đăng ký là một ứng dụng ngân hàng trên điện thoại (rộng 390px), mỗi màn một
+  việc, nút chính ở dưới cùng, thanh thẻ Trang chủ / Lịch sử / Hỗ trợ ở đáy. Trên máy tính, ứng
+  dụng nằm trong khung điện thoại vẽ giữa màn hình, nút điều khiển demo đặt bên cạnh; các bước
+  quay camera trực tiếp vẫn mở toàn cửa sổ. Trên điện thoại thật thì không có khung.
+- Màn hình của nhân viên thiết kế cho máy tính (rộng từ 1280px, khung nội dung tối đa 1440px).
+  Không có thanh bên: một thanh trên cùng màu trắng gồm tên hiển thị và nhãn môi trường (Dev hay
+  Production, do API trả về), các mục Tổng quan, Mở tài khoản, Rửa tiền, Trợ lý AML, MLOps, Giám
+  sát, Quản trị, và ô "Đi tới trang" (⌘K). Mở tài khoản và Rửa tiền kèm số việc đang chờ: số ở mục
+  đang mở nền Crimson, ở mục khác nền xám nhạt. Thanh trên không có nền xám: mục đang mở là chữ
+  đậm với gạch chân Crimson; các trang con của một mục là hàng thẻ gạch chân ngay dưới thanh (Rửa
+  tiền: Cảnh báo, Tài khoản, Quy chuẩn AML; Giám sát: Hoạt động AI, Nhật ký AI, Nhật ký, Người
+  dùng; Quản trị: Vận hành, Nhân viên). Mọi nhân viên thấy mọi mục.
+- Nhân viên đăng nhập vào trang Tổng quan, nơi việc của thẩm định viên đứng trước: hai ô số đếm
+  việc đang chờ kèm mức khẩn (số hồ sơ Đỏ, Vàng và hồ sơ chờ lâu nhất; số cụm và điểm cao nhất),
+  rồi "Cần xử lý ngay" hai cột (hồ sơ chờ duyệt, Đỏ trước rồi Vàng, chờ lâu trước; năm cụm tài
+  khoản rủi ro nhất, mỗi dòng mở thẳng hồ sơ hay cụm đó), cuối cùng một dải sức khoẻ AI 7 ngày
+  (lượt chạy, lượt gọi AI có trả lời, lượt chạy dùng bản soạn sẵn, chi phí). Số liệu AI chi tiết
+  theo khoảng thời gian nằm ở Giám sát › Hoạt động AI.
 - Thẩm định một hồ sơ: trang danh sách hồ sơ đang chờ, rồi mỗi hồ sơ là một trang rộng đủ màn hình
   có nút hồ sơ trước, hồ sơ tiếp. Trên cùng là nhận định của AI và mỗi kiểm tra một chấm màu; giữa
   là ba ảnh và thông tin trên thẻ; cột phải cố định là ô quyết định rồi danh sách kiểm tra, kiểm
@@ -96,6 +106,7 @@ nằm trong [wireframes/](wireframes/).
 ## Không bao giờ
 
 - Thêm một màu nhấn thứ hai ngoài Crimson, dải màu chuyển sắc (ngoại trừ thang rủi ro mạng lưới từ
-  Crimson-50 đến Crimson-700), hay đổ bóng trên thẻ và nút tĩnh để làm nổi bật.
+  Crimson-50 đến Crimson-700, thẻ số dư và nền sau khung điện thoại của ứng dụng người đăng ký),
+  hay đổ bóng trên thẻ và nút tĩnh để làm nổi bật.
 - Viết màu, phông chữ hay độ bo góc bằng giá trị cụ thể thay vì dùng biến đã định nghĩa.
 - Câu chữ đổ lỗi cho người đăng ký hoặc để lộ vì sao một bước kiểm tra rủi ro bị trượt.

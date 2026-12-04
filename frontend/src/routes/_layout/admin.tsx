@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/admin")({
   component: Admin,
-  beforeLoad: requireApp("staff", { admin: true }),
+  beforeLoad: requireApp("staff"),
   head: () => ({
     meta: [{ title: "Nhân viên · Agentic KYC/AML" }],
   }),
@@ -25,8 +25,7 @@ export const Route = createFileRoute("/_layout/admin")({
 
 const ROLE_LABEL: Record<Access, string> = {
   applicant: "Khách hàng",
-  reviewer: "Người duyệt",
-  admin: "Quản trị",
+  reviewer: "Nhân viên",
 }
 
 const userSource = localSource<UserPublic>(

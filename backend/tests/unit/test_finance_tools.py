@@ -293,3 +293,20 @@ def test_a_total_keeps_every_digit_when_the_sum_carries(
     total = paid_by(A, rows).totals["US Dollar"]
     assert total == expected
     assert str(total) == str(expected)
+
+
+@pytest.mark.parametrize(
+    ("amounts", "spelled"),
+    [
+        (["5505.180000"], "5505.18"),
+        (["100.000000"], "100.00"),
+        (["0.01234500"], "0.012345"),
+        (["42.90", "10.10"], "53.00"),
+    ],
+)
+def test_a_total_drops_the_zeros_a_storage_scale_pads_past_the_cents(
+    amounts: list[str], spelled: str
+) -> None:
+    # The note quotes the total as the tool spells it (S-3): "5505.180000 Euro" reads as noise.
+    rows = [_txn(f"t{i}", a, "Euro") for i, a in enumerate(amounts)]
+    assert str(amount_totals(A, rows, WINDOW).sent["Euro"].total) == spelled

@@ -71,7 +71,17 @@ export function ago(iso: string, now = Date.now()) {
   return d === 1 ? "hôm qua" : `${d} ngày trước`
 }
 
-export const score = (n: number | null) => (n === null ? "–" : n.toFixed(2))
+/** A score or threshold with the Vietnamese decimal comma, so it never reads as a thousands
+ * figure: 0.9996 → "0,999" (3 digits, never rounds up to certainty), 0.87 → "0,87"; null → "–". */
+export function score(n: number | null | undefined, digits = 2) {
+  if (n === null || n === undefined) return "–"
+  const step = 10 ** digits
+  const shown = n < 1 && Math.round(n * step) >= step ? (step - 1) / step : n
+  return shown.toLocaleString("vi-VN", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+}
 
 /** "$0,000902 · 2 lượt chưa có giá": the priced sum, and the calls no price covers. */
 export const cost = (n: number | null | undefined, unpriced?: number) =>

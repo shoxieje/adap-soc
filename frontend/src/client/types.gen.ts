@@ -100,6 +100,86 @@ export type AdvanceQueued = {
 };
 
 /**
+ * AiCall
+ *
+ * One LLM call, where it ran and how it went; never the prompt or the answer (S-10).
+ */
+export type AiCall = {
+    /**
+     * Span Id
+     */
+    span_id: string;
+    /**
+     * Trace Id
+     */
+    trace_id: string;
+    /**
+     * Where
+     */
+    where: string;
+    /**
+     * Subject Id
+     */
+    subject_id: string | null;
+    /**
+     * User Name
+     */
+    user_name: string | null;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Prompt Id
+     */
+    prompt_id: string | null;
+    /**
+     * Model
+     */
+    model: string | null;
+    /**
+     * Outcome
+     */
+    outcome: string;
+    /**
+     * Tokens In
+     */
+    tokens_in: number;
+    /**
+     * Tokens Out
+     */
+    tokens_out: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number | null;
+    /**
+     * Dur Ms
+     */
+    dur_ms: number;
+};
+
+/**
+ * AiCallPage
+ */
+export type AiCallPage = {
+    /**
+     * Items
+     */
+    items: Array<AiCall>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Facets
+     */
+    facets: {
+        [key: string]: Array<FacetCount>;
+    };
+};
+
+/**
  * Alert
  */
 export type Alert = {
@@ -2140,6 +2220,14 @@ export type Overview = {
      */
     tokens: number;
     /**
+     * Tokens In
+     */
+    tokens_in: number;
+    /**
+     * Tokens Out
+     */
+    tokens_out: number;
+    /**
      * Cost Usd
      */
     cost_usd: number;
@@ -2157,6 +2245,18 @@ export type Overview = {
      */
     by_model: Array<OverviewModel>;
     /**
+     * Agents
+     */
+    agents: Array<OverviewAgent>;
+    /**
+     * Checks
+     */
+    checks: Array<OverviewCheck>;
+    /**
+     * Tools
+     */
+    tools: Array<OverviewTool>;
+    /**
      * By Name
      */
     by_name: Array<OverviewName>;
@@ -2168,6 +2268,97 @@ export type Overview = {
      * Top Users
      */
     top_users: Array<OverviewTopUser>;
+};
+
+/**
+ * OverviewAgent
+ *
+ * One prompt's LLM calls: where an agent works and how it fares. `fallback` is a call the
+ * provider could not answer (the deterministic path took over); `blocked` a call the input
+ * guard refused before it left; `error` a call that crashed.
+ */
+export type OverviewAgent = {
+    /**
+     * Prompt Id
+     */
+    prompt_id: string;
+    /**
+     * Calls
+     */
+    calls: number;
+    /**
+     * Ok
+     */
+    ok: number;
+    /**
+     * Fallback
+     */
+    fallback: number;
+    /**
+     * Blocked
+     */
+    blocked: number;
+    /**
+     * Error
+     */
+    error: number;
+    /**
+     * Tokens In
+     */
+    tokens_in: number;
+    /**
+     * Tokens Out
+     */
+    tokens_out: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number | null;
+    /**
+     * P50 Ms
+     */
+    p50_ms: number;
+    /**
+     * P95 Ms
+     */
+    p95_ms: number;
+};
+
+/**
+ * OverviewCheck
+ *
+ * One check's runs (the classifiers and rules #1-#10): passed, flagged for review, or
+ * could not run.
+ */
+export type OverviewCheck = {
+    /**
+     * Check
+     */
+    check: string;
+    /**
+     * Runs
+     */
+    runs: number;
+    /**
+     * Ok
+     */
+    ok: number;
+    /**
+     * Flag
+     */
+    flag: number;
+    /**
+     * Error
+     */
+    error: number;
+    /**
+     * P50 Ms
+     */
+    p50_ms: number;
+    /**
+     * P95 Ms
+     */
+    p95_ms: number;
 };
 
 /**
@@ -2227,6 +2418,14 @@ export type OverviewModel = {
      */
     tokens: number;
     /**
+     * Tokens In
+     */
+    tokens_in: number;
+    /**
+     * Tokens Out
+     */
+    tokens_out: number;
+    /**
      * Cost Usd
      */
     cost_usd: number | null;
@@ -2269,6 +2468,28 @@ export type OverviewOutcome = {
 };
 
 /**
+ * OverviewTool
+ */
+export type OverviewTool = {
+    /**
+     * Tool
+     */
+    tool: string;
+    /**
+     * Calls
+     */
+    calls: number;
+    /**
+     * Error
+     */
+    error: number;
+    /**
+     * P95 Ms
+     */
+    p95_ms: number;
+};
+
+/**
  * OverviewTopUser
  */
 export type OverviewTopUser = {
@@ -2284,6 +2505,50 @@ export type OverviewTopUser = {
      * Cost Usd
      */
     cost_usd: number;
+};
+
+/**
+ * PinnedFile
+ */
+export type PinnedFile = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Sha256
+     */
+    sha256: string;
+    /**
+     * Triton Name
+     */
+    triton_name: string;
+};
+
+/**
+ * PinnedModelInfo
+ */
+export type PinnedModelInfo = {
+    /**
+     * Model Id
+     */
+    model_id: string;
+    /**
+     * Run
+     */
+    run: string;
+    /**
+     * Stage
+     */
+    stage: 'active' | 'candidate';
+    /**
+     * Files
+     */
+    files: Array<PinnedFile>;
+    /**
+     * C1 Threshold
+     */
+    c1_threshold: number | null;
 };
 
 /**
@@ -2418,7 +2683,7 @@ export type ResetIn = {
 /**
  * Role
  *
- * Who the account is (D-037). An admin is a reviewer with `is_superuser`.
+ * Who the account is (D-037): an applicant, or a reviewer (every staff member).
  */
 export type Role = 'applicant' | 'reviewer';
 
@@ -2685,6 +2950,36 @@ export type SubmitIn = {
 };
 
 /**
+ * SystemInfo
+ */
+export type SystemInfo = {
+    /**
+     * Environment
+     */
+    environment: 'development' | 'production';
+    /**
+     * Policy Version
+     */
+    policy_version: string;
+    /**
+     * Llm Provider
+     */
+    llm_provider: string;
+    /**
+     * Llm Model
+     */
+    llm_model: string | null;
+    /**
+     * Inference Backend
+     */
+    inference_backend: 'local' | 'triton';
+    /**
+     * Models
+     */
+    models: Array<PinnedModelInfo>;
+};
+
+/**
  * Token
  */
 export type Token = {
@@ -2875,10 +3170,6 @@ export type UserCreate = {
     is_active?: boolean;
     role?: Role;
     /**
-     * Is Superuser
-     */
-    is_superuser?: boolean;
-    /**
      * Full Name
      */
     full_name?: string | null;
@@ -2901,10 +3192,6 @@ export type UserPublic = {
      */
     is_active?: boolean;
     role?: Role;
-    /**
-     * Is Superuser
-     */
-    is_superuser?: boolean;
     /**
      * Full Name
      */
@@ -2950,10 +3237,6 @@ export type UserUpdate = {
      */
     is_active?: boolean | null;
     role?: Role | null;
-    /**
-     * Is Superuser
-     */
-    is_superuser?: boolean | null;
     /**
      * Full Name
      */
@@ -4956,6 +5239,64 @@ export type tracesListTracesResponses = {
 
 export type tracesListTracesResponse = tracesListTracesResponses[keyof tracesListTracesResponses];
 
+export type tracesListAiCallsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         */
+        q?: string | null;
+        /**
+         * Prompt Id
+         */
+        prompt_id?: Array<string> | null;
+        /**
+         * Outcome
+         */
+        outcome?: Array<string> | null;
+        /**
+         * Model
+         */
+        model?: Array<string> | null;
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/ai-calls';
+};
+
+export type tracesListAiCallsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type tracesListAiCallsError = tracesListAiCallsErrors[keyof tracesListAiCallsErrors];
+
+export type tracesListAiCallsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AiCallPage;
+};
+
+export type tracesListAiCallsResponse = tracesListAiCallsResponses[keyof tracesListAiCallsResponses];
+
 export type tracesGetTraceData = {
     body?: never;
     path: {
@@ -5072,6 +5413,22 @@ export type tracesGetOverviewResponses = {
 };
 
 export type tracesGetOverviewResponse = tracesGetOverviewResponses[keyof tracesGetOverviewResponses];
+
+export type systemReadSystemData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/system';
+};
+
+export type systemReadSystemResponses = {
+    /**
+     * Successful Response
+     */
+    200: SystemInfo;
+};
+
+export type systemReadSystemResponse = systemReadSystemResponses[keyof systemReadSystemResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

@@ -15,22 +15,18 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-/** What an admin picks for an account: an admin is a reviewer with `is_superuser` (D-037). */
-export type Access = "applicant" | "reviewer" | "admin"
+/** What staff pick for an account: its role (D-037). Every reviewer is full staff. */
+export type Access = "applicant" | "reviewer"
 
 export const ACCESS: { value: Access; label: string; hint: string }[] = [
   { value: "applicant", label: "Applicant", hint: "Verifies their identity" },
-  { value: "reviewer", label: "Reviewer", hint: "Decides cases and alerts" },
-  { value: "admin", label: "Admin", hint: "Reviewer who also manages users" },
+  { value: "reviewer", label: "Reviewer", hint: "Staff: cases, alerts, users" },
 ]
 
 export const accessOf = (u: UserPublic): Access =>
-  u.is_superuser ? "admin" : u.role === "reviewer" ? "reviewer" : "applicant"
+  u.role === "reviewer" ? "reviewer" : "applicant"
 
-export const fromAccess = (a: Access) => ({
-  role: a === "applicant" ? ("applicant" as const) : ("reviewer" as const),
-  is_superuser: a === "admin",
-})
+export const fromAccess = (a: Access) => ({ role: a })
 
 export function AccessField<T extends FieldValues>({
   control,

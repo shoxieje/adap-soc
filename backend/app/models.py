@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from pydantic import EmailStr, model_validator
+from pydantic import EmailStr
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -36,7 +36,7 @@ def get_datetime_utc() -> datetime:
 
 
 class Role(StrEnum):
-    """Who the account is (D-037). An admin is a reviewer with `is_superuser`."""
+    """Who the account is (D-037): an applicant, or a reviewer (every staff member)."""
 
     applicant = "applicant"
     reviewer = "reviewer"
@@ -47,19 +47,12 @@ class UserBase(SQLModel):
     email: EmailStr = Field(unique=True, index=True, max_length=255)
     is_active: bool = True
     role: Role = Role.applicant
-    is_superuser: bool = False  # admin: manages users and setup; must be a reviewer
     full_name: str | None = Field(default=None, max_length=255)
 
 
 # Properties to receive via API on creation
 class UserCreate(UserBase):
     password: str = Field(min_length=8, max_length=128)
-
-    @model_validator(mode="after")
-    def admin_is_a_reviewer(self) -> UserCreate:
-        if self.is_superuser and self.role is not Role.reviewer:
-            raise ValueError("An admin must be a reviewer")
-        return self
 
 
 class UserRegister(SQLModel):
@@ -73,7 +66,6 @@ class UserUpdate(SQLModel):
     email: EmailStr | None = Field(default=None, max_length=255)
     is_active: bool | None = None
     role: Role | None = None
-    is_superuser: bool | None = None
     full_name: str | None = Field(default=None, max_length=255)
     password: str | None = Field(default=None, min_length=8, max_length=128)
 

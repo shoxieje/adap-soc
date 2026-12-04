@@ -32,7 +32,7 @@ export function MockBar() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-3 left-3 z-40 flex items-center gap-1.5 rounded-md border border-dashed bg-background/95 px-2 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur hover:text-foreground"
+        className="fixed bottom-20 left-3 z-40 phone-frame:bottom-3 flex items-center gap-1.5 rounded-md border border-dashed bg-background/95 px-2 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur hover:text-foreground"
       >
         <FlaskConical className="size-3.5" /> Dữ liệu mẫu
       </button>
@@ -64,7 +64,7 @@ export function MockBar() {
   const open_alerts = s.alerts.filter((a) => a.status === "open").length
 
   return (
-    <div className="fixed bottom-3 left-3 z-40 flex w-72 flex-col gap-4 rounded-md border bg-background p-4 text-sm shadow-lg">
+    <div className="fixed bottom-20 left-3 z-40 phone-frame:bottom-3 flex w-72 flex-col gap-4 rounded-md border bg-background p-4 text-sm shadow-lg">
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-1.5 font-medium">
           <FlaskConical className="size-4" /> Dữ liệu mẫu

@@ -43,7 +43,6 @@ from ekyc.risk.aml.rules import (
     RULES,
 )
 
-HIDDEN = "ẩn"  # an amount in US Dollars: the finance tools show it, this never does
 Direction = Literal["increase", "decrease"]
 # how a SHAP term moved the score: a statement about the model's prediction, nothing else
 EFFECT: dict[Direction, str] = {
@@ -193,14 +192,14 @@ _MULTIDAY: dict[str, tuple[str, Group, str, str, Unit]] = {
         "AMOUNT_SENT_DAYS",
         "amount",
         "Tổng số tiền đã gửi trong {n} ngày",
-        "Số tiền quy đổi (tổng số tiền đã gửi của {who} trong {n} ngày gần nhất) là một yếu tố đóng góp vào điểm; xem số tiền bằng công cụ tài chính",
+        "Số tiền quy đổi ra US Dollar (tổng số tiền đã gửi của {who} trong {n} ngày gần nhất)",
         "money",
     ),
     "in_amount_sum_usd_equiv": (
         "AMOUNT_RECEIVED_DAYS",
         "amount",
         "Tổng số tiền đã nhận trong {n} ngày",
-        "Số tiền quy đổi (tổng số tiền đã nhận của {who} trong {n} ngày gần nhất) là một yếu tố đóng góp vào điểm; xem số tiền bằng công cụ tài chính",
+        "Số tiền quy đổi ra US Dollar (tổng số tiền đã nhận của {who} trong {n} ngày gần nhất)",
         "money",
     ),
     "pass_through_ratio": (
@@ -249,7 +248,6 @@ _NODE: dict[str, tuple[str, Group, str, str, Unit]] = {
         "count",
     ),
 }
-_SEE_FINANCE = "là một yếu tố đóng góp vào điểm; xem số tiền bằng công cụ tài chính"
 
 
 def _add_amounts() -> None:
@@ -266,7 +264,7 @@ def _add_amounts() -> None:
                 code,
                 "amount",
                 f"Số tiền {done}, {what}",
-                f"Số tiền quy đổi ({what} số tiền {done} của {{who}} trong ngày) {_SEE_FINANCE}",
+                f"Số tiền quy đổi ra US Dollar ({what} số tiền {done} của {{who}} trong ngày)",
                 "money",
             )
 
@@ -347,7 +345,7 @@ def _build() -> dict[str, FeatureLabel]:
         "AMOUNT_THIS_TXN",
         "amount",
         "Số tiền của giao dịch",
-        f"Số tiền quy đổi của giao dịch này {_SEE_FINANCE}",
+        "Số tiền quy đổi ra US Dollar của giao dịch này",
         "money",
     )
     for flag in PAYMENT_FORMATS.values():

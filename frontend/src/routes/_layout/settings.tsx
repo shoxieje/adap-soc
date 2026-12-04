@@ -48,18 +48,18 @@ function ProfileSkeleton() {
 
 function UserSettings() {
   const { user: currentUser } = useAuth()
-  const finalTabs = currentUser?.is_superuser
-    ? tabsConfig.slice(0, 3)
-    : tabsConfig
+  // A staff account is not deleted by its owner (the API refuses it).
+  const finalTabs =
+    currentUser?.role === "reviewer" ? tabsConfig.slice(0, 2) : tabsConfig
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col">
+    <div className="@container mx-auto flex w-full max-w-5xl flex-col">
       <PageHeader title="Settings" description="Your profile and password." />
 
       <Tabs
         defaultValue="my-profile"
         orientation="vertical"
-        className="grid items-start gap-8 md:grid-cols-[12rem_minmax(0,1fr)]"
+        className="grid items-start gap-8 @2xl:grid-cols-[12rem_minmax(0,1fr)]"
       >
         <TabsList
           variant="line"

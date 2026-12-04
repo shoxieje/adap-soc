@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react"
+import { useState } from "react"
 import { toast } from "sonner"
 import { decideCase, getCase, getQueue, getTrace } from "@/api/ekyc"
 
@@ -15,6 +16,7 @@ import {
   DecisionForm,
   type DecisionOption,
   DecisionRecord,
+  withPresets,
 } from "@/components/Staff/DecisionForm"
 import {
   AI_LABEL,
@@ -24,38 +26,63 @@ import {
   REVIEW_ACTION,
 } from "@/components/Staff/labels"
 import { ScoreBar } from "@/components/Staff/ScoreBar"
+import { AI_BLOCK, withoutAiLabel } from "@/components/Staff/Section"
 import { AgentLoop, duration, Trace, traceEnd } from "@/components/Staff/Trace"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { dateTime, score } from "@/lib/format"
+import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/dashboard/$caseId")({
   component: CaseView,
+  beforeLoad: requireApp("staff"),
   head: ({ params }) => ({
     meta: [{ title: `${params.caseId} · Agentic KYC/AML` }],
   }),
 })
 
 const OPTIONS: DecisionOption<ReviewAction>[] = [
-  { action: "approve", label: "Duyệt", hint: "Mở tài khoản cho khách" },
+  {
+    action: "approve",
+    label: "Duyệt",
+    hint: "Mở tài khoản cho khách",
+    presets: ["Ảnh và thông tin trên thẻ khớp nhau"],
+  },
   {
     action: "request_documents",
     label: "Yêu cầu thêm giấy tờ",
     hint: "Khách chụp lại",
     needsReason: true,
+    presets: [
+      "Ảnh thẻ mờ hoặc loá, cần chụp lại",
+      "Ảnh khuôn mặt chưa rõ, cần quay lại",
+    ],
   },
   {
     action: "reject",
     label: "Từ chối",
     hint: "Khách không mở được tài khoản",
-    destructive: true,
+    destructive: {
+      question: "Từ chối hồ sơ này?",
+      consequence:
+        "Khách không mở được tài khoản với hồ sơ này. Quyết định đã ghi thì không sửa được.",
+    },
+    presets: ["Giấy tờ không hợp lệ"],
   },
 ]
 
 function CaseView() {
   const { caseId } = Route.useParams()
   const queryClient = useQueryClient()
+  const { next } = useNeighbours(caseId)
   const query = useQuery({
     queryKey: ["case", caseId],
     queryFn: () => getCase(caseId),
@@ -102,6 +129,13 @@ function CaseView() {
   const passed = c.results.filter((r) => r.status === "pass")
 
   const [front, back, face] = c.images
+  // The case's own reasons first: its flags for a refusal, an edited field for a retake.
+  const options = withPresets(OPTIONS, {
+    reject: c.decision.flags.map((f) => FLAG_LABEL[f]),
+    request_documents: c.fields.some((f) => f.value !== f.read)
+      ? ["Thông tin khách sửa khác với thẻ"]
+      : [],
+  })
   const faceMatch = c.results.find((r) => r.check === "face_match")
 
   return (
@@ -124,11 +158,7 @@ function CaseView() {
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-3 gap-3">
-              {[face, front, back].map(
-                (img) => img && <Photo key={img.label} img={img} />,
-              )}
-            </div>
+            <Photos face={face} front={front} back={back} />
           </section>
 
           <section className="flex flex-col gap-3">
@@ -178,24 +208,46 @@ function CaseView() {
           )}
         </div>
 
-        <aside className="flex flex-col gap-6 xl:sticky xl:top-[4.75rem] xl:max-h-[calc(100svh-6.25rem)] xl:overflow-y-auto">
-          <div className="rounded-lg border p-5">
-            <h2 className="pb-4 text-base font-medium">Quyết định</h2>
-            {c.reviewer_decision ? (
-              <DecisionRecord
-                label={REVIEW_ACTION[c.reviewer_decision.action]}
-                reason={c.reviewer_decision.reason}
-                by={c.reviewer_decision.by}
-                at={c.reviewer_decision.at}
-              />
-            ) : (
-              <DecisionForm
-                key={c.id}
-                options={OPTIONS}
-                pending={decide.isPending}
-                onSubmit={(action, reason) => decide.mutate({ action, reason })}
-              />
-            )}
+        <aside className="flex flex-col gap-6 xl:self-stretch">
+          {/* Only the decision stays in view; the checks under it scroll with the page. */}
+          <div className="z-10 bg-background xl:sticky xl:top-13 xl:-mt-5 xl:pt-5">
+            <div className="rounded-lg border bg-card p-5">
+              <h2 className="pb-4 text-base font-medium">Quyết định</h2>
+              {c.reviewer_decision ? (
+                <div className="flex flex-col gap-3">
+                  <DecisionRecord
+                    label={REVIEW_ACTION[c.reviewer_decision.action]}
+                    reason={c.reviewer_decision.reason}
+                    by={c.reviewer_decision.by}
+                    at={c.reviewer_decision.at}
+                  />
+                  {next ? (
+                    <Button asChild className="w-full">
+                      <Link
+                        to="/dashboard/$caseId"
+                        params={{ caseId: next.id }}
+                      >
+                        Hồ sơ tiếp
+                        <ArrowRight />
+                      </Link>
+                    </Button>
+                  ) : (
+                    <p className="text-center text-xs text-muted-foreground">
+                      Không còn hồ sơ chờ
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <DecisionForm
+                  key={c.id}
+                  options={options}
+                  pending={decide.isPending}
+                  onSubmit={(action, reason) =>
+                    decide.mutate({ action, reason })
+                  }
+                />
+              )}
+            </div>
           </div>
 
           <section className="flex flex-col gap-2">
@@ -220,62 +272,193 @@ function CaseView() {
   )
 }
 
-function Photo({ img }: { img: CaseImage }) {
+/** The three photos, whole (a card's edges carry the forgery clues), on a neutral ground; a
+ * click opens one large, ← → steps through them, and the face is shown beside the card front. */
+function Photos({
+  face,
+  front,
+  back,
+}: {
+  face?: CaseImage
+  front?: CaseImage
+  back?: CaseImage
+}) {
+  const images = [face, front, back].filter((x): x is CaseImage => !!x)
+  const zoomable = images.filter((x) => Boolean(x.src))
+  const [at, setAt] = useState<number | null>(null)
+  const shown = at === null ? undefined : zoomable[at]
+  const compare = shown && shown === face && front?.src ? front : undefined
+  const step = (d: number) =>
+    setAt((i) =>
+      i === null || zoomable.length === 0
+        ? i
+        : (i + d + zoomable.length) % zoomable.length,
+    )
   return (
-    <figure className="flex flex-col gap-1.5">
-      <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg border bg-muted">
-        {img.src ? (
-          <img
-            src={img.src}
-            alt={img.label}
-            className="size-full object-cover"
-          />
-        ) : (
-          <span className="text-xs text-muted-foreground">Chưa có ảnh</span>
-        )}
+    <>
+      <div className="grid grid-cols-3 gap-3">
+        {images.map((img) => {
+          const idx = zoomable.indexOf(img)
+          return (
+            <figure key={img.label} className="flex flex-col gap-1.5">
+              {img.src ? (
+                <button
+                  type="button"
+                  onClick={() => setAt(idx)}
+                  aria-label={`Phóng to ${img.label}`}
+                  className="flex aspect-[4/3] cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <img
+                    src={img.src}
+                    alt={img.label}
+                    className="size-full object-contain"
+                  />
+                </button>
+              ) : (
+                <div className="flex aspect-[4/3] items-center justify-center rounded-lg border bg-muted">
+                  <span className="text-xs text-muted-foreground">
+                    Chưa có ảnh
+                  </span>
+                </div>
+              )}
+              <figcaption className="text-xs text-muted-foreground">
+                {img.label}
+              </figcaption>
+            </figure>
+          )
+        })}
       </div>
-      <figcaption className="text-xs text-muted-foreground">
-        {img.label}
-      </figcaption>
-    </figure>
+      <Dialog
+        open={!!shown}
+        onOpenChange={(open) => {
+          if (!open) setAt(null)
+        }}
+      >
+        {shown && (
+          <DialogContent
+            aria-describedby={undefined}
+            className="sm:max-w-5xl"
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight") step(1)
+              if (e.key === "ArrowLeft") step(-1)
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {compare ? `${shown.label} và ${compare.label}` : shown.label}
+              </DialogTitle>
+            </DialogHeader>
+            <div className={cn("grid gap-3", compare && "grid-cols-2")}>
+              {[shown, compare].map(
+                (img) =>
+                  img?.src && (
+                    <div
+                      key={img.label}
+                      className="flex h-[70svh] items-center justify-center rounded-lg bg-muted"
+                    >
+                      <img
+                        src={img.src}
+                        alt={img.label}
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    </div>
+                  ),
+              )}
+            </div>
+            {zoomable.length > 1 && (
+              <DialogFooter className="items-center sm:justify-between">
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {(at ?? 0) + 1} / {zoomable.length} · ← → để chuyển ảnh
+                </span>
+                <span className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Ảnh trước"
+                    onClick={() => step(-1)}
+                  >
+                    <ChevronLeft />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Ảnh sau"
+                    onClick={() => step(1)}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </span>
+              </DialogFooter>
+            )}
+          </DialogContent>
+        )}
+      </Dialog>
+    </>
   )
 }
 
-/** The case at a glance: the AI's reading, and every check as a dot. */
+/** The case at a glance: the AI's reading, and the checks counted in words, the ones that did
+ * not pass named. */
 function Summary({ c }: { c: ReviewCase }) {
+  const counts = STATUS_ORDER.flatMap((status) => {
+    const n = c.results.filter((r) => r.status === status).length
+    return n > 0 ? [{ status, n }] : []
+  })
+  const flagged = c.results
+    .filter((r) => r.status !== "pass")
+    .sort(
+      (x, y) => STATUS_ORDER.indexOf(y.status) - STATUS_ORDER.indexOf(x.status),
+    )
   return (
-    <div className="grid gap-6 border-y py-4 lg:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
       {c.explanation ? (
-        <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-xs text-muted-foreground">{AI_LABEL}</p>
-          <p className="max-w-[80ch] text-sm leading-relaxed">
-            {c.explanation}
+        <div className={cn("flex min-w-0 flex-col gap-1 px-4 py-3", AI_BLOCK)}>
+          <p className="text-xs font-medium text-muted-foreground">
+            {AI_LABEL}
+          </p>
+          <p className="max-w-[80ch] text-sm leading-relaxed whitespace-pre-line">
+            {withoutAiLabel(c.explanation)}
           </p>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">{c.decision.label}</p>
       )}
-      <ul className="flex flex-wrap items-start gap-x-1.5 gap-y-2 lg:max-w-72 lg:justify-end">
-        {c.results.map((r) => (
-          <li
-            key={r.check}
-            title={`${CHECK_LABEL[r.check] ?? r.check} · ${STATUS_WORD[r.status]}`}
-          >
-            <span
-              className={cn(
-                "block size-2.5 rounded-full",
-                STATUS_DOT[r.status],
-              )}
-            />
-            <span className="sr-only">
-              {CHECK_LABEL[r.check] ?? r.check}: {STATUS_WORD[r.status]}
+      <div className="flex flex-col gap-2 text-[13px]">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {counts.map(({ status, n }) => (
+            <span key={status} className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className={cn("size-2 rounded-full", STATUS_DOT[status])}
+              />
+              <span className="tabular-nums">
+                {n} {STATUS_WORD[status]}
+              </span>
             </span>
-          </li>
-        ))}
-      </ul>
+          ))}
+        </p>
+        {flagged.length > 0 && (
+          <ul className="flex flex-col gap-0.5 text-muted-foreground">
+            {flagged.map((r) => (
+              <li key={r.check}>
+                {CHECK_LABEL[r.check] ?? r.check}: {STATUS_WORD[r.status]}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }
+
+/** Worst last: the summary counts in this order and names the worst first. */
+const STATUS_ORDER: CheckResult["status"][] = [
+  "pass",
+  "grey",
+  "error",
+  "fail",
+  "hard_fail",
+]
 
 const STATUS_DOT: Record<CheckResult["status"], string> = {
   pass: "bg-outcome-green",
@@ -331,16 +514,19 @@ function CaseSkeleton({ caseId }: { caseId: string }) {
     <div className="flex flex-col gap-6">
       <Header caseId={caseId} />
 
-      <div className="grid gap-6 border-y py-4 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <p className="text-xs text-muted-foreground">{AI_LABEL}</p>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div
+          className={cn("flex min-w-0 flex-col gap-1.5 px-4 py-3", AI_BLOCK)}
+        >
+          <p className="text-xs font-medium text-muted-foreground">
+            {AI_LABEL}
+          </p>
           <Skeleton className="h-4 w-4/5 max-w-[60ch]" />
           <Skeleton className="h-4 w-3/5 max-w-[44ch]" />
         </div>
-        <div className="flex flex-wrap items-start gap-x-1.5 gap-y-2 lg:max-w-72 lg:justify-end">
-          {["d1", "d2", "d3", "d4", "d5", "d6"].map((k) => (
-            <Skeleton key={k} className="size-2.5 rounded-full" />
-          ))}
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-3.5 w-40" />
+          <Skeleton className="h-3.5 w-32" />
         </div>
       </div>
 
@@ -389,7 +575,7 @@ function CaseSkeleton({ caseId }: { caseId: string }) {
           </section>
         </div>
 
-        <aside className="flex flex-col gap-6 xl:sticky xl:top-[4.75rem] xl:max-h-[calc(100svh-6.25rem)] xl:overflow-y-auto">
+        <aside className="flex flex-col gap-6">
           <div className="rounded-lg border p-5">
             <h2 className="pb-4 text-base font-medium">Quyết định</h2>
             <div className="flex flex-col gap-3.5">
@@ -451,15 +637,8 @@ function Header({
   c?: ReviewCase
   hideTitle?: boolean
 }) {
-  // Previous / next among the waiting cases, from the queue the list page already loaded.
+  const { open, at, prev, next } = useNeighbours(caseId)
   const queryClient = useQueryClient()
-  const queue = useQuery({ queryKey: ["queue"], queryFn: getQueue })
-  const open = (queue.data ?? []).filter(
-    (q) => q.kind === "kyc" && q.status === "open",
-  )
-  const at = open.findIndex((q) => q.id === caseId)
-  const prev = at > 0 ? open[at - 1] : undefined
-  const next = at >= 0 ? open[at + 1] : open[0]
   const prefetch = (targetId: string) => {
     void queryClient.prefetchQuery({
       queryKey: ["case", targetId],
@@ -489,6 +668,7 @@ function Header({
             size="icon-sm"
             asChild={!!prev}
             disabled={!prev}
+            aria-label={!prev ? "Hồ sơ trước" : undefined}
           >
             {prev ? (
               <Link
@@ -498,10 +678,10 @@ function Header({
                 onMouseEnter={() => prefetch(prev.id)}
                 onFocus={() => prefetch(prev.id)}
               >
-                <ChevronLeft />
+                <ChevronLeft aria-hidden />
               </Link>
             ) : (
-              <ChevronLeft aria-label="Hồ sơ trước" />
+              <ChevronLeft aria-hidden />
             )}
           </Button>
           <Button
@@ -509,6 +689,7 @@ function Header({
             size="icon-sm"
             asChild={!!next}
             disabled={!next}
+            aria-label={!next ? "Hồ sơ tiếp" : undefined}
           >
             {next ? (
               <Link
@@ -518,10 +699,10 @@ function Header({
                 onMouseEnter={() => prefetch(next.id)}
                 onFocus={() => prefetch(next.id)}
               >
-                <ChevronRight />
+                <ChevronRight aria-hidden />
               </Link>
             ) : (
-              <ChevronRight aria-label="Hồ sơ tiếp" />
+              <ChevronRight aria-hidden />
             )}
           </Button>
         </span>
@@ -579,4 +760,18 @@ function Header({
         ))}
     </header>
   )
+}
+
+/** Previous / next among the waiting cases, from the queue the list page already loaded. A
+ * decided case has left the queue: its next is the first one still waiting. */
+function useNeighbours(caseId: string) {
+  const queue = useQuery({ queryKey: ["queue"], queryFn: getQueue })
+  const open = (queue.data ?? []).filter(
+    (q) => q.kind === "kyc" && q.status === "open",
+  )
+  const at = open.findIndex((q) => q.id === caseId)
+  const prev = at > 0 ? open[at - 1] : undefined
+  const next =
+    (at >= 0 ? open[at + 1] : undefined) ?? open.find((q) => q.id !== caseId)
+  return { open, at, prev, next }
 }

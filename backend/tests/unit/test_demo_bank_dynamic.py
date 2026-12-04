@@ -1,4 +1,4 @@
-"""Unit tests for uncapped onboarding account opening, dynamic demo account picking, and AdminUser guard."""
+"""Unit tests for uncapped onboarding account opening and dynamic demo account picking."""
 
 import uuid
 from contextlib import AbstractContextManager, nullcontext
@@ -6,13 +6,10 @@ from datetime import datetime
 from typing import Any
 
 import pandas as pd
-import pytest
-from fastapi import HTTPException
 
-from app.api.deps import get_current_admin
 from app.bank import PROVISIONAL_PREFIX, open_account
 from app.demo_bank import pick_demo_accounts
-from app.models import BankAccount, Role, User
+from app.models import BankAccount
 
 
 def _synthetic_frame() -> pd.DataFrame:
@@ -121,23 +118,3 @@ def test_open_account_creates_provisional_account_when_no_held_slot_exists() -> 
     assert second.account_id.startswith(PROVISIONAL_PREFIX)
     assert second.owner_id == owner_b
     assert second.opened_at is not None
-
-
-def test_admin_guard_requires_reviewer_and_superuser() -> None:
-    admin = User(
-        email="admin@example.com",
-        hashed_password="x",
-        role=Role.reviewer,
-        is_superuser=True,
-    )
-    assert get_current_admin(admin) is admin
-
-    reviewer = User(
-        email="rev@example.com",
-        hashed_password="x",
-        role=Role.reviewer,
-        is_superuser=False,
-    )
-    with pytest.raises(HTTPException) as exc:
-        get_current_admin(reviewer)
-    assert exc.value.status_code == 403

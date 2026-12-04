@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test"
 
-import { moneyShort, ms, tokens, usd } from "./format"
+import { moneyShort, ms, score, tokens, usd } from "./format"
 
 describe("usd", () => {
   test("returns em-dash for null or undefined cost", () => {
@@ -47,5 +47,21 @@ describe("moneyShort", () => {
     expect(moneyShort(18500, "USD")).toBe("$18,5K")
     expect(moneyShort(1_500_000, "USD")).toBe("$1,5M")
     expect(moneyShort(5_000_000, "VND")).toBe("5 tr")
+  })
+})
+
+describe("score", () => {
+  test("uses the decimal comma and fixed digits without rounding <1 up to 1", () => {
+    expect(score(0.87)).toBe("0,87")
+    expect(score(0.9996, 3)).toBe("0,999")
+    expect(score(1, 3)).toBe("1,000")
+    expect(score(0.996)).toBe("0,99")
+    expect(score(0.0529, 3)).toBe("0,053")
+    expect(score(0.5, 3)).toBe("0,500")
+  })
+
+  test("returns a dash when there is no score", () => {
+    expect(score(null)).toBe("–")
+    expect(score(undefined, 3)).toBe("–")
   })
 })

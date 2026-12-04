@@ -8,10 +8,11 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        // disabled: neutral, not a faded brand colour
         default:
-          "bg-primary text-primary-foreground hover:bg-primary-hover",
+          "bg-primary text-primary-foreground hover:bg-primary-hover disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive-hover focus-visible:ring-destructive/30",
+          "bg-destructive text-destructive-foreground hover:bg-destructive-hover focus-visible:ring-destructive/30 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
         outline:
           "border border-border bg-card text-foreground hover:bg-muted",
         secondary:

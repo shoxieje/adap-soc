@@ -75,7 +75,7 @@ def _count_onboarding_jobs(case_id: str) -> int:
 def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
     client: TestClient,
     normal_user_token_headers: dict[str, str],
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     db: Session,
     monkeypatch: Any,
 ) -> None:
@@ -120,7 +120,7 @@ def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
     assert case is not None and case.kind == "onboarding" and case.status == "open"
     review_path = f"{settings.API_V1_STR}/cases/{case_id}"
     assert client.get(review_path, headers=h).status_code == 403
-    shown_to_staff = client.get(review_path, headers=superuser_token_headers)
+    shown_to_staff = client.get(review_path, headers=staff_token_headers)
     assert shown_to_staff.status_code == 200
     summary = shown_to_staff.json()["explanation"]["summary"]
     assert summary == case.onboarding_summary
@@ -138,7 +138,7 @@ def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
 def test_captures_must_be_the_applicants_own_and_sessions_are_private(
     client: TestClient,
     normal_user_token_headers: dict[str, str],
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     db: Session,
 ) -> None:
     others = _captures(db, settings.FIRST_SUPERUSER)
@@ -148,7 +148,7 @@ def test_captures_must_be_the_applicants_own_and_sessions_are_private(
         client.get(f"{API}/case-missing", headers=normal_user_token_headers).status_code
         == 404
     )
-    assert _post(client, "", superuser_token_headers, json=others).status_code == 403
+    assert _post(client, "", staff_token_headers, json=others).status_code == 403
 
 
 def test_a_card_resend_is_refused_unless_a_retake_was_asked(

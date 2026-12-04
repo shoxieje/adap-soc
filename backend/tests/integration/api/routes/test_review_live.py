@@ -89,9 +89,9 @@ def _run_row(
 
 
 def test_stream_delivers_committed_notify_to_two_clients_and_skips_rollback(
-    client: TestClient, superuser_token_headers: dict[str, str]
+    client: TestClient, staff_token_headers: dict[str, str]
 ) -> None:
-    tok_res = client.post(f"{API}/token", headers=superuser_token_headers)
+    tok_res = client.post(f"{API}/token", headers=staff_token_headers)
     assert tok_res.status_code == 200
     token = tok_res.json()["token"]
     rolled_back, committed = (
@@ -134,7 +134,7 @@ def test_stream_rejects_bad_or_missing_token_with_401(client: TestClient) -> Non
 
 
 def test_live_read_reports_front_only_step_and_check_states(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
     applicant = create_random_user(db)
     applicant.full_name = "Nguyễn Văn Mẫu"
@@ -150,7 +150,7 @@ def test_live_read_reports_front_only_step_and_check_states(
 
     item = next(
         x
-        for x in client.get(API, headers=superuser_token_headers).json()
+        for x in client.get(API, headers=staff_token_headers).json()
         if x["case_id"] == case_id
     )
     expected_checks = load_thresholds().required_checks
@@ -179,7 +179,7 @@ def test_live_read_reports_front_only_step_and_check_states(
 
     after = next(
         x
-        for x in client.get(API, headers=superuser_token_headers).json()
+        for x in client.get(API, headers=staff_token_headers).json()
         if x["case_id"] == case_id
     )
     by_name = {c["check"]: c for c in after["checks"]}

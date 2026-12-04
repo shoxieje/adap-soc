@@ -1,7 +1,13 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router"
+import {
+  createFileRoute,
+  Link,
+  Outlet,
+  useLocation,
+} from "@tanstack/react-router"
+import { ChevronLeft } from "lucide-react"
 
 import { SectionTabs, StaffNav } from "@/components/Common/StaffNav"
-import { TopBar } from "@/components/Common/TopBar"
+import { Button } from "@/components/ui/button"
 import { APP, requireAccount } from "@/lib/role"
 
 export const Route = createFileRoute("/_layout")({
@@ -22,10 +28,26 @@ function Layout() {
     )
   }
 
+  return <ApplicantLayout />
+}
+
+/** The applicant's pages, inside the phone (PhoneFrame). Home draws its own header and tab bar;
+ * any other page (settings) gets a way back to it. */
+function ApplicantLayout() {
+  const onHome = useLocation({ select: (l) => l.pathname === "/home" })
+  if (onHome) return <Outlet />
   return (
-    <div className="flex min-h-svh flex-col bg-background">
-      <TopBar />
-      <main className="mx-auto w-full max-w-screen-2xl flex-1 px-4 py-8 sm:px-6">
+    <div className="flex min-h-(--screen-h) flex-col bg-background pb-(--safe-bottom)">
+      <header className="sticky top-0 z-20 bg-background/95 pt-(--safe-top) backdrop-blur">
+        <div className="flex h-12 items-center px-2">
+          <Button variant="ghost" size="sm" asChild>
+            <Link to="/home">
+              <ChevronLeft className="size-5" /> Trang chủ
+            </Link>
+          </Button>
+        </div>
+      </header>
+      <main className="flex-1 px-4 pt-2 pb-8">
         <Outlet />
       </main>
     </div>

@@ -67,9 +67,9 @@ def _add_check_run(
 
 
 def test_queue_titles_and_subtitles_for_onboarding_and_alerts(
-    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     user = create_random_user(db)
     user.full_name = "Trần Thị Mẫu"
     db.add(user)
@@ -107,7 +107,7 @@ def test_queue_titles_and_subtitles_for_onboarding_and_alerts(
 
 def test_onboarding_case_page_returns_applicant_latest_checks_and_decrypted_fields(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     normal_user_token_headers: dict[str, str],
     db: Session,
 ) -> None:
@@ -203,7 +203,7 @@ def test_onboarding_case_page_returns_applicant_latest_checks_and_decrypted_fiel
         == 403
     )
 
-    resp = client.get(f"{API}/{case_id}", headers=superuser_token_headers)
+    resp = client.get(f"{API}/{case_id}", headers=staff_token_headers)
     assert resp.status_code == 200
     assert raw_id not in resp.text  # full ID number never leaves the backend
     page = resp.json()
@@ -223,9 +223,7 @@ def test_onboarding_case_page_returns_applicant_latest_checks_and_decrypted_fiel
     )
     db.commit()
     assert (
-        client.get(f"{API}/{case_id}", headers=superuser_token_headers).json()[
-            "trace_id"
-        ]
+        client.get(f"{API}/{case_id}", headers=staff_token_headers).json()["trace_id"]
         == trace_id
     )
 
@@ -272,11 +270,11 @@ def test_onboarding_case_page_returns_applicant_latest_checks_and_decrypted_fiel
 
 def test_alert_case_page_lists_exact_transactions_and_forbids_applicants(
     client: TestClient,
-    superuser_token_headers: dict[str, str],
+    staff_token_headers: dict[str, str],
     normal_user_token_headers: dict[str, str],
     db: Session,
 ) -> None:
-    h = superuser_token_headers
+    h = staff_token_headers
     _play_a_day(client, h)
     case_id = client.get(API, headers=h).json()[0]["case"]["case_id"]
     run = db.exec(select(BusinessClock).where(BusinessClock.is_current)).one()

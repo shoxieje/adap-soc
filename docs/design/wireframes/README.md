@@ -27,7 +27,7 @@ flowchart LR
   class A,B,C,D,E,G,H,R plain
 ```
 
-## Thẩm định viên và quản trị viên
+## Thẩm định viên
 
 ![Hồ sơ mở tài khoản](png/rev-01-case.png)
 

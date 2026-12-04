@@ -61,7 +61,8 @@ export function LegalSourceLink({
       title="Xem bản gốc"
       className={cn(
         REFERENCE_LINK_CLASS,
-        "text-muted-foreground hover:text-foreground",
+        // The arrow alone is 12px: an invisible 24px box around it takes the click.
+        "relative text-muted-foreground after:absolute after:-inset-1.5 after:content-[''] hover:text-foreground",
         className,
       )}
     >

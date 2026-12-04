@@ -227,6 +227,16 @@ def test_a_velocity_rule_the_alert_hit_comes_before_the_model_reasons() -> None:
     assert calls[-1].arguments["velocity_rule_hits"] == (RULES[0],)
 
 
+def test_an_amount_reason_shows_no_value_and_no_word_for_an_agent() -> None:
+    amount = FeatureContribution(feature="amount_usd_equiv", value=5505.18, shap=0.9)
+    text, calls, note = run(expl=explanation(amount, OUT))
+
+    line = next(ln for ln in text.splitlines() if ln.startswith("- Số tiền"))
+    assert line.startswith("- Số tiền của giao dịch. ")  # no "(ẩn)", no amount
+    assert "công cụ" not in text
+    assert note.provenance_checked and numbers_come_from_tools(text, calls)
+
+
 def test_the_tools_are_reads_only() -> None:
     names = {f.name for f in dataclasses.fields(InvestigationTools)}
 

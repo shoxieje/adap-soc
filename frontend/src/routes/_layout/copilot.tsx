@@ -41,6 +41,7 @@ import {
   visibleFollowups,
 } from "@/components/Staff/copilotState"
 import { AI_LABEL } from "@/components/Staff/labels"
+import { AI_BLOCK } from "@/components/Staff/Section"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -111,6 +112,9 @@ function CopilotWorkbench() {
   const handledQuery = useRef<string | null>(null)
   const viewportRef = useRef<HTMLElement | null>(null)
   const nearBottom = useRef(true)
+  // An opened conversation holds its last question in view while its answers render, until
+  // the reviewer scrolls, clicks or types.
+  const pinned = useRef(false)
   const composerRef = useRef<HTMLTextAreaElement | null>(null)
 
   // The URL names the conversation. A link, back or forward to another id opens it; no id
@@ -191,6 +195,7 @@ function CopilotWorkbench() {
   const sendQuery = useCallback(
     (query: string) => {
       // Asking always shows the new turn, wherever the reviewer had scrolled.
+      pinned.current = false
       nearBottom.current = true
       return startTurn({
         type: "send",
@@ -221,6 +226,20 @@ function CopilotWorkbench() {
     viewport?.scrollTo({ top: viewport.scrollHeight, behavior })
   }, [])
 
+  /** Scrolls the last question to the top; false when there is none. */
+  const scrollToQuestion = useCallback(() => {
+    const viewport = viewportRef.current
+    const asked = viewport?.querySelectorAll("[data-question]")
+    const last = asked?.[asked.length - 1]
+    if (!viewport || !last) return false
+    const top =
+      last.getBoundingClientRect().top -
+      viewport.getBoundingClientRect().top +
+      viewport.scrollTop
+    viewport.scrollTo({ top: Math.max(0, top - 16), behavior: "auto" })
+    return true
+  }, [])
+
   // Only the reviewer scrolling up leaves the end: a smooth scroll down, or content growing
   // under it, keeps following.
   const lastTop = useRef(0)
@@ -228,7 +247,8 @@ function CopilotWorkbench() {
     const v = viewportRef.current
     if (!v) return
     const near = v.scrollHeight - v.scrollTop - v.clientHeight < NEAR_BOTTOM_PX
-    if (near) nearBottom.current = true
+    if (pinned.current) nearBottom.current = false
+    else if (near) nearBottom.current = true
     else if (v.scrollTop < lastTop.current) nearBottom.current = false
     lastTop.current = v.scrollTop
     setShowJump(!near)
@@ -243,16 +263,24 @@ function CopilotWorkbench() {
       viewportRef.current = viewport
       if (!viewport) return
       viewport.addEventListener("scroll", onScroll, { passive: true })
+      const unpin = () => {
+        pinned.current = false
+      }
+      const reading = ["wheel", "touchstart", "pointerdown", "keydown"]
+      for (const e of reading)
+        viewport.addEventListener(e, unpin, { passive: true })
       const grown = new ResizeObserver(() => {
-        if (nearBottom.current) scrollToEnd("smooth")
+        if (pinned.current) scrollToQuestion()
+        else if (nearBottom.current) scrollToEnd("smooth")
       })
       if (viewport.firstElementChild) grown.observe(viewport.firstElementChild)
       return () => {
         viewport.removeEventListener("scroll", onScroll)
+        for (const e of reading) viewport.removeEventListener(e, unpin)
         grown.disconnect()
       }
     },
-    [onScroll, scrollToEnd],
+    [onScroll, scrollToEnd, scrollToQuestion],
   )
 
   // A new turn or the pending line: follow it only if the reviewer was at the end.
@@ -261,13 +289,20 @@ function CopilotWorkbench() {
     if (nearBottom.current) scrollToEnd("smooth")
   }, [turns.length, pending, scrollToEnd])
 
-  // A conversation opened from the history starts at its last turn.
+  // A conversation opened from the history starts at its last question, so a long answer is
+  // read from its first line.
   useEffect(() => {
     if (loading) return
-    nearBottom.current = true
-    setShowJump(false)
-    requestAnimationFrame(() => scrollToEnd("auto"))
-  }, [loading, scrollToEnd])
+    void sessionId
+    requestAnimationFrame(() => {
+      pinned.current = scrollToQuestion()
+      nearBottom.current = !pinned.current
+      if (!pinned.current) {
+        setShowJump(false)
+        scrollToEnd("auto")
+      }
+    })
+  }, [loading, sessionId, scrollToEnd, scrollToQuestion])
 
   // Focus goes back to the composer when an answer arrives.
   const wasPending = useRef(pending)
@@ -301,7 +336,7 @@ function CopilotWorkbench() {
   )
 
   return (
-    <div className="-mx-4 -my-6 flex h-[calc(100svh-3.25rem)] min-h-0 md:-mx-6">
+    <div className="-mx-4 -my-5 flex h-[calc(100svh-3.25rem-1px)] min-h-0 md:-mx-6">
       <aside className="hidden w-70 shrink-0 flex-col border-r lg:flex">
         <div className="flex h-12 shrink-0 items-center border-b px-4 text-sm font-medium text-foreground">
           Lịch sử
@@ -476,12 +511,13 @@ function CopilotWorkbench() {
                       </ol>
                     )
                   ) : (
-                    <ol className="flex flex-1 flex-col gap-8 pb-6">
+                    <ol className="flex flex-1 flex-col gap-8 pb-14">
                       {turns.map((turn, index) => {
                         if (turn.role === "user") {
                           return (
                             <li
                               key={turn.id}
+                              data-question
                               className="max-w-[85%] self-end rounded-xl bg-secondary px-4 py-2.5 text-sm leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground sm:max-w-[80%]"
                             >
                               {turn.content}
@@ -558,7 +594,17 @@ function CopilotWorkbench() {
                                 {answer}
                               </div>
                             ) : (
-                              answer
+                              <div
+                                className={cn(
+                                  "flex flex-col gap-1.5 px-4 py-3",
+                                  AI_BLOCK,
+                                )}
+                              >
+                                <p className="text-xs font-medium text-muted-foreground">
+                                  {AI_LABEL}
+                                </p>
+                                {answer}
+                              </div>
                             )}
 
                             {res.blocks?.map((block, bIdx) => (
@@ -619,8 +665,11 @@ function CopilotWorkbench() {
                   variant="outline"
                   size="icon-sm"
                   aria-label="Xuống tin nhắn mới nhất"
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-background shadow-sm"
-                  onClick={() => scrollToEnd("smooth")}
+                  className="absolute right-4 bottom-3 rounded-full bg-background shadow-sm sm:right-6"
+                  onClick={() => {
+                    pinned.current = false
+                    scrollToEnd("smooth")
+                  }}
                 >
                   <ArrowDown aria-hidden="true" />
                 </Button>
@@ -637,12 +686,12 @@ function CopilotWorkbench() {
                   onSend={() => sendQuery(draft)}
                   busy={pending || loading}
                 />
-                <p className="mt-1.5 text-center text-xs text-muted-foreground tabular-nums">
-                  {AI_LABEL}
-                  {draft.length > 1600
-                    ? ` · ${draft.length.toLocaleString("vi-VN")}/${MAX_QUERY_LENGTH.toLocaleString("vi-VN")}`
-                    : ""}
-                </p>
+                {draft.length > 1600 && (
+                  <p className="mt-1.5 text-center text-xs text-muted-foreground tabular-nums">
+                    {draft.length.toLocaleString("vi-VN")}/
+                    {MAX_QUERY_LENGTH.toLocaleString("vi-VN")}
+                  </p>
+                )}
               </div>
             </div>
           </>

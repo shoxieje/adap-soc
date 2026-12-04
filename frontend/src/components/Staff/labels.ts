@@ -64,7 +64,7 @@ export const ACTOR: Record<LogEntry["actor"], string> = {
   system: "Hệ thống",
 }
 
-export const AI_LABEL = "Trợ lý AI · chỉ để tham khảo"
+export const AI_LABEL = "Do AI viết, không có giá trị quyết định"
 
 /** A check's reason code, in the reviewer's words. An unknown code is not shown. */
 export const REASON_LABEL: Record<string, string> = {
@@ -82,6 +82,19 @@ export const TOOL_LABEL: Record<string, string> = {
   related_accounts: "Công cụ: tài khoản liên quan",
   reasons: "Công cụ: lý do",
   read_checks: "Công cụ: đọc kết quả các bước",
+  // The AML copilot's tools (backend/app/chatbot/registry.py).
+  get_aml_summary: "Công cụ: tổng quan cảnh báo",
+  get_aml_trends: "Công cụ: xu hướng cảnh báo",
+  get_top_flagged_rules: "Công cụ: quy tắc báo nhiều nhất",
+  get_channel_and_currency_breakdown: "Công cụ: chia theo kênh và tiền tệ",
+  get_aml_drift_and_network_overview: "Công cụ: độ trôi và mạng lưới",
+  list_aml_rules: "Công cụ: danh sách quy tắc",
+  get_aml_rule_detail: "Công cụ: chi tiết quy tắc",
+  lookup_banking_term: "Công cụ: tra thuật ngữ",
+  get_legal_outline: "Công cụ: mục lục văn bản luật",
+  get_legal_article: "Công cụ: đọc điều luật",
+  search_legal_articles: "Công cụ: tìm điều luật",
+  list_legal_documents: "Công cụ: danh sách văn bản luật",
 }
 
 /** A span's name in the reviewer's words; backend event names + mock names. */
@@ -133,6 +146,13 @@ export const AGENT_LABEL: Record<string, { name: string; where: string }> = {
   "investigator_system/v1": { name: "Điều tra cảnh báo", where: "Rửa tiền" },
   "copilot_system/v1": { name: "Trả lời câu hỏi", where: "Trợ lý AML" },
   "copilot_title/v1": { name: "Đặt tiêu đề hội thoại", where: "Trợ lý AML" },
+  // Earlier copilot prompts, still on the traces recorded before the tool loop.
+  "copilot_router/v2": { name: "Chọn công cụ", where: "Trợ lý AML" },
+  "copilot_summary/v1": { name: "Tóm tắt câu trả lời", where: "Trợ lý AML" },
+  "copilot_input_guardrail/v1": {
+    name: "Lọc câu hỏi",
+    where: "Trợ lý AML",
+  },
 }
 
 /** An agent's name; an unknown prompt id shows as it is. */
@@ -146,7 +166,8 @@ export const OUTCOME_LABEL: Record<string, string> = {
   error: "Lỗi",
   retake: "Chụp lại thẻ",
   blocked: "Bị chặn",
-  fallback: "Dùng mặc định",
+  refused: "Từ chối trả lời",
+  fallback: "Dùng bản soạn sẵn",
   ok: "Đạt",
 }
 

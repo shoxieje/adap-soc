@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ms, tokens, usd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-// The observability pieces the overview and MLOps pages share: a compact metric table, the
+// The observability pieces the AI activity and MLOps pages share: a compact metric table, the
 // share bars, and the AI call outcome pill.
 
 export const count = (n: number) => n.toLocaleString("vi-VN")
@@ -15,6 +15,22 @@ export const percent = (part: number, whole: number) =>
   whole > 0
     ? `${((part / whole) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`
     : "—"
+
+/** An onboarding run ends in a verdict or a card retake; every other run is an AI agent's. */
+export const isOnboardingOutcome = (v: string) =>
+  v === "GREEN" || v === "AMBER" || v === "RED" || v === "retake"
+
+/** Two different counts that must not read as one: LLM calls that got an answer, and AI agent
+ * runs that used the prepared text anyway (the answer came back but did not pass its check). */
+export function aiHealth(d: Overview) {
+  const ai = d.outcomes.filter((o) => !isOnboardingOutcome(o.outcome))
+  return {
+    calls: d.agents.reduce((a, x) => a + x.calls, 0),
+    answered: d.agents.reduce((a, x) => a + x.ok, 0),
+    runs: ai.reduce((a, x) => a + x.count, 0),
+    fallback: ai.find((o) => o.outcome === "fallback")?.count ?? 0,
+  }
+}
 
 const AI_OUTCOME: Record<
   AiCall["outcome"],
@@ -291,16 +307,14 @@ const muteZero = (n: number) => (
 /** Each LLM prompt (an agent): calls, how they ended, tokens, cost and latency. */
 export function AgentTable({
   agents,
-  compact = false,
   loading = false,
   skeletonRows = 4,
 }: {
   agents: Agent[]
-  compact?: boolean
   loading?: boolean
   skeletonRows?: number
 }) {
-  const full: MetricColumn<Agent>[] = [
+  const columns: MetricColumn<Agent>[] = [
     {
       label: "Tác tử",
       cell: (a) => <AgentName id={a.prompt_id} />,
@@ -321,31 +335,11 @@ export function AgentTable({
     { label: "Chi phí", align: "right", cell: (a) => usd(a.cost_usd) },
     { label: "p95", align: "right", cell: (a) => ms(a.p95_ms) },
   ]
-  const short: MetricColumn<Agent>[] = [
-    {
-      label: "Tác tử",
-      cell: (a) => <AgentName id={a.prompt_id} />,
-      skeleton: agentNameSkeleton,
-    },
-    { label: "Lượt gọi", align: "right", cell: (a) => count(a.calls) },
-    {
-      label: "Thành công",
-      align: "right",
-      cell: successBar,
-      skeleton: stackBarSkeleton,
-    },
-    {
-      label: "Dự phòng",
-      align: "right",
-      cell: (a) => percent(a.fallback, a.calls),
-    },
-    { label: "p95", align: "right", cell: (a) => ms(a.p95_ms) },
-  ]
   return (
     <MetricTable
       title="Tác tử AI"
-      note={compact ? undefined : "Chọn một tác tử để xem từng lượt gọi"}
-      columns={compact ? short : full}
+      note="Chọn một tác tử để xem từng lượt gọi"
+      columns={columns}
       rows={agents}
       rowKey={(a) => a.prompt_id}
       loading={loading}

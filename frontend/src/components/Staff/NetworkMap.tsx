@@ -49,6 +49,8 @@ interface Node extends SimulationNodeDatum {
   outUsd: number
   outN: number
   partners: number
+  // left of its cluster's centre: its label is drawn to its left, away from the cluster
+  left: boolean
 }
 interface Link {
   source: Node
@@ -86,6 +88,7 @@ function layout(clusters: Cluster[]) {
       outUsd: 0,
       outN: 0,
       partners: 0,
+      left: false,
       x: Math.cos(i * 2.4) * 6 * Math.sqrt(i),
       y: Math.sin(i * 2.4) * 6 * Math.sqrt(i),
     }))
@@ -150,6 +153,7 @@ function layout(clusters: Cluster[]) {
     .tick(clusters.length > 400 ? 200 : 300)
   for (const d of discs)
     for (const n of d.nodes) {
+      n.left = (n.x ?? 0) < 0
       n.x = (n.x ?? 0) + (d.x ?? 0)
       n.y = (n.y ?? 0) + (d.y ?? 0)
     }
@@ -251,13 +255,18 @@ export function NetworkMap({
     frame.current = requestAnimationFrame(step)
   }
 
-  // A chosen cluster comes to the middle, large enough to read; none chosen shows them all.
+  // A cluster chosen after the map opened comes to the middle, large enough to read; the map
+  // opens on the whole network, the chosen cluster lit.
   const members = useMemo(() => {
     const c = clusters.find((x) => x.id === selected)
     return c ? new Set(c.nodes.map((x) => nodeKey(c.id, x.id))) : null
   }, [clusters, selected])
+  const target = useRef({ selected, fit })
   // biome-ignore lint/correctness/useExhaustiveDependencies: glide on a new target only
   useEffect(() => {
+    if (target.current.selected === selected && target.current.fit === fit)
+      return
+    target.current = { selected, fit }
     if (!members) return glide(fit)
     const pts = [...members].flatMap((k) => byKey.get(k) ?? [])
     glide(bounds(pts, 30, 220))
@@ -273,8 +282,19 @@ export function NetworkMap({
     moved: boolean
     hit: string | null
   } | null>(null)
+  // One screen pixel in map units, from the frame's drawn width.
+  const [width, setWidth] = useState(900)
+  useEffect(() => {
+    const el = svg.current
+    if (!el) return
+    const watch = new ResizeObserver(([e]) =>
+      setWidth(e.contentRect.width || 900),
+    )
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
   const h = view.w * ASPECT
-  const unit = view.w / 900 // one screen pixel, roughly, at the frame's usual width
+  const unit = view.w / width
   // Dots keep about their screen size as the camera zooms, growing a little when close.
   const dot = Math.max(unit, 0.35) ** 0.85
 
@@ -487,9 +507,10 @@ export function NetworkMap({
               )}
               {labelled(n) && (
                 <text
-                  x={(n.x ?? 0) + 8 * dot}
+                  x={(n.x ?? 0) + (n.left ? -8 : 8) * dot}
                   y={n.y}
                   dy="0.35em"
+                  textAnchor={n.left ? "end" : "start"}
                   fontSize={(n.alert ? 12 : 10.5) * unit}
                   className={
                     n.alert ? "fill-foreground" : "fill-muted-foreground"
