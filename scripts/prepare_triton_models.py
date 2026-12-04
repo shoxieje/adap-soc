@@ -14,6 +14,7 @@ ignores the declaration, Triton enforces it. The weights and the graph are uncha
     cd backend && uv run --with onnx python ../scripts/prepare_triton_models.py
 """
 
+import argparse
 import shutil
 import sys
 import tempfile
@@ -54,11 +55,12 @@ def tensors(values: list[Any]) -> str:
     return ",\n".join(rows)
 
 
-def config(name: str, path: Path) -> str:
-    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
-    # CPU (D-038). Two instances of 2 intra-op threads: with the four workers `make triton`
-    # starts, the fastest setting measured (TRITON-1/bench-r02); with one worker, one instance
-    # of 4 threads (as `onnx_session` runs a model in the worker) was faster
+def config(name: str, path: Path, instances: int, threads: int) -> str:
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = threads
+    session = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
+    # Local default: 2 instances x 2 threads (TRITON-1/bench-r02). The r6g.large deployment
+    # explicitly uses 1 x 1, keeping room for pre/post-processing, PostgreSQL and AML.
     return f"""name: "{name}"
 backend: "onnxruntime"
 max_batch_size: 0
@@ -68,8 +70,8 @@ input [
 output [
 {tensors(session.get_outputs())}
 ]
-instance_group [ {{ kind: KIND_CPU count: 2 }} ]
-parameters {{ key: "intra_op_thread_count" value: {{ string_value: "2" }} }}
+instance_group [ {{ kind: KIND_CPU count: {instances} }} ]
+parameters {{ key: "intra_op_thread_count" value: {{ string_value: "{threads}" }} }}
 parameters {{ key: "inter_op_thread_count" value: {{ string_value: "1" }} }}
 """
 
@@ -101,11 +103,22 @@ def pinned_onnx() -> list[tuple[str, Path]]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--output", type=Path, default=OUT)
+    parser.add_argument("--instances", type=int, default=2)
+    parser.add_argument("--threads", type=int, default=2)
+    args = parser.parse_args()
+    if args.instances < 1 or args.threads < 1:
+        parser.error("--instances and --threads must be positive")
+    out = args.output.resolve()
+    generated = (ROOT / "data/generated").resolve()
+    if out == generated or not out.is_relative_to(generated):
+        parser.error("--output must be a subdirectory of data/generated")
     files = pinned_onnx()
-    OUT.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     # Build beside OUT, then swap the entries inside it: a running Triton's bind mount keeps
     # pointing at OUT itself, so `docker compose restart triton` loads the new set.
-    with tempfile.TemporaryDirectory(dir=OUT.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp)
         for name, src in files:
             (stage / name / "1").mkdir(parents=True)
@@ -114,13 +127,18 @@ def main() -> None:
                 str(stage / name / "1" / "model.onnx"),
             )
             (stage / name / "config.pbtxt").write_text(
-                config(name, stage / name / "1" / "model.onnx")
+                config(
+                    name,
+                    stage / name / "1" / "model.onnx",
+                    args.instances,
+                    args.threads,
+                )
             )
             print(f"{name}  <- {src.relative_to(weights_dir())}")
-        for old in OUT.iterdir():
+        for old in out.iterdir():
             shutil.rmtree(old)
         for new in stage.iterdir():
-            new.rename(OUT / new.name)
+            new.rename(out / new.name)
 
 
 if __name__ == "__main__":

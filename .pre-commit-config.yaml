@@ -6,6 +6,8 @@ repos:
     hooks:
       - id: check-added-large-files
         args: [--maxkb=500]
+        # Frozen image-path/hash metadata, not images or weights (D-038).
+        exclude: ^data/manifests/document-type-v4-development\.csv$
       - id: check-toml
       - id: check-yaml
         args:
@@ -18,7 +20,8 @@ repos:
                 backend/app/email-templates/.*
             )$
       - id: trailing-whitespace
-        exclude: ^frontend/src/client/.*
+        # These CSV bytes are hashed in the frozen training/evaluation provenance.
+        exclude: ^(frontend/src/client/.*|data/manifests/document-type-v4-(development|test)\.csv)$
   - repo: local
     hooks:
       - id: no-ai-attribution

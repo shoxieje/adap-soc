@@ -105,10 +105,11 @@ def test_one_json_log_line_per_run_without_field_values(
     )  # file and line, no values
 
 
+@pytest.mark.usefixtures("admitted_documents")
 def test_all_checks_of_one_onboarding_run_share_a_trace_id() -> None:
     rec = FakeRecorder()
     run_onboarding("case-1", as_of=date(2026, 11, 21), card_retakes=0, recorder=rec)
-    assert len(rec.rows) == 10
+    assert len(rec.rows) == 12
     assert len({r.trace_id for r in rec.rows}) == 1
     rec2 = FakeRecorder()
     run_onboarding("case-2", as_of=date(2026, 11, 21), card_retakes=0, recorder=rec2)

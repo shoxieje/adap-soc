@@ -47,9 +47,6 @@ MAX_GLARE_RATIO = 0.05  # >= 5% localized specular glare area -> score 0.0
 MIN_GLARE_BLOB_SHARE = (
     0.004  # ignore isolated single-pixel highlights (< 0.4% card area)
 )
-GLARE_ABOVE_MEDIAN = (
-    12.0  # hotspot must exceed card median luminance (white cards: 0 glare)
-)
 MIN_AREA_RATIO = 0.15  # card must cover >= 15% of an uncropped camera frame
 
 
@@ -77,37 +74,46 @@ def measure_blur(gray: np.ndarray) -> tuple[float, float]:
 
 
 def measure_glare(rgb: np.ndarray) -> tuple[float, float]:
-    """Localized specular glare on the straightened card.
+    """Localized clipping that interrupts detail, rather than bright paper area.
 
-    A glare pixel is clipped-bright (V >= 248, min channel >= 240, S <= 25) AND clearly
-    above the card's own median luminance (`median + GLARE_ABOVE_MEDIAN`), grouped into
-    connected blobs >= `MIN_GLARE_BLOB_SHARE` of card area. A clean white-background card
-    has median ~255, so its background never triggers false glare.
-
-    Returns (glare_score in [0, 1], glare_ratio).
+    Diffuse lighting commonly clips an edge-connected substrate region. A white patch
+    in an unused region is also harmless. Count an interior clipped component only when
+    its surrounding ring contains dark neutral detail that the patch can obscure.
     """
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     v = hsv[:, :, 2].astype(np.float32)
     s = hsv[:, :, 1].astype(np.float32)
     min_ch = rgb.min(axis=2).astype(np.float32)
 
-    median_v = float(np.median(v))
-    median_min = float(np.median(min_ch))
-    v_cut = max(248.0, median_v + GLARE_ABOVE_MEDIAN)
-    min_cut = max(240.0, median_min + GLARE_ABOVE_MEDIAN * 0.8)
-
-    raw_mask = ((v >= v_cut) & (min_ch >= min_cut) & (s <= 25.0)).astype(np.uint8)
+    raw_mask = ((v >= 248) & (min_ch >= 240) & (s <= 25)).astype(np.uint8)
     total_pixels = int(v.size)
     if not np.any(raw_mask):
         return 1.0, 0.0
 
     # Filter isolated pixels/text edges: keep contiguous specular glare blobs only
-    num_labels, _, stats, _ = cv2.connectedComponentsWithStats(raw_mask, connectivity=8)
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
+        raw_mask, connectivity=8
+    )
     min_blob_px = max(16, int(round(MIN_GLARE_BLOB_SHARE * total_pixels)))
+    neutral_detail = (rgb.max(2) < 170) & (
+        rgb.max(2).astype(np.int16) - rgb.min(2) < 65
+    )
     glare_pixels = 0
     for label_idx in range(1, num_labels):
-        area = int(stats[label_idx, cv2.CC_STAT_AREA])
-        if area >= min_blob_px:
+        x, y, width, height, area = (int(n) for n in stats[label_idx])
+        if (
+            area < min_blob_px
+            or x <= 1
+            or y <= 1
+            or x + width >= rgb.shape[1] - 1
+            or y + height >= rgb.shape[0] - 1
+        ):
+            continue
+        component = (labels == label_idx).astype(np.uint8)
+        ring = (cv2.dilate(component, np.ones((21, 21), np.uint8)) != 0) & (
+            component == 0
+        )
+        if int((ring & neutral_detail).sum()) >= max(12, int(ring.sum() * 0.008)):
             glare_pixels += area
 
     glare_ratio = float(glare_pixels / max(1, total_pixels))
@@ -158,7 +164,7 @@ def measure_coverage(det: CardDetection) -> tuple[float, list[str]]:
 class QualityGate(ScoredCheck):
     name = "quality_gate"
     number = 1
-    model_version = "opencv-v2"
+    model_version = "opencv-v3"
 
     def __init__(self, store: Callable[[], ImageStore] = open_store) -> None:
         self._store = store

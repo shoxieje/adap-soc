@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 
 from ekyc.contracts.check import CheckResult, CheckStatus
 from ekyc.contracts.decision import Decision, RuleHit
-from ekyc.policy.engine import RetakeRequest, evaluate
+from ekyc.policy.engine import DocumentRequest, evaluate
 from ekyc.policy.thresholds import load_thresholds
 
 THRESHOLDS = load_thresholds()
@@ -50,7 +50,7 @@ BUDGET = THRESHOLDS.retry_budgets.quality_per_step
 retakes = st.integers(min_value=0, max_value=BUDGET + 2)
 
 
-def activates(outcome: Decision | RetakeRequest) -> bool:
+def activates(outcome: Decision | DocumentRequest) -> bool:
     return isinstance(outcome, Decision) and outcome.outcome == "GREEN"
 
 
@@ -109,7 +109,7 @@ def all_pass() -> dict[str, CheckResult]:
     return {c: result(c, "pass") for c in THRESHOLDS.required_checks}
 
 
-def outcome_with(**statuses: CheckStatus) -> Decision | RetakeRequest:
+def outcome_with(**statuses: CheckStatus) -> Decision | DocumentRequest:
     results = all_pass()
     for check, status in statuses.items():
         results[check] = result(check, status)
@@ -143,7 +143,7 @@ def test_r2b_deepfake_alone_is_never_red() -> None:
 
 
 def test_r1b_low_confidence_ocr_asks_for_a_retake() -> None:
-    assert isinstance(outcome_with(cccd_rules="hard_fail", ocr="grey"), RetakeRequest)
+    assert isinstance(outcome_with(cccd_rules="hard_fail", ocr="grey"), DocumentRequest)
 
 
 def test_r1b_selects_a_deterministic_hint_from_card_quality() -> None:
@@ -164,18 +164,18 @@ def test_r1b_selects_a_deterministic_hint_from_card_quality() -> None:
             update={"reasons": [reason]}
         )
         retake = evaluate("case", list(results.values()), THRESHOLDS, card_retakes=0)
-        assert isinstance(retake, RetakeRequest)
+        assert isinstance(retake, DocumentRequest)
         assert retake.rule_trace[0].inputs["retake_hint"] == hint
         assert retake.retake_hint == hint
 
     assert (
-        RetakeRequest(
+        DocumentRequest(
             case_id="case", target="doc_upload", rule_trace=[], policy_version="v1"
         ).retake_hint
         is None
     )
     assert (
-        RetakeRequest(
+        DocumentRequest(
             case_id="case",
             target="doc_upload",
             rule_trace=[
@@ -192,7 +192,7 @@ def test_r1b_does_not_hide_another_red() -> None:
     assert isinstance(d, Decision) and d.outcome == "RED"
 
 
-def unread_card(*, ocr: CheckStatus, card_retakes: int) -> Decision | RetakeRequest:
+def unread_card(*, ocr: CheckStatus, card_retakes: int) -> Decision | DocumentRequest:
     results = all_pass()
     results["cccd_rules"] = result("cccd_rules", "error").model_copy(
         update={"reasons": ["UNREADABLE_FIELD"]}
@@ -204,7 +204,7 @@ def unread_card(*, ocr: CheckStatus, card_retakes: int) -> Decision | RetakeRequ
 
 
 def test_r1b_an_unreadable_card_field_asks_for_a_retake() -> None:
-    assert isinstance(unread_card(ocr="pass", card_retakes=0), RetakeRequest)
+    assert isinstance(unread_card(ocr="pass", card_retakes=0), DocumentRequest)
 
 
 def test_r1b_an_ocr_outage_goes_to_a_reviewer_not_a_retake() -> None:

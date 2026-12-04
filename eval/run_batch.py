@@ -28,7 +28,7 @@ from ekyc.contracts.check import CheckInput, CheckResult, CheckStatus
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.thresholds import CheckThreshold
 from ekyc.eval.batch import count_session_attempt, run_batch
-from ekyc.policy.engine import RetakeRequest
+from ekyc.policy.engine import DocumentRequest
 from ekyc.policy.thresholds import load_thresholds, thresholds_fingerprint
 from ekyc.service.onboarding import run_onboarding
 from ekyc.trace import trace_scope
@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CORE = frozenset(
     {
         "quality_gate",
+        "document_type",
         "ocr",
         "cccd_rules",
         "deepfake",
@@ -53,7 +54,7 @@ CORE = frozenset(
 class Applicant(BaseModel):
     model_config = ConfigDict(extra="forbid")
     case_id: str = Field(pattern=r"^synthetic-[a-z0-9-]+$", max_length=64)
-    expected: Literal["GREEN", "AMBER", "RED", "RETAKE"]
+    expected: Literal["GREEN", "AMBER", "RED", "RETAKE", "UNSUPPORTED", "UNCERTAIN"]
     attack_type: Literal[
         "genuine",
         "blacklist",
@@ -177,7 +178,7 @@ def execute(
         as_of: date,
         card_retakes: int,
         checkpointer: BaseCheckpointSaver[str] | None,
-    ) -> Decision | RetakeRequest:
+    ) -> Decision | DocumentRequest:
         nonlocal targeted_misses
         row = applicants[case_id]
         recorder = Recorder()
@@ -204,7 +205,7 @@ def execute(
             )
         checks = recorder.results
         case_misses = sum(
-            checks[name].status != expected
+            name not in checks or checks[name].status != expected
             for name, expected in row.expected_checks.items()
         )
         targeted_misses += case_misses
@@ -214,7 +215,7 @@ def execute(
             if check.status == "error":
                 errors.update(f"{check.check}:{reason}" for reason in check.reasons)
         rule_trace = [hit.model_dump(mode="json") for hit in result.rule_trace]
-        actual = result.outcome if isinstance(result, Decision) else "RETAKE"
+        actual = result.outcome if isinstance(result, Decision) else result.kind.upper()
         event = audit.append(
             actor="system:l2",
             event_type="onboarding.evaluated",
@@ -345,6 +346,9 @@ def execute(
         else:
             # Caught only when the targeted check gave its labelled status, so a case
             # sent to review by MISSING_INPUT elsewhere is not counted.
+            if all(not case["targeted_ok"] for _, case in selected) and blocked:
+                attack_rows.append(f"| {attack} | not measurable | admission blocked the targeted checks | |")
+                continue
             caught = sum(
                 case["actual"] in {"AMBER", "RED"} and case["targeted_ok"]
                 for _, case in selected

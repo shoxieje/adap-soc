@@ -34,7 +34,7 @@ flowchart TD
   end
   subgraph DETL["Tầng xác định: tạo ra mọi con số"]
     direction LR
-    CK["10 bước kiểm tra<br/>giấy tờ và khuôn mặt"]
+    CK["12 bước kiểm tra<br/>giấy tờ và khuôn mặt"]
     AML["#12 Bộ phát hiện rửa tiền<br/>XGBoost + SHAP"]
     FIN["Công cụ tính tiền<br/>và đồ thị (chỉ đọc)"]
   end
@@ -77,68 +77,34 @@ Claude / Gemini, hàng đợi thẩm định, nhật ký lưu vết, các bướ
 
 ## Luồng mở tài khoản (LangGraph)
 
-Cột bên trái là các bước người đăng ký đi qua, đánh số như PRD §5.A và các wireframe. Ở mỗi bước
-chụp, máy chủ kiểm tra chất lượng ảnh ngay và người đăng ký chờ kết quả này (vài giây); ảnh không đạt
-thì agent yêu cầu chụp lại bước đó, với hướng dẫn cụ thể. Ảnh đạt thì agent chọn các bước kiểm tra
-dùng được ảnh đó; chúng chạy nền, song song (ô xám, mũi tên nét đứt), trong khi người đăng ký chuyển
-sang bước tiếp theo. Người đăng ký chờ ở ba chỗ (mũi tên liền): kiểm tra chất lượng sau mỗi lần chụp,
-OCR của cả hai mặt trước màn hình xác nhận thông tin, và mọi bước kiểm tra nền trước khi có kết quả
-(D-043, đề xuất).
+Máy chủ kiểm tra chất lượng ảnh chung (#14), loại/mặt giấy tờ (#13), rồi chất lượng riêng của
+thẻ được hỗ trợ (#1) ngay sau mỗi lần chụp. Giấy tờ chưa hỗ trợ hoặc chưa chắc chắn bỏ qua #1.
+Trình duyệt chỉ hướng dẫn; backend kiểm tra lại các cổng khi nhận hồ sơ. Chỉ ảnh đạt cả ba cổng mới được
+đưa vào OCR, phát hiện giả mạo và các kiểm tra danh tính. DOC-1 nhận bố cục mẫu của nhóm;
+không phải bằng chứng xác thực CCCD thật. Chi tiết: [document admission](tech/document-admission.md).
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart TD
-  C0["1. Đồng ý thu thập dữ liệu sinh trắc học"] --> C1["2. Chụp mặt trước CCCD<br/>#1 Chất lượng ảnh"]
-  C1 --> C2["3. Chụp mặt sau CCCD<br/>#1 Chất lượng ảnh"]
-  C2 ~~~ C3["4. Xác nhận hoặc sửa các trường<br/>(D-034)"]
-  C3 --> C4["5. Quay video khuôn mặt<br/>theo thử thách máy chủ chọn (D-035)<br/>Chất lượng ảnh khuôn mặt"]
-  C4 --> J["Chờ mọi kiểm tra nền xong<br/>#10 Kiểm tra số lần thử"]
-
-  C1 -.-> O1["#2 OCR mặt trước"]
-  C1 -.-> F1["#4 Giả mạo giấy tờ<br/>mặt trước"]
-  O1 -.-> B["#8 Danh sách đen"]
-  C2 -.-> O2["#2 OCR mặt sau"]
-  C2 -.-> F2["#4 Giả mạo giấy tờ<br/>mặt sau"]
-  O1 & O2 --> C3
-  O1 & O2 -.-> K3["#3 Quy tắc số CCCD<br/>trên các trường của hai mặt"]
-  C4 -.-> K4["#5 Khớp khuôn mặt<br/>#6 Kiểm tra người thật<br/>#7 Deepfake<br/>#9 Trùng khuôn mặt"]
-  B & F1 & F2 & K3 & K4 --> J
-
-  J --> P{"Agent: còn thiếu<br/>bằng chứng?"}
-  P -- "có" --> M["Yêu cầu chụp lại hoặc thêm giấy tờ<br/>→ quay lại bước chụp tương ứng"]
-  P -- "không" --> POL["Bộ quy tắc quyết định<br/>(service.py)"]
-  POL --> O{"Kết luận"}
-  O -- "GREEN" --> A["Kích hoạt tài khoản"]
-  O -- "AMBER / RED" --> H["Hàng đợi thẩm định"]
-  O -.-> E["Agent viết phần giải thích<br/>(chỉ văn bản)"]
-
-  classDef step fill:#ffffff,stroke:#171717,stroke-width:1.5px,color:#171717
-  classDef llm fill:#ffffff,stroke:#171717,stroke-dasharray:5 3,color:#171717
-  classDef check fill:#f4f4f5,stroke:#a1a1aa,color:#3f3f46
-  classDef dec fill:#e4e4e7,stroke:#3f3f46,stroke-width:1.5px,color:#09090b
-  class C0,C1,C2,C3,C4,J,M,A,H step
-  class P,E llm
-  class O1,O2,F1,F2,B,K3,K4 check
-  class POL,O dec
+  C["Chụp một mặt giấy tờ"] --> Q{"#14 Chất lượng ảnh chung"}
+  Q -- "Chưa đạt" --> R["Hướng dẫn cụ thể; chụp lại có giới hạn"]
+  Q -- "Đạt" --> D{"#13 Loại và mặt giấy tờ"}
+  D -- "Sai mặt" --> R
+  D -- "Chưa hỗ trợ" --> U["Yêu cầu giấy tờ được hỗ trợ"]
+  D -- "Chưa chắc" --> V["Thử lại hoặc yêu cầu nhân viên"]
+  D -- "Đúng loại/mặt" --> S{"#1 Chất lượng thẻ được hỗ trợ"}
+  S -- "Chưa đạt" --> R
+  S -- "Đạt" --> N["Thu thập mặt còn lại và video khuôn mặt"]
+  R --> C
+  U --> C
+  V --> H["Hàng đợi thẩm định"]
+  N --> G["Backend kiểm tra lại #14, #13, #1"]
+  G --> K["Agent lập kế hoạch; kiểm tra theo điều kiện tiên quyết"]
+  K --> P["Bộ quy tắc xác định; kết quả và nhật ký"]
+  P -- "GREEN" --> A["Kích hoạt"]
+  P -- "AMBER / RED" --> H
+  Q -- "Lỗi hệ thống" --> E["Thử lại kỹ thuật hoặc yêu cầu nhân viên"]
+  E --> H
 ```
-
-- Agent (`backend/ekyc/agent/`) lập kế hoạch cho từng lần chụp: chọn bước kiểm tra nào chạy hoặc
-  chạy lại trên ảnh đó, và sau cùng quyết định "còn thiếu bằng chứng?". Agent không có hành động
-  duyệt, từ chối hay khoá: kết luận do bộ quy tắc trong `service.py` đưa ra sau khi graph kết thúc.
-  Bỏ qua một bước kiểm tra bắt buộc chỉ làm kết luận thành AMBER.
-- Mỗi bước kiểm tra cho đúng một kết quả cuối cùng. #2 và #4 chạy trên từng mặt thẻ rồi gộp thành
-  một kết quả: lấy kết quả xấu hơn, giữ bằng chứng của cả hai mặt.
-- Kết quả của các bước kiểm tra rủi ro (giả mạo, danh sách đen, deepfake…) chỉ đi vào bộ quy tắc,
-  không làm gián đoạn luồng, để kẻ gian không biết bước nào đã phát hiện mình.
-- Khi người đăng ký sửa một trường ở bước 4, bước kiểm tra nào đã dùng trường đó thì chạy lại trên
-  giá trị đã sửa. Bộ quy tắc dùng kết quả chạy lại; thẩm định viên thấy kết quả trên cả hai giá trị
-  (đề xuất cho D-034, M2 chốt).
-- Nếu LLM lỗi hoặc quá thời gian, mỗi lần chụp chạy một bộ bước kiểm tra cố định; kết luận không đổi.
-
-Tình trạng: sau khi hồ sơ được nộp, agent lập kế hoạch một lần cho mọi bước kiểm tra, các bước chạy
-song song theo đợt (#3, #8, #9 chờ #2; #10 chạy sau cùng), rồi agent lập kế hoạch lại khi mọi bước đã
-xong (`backend/ekyc/agent/onboarding/graph.py`); bộ quy tắc chạy sau graph trong `service.py`. Lập
-kế hoạch theo từng lần chụp, chụp lại và xác nhận trường làm theo lộ trình.
 
 ## Luồng giám sát giao dịch (AML)
 
@@ -202,11 +168,17 @@ chuyển vòng, bảng cảnh báo, phát lại giao dịch, agent điều tra, 
 flowchart LR
   USER["Trình duyệt<br/>người đăng ký, thẩm định viên"] -- "HTTPS" --> CF["Mạng Cloudflare<br/>tên miền của nhóm"]
   CF -- "Cloudflare Tunnel<br/>không mở cổng nào" --> CFD
-  subgraph HOST["Laptop của Lead: Docker Compose"]
-    CFD["cloudflared"] --> PROXY["Traefik"] --> BE["backend<br/>FastAPI + giao diện React đã build"]
+  subgraph HOST["AWS r6g.large: Docker Compose, ARM64, 2 vCPU, 16 GiB"]
+    CFD["cloudflared"] --> BE["backend<br/>FastAPI + giao diện React đã build"]
     BE --> DB[("PostgreSQL 18 + pgvector")]
     BE --> FS[("Kho ảnh mã hoá")]
-    BE --> W[("Trọng số mô hình, chỉ đọc")]
+    WC["worker-checks"] --> DB
+    WC --> FS
+    WC -- "gRPC" --> TRITON["Triton CPU"]
+    WM["worker-monitor"] --> DB
+    WM --> W[("Trọng số mô hình, chỉ đọc")]
+    WC --> W
+    TRITON --> W
   end
   BE -. "chỉ văn bản, đã che dữ liệu cá nhân" .-> LLM["API của LLM"]
 
@@ -215,13 +187,13 @@ flowchart LR
   classDef det fill:#f4f4f5,stroke:#71717a,color:#18181b
   class USER,CF plain
   class LLM llm
-  class CFD,PROXY,BE,DB,FS,W det
+  class CFD,BE,DB,FS,W,WC,WM,TRITON det
   style HOST fill:#fafafa,stroke:#a1a1aa,color:#3f3f46
 ```
 
-Tình trạng: hệ thống chạy trên máy cá nhân bằng Docker Compose; từ W5 sẽ chạy trên laptop của Lead
-và công khai qua Cloudflare Tunnel (D-013), cho buổi chạy thử và buổi thuyết trình. Địa chỉ chỉ truy
-cập được khi laptop đang bật.
+Triển khai mục tiêu: AWS r6g.large (ARM64, 2 vCPU, RAM 16 GiB), PostgreSQL + pgvector,
+Triton CPU và các dịch vụ ứng dụng trên cùng Docker Compose, công khai qua Cloudflare Tunnel
+(D-059). Chuẩn bị/chạy thử cục bộ trước; kiểm tra và chuyển tunnel khi có máy EC2.
 
 ## Các thành phần
 

@@ -19,7 +19,7 @@ describe("spanLabel", () => {
       "Khớp khuôn mặt",
     )
     expect(spanLabel("check.run", { check: "quality_gate" })).toBe(
-      "Chất lượng ảnh",
+      "Chất lượng giấy tờ",
     )
   })
 

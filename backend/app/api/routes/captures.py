@@ -22,6 +22,7 @@ from app.models import (
     Capture,
     CaptureKind,
     CapturePublic,
+    CardCapturePublic,
     ChallengeStepPublic,
     LivenessSession,
     LivenessSessionPublic,
@@ -31,8 +32,10 @@ from ekyc.capture.card import ingest_card
 from ekyc.capture.images import MAX_IMAGE_BYTES
 from ekyc.capture.liveness import MAX_CLIP_BYTES, draw_challenge, ingest_clip
 from ekyc.capture.rejection import CaptureRejected
-from ekyc.contracts.capture import CardSide
+from ekyc.contracts.admission import CardAdmission
+from ekyc.contracts.capture import CardCapture, CardSide
 from ekyc.policy.thresholds import load_thresholds
+from ekyc.service.admission import assess_card
 from ekyc.storage.store import ImageStore, store_root
 
 router = APIRouter(prefix="/captures", tags=["captures"])
@@ -49,7 +52,51 @@ def _rejected(code: str, status_code: int = 422) -> HTTPException:
     return HTTPException(status_code=status_code, detail={"code": code})
 
 
-@router.post("/card/{side}", response_model=CapturePublic)
+def record_card_admission(
+    session: SessionDep, applicant: ApplicantUser, store: ImageStore, card: CardCapture
+) -> CardCapturePublic:
+    """Serialize per-owner feedback, including failed attempts, inside the once() work."""
+    session.exec(
+        select(User.id).where(User.id == applicant.id).with_for_update(key_share=True)
+    )
+    th = load_thresholds()
+    admission = assess_card(card, store, th)
+    kind = CaptureKind.card_front if card.side == "front" else CaptureKind.card_back
+    if admission.action in {"retake", "uncertain"}:
+        previous = session.exec(
+            select(Capture)
+            .where(
+                Capture.owner_id == applicant.id,
+                Capture.kind == kind,
+                col(Capture.created_at) >= datetime.now(UTC) - timedelta(hours=24),
+            )
+            .order_by(col(Capture.created_at).desc())
+        ).all()
+        failures = 0
+        for row in previous:
+            if row.admission is None:
+                continue
+            prior = CardAdmission.model_validate(row.admission)
+            if prior.action == "ready":
+                break
+            if prior.action in {"retake", "uncertain", "review"}:
+                failures += 1
+        if failures >= th.retry_budgets.quality_per_step:
+            admission = admission.model_copy(update={"action": "review"})
+    session.add(
+        Capture(
+            id=card.capture_id,
+            owner_id=applicant.id,
+            kind=kind,
+            admission=admission.model_dump(mode="json"),
+        )
+    )
+    session.flush()
+    notify_case(session, f"draft-{applicant.id}")
+    return CardCapturePublic(capture_id=card.capture_id, kind=kind, admission=admission)
+
+
+@router.post("/card/{side}", response_model=CardCapturePublic)
 def upload_card(
     side: CardSide,
     image: UploadFile,
@@ -61,16 +108,12 @@ def upload_card(
     """One side of the card: the full camera frame, uncropped (JPEG or PNG)."""
     data = image.file.read(MAX_IMAGE_BYTES + 1)
 
-    def work() -> CapturePublic:
+    def work() -> CardCapturePublic:
         try:
             card = ingest_card(store, data, side)
         except CaptureRejected as e:
             raise _rejected(e.code)
-        kind = CaptureKind.card_front if side == "front" else CaptureKind.card_back
-        session.add(Capture(id=card.capture_id, owner_id=applicant.id, kind=kind))
-        session.flush()
-        notify_case(session, f"draft-{applicant.id}")
-        return CapturePublic(capture_id=card.capture_id, kind=kind)
+        return record_card_admission(session, applicant, store, card)
 
     return once(
         session,

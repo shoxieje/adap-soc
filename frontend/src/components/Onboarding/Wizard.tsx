@@ -9,6 +9,7 @@ import {
   getMyApplication,
   rememberCapture,
   submitApplication,
+  submitForReview,
 } from "@/api/ekyc"
 import type { CardField } from "@/api/types"
 import { Button } from "@/components/ui/button"
@@ -87,6 +88,19 @@ export function Wizard() {
     onSuccess: (a) => queryClient.setQueryData(["myApplication"], a),
     onError: () => setStep("selfie"),
   })
+  const review = useMutation({
+    mutationFn: ({
+      side,
+      captureId,
+    }: {
+      side: "front" | "back"
+      captureId: string
+    }) => submitForReview(side, captureId),
+    onSuccess: (a) => {
+      queryClient.setQueryData(["myApplication"], a)
+      setStep("submitting")
+    },
+  })
 
   // The checks are done: the home page shows the outcome.
   const status = app.data?.status
@@ -123,6 +137,9 @@ export function Wizard() {
         step={step}
         title={CARD_STEPS[step].title}
         instruction="Ảnh mẫu thay cho camera. Bấm Chụp."
+        onReview={async (captureId) => {
+          await review.mutateAsync({ side: step, captureId })
+        }}
         progress={progress}
         onDone={async (captureId) => {
           rememberCapture(step, captureId)
@@ -163,6 +180,10 @@ export function Wizard() {
         kind="card"
         side={step}
         {...CARD_STEPS[step]}
+        instruction={app.data?.message ?? CARD_STEPS[step].instruction}
+        onReview={async (captureId) => {
+          await review.mutateAsync({ side: step, captureId })
+        }}
         progress={progress}
         onDone={async (captureId) => {
           rememberCapture(step, captureId)

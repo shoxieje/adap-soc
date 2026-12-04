@@ -150,8 +150,10 @@ export function kycTrace(
   if (outcome !== "GREEN") {
     t = end(planStep(root.id, t))
   }
+  t = end(check("capture_quality", t, 25, 60))
+  t = end(check("document_type", t, 30, 80))
+  t = end(check("quality_gate", t, 120, 240))
   const wave1 = [
-    check("quality_gate", t, 120, 240),
     check("ocr", t, 450, 750),
     check("forgery", t, 380, 650),
     check("face_match", t, 260, 440),

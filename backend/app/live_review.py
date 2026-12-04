@@ -90,7 +90,7 @@ def session_step(s: OnboardingSession) -> LiveStep:
         return "done"
     if s.status == "submitted":
         return "checking"
-    if s.status == "retake" or s.front_capture_id is None:
+    if s.status in {"retake", "unsupported", "uncertain"} or s.front_capture_id is None:
         return "card_front"
     if s.back_capture_id is None:
         return "card_back"

@@ -141,3 +141,11 @@ models TXN-1b (#11b, IEEE-CIS) and AML-1b (#12b, Elliptic) (M3). Datasets and sp
    At serving the model runs on CPU, loaded once: XGBoost as is; torch with `model.eval()`,
    `torch.inference_mode()` and a fixed `torch.set_num_threads`, so the same input gives the same
    score. The Lead downloads the pinned run to the deploy host the same way.
+
+## Laptop CI runner
+
+The private repo uses Phoenix self-hosted runners. The laptop runs the explicitly selected macOS ARM64 runner
+in the foreground only when CI needs it; setup and operations are in [deploy/runner/README.md](deploy/runner/README.md).
+CI selects affected checks, caches dependencies and starts only a disposable PostgreSQL for
+API tests. The deployment workflow is manual, main-only and requires the separate `ekyc-deploy`
+label; never assign that label to the laptop CI guest.

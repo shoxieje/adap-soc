@@ -19,10 +19,15 @@ export const FLAG_LABEL: Record<Flag, string> = {
   OCR_UNCERTAIN: "Đọc thẻ chưa chắc",
   CHECK_ERROR: "Kiểm tra bị lỗi",
   CHECK_MISSING: "Thiếu kiểm tra",
+  DOCUMENT_UNSUPPORTED: "Loại giấy tờ chưa được hỗ trợ",
+  DOCUMENT_UNCERTAIN: "Chưa xác định được loại giấy tờ",
+  REVIEW_REQUESTED: "Yêu cầu nhân viên thẩm định",
 }
 
 export const CHECK_LABEL: Record<string, string> = {
-  quality_gate: "Chất lượng ảnh",
+  capture_quality: "Độ rõ khung hình",
+  quality_gate: "Chất lượng giấy tờ",
+  document_type: "Loại và mặt giấy tờ",
   ocr: "Đọc chữ trên thẻ",
   cccd_rules: "Quy tắc số CCCD",
   forgery: "Giấy tờ giả",

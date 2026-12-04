@@ -7,7 +7,7 @@ This project started from `fastapi/full-stack-fastapi-template`
 `aabb90126964a164e02aff39e7c385bb0598236d` (2026-11-03), under the MIT License below. The
 template's code is in `backend/app/`, `backend/tests/integration/`, `frontend/`,
 `packages/react-email/`, the compose files, `scripts/generate-client.sh`, `scripts/test.sh` and
-`deploy/development.md` / `deploy/docker-compose.md`, with changes (project name, database name,
+`deploy/development.md`, with changes (project name, database name,
 pgvector image, `ekyc` package, test layout, CI, current shadcn/ui components).
 
 Not copied: the template's README, release notes, images, FastAPI Cloud files, copier hook,

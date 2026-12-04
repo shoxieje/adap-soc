@@ -357,7 +357,9 @@ function readFields(fullName: string, idNumber: string): CardField[] {
 // ------------------------------------------------------------------ onboarding policy (stand-in)
 
 export const CHECKS: { name: string; label: string }[] = [
-  { name: "quality_gate", label: "Ảnh đạt chất lượng" },
+  { name: "capture_quality", label: "Khung hình đủ rõ" },
+  { name: "document_type", label: "Đúng loại và mặt giấy tờ" },
+  { name: "quality_gate", label: "Giấy tờ đạt chất lượng" },
   { name: "ocr", label: "Đọc chữ trên thẻ (OCR)" },
   { name: "cccd_rules", label: "Quy tắc số CCCD" },
   { name: "forgery", label: "Giả mạo giấy tờ" },
@@ -373,10 +375,22 @@ const PASSING: Record<
   string,
   Omit<CheckResult, "check" | "status" | "reasons">
 > = {
+  capture_quality: {
+    score: 1,
+    direction: "higher_is_safer",
+    threshold: 0.5,
+    grey_zone: null,
+  },
+  document_type: {
+    score: 0.99,
+    direction: "higher_is_safer",
+    threshold: 0.902,
+    grey_zone: null,
+  },
   quality_gate: {
     score: 0.91,
     direction: "higher_is_safer",
-    threshold: 0.6,
+    threshold: 0.5,
     grey_zone: null,
   },
   ocr: {

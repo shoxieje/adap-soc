@@ -18,8 +18,8 @@ OFFLINE_CFG = {
 }
 
 
-def test_one_check_per_number_1_to_12() -> None:
-    assert sorted(c.number for c in ALL_CHECKS) == list(range(1, 13))
+def test_one_check_per_number_1_to_14() -> None:
+    assert sorted(c.number for c in ALL_CHECKS) == list(range(1, 15))
 
 
 def test_every_live_check_has_thresholds_and_nothing_else_does() -> None:

@@ -2,9 +2,7 @@
 
 **Owner:** Lead.
 
-The server side of D-033 (card) and D-035 (liveness clip). Every rejection happens here, before
-any check runs, and answers with a stable code (`CaptureRejected.code`, e.g. `CLIP_TOO_LONG`)
-that the wizard maps to a retake message.
+The server side of D-033 (card) and D-035 (liveness clip). Media validation rejects malformed uploads with a stable `CaptureRejected.code`. Card routes then call `service.admission.assess_card`: quality and document support/side feedback is returned as `CardAdmission` and persisted inside `once()`. The wizard has distinct retake, unsupported replacement, uncertainty/review and outage paths. Admission is checked again by the onboarding service.
 
 | Module | What |
 |---|---|

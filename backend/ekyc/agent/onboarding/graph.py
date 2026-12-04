@@ -1,11 +1,10 @@
 """The onboarding graph: plan -> the checks in prerequisite waves -> plan -> finish.
 
-The planner plans once when the case starts (every check, D-043) and once after every check
-has run (finish now; request_retake and request_document when their edges land). In between,
-a deterministic dispatcher starts every planned check whose prerequisites have run, all at
-once (LangGraph `Send`): the checks that need nothing first, then those that need #2's
-fields, then #10 last. The graph knows no check by name; the service hands it the order and
-the prerequisites. The state is checkpointed per case when the caller hands in a checkpointer
+The planner plans once when the case starts (every check, D-043) and again after successful
+completion. The dispatcher runs the injected admission checks first, stopping on a non-pass,
+then starts eligible checks in parallel prerequisite waves (LangGraph `Send`). It knows no
+check by name: the service supplies the gates, order and prerequisites. Recovery is handled
+by deterministic policy after the graph. State is checkpointed when the caller supplies a checkpointer
 (`PostgresSaver`, the case id as the thread): a retried job resumes the wave it stopped in.
 Policy runs after the graph, in `ekyc.service`, because this package may not import it
 (import boundary S-13).
@@ -58,6 +57,7 @@ def build_onboarding_graph(
     run_check: RunCheck,
     llm: LLMClient,
     prerequisites: Mapping[str, Set[str]] | None = None,
+    admission_checks: Sequence[str] = (),
     checkpointer: BaseCheckpointSaver[str] | None = None,
 ) -> Any:
     needs = {name: set((prerequisites or {}).get(name, ())) for name in check_order}
@@ -71,6 +71,10 @@ def build_onboarding_graph(
         return {"planned": [a.target for a in actions if a.action == "run_check"]}
 
     def dispatch(state: OnboardingState) -> list[Send] | str:
+        if any(
+            r.check in admission_checks and r.status != "pass" for r in state["results"]
+        ):
+            return END
         done = {r.check for r in state["results"]}
         todo = [name for name in state["planned"] if name not in done]
         if not todo:
@@ -102,5 +106,5 @@ def build_onboarding_graph(
     graph.add_edge(START, "planner")
     graph.add_conditional_edges("planner", after_plan, ["run_check", END])
     graph.add_edge("run_check", "join")
-    graph.add_conditional_edges("join", dispatch, ["run_check", "planner"])
+    graph.add_conditional_edges("join", dispatch, ["run_check", "planner", END])
     return graph.compile(checkpointer=checkpointer)

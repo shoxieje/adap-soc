@@ -31,6 +31,7 @@ def test_missing_or_invalid_hint_uses_the_frame_message(hint: str | None) -> Non
 def test_review_message_ignores_internal_or_stale_hints() -> None:
     assert _public(_session("in_review", "BLACKLIST_HIT")).model_dump() == {
         "case_id": "case-synthetic",
+        "card_retakes": 0,
         "status": "in_review",
         "message": "Hồ sơ đang được xem xét.",
     }

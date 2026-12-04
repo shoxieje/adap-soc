@@ -1,4 +1,4 @@
-"""Policy v1 (architecture §6): CheckResults + thresholds.yaml -> outcome + rule trace.
+"""Policy v3 (architecture §6): CheckResults + thresholds.yaml -> outcome + rule trace.
 
 A pure function. No I/O, no clock, no randomness, no LLM. The outcome does not depend on the
 order of the results (eval-plan S-14).
@@ -25,14 +25,16 @@ from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision, Flag, Outcome, RuleHit
 from ekyc.contracts.thresholds import Thresholds
 
-POLICY_CODE_VERSION = "v1"
+POLICY_CODE_VERSION = "v3"
 
 _FACE_OR_LIVENESS = frozenset({"face_match", "liveness"})
 # #3 reason codes for a card field it could not read
 _UNREAD_FIELD = frozenset({"MISSING_FIELD", "UNREADABLE_FIELD"})
 
 _FLAG_BY_CHECK: dict[str, Flag] = {
+    "capture_quality": "RETRY_EXHAUSTED",
     "quality_gate": "RETRY_EXHAUSTED",
+    "document_type": "DOCUMENT_UNCERTAIN",
     "ocr": "OCR_UNCERTAIN",
     "cccd_rules": "ID_RULE_VIOLATION",
     "forgery": "FORGED_DOCUMENT",
@@ -45,24 +47,23 @@ _FLAG_BY_CHECK: dict[str, Flag] = {
 }
 
 
-class RetakeRequest(BaseModel):
-    """R1b: the card's fields may be misread (low OCR confidence, or a field #3 could not read)."""
+class DocumentRequest(BaseModel):
+    """A bounded, deterministic recovery request; never a fraud verdict."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     case_id: str
+    kind: Literal["retake", "unsupported", "uncertain"] = "retake"
     target: Literal["doc_upload"]
     rule_trace: list[RuleHit]
     policy_version: str
 
     @property
-    def retake_hint(self) -> Literal["frame", "lighting"] | None:
-        if self.rule_trace and self.rule_trace[0].rule == "R1b":
+    def retake_hint(self) -> str | None:
+        if self.rule_trace and self.rule_trace[0].rule in {"R1b", "Q1", "D1"}:
             hint = self.rule_trace[0].inputs.get("retake_hint")
-            if hint == "lighting":
-                return "lighting"
-            if hint == "frame":
-                return "frame"
+            if isinstance(hint, str):
+                return hint
         return None
 
 
@@ -72,7 +73,11 @@ def _is_glare_reason(reason: str) -> bool:
 
 
 def _flag(r: CheckResult) -> Flag:
-    return "CHECK_ERROR" if r.status == "error" else _FLAG_BY_CHECK[r.check]
+    if r.status == "error":
+        return "CHECK_ERROR"
+    if r.check == "document_type" and "DOCUMENT_UNSUPPORTED" in r.reasons:
+        return "DOCUMENT_UNSUPPORTED"
+    return _FLAG_BY_CHECK[r.check]
 
 
 def _hit(rule: str, r: CheckResult, effect: Outcome) -> RuleHit:
@@ -104,8 +109,9 @@ def evaluate(
     thresholds: Thresholds,
     *,
     card_retakes: int,
+    review_requested: bool = False,
     policy_version: str = POLICY_CODE_VERSION,
-) -> Decision | RetakeRequest:
+) -> Decision | DocumentRequest:
     if card_retakes < 0:
         raise ValueError("card_retakes cannot be negative")
     by_check = {r.check: r for r in results}
@@ -144,7 +150,7 @@ def evaluate(
         elif r.status == "fail" and r.check in _FACE_OR_LIVENESS:
             # the graph calls policy only after the retake budget is spent
             hits.append(_hit("R2", r, "RED"))
-        elif r.check in ("attempt_pattern", "quality_gate"):
+        elif r.check in ("attempt_pattern", "capture_quality", "quality_gate"):
             # attempt pattern flagged, or quality retry budget exhausted
             hits.append(_hit("R4", r, "AMBER"))
         elif r.status == "grey":
@@ -166,10 +172,106 @@ def evaluate(
     # R1b: the card's fields may be misread -> retake, unless another check already makes
     # the case RED (then the ID-rule hit stays in the trace).
     others = [h for h in hits if "cccd_rules" not in h.inputs]
-    if r1b and not any(h.effect == "RED" for h in others):
+    capture = by_check.get("capture_quality")
+    document = by_check.get("document_type")
+    quality = (
+        capture
+        if capture is not None and capture.status != "pass"
+        else by_check.get("quality_gate")
+        if document is None or document.status == "pass"
+        else None
+    )
+    if (
+        quality is not None
+        and quality.status in {"fail", "grey"}
+        and not review_requested
+        and card_retakes < thresholds.retry_budgets.quality_per_step
+        and not any(h.effect == "RED" for h in hits)
+    ):
+        hint = (
+            "lighting"
+            if any(
+                _is_glare_reason(r) or r == "CAPTURE_LOW_CONTRAST"
+                for r in quality.reasons
+            )
+            else "blur"
+            if "CARD_BLURRED" in quality.reasons
+            else "frame"
+        )
+        return DocumentRequest(
+            case_id=case_id,
+            target="doc_upload",
+            policy_version=policy_version,
+            rule_trace=[
+                RuleHit(
+                    rule="Q1",
+                    inputs={"retake_hint": hint, "card_retakes": card_retakes},
+                    effect="request_retake",
+                ),
+                *(
+                    h
+                    for h in hits
+                    if "quality_gate" not in h.inputs
+                    and "capture_quality" not in h.inputs
+                ),
+            ],
+        )
+    document = by_check.get("document_type")
+    if (
+        document is not None
+        and document.status in {"fail", "grey"}
+        and (capture is None or capture.status == "pass")
+        and not any(h.effect == "RED" for h in hits)
+    ):
+        unsupported = (
+            document.status == "fail" and "DOCUMENT_UNSUPPORTED" in document.reasons
+        )
+        if (
+            not review_requested
+            and card_retakes < thresholds.retry_budgets.quality_per_step
+        ):
+            kind: Literal["retake", "unsupported", "uncertain"] = (
+                "uncertain"
+                if document.status == "grey"
+                else "unsupported"
+                if unsupported
+                else "retake"
+            )
+            return DocumentRequest(
+                case_id=case_id,
+                kind=kind,
+                target="doc_upload",
+                policy_version=policy_version,
+                rule_trace=[
+                    RuleHit(
+                        rule="D1",
+                        inputs={
+                            "document_type": document.status,
+                            "card_retakes": card_retakes,
+                            "retake_hint": "side"
+                            if "WRONG_DOCUMENT_SIDE" in document.reasons
+                            else "frame",
+                        },
+                        effect="request_document"
+                        if kind == "unsupported"
+                        else "request_retake",
+                    ),
+                    *hits,
+                ],
+            )
+    if review_requested:
+        hits.append(
+            RuleHit(
+                rule="D2",
+                inputs={"review_requested": True},
+                effect="AMBER",
+                flag="REVIEW_REQUESTED",
+            )
+        )
+    if r1b and not review_requested and not any(h.effect == "RED" for h in others):
         assert cccd is not None and ocr is not None
         quality = by_check.get("quality_gate")
-        hint = {
+        ocr_hint = {
             "retake_hint": "lighting"
             if quality is not None
             and quality.status != "pass"
@@ -183,13 +285,13 @@ def evaluate(
                     "cccd_rules": cccd.status,
                     "ocr": ocr.status,
                     "card_retakes": card_retakes,
-                    **hint,
+                    **ocr_hint,
                 },
                 effect="request_retake",
             ),
             *others,
         ]
-        return RetakeRequest(
+        return DocumentRequest(
             case_id=case_id,
             target="doc_upload",
             rule_trace=trace,

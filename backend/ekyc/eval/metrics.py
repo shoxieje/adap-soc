@@ -217,6 +217,25 @@ def bootstrap_rows(
         yield order[np.arange(n.sum()) + offset]
 
 
+def bootstrap_document_rows(
+    groups: npt.ArrayLike, *, seed: int, resamples: int
+) -> Iterator[npt.NDArray[np.int64]]:
+    """Unstratified whole-document draws for multiclass/quality cohorts.
+
+    A document can contain several classes, so binary positive/negative strata do not
+    apply. Draw the original number of documents and retain every capture of each pick.
+    """
+    group = np.asarray(groups)
+    if group.ndim != 1 or not len(group) or resamples < 1:
+        raise ValueError("nonempty 1-d groups and positive resamples are required")
+    inverse = np.unique(group, return_inverse=True)[1]
+    members = [np.flatnonzero(inverse == i) for i in range(int(inverse.max()) + 1)]
+    rng = np.random.default_rng(seed)
+    for _ in range(resamples):
+        picks = rng.integers(0, len(members), len(members))
+        yield np.concatenate([members[int(i)] for i in picks])
+
+
 def bootstrap_ci(
     metric: Metric,
     y_true: npt.ArrayLike,

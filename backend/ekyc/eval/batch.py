@@ -10,7 +10,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict
 
 from ekyc.contracts.decision import Decision
-from ekyc.policy.engine import RetakeRequest
+from ekyc.policy.engine import DocumentRequest
 
 
 class OnboardingRunner(Protocol):
@@ -21,14 +21,14 @@ class OnboardingRunner(Protocol):
         as_of: date,
         card_retakes: int,
         checkpointer: BaseCheckpointSaver[str] | None,
-    ) -> Decision | RetakeRequest: ...
+    ) -> Decision | DocumentRequest: ...
 
 
 class BatchOutcome(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     case_id: str
-    outcome: Literal["GREEN", "AMBER", "RED", "RETAKE"]
+    outcome: Literal["GREEN", "AMBER", "RED", "RETAKE", "UNSUPPORTED", "UNCERTAIN"]
     decided_by: Literal["policy", "reviewer"] | None
     flags: list[str]
 
@@ -76,7 +76,11 @@ def run_batch(
             outcomes.append(
                 BatchOutcome(
                     case_id=case_id,
-                    outcome="RETAKE",
+                    outcome="UNSUPPORTED"
+                    if result.kind == "unsupported"
+                    else "UNCERTAIN"
+                    if result.kind == "uncertain"
+                    else "RETAKE",
                     decided_by=None,
                     flags=[],
                 )

@@ -22,7 +22,12 @@ describe("mock span shapes and llm usage", () => {
     expect(spans[0]?.kind).toBe("step")
 
     const checks = spans.filter((s) => s.name === "check.run")
-    expect(checks.length).toBe(10)
+    expect(checks.length).toBe(12)
+    expect(checks.slice(0, 3).map((s) => s.attrs.check)).toEqual([
+      "capture_quality",
+      "document_type",
+      "quality_gate",
+    ])
     expect(
       checks.every(
         (s) => s.kind === "check" && typeof s.attrs.check === "string",

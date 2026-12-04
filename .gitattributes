@@ -3,3 +3,6 @@
 data/manifests/*.json text eol=lf
 # frozen split CSVs are hashed byte for byte (csv_sha256, run manifests): no line-ending conversion
 data/manifests/*.csv -text
+
+# Preserve the frozen portable manifests byte-for-byte, including their CSV CRLF endings.
+data/manifests/document-type-v4-*.csv -text whitespace=cr-at-eol

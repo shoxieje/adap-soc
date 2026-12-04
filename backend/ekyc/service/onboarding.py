@@ -24,7 +24,7 @@ from ekyc.contracts.check import CheckInput, CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.thresholds import CheckThreshold, Thresholds
 from ekyc.observe import observe
-from ekyc.policy.engine import POLICY_CODE_VERSION, RetakeRequest, evaluate
+from ekyc.policy.engine import POLICY_CODE_VERSION, DocumentRequest, evaluate
 from ekyc.policy.thresholds import load_thresholds, thresholds_fingerprint
 from ekyc.trace import trace_scope
 
@@ -99,6 +99,7 @@ def run_onboarding(
     *,
     as_of: date,
     card_retakes: int,
+    review_requested: bool = False,
     refs: Mapping[str, str] | None = None,
     llm: LLMClient | None = None,
     thresholds: Thresholds | None = None,
@@ -108,7 +109,7 @@ def run_onboarding(
     read_card_fields: Callable[[], Mapping[str, str]] | None = None,
     count_attempts: Callable[[str], int] | None = None,
     checkpointer: BaseCheckpointSaver[str] | None = None,
-) -> Decision | RetakeRequest:
+) -> Decision | DocumentRequest:
     """`as_of` is the day of the card capture: the API passes the capture date, the batch
     runner the applicant set's date, so a rerun gives the same outcome on any day.
     `card_retakes` is how many card retakes policy R1b already asked for in this case.
@@ -158,10 +159,23 @@ def run_onboarding(
 
     graph = build_onboarding_graph(
         check_order=list(checks),
+        admission_checks=("capture_quality", "document_type", "quality_gate"),
         prerequisites={
-            "cccd_rules": {"ocr"},
-            "blacklist": {"ocr"},
-            "duplicate_face": {"ocr"},
+            **{
+                name: {"capture_quality", "document_type", "quality_gate"}
+                for name in checks
+                if name not in {"capture_quality", "quality_gate", "document_type"}
+            },
+            "document_type": {"capture_quality"},
+            "quality_gate": {"capture_quality", "document_type"},
+            "cccd_rules": {"capture_quality", "quality_gate", "document_type", "ocr"},
+            "blacklist": {"capture_quality", "quality_gate", "document_type", "ocr"},
+            "duplicate_face": {
+                "capture_quality",
+                "quality_gate",
+                "document_type",
+                "ocr",
+            },
             attempts.name: checks.keys() - {attempts.name},
         },
         run_check=run_one,
@@ -189,9 +203,10 @@ def run_onboarding(
             final["results"],
             th,
             card_retakes=card_retakes,
+            review_requested=review_requested,
             policy_version=version,
         )
         policy_obs.note(
-            outcome=result.outcome if isinstance(result, Decision) else "retake"
+            outcome=result.outcome if isinstance(result, Decision) else result.kind
         )
     return result

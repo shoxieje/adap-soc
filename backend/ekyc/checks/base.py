@@ -20,7 +20,7 @@ class Check(Protocol):
 
     @property
     def number(self) -> int:
-        """1-12, as in architecture §4."""
+        """1-13, as in architecture §4."""
         ...
 
     def run(self, inp: CheckInput, cfg: CheckThreshold) -> CheckResult: ...

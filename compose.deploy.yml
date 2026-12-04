@@ -1,6 +1,24 @@
-# The deploy host (D-013): the stack behind the named Cloudflare Tunnel `ekyc-demo`.
-# Cloudflare terminates TLS; no port is opened on the host. Traefik and Adminer do not run.
-# docker compose -f compose.yml -f compose.deploy.yml up -d
+# r6g.large: ARM64, two CPUs, 16 GiB (D-059). `make deploy-up`, then `make deploy-publish`.
+# No host ports. Cloudflare Tunnel is enabled separately, after the private smoke test.
+x-runtime: &runtime
+  platform: linux/arm64
+  cpuset: "0-1"
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-app: &app
+  <<: *runtime
+  image: agentic-ekyc-backend:deploy
+
+x-threads: &threads
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+
 services:
 
   proxy:
@@ -10,19 +28,66 @@ services:
     profiles: [local]
 
   db:
-    restart: always
+    <<: *runtime
+    mem_limit: 2g
+    command: ["postgres", "-c", "max_connections=100", "-c", "shared_buffers=256MB", "-c", "work_mem=4MB"]
+
+  prestart:
+    <<: *app
+    restart: "no"
+    mem_limit: 512m
 
   backend:
-    restart: always
+    <<: *app
+    mem_limit: 1g
+    # Only the private Docker network reaches this process; trust cloudflared's forwarded HTTPS.
+    command: ["fastapi", "run", "--workers", "1", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    depends_on:
+      triton:
+        condition: service_healthy
+        required: true
     environment:
+      <<: *threads
+      EKYC_INFERENCE_BACKEND: triton
+      TRITON_GRPC_URL: triton:8001
       # The applicant app on DOMAIN, the staff app on admin-DOMAIN (D-037); the frontend calls
       # its own origin, so both hosts use this one backend.
       FRONTEND_HOST: https://${DOMAIN:?Variable not set}
       STAFF_FRONTEND_HOST: https://admin-${DOMAIN:?Variable not set}
 
+  worker-monitor:
+    <<: *app
+    mem_limit: 4g
+    environment:
+      <<: *threads
+
+  worker-checks:
+    <<: *app
+    mem_limit: 2g
+    deploy:
+      replicas: 1
+    depends_on:
+      triton:
+        condition: service_healthy
+        required: true
+    environment:
+      <<: *threads
+      EKYC_INFERENCE_BACKEND: triton
+      TRITON_GRPC_URL: triton:8001
+
+  triton:
+    <<: *runtime
+    mem_limit: 4g
+    environment:
+      <<: *threads
+    volumes:
+      - ./data/generated/triton-deploy:/models:ro
+
   cloudflared:
+    <<: *runtime
+    profiles: [public]
     image: cloudflare/cloudflared:2026.11.2
-    restart: always
+    mem_limit: 128m
     command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
     depends_on:
       backend:

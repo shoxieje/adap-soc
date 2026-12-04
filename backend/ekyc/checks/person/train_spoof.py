@@ -185,7 +185,7 @@ def main() -> int:
     t0 = time.time()
     for epoch in range(1, a.epochs + 1):
         net.train()
-        for block in list(net.get_submodule("features"))[:2]:
+        for block in list(net.get_submodule("features").children())[:2]:
             block.eval()
         total, n = 0.0, 0
         for x, y in tl:
@@ -193,7 +193,7 @@ def main() -> int:
             with torch.autocast(dev.type, dtype=amp_dtype, enabled=dev.type != "cpu"):
                 loss = loss_fn(net(x).float(), y)
             opt.zero_grad()
-            scaler.scale(loss).backward()  # type: ignore[no-untyped-call]
+            scaler.scale(loss).backward()
             scaler.step(opt)
             scaler.update()
             sched.step()
@@ -236,7 +236,7 @@ def main() -> int:
     onnx = run_dir / "model.onnx"
     torch.onnx.export(
         Calibrated(net, temp),
-        torch.zeros(1, 3, SIZE, SIZE),
+        (torch.zeros(1, 3, SIZE, SIZE),),
         str(onnx),
         input_names=["input"],
         output_names=["probs"],

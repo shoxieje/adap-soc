@@ -1,0 +1,185 @@
+{
+  "version": "QG-1/r02",
+  "frozen_utc": "2026-12-04T10:53:09.607218+00:00",
+  "data_plan_sha256": "1443d93199f7c913f4b43c15ec8d41954b7b54d81515dc868cfc761d722fcac0",
+  "classifier": {
+    "run": "DOC-1/r03",
+    "threshold": 0.902,
+    "temperature": 1.1969315960759683
+  },
+  "classifier_files": {
+    "data/weights/DOC-1/r03/model.onnx": "72235e27f6361d8ab506d9be47a35610defb1db0f461603bdfe1b5ed23c979f2",
+    "data/weights/DOC-1/r03/model.safetensors": "d791b9e0e55587aaac39096b063044897a372adf91ee894e4797e5520829959a",
+    "data/weights/DOC-1/r03/manifest.json": "da5c01c58242a8e104d2c46b4cd07050066f76722dd4dc6e93bf3321954cc6dc",
+    "data/weights/DOC-1/r03/run.json": "1d31fb2a7f8b686e955c292d6ff1dcc0a3aca6135c750ddac85dda990da96074",
+    "data/weights/DOC-1/r03/history.jsonl": "b5abdcbf044a8a3928c00c9d0b528a4b2ea8a3cb6e6e489b3026354b67244180",
+    "data/weights/DOC-1/r03/validation.npz": "2c1ffa6a7cfc31452790445346a424a7e70b5b9d2d990b576d965e7d679def90",
+    "data/weights/DOC-1/r03/validation-verification.json": "41be6beeb942eedacde8d5da49d2dbdd6a64cd97a657331d7bd2dbd0e4036739",
+    "data/weights/DOC-1/r03/run-plan.json": "892a4d36aeded08eb88b710c3366b95dd076a451fa92f3e64d895da5eb4c0323",
+    "data/weights/DOC-1/r03/source.zip": "c62f6396b847ab40814866faa8482279b7797c6627292311388bb2e8fd8e678d",
+    "data/weights/DOC-1/r03/model-card.md": "24f70fb082714f3dcad9b9a18e06c2c34fcf2e84aa028d31846da850b9eb208d",
+    "data/weights/DOC-1/r03/freeze.json": "ed6b81b14d8546114edd69d75ab8d6a7597bbed856fc018d8d960263bf0e66a9",
+    "backend/ekyc/checks/document/type_features.py": "deb43e3f6a516fb4dd989525256f591fabe80797d5f5ea1be52597cc71fa5132",
+    "backend/ekyc/checks/document/type_dataset.py": "3e118f820ec432bca8b72c3a748f54ebcf05c6db448fee50e5a7ef6075ea580c",
+    "backend/ekyc/checks/document/card_detect.py": "cdbe2181caf01fdc1b4ba9e86aef39039bfcf7d44f1832293e44e93f26c1223e",
+    "backend/ekyc/checks/document/forgery_features.py": "ec2eb20d445dfa28659cd0e00c4fe25c6a3ba347b51b5a018a449efb5af0aecd",
+    "backend/ekyc/checks/document/document_type.py": "5c3d9424a3f25409088050e37eef37f77c25db3825bf06b0f1405eb39f7c5b23",
+    "backend/ekyc/checks/document/train_type.py": "fa21eb4f1d09868ab4613ac9df4a9c95ad452b9b0771d6064d10c9dc90ffba45"
+  },
+  "source_sha256": {
+    "backend/ekyc/checks/document/quality.py": "36e31182822e2bd0d42f57fac34763d0c95d0217db084718ea5a8c0aacda2b2a",
+    "backend/ekyc/checks/document/capture_quality.py": "3428fd6248c1cd8f46404213a329b467a030417575fa6cff880f20ec95e82d32",
+    "backend/ekyc/service/admission.py": "f5ee3bc98fcb335cd911987452e324cb507e7421fde5fff215be1dbb46b842c6",
+    "backend/ekyc/service/onboarding.py": "ea686b5701de45454c5500bbc2988b61bab5908919a3ef5fc10eb78d0c008cc3",
+    "backend/ekyc/policy/engine.py": "feac2a2dfe95e801f854043f65b6fdeb03f45a1073ecac2fa8fe6b848d4553c8",
+    "backend/ekyc/checks/registry.py": "d0a1eac833db1fbd766db402356cbc3a24bcb123132194fe6ae8672bc69f2573",
+    "backend/ekyc/checks/document/__init__.py": "ee07c440930cbede5781063f443a06cd58eb21247dbf25b7217ef9aeef3f9185",
+    "backend/ekyc/agent/onboarding/graph.py": "942a9e7d1fbde0ef8a37d79f9b9b30fd58c704749a6242a5a4302d446808f8b3",
+    "backend/ekyc/agent/onboarding/explainer.py": "503579f67f00cf6ec4e941b66be2aff3045975cc0f5afa95eb139c0392955b23",
+    "backend/ekyc/eval/metrics.py": "0b9954032e65f11e7ab4a5936f6a80002cce6175a276274a8118278bbe27c528",
+    "eval/l1/document_quality.py": "abf6372dfe402c617d526b16190fd4c70fb5f2dcf2045e651ef6b5f0cc14a628",
+    "data/build_document_quality.py": "adaf6184ec10fdae4793b3f0c6a60507a27bd0e00ed24c7e6c2d46e67dc22684"
+  },
+  "effective_thresholds": {
+    "required_checks": [
+      "capture_quality",
+      "quality_gate",
+      "document_type",
+      "ocr",
+      "cccd_rules",
+      "forgery",
+      "blacklist",
+      "face_match",
+      "liveness",
+      "deepfake",
+      "duplicate_face",
+      "attempt_pattern"
+    ],
+    "checks": {
+      "capture_quality": {
+        "direction": "higher_is_safer",
+        "threshold": 0.5,
+        "grey_zone": null,
+        "hard_threshold": null
+      },
+      "document_type": {
+        "direction": "higher_is_safer",
+        "threshold": 0.902,
+        "grey_zone": null,
+        "hard_threshold": null
+      },
+      "quality_gate": {
+        "direction": "higher_is_safer",
+        "threshold": 0.5,
+        "grey_zone": null,
+        "hard_threshold": null
+      },
+      "ocr": {
+        "direction": "higher_is_safer",
+        "threshold": 0.75,
+        "grey_zone": [
+          0.6,
+          0.75
+        ],
+        "hard_threshold": null
+      },
+      "cccd_rules": {
+        "direction": "higher_is_safer",
+        "threshold": null,
+        "grey_zone": null,
+        "hard_threshold": null
+      },
+      "forgery": {
+        "direction": "higher_is_riskier",
+        "threshold": 0.2892,
+        "grey_zone": null,
+        "hard_threshold": 0.9988
+      },
+      "face_match": {
+        "direction": "higher_is_safer",
+        "threshold": 0.2925,
+        "grey_zone": [
+          0.1928,
+          0.2925
+        ],
+        "hard_threshold": null
+      },
+      "liveness": {
+        "direction": "higher_is_safer",
+        "threshold": 0.8187,
+        "grey_zone": null,
+        "hard_threshold": null
+      },
+      "deepfake": {
+        "direction": "higher_is_riskier",
+        "threshold": 0.5,
+        "grey_zone": null,
+        "hard_threshold": null
+      },
+      "blacklist": {
+        "direction": "higher_is_riskier",
+        "threshold": null,
+        "grey_zone": null,
+        "hard_threshold": null
+      },
+      "duplicate_face": {
+        "direction": "higher_is_riskier",
+        "threshold": 0.6046,
+        "grey_zone": [
+          0.3751,
+          0.6046
+        ],
+        "hard_threshold": null
+      },
+      "attempt_pattern": {
+        "direction": "higher_is_riskier",
+        "threshold": null,
+        "grey_zone": null,
+        "hard_threshold": null
+      },
+      "aml": {
+        "direction": "higher_is_riskier",
+        "threshold": null,
+        "grey_zone": null,
+        "hard_threshold": null
+      }
+    },
+    "retry_budgets": {
+      "quality_per_step": 5,
+      "face_liveness_retakes": 2,
+      "attempts_per_id_number_24h": 5
+    },
+    "liveness_clip": {
+      "challenge_pool": [
+        "turn_left",
+        "turn_right",
+        "look_up"
+      ],
+      "challenge_actions": 3,
+      "gap_ms": [
+        300,
+        1500
+      ],
+      "cap_s": 15.0,
+      "min_s": 2.0,
+      "decode_fps": 10,
+      "min_short_side": 480,
+      "upload_grace_s": 60.0,
+      "max_sessions_24h": 6
+    }
+  },
+  "development_report_sha256": "759dcf8725e9f0918f83c70c67fe3ca94e0a15d2350379aa4b000586a1bd6643",
+  "development_manifest_sha256": "0712180853832a84fa98eceeebb9b797cd76d33bb5e3d00725e3dfb0bc8ff1eb",
+  "label_audit_sha256": "7940a9adc6e5ef9909583006d628a5878918fbb4ed789d2e153a9aa3d248ecf9",
+  "acceptance_budgets": {
+    "clean_supported_ready_min": 0.9,
+    "clear_unsupported_route_min": 0.95,
+    "degraded_supported_retake_min": 0.95,
+    "generic_invalid_retake_min": 0.95,
+    "unsupported_false_ready_max_count": 0,
+    "degraded_supported_ready_max_count": 0,
+    "technical_error_max_count": 0
+  },
+  "holdout_not_created_or_scored_at_freeze": true,
+  "model_or_threshold_retuning": false
+}

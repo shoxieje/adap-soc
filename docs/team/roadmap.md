@@ -7,7 +7,7 @@
 
 ## Phases and sprints
 Sprints are **one week**: planning on Monday (30 min), review = the Friday sync with a demo on the full stack (Docker Compose).
-**Deploy:** the stack runs locally until the demo. The Lead deploys it on the host behind the Cloudflare Tunnel (D-013) in W5, so the rehearsal (Thu 17 Dec) and the final presentation run on the public URL.
+**Deploy:** the stack runs locally until the demo. The Lead deploys it on AWS r6g.large behind the Cloudflare Tunnel (D-059) in W5, so the rehearsal (Thu 17 Dec) and the final presentation run on the public URL.
 
 | Phase | Sprint | Dates | Sprint goal | Checkpoint |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@ Sprints are **one week**: planning on Monday (30 min), review = the Friday sync 
 ## Checkpoints
 | # | When | Exit criteria (on the full stack in Docker Compose; on the **public URL** from C4) | Owner |
 |---|---|---|---|
-| G0 | Sun 15 Nov | Roster filled with hours; D-009 / D-013 decided; repo live and everyone has access; CelebA-Spoof + SIDTD downloads started, IEEE-CIS competition joined; SIDTD access and licence verified (or fallback chosen); contract skeleton circulated | Lead |
+| G0 | Sun 15 Nov | Roster filled with hours; D-009 / D-059 decided; repo live and everyone has access; CelebA-Spoof + SIDTD downloads started, IEEE-CIS competition joined; SIDTD access and licence verified (or fallback chosen); contract skeleton circulated | Lead |
 | C0 | Wed 18 Nov | Contract skeleton walked through with the team; template app with applicant login and staff login (reviewer, admin) running in Docker Compose; CI runs on PRs | Lead |
 | C1 | Wed 25 Nov | **Walking skeleton:** login → capture CCCD + selfie (live camera) → LangGraph (Postgres checkpointer on) → *stub* checks → policy → HITL queue → audit; batch runner on applicants v0.1 (100); L3 skeleton + import-boundary test in CI; nightly L2/L3 on the host | Lead |
 | C2 | Fri 4 Dec | **Core checks real:** quality, OCR, CCCD rules, face match, liveness, blacklist, duplicates, attempt pattern; AML detector v0 (#12, IBM AML) + SHAP; policy v1 + rule trace; claim check + provenance check v0. **Also started:** deepfake wired; forgery model first training run; investigator skeleton on real finance tools; applicants v0.5 (~200, all ten labels); first L2 run on real checks; host memory smoke test | All |

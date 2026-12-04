@@ -22,6 +22,9 @@ export type Flag =
   | "OCR_UNCERTAIN"
   | "CHECK_ERROR"
   | "CHECK_MISSING"
+  | "DOCUMENT_UNSUPPORTED"
+  | "DOCUMENT_UNCERTAIN"
+  | "REVIEW_REQUESTED"
 
 export interface CheckResult {
   check: string
@@ -36,7 +39,7 @@ export interface CheckResult {
 export interface RuleHit {
   rule: string
   inputs: Record<string, number | string | boolean | null>
-  effect: Outcome | "request_retake" | "alert"
+  effect: Outcome | "request_retake" | "request_document" | "alert"
   flag: Flag | null
 }
 

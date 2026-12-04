@@ -7,6 +7,7 @@ import pytest
 from ekyc.checks.pinned import PinnedModel
 from ekyc.io import file_sha256, write_once
 from ekyc.registry import (
+    ModelEntry,
     active_model,
     load_registry,
     read_sealed,
@@ -66,6 +67,60 @@ def test_require_active_for_test_guards_sealed_splits(tmp_path: Path) -> None:
         require_active_for_test("aml-1", "r01", path=reg_path)
     with pytest.raises(ValueError, match="unknown model"):
         require_active_for_test("missing-model", "r01", path=reg_path)
+
+
+def test_candidate_pin_keeps_serving_and_test_access_on_the_active_run(
+    tmp_path: Path,
+) -> None:
+    served = tmp_path / "DOC-1/r02/model.onnx"
+    write_once(served, b"synthetic active artifact")
+    registry = tmp_path / "models.yaml"
+    registry.write_text(
+        "DOC-1:\n  run: r02\n  stage: active\n  files:\n"
+        f"    model.onnx: {file_sha256(served)}\n"
+        f"  candidates:\n    r03:\n      model.onnx: {'b' * 64}\n"
+    )
+
+    entry = active_model("DOC-1", path=registry)
+    assert entry.run == "r02"
+    assert entry.candidates == {"r03": {"model.onnx": "b" * 64}}
+    pinned = PinnedModel.from_registry(
+        "DOC-1", lambda p: p.read_bytes(), path=registry, root=tmp_path
+    )
+    assert pinned.version == "DOC-1/r02"
+    assert pinned.get(Timer()) == b"synthetic active artifact"
+    with pytest.raises(ValueError, match="active run"):
+        require_active_for_test("DOC-1", "r03", path=registry)
+
+
+@pytest.mark.parametrize(
+    "filename",
+    ["../model.onnx", "/model.onnx", "a/model.onnx", "a\\model.onnx", "", ".", ".."],
+)
+def test_registry_artifact_names_cannot_escape_the_run(filename: str) -> None:
+    with pytest.raises(ValueError, match="file name"):
+        ModelEntry(
+            model_id="DOC-1", run="r02", stage="active", files={filename: "a" * 64}
+        )
+    with pytest.raises(ValueError, match="file name"):
+        ModelEntry(
+            model_id="DOC-1",
+            run="r02",
+            stage="active",
+            files={"model.onnx": "a" * 64},
+            candidates={"r03": {filename: "b" * 64}},
+        )
+
+
+def test_a_run_cannot_be_both_current_and_a_candidate() -> None:
+    with pytest.raises(ValueError, match="current run"):
+        ModelEntry(
+            model_id="DOC-1",
+            run="r02",
+            stage="active",
+            files={"model.onnx": "a" * 64},
+            candidates={"r02": {"model.onnx": "b" * 64}},
+        )
 
 
 def test_a_sealed_result_is_read_only_for_the_active_run_and_every_read_is_logged(

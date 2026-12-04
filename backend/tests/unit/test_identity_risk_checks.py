@@ -83,6 +83,7 @@ def test_attempt_check_does_not_count_missing_or_malformed_ids() -> None:
     assert check.run(_input(id_number="not a document"), CFG).status == "error"
 
 
+@pytest.mark.usefixtures("admitted_documents")
 def test_onboarding_runs_ocr_before_screening_and_counts_after_the_other_checks() -> (
     None
 ):
@@ -134,7 +135,7 @@ def test_onboarding_runs_ocr_before_screening_and_counts_after_the_other_checks(
         }
 
     def count_attempts(id_number: str) -> int:
-        assert id_number == SYNTHETIC_ID and len(completed) == 9
+        assert id_number == SYNTHETIC_ID and len(completed) == 11
         return 6
 
     result = run_onboarding(
@@ -150,11 +151,12 @@ def test_onboarding_runs_ocr_before_screening_and_counts_after_the_other_checks(
     assert result.outcome == "RED"
     assert {"BLACKLISTED", "SUSPICIOUS_ATTEMPTS"} <= set(result.flags)
     assert SYNTHETIC_ID not in result.model_dump_json()
-    assert completed[-1] == "attempt_pattern" and len(completed) == 10
+    assert completed[-1] == "attempt_pattern" and len(completed) == 12
     for screening in ("cccd_rules", "blacklist", "duplicate_face"):
         assert completed.index("ocr") < completed.index(screening)
 
 
+@pytest.mark.usefixtures("admitted_documents")
 def test_resume_after_retake_rebuilds_the_check_results_for_one_session() -> None:
     saver = InMemorySaver()
     calls: list[str] = []

@@ -4,6 +4,7 @@
 // empty, and the page leaves that part out.
 
 import { AxiosError } from "axios"
+import type { CapturePublic, CardCapturePublic } from "@/client"
 
 import {
   type AccountSummary as ApiAccountSummary,
@@ -323,6 +324,7 @@ const draftKey = () => {
   }
 }
 type Draft = {
+  recovery_version?: number
   sample?: string // demo: the prepared applicant shown in place of the camera
   card_front?: string
   card_back?: string
@@ -381,13 +383,25 @@ export async function getMyApplication(): Promise<MyApplication | null> {
       }
       throw e
     }
-    if (s.status === "retake") {
+    if (["retake", "unsupported", "uncertain"].includes(s.status)) {
       // Asked for a new card: start again at the card, keep the face and the case.
-      saveDraft({ liveness_capture: d.liveness_capture, case_id: d.case_id })
+      const current =
+        d.recovery_version === s.card_retakes
+          ? d
+          : {
+              liveness_capture: d.liveness_capture,
+              case_id: d.case_id,
+              recovery_version: s.card_retakes,
+            }
+      saveDraft(current)
       return {
         id: s.case_id,
         status: "collecting",
-        captured: { front: false, back: false, selfie: !!d.liveness_capture },
+        captured: {
+          front: !!current.card_front,
+          back: !!current.card_back,
+          selfie: !!current.liveness_capture,
+        },
         fields: null,
         submitted_at: null,
         message: s.message,
@@ -456,6 +470,30 @@ export async function restartApplication(): Promise<MyApplication | null> {
   return null
 }
 
+export async function submitForReview(
+  side: "front" | "back",
+  captureId: string,
+): Promise<MyApplication> {
+  rememberCapture(side, captureId)
+  const d = draft()
+  const body = {
+    card_front: d.card_front,
+    card_back: d.card_back,
+    review_requested: true,
+  }
+  const response = await sendOnce((headers) =>
+    d.case_id
+      ? OnboardingService.retakeCard({
+          headers,
+          path: { case_id: d.case_id },
+          body,
+        })
+      : OnboardingService.submit({ headers, body }),
+  )
+  saveDraft({ ...d, sample: undefined, case_id: response.data.case_id })
+  return (await getMyApplication()) as MyApplication
+}
+
 /** A prepared applicant (demo only): a fresh draft that the wizard walks step by step, showing
  * the sample's images in place of the camera. Nothing is sent until a step's button. */
 export function chooseSample(id: string) {
@@ -487,13 +525,13 @@ export async function sampleFrames(id: string): Promise<number> {
 export async function takeSampleStep(
   id: string,
   step: "front" | "back" | "selfie",
-): Promise<string> {
+): Promise<CapturePublic | CardCapturePublic> {
   const { data } = await sendOnce((headers) =>
     step === "selfie"
       ? DemoService.takeFace({ headers, path: { sample_id: id } })
       : DemoService.takeCard({ headers, path: { sample_id: id, side: step } }),
   )
-  return data.capture_id
+  return data
 }
 
 // ------------------------------------------------------------------ the bank

@@ -3,11 +3,13 @@ import { Video } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { sampleFrames, sampleImage, takeSampleStep } from "@/api/ekyc"
+import type { CardCapturePublic } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { AutoplayBar } from "./AutoplayBar"
 import { AUTO_FPS, HOLD_MS, isRunning, useAutoplay } from "./autoplay"
 import { type CaptureStepProps, ShutterButton, StepHeader } from "./CaptureStep"
+import { CardRecovery } from "./CardRecovery"
 
 const FPS = 10 // the sample's face frames, as the API stores them (AUTO_FPS during a run)
 
@@ -23,10 +25,12 @@ export function SampleStep(
     step: "front" | "back" | "selfie"
     instruction: string
     onDone: (captureId: string) => void
+    onReview?: (captureId: string) => void
   },
 ) {
   const [state, setState] = useState<"idle" | "recording" | "sending">("idle")
   const [error, setError] = useState(false)
+  const [admission, setAdmission] = useState<CardCapturePublic | null>(null)
   const busy = useRef(false) // one capture per tap, even two taps in the same tick
   const frames = useFrames(props.sample, props.step === "selfie")
   const card = useCardUrl(props.sample, props.step)
@@ -38,7 +42,11 @@ export function SampleStep(
     setState("sending")
     setError(false)
     try {
-      props.onDone(await takeSampleStep(props.sample, props.step))
+      const capture = await takeSampleStep(props.sample, props.step)
+      if ("admission" in capture && capture.admission.action !== "ready") {
+        setAdmission(capture)
+        setState("idle")
+      } else props.onDone(capture.capture_id)
     } catch {
       setError(true)
       setState("idle")
@@ -48,7 +56,7 @@ export function SampleStep(
 
   // The run presses the button once the picture has been up for a moment.
   const ready = props.step === "selfie" ? !!frames.data : !!card
-  const auto = running && ready && state === "idle" && !error
+  const auto = running && ready && state === "idle" && !error && !admission
   const press = useRef(() => {})
   press.current = () =>
     props.step === "selfie" ? setState("recording") : send()
@@ -91,7 +99,17 @@ export function SampleStep(
               <Spinner className="size-4" /> Đang kiểm tra ảnh…
             </p>
           )}
-          {state === "idle" && (
+          {admission && (
+            <CardRecovery
+              admission={admission.admission}
+              onRetry={() => {
+                setAdmission(null)
+                busy.current = false
+              }}
+              onReview={() => props.onReview?.(admission.capture_id)}
+            />
+          )}
+          {state === "idle" && !admission && (
             <>
               <p className="max-w-sm text-sm text-white/80">
                 {error || frames.isError

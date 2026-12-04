@@ -2,12 +2,13 @@
 
 **Owner:** M2.
 
-The LangGraph onboarding graph (architecture §3). Now: a placeholder loop planner -> run_check
--> planner -> finish, with the fixed fallback order (B3). The graph state is checkpointed per
-case when a checkpointer is handed in (`checkpoint.py`: the serializer allow-list; the tables
-come from an Alembic migration; the case id is the thread). Next: upload / retake / consent
-nodes, `request_retake` and `request_document` edges, the explainer.
+A bounded LangGraph planner orders every required check once. The deterministic dispatcher
+runs injected admission checks sequentially (generic capture quality #14, document type #13,
+supported-card quality #1), stops on a non-pass,
+then dispatches eligible downstream checks in parallel prerequisite waves. The checkpointer
+persists each case; completed runs start fresh on a replacement capture. Policy is applied by
+`ekyc.service` after the graph, including retake/replacement/uncertain recovery and explicit
+human review. The LLM cannot alter gates or approve, reject or lock.
 
-**Contract:** the planner outputs only a schema-valid `PlannerAction`; anything else falls back
-to `fallback_action()`. Policy runs after the graph in `ekyc.service`, never inside this package.
-Applicant-facing text comes from approved message templates (`user_message_key`, D-020).
+**Contract:** only schema-valid `PlannerPlan` actions; unavailable or invalid LLM output uses
+`fallback_plan()`. Fixed applicant message templates expose quality/support guidance only.

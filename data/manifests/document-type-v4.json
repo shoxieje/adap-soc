@@ -1,0 +1,89 @@
+{
+  "version": "document-type-v4",
+  "seed": 20261203,
+  "supported_scope": "own watermarked specimen front/back only",
+  "synthetic_captures": true,
+  "actual_device_holdout": false,
+  "prior_model": "DOC-1/r02",
+  "test_never_scored": true,
+  "source_manifest_sha256": "f240ebdb9fc2fddcfd46217e0aba8dba815b0f1d44de53dcfeb5ce44bac449ed",
+  "extra_source_index_sha256": {
+    "ALB": "99d5eb173d6337c1f992cc9cf9a746c3956bff722ce94cb9eb8a65eb2b7f521a",
+    "CA": "1df05f290c3fe4c50f46eff10a2d10f4caa47bf51db02cb9800173ec65e45946"
+  },
+  "test_family": "IDNet CA",
+  "development_family": "IDNet ALB",
+  "test_other_families": [
+    "boarding",
+    "insurance",
+    "access",
+    "invoice"
+  ],
+  "development_manifest_sha256": "e1bd4e766929ea55e392bb80b9313e7d05f82103e30fd9a119c9fbce739a07bb",
+  "test_manifest_sha256": "eb14c11f40e2ec044f8d4a8d3b2b37e011bb578e371f2a1f7cf2582ea662ee87",
+  "test_records_sha256": "5617619346827455f260e444cb4a5afc840a2c5a8a19a608bae42e162aafadc6",
+  "audit": {
+    "counts": {
+      "test": 800,
+      "train": 2572,
+      "val": 656
+    },
+    "by_class": {
+      "test/other_document": 400,
+      "test/specimen_back": 200,
+      "test/specimen_front": 200,
+      "train/other_document": 1132,
+      "train/specimen_back": 720,
+      "train/specimen_front": 720,
+      "val/other_document": 296,
+      "val/specimen_back": 180,
+      "val/specimen_front": 180
+    },
+    "by_source": {
+      "test/generated": 600,
+      "test/idnet_extra": 120,
+      "test/public_known_holdout": 80,
+      "train/dlc": 42,
+      "train/fantasyid": 80,
+      "train/generated": 2160,
+      "train/idnet": 80,
+      "train/idnet_extra": 130,
+      "train/sidtd": 80,
+      "val/dlc": 11,
+      "val/fantasyid": 25,
+      "val/generated": 540,
+      "val/idnet": 25,
+      "val/idnet_extra": 30,
+      "val/sidtd": 25
+    },
+    "by_profile": {
+      "test/blur": 21,
+      "test/crop": 18,
+      "test/flat": 180,
+      "test/glare": 21,
+      "test/jpeg": 180,
+      "test/public_capture": 80,
+      "test/public_unseen_family": 120,
+      "test/tilted": 180,
+      "train/flat": 720,
+      "train/low_light": 720,
+      "train/public_capture": 412,
+      "train/tilted": 720,
+      "val/flat": 180,
+      "val/low_light": 180,
+      "val/public_capture": 116,
+      "val/tilted": 180
+    },
+    "documents": {
+      "train": 652,
+      "val": 176,
+      "test": 260
+    },
+    "document_overlap": 0,
+    "portrait_overlap": 0,
+    "exact_image_overlap": 0,
+    "prior_test_exposure_overlap": 0,
+    "test_scored": false,
+    "actual_device_holdout": false
+  }
+}

@@ -180,6 +180,7 @@ def finish(case_id: str) -> OnboardingSession:
             case_id,
             as_of=as_of,
             card_retakes=snapshot.card_retakes,
+            review_requested=snapshot.review_requested,
             refs=refs,
             llm=llm,
             recorder=CommittingCheckRunRecorder(
@@ -197,7 +198,7 @@ def finish(case_id: str) -> OnboardingSession:
             checkpointer=PostgresSaver(conn, serde=onboarding_checkpoint_serializer()),
         )
         trace_obs.note(
-            outcome=result.outcome if isinstance(result, Decision) else "retake"
+            outcome=result.outcome if isinstance(result, Decision) else result.kind
         )
 
     with _open_session() as session:
@@ -230,11 +231,11 @@ def finish(case_id: str) -> OnboardingSession:
             payload |= {"outcome": result.outcome, "decision_id": decision_id}
         else:
             s.status, s.card_retakes, s.retake_hint = (
-                RETAKE,
+                result.kind,
                 s.card_retakes + 1,
                 result.retake_hint or "frame",
             )
-            payload |= {"outcome": "retake", "card_retakes": s.card_retakes}
+            payload |= {"outcome": result.kind, "card_retakes": s.card_retakes}
         s.updated_at = now
         session.add(s)
         SqlAuditLog(session).append(

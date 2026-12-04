@@ -24,6 +24,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel
 
+from ekyc.contracts.admission import CardAdmission
 from ekyc.contracts.alert import Alert, AlertExplanation, InvestigationNote
 from ekyc.contracts.audit import AuditEvent
 from ekyc.contracts.case import Case
@@ -113,6 +114,9 @@ class Capture(SQLModel, table=True):
         foreign_key="user.id", nullable=False, ondelete="CASCADE", index=True
     )
     kind: CaptureKind
+    admission: dict[str, Any] | None = Field(
+        default=None, sa_column=Column(JSON, nullable=True)
+    )
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
     )
@@ -153,6 +157,10 @@ class LivenessSessionPublic(SQLModel):
 class CapturePublic(SQLModel):
     capture_id: str
     kind: CaptureKind
+
+
+class CardCapturePublic(CapturePublic):
+    admission: CardAdmission
 
 
 # Generic message
@@ -438,6 +446,7 @@ class OnboardingSession(SQLModel, table=True):
     status: str = Field(default="in_progress", max_length=24)
     retake_hint: str | None = Field(default=None, max_length=16)
     card_retakes: int = 0
+    review_requested: bool = False
     id_number_hash: str | None = Field(default=None, max_length=64)
     submitted_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     front_capture_id: str | None = Field(

@@ -6,7 +6,9 @@
 # and needs an experiment-log row. `null` = not tuned yet.
 
 required_checks:  # all must be present and `pass` for GREEN (R5)
+  - capture_quality
   - quality_gate
+  - document_type
   - ocr
   - cccd_rules
   - forgery
@@ -18,7 +20,9 @@ required_checks:  # all must be present and `pass` for GREEN (R5)
   - attempt_pattern
 
 checks:
-  quality_gate:   {direction: higher_is_safer,   threshold: 0.5}  # #1  M1: QG-1/r01, synthetic + augmented validation (eval-plan row 1); provisional until phone captures (D-050)
+  capture_quality: {direction: higher_is_safer, threshold: 0.5}  # Generic pixels before family recognition; QG v5 development validation
+  document_type: {direction: higher_is_safer, threshold: 0.902}  # DOC-1/r03 frozen validation cutoff; unchanged through independent v4 and quality-v5 tests
+  quality_gate:   {direction: higher_is_safer,   threshold: 0.5}  # #1 M1: QG-1/r02, opencv-v3; quality-v5 development and independent holdout; phone validation still pending
   ocr:            {direction: higher_is_safer,   threshold: 0.75, grey_zone: [0.6, 0.75]}  # #2  M1: OCR-1/r01, a starting value, not an operating point: synthetic reads all scored >= 0.97; re-chosen on MIDV-500 / phone captures (D-050)
   cccd_rules:     {direction: higher_is_safer,   threshold: null}  # #3  M1, W3: rules, no score
   forgery:        {direction: higher_is_riskier, threshold: 0.2892, hard_threshold: 0.9988}  # #4 M1: FRG-1/r03, forgery-split-v2 val (APCER 5%, hard BPCER 0.1%)

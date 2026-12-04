@@ -12,7 +12,7 @@ owner's PR, with that slice told.
 |---|---|---|
 | `contracts/` | The slice that builds against each model; Lead (final say) | Pydantic models every module shares (architecture §5) |
 | `agent/` | M2 (investigator: M3) | The LLM layer: onboarding graph, investigator, guardrails, prompts |
-| `checks/` | M1 (#1-#7, #9), M2 (#8, #10) | Deterministic onboarding checks #1-#10 |
+| `checks/` | M1 (#1-#7, #9, #13), M2 (#8, #10) | Deterministic onboarding checks #1-#10 and #13 document family/side |
 | `eval/` | M3 | The shared L1 metrics harness: operating points and bootstrap intervals (eval-plan §1.1) |
 | `risk/` | M3 | AML detector #12 (live), fraud detector #11 (offline), finance tools, drift, replay |
 | `policy/` | M2 | Rule table + `thresholds.yaml` -> GREEN / AMBER / RED + rule trace |
@@ -22,7 +22,7 @@ owner's PR, with that slice told.
 | `storage/` | Lead | Encrypted image store; `load_card` / `load_liveness` for the checks |
 | `io.py` | Lead | Streaming `file_sha256` and atomic `write_once` for frozen artifacts |
 | `observe.py` | Lead | `observe(event)`: one timed, traced JSON log line per unit of work (a check, a #12 window, an LLM call, a job); ids and counts only, never field values or prompts; an `llm.call` adds model, tokens and cost. Under `collecting_spans` each block is also a nested span; `app/traces.py` stores a run's spans as one trace |
-| `registry.py` / `models.yaml` | Lead | Every pinned model, its run and file hashes (D-038); `read_sealed()`: a sealed test result, for the active run only, each read logged in `docs/logs/test-reads.md` |
+| `registry.py` / `models.yaml` | Lead | Every active model and its non-serving candidate run/file hashes (D-038); `read_sealed()`: a sealed test result, for the active run only, each read logged in `docs/logs/test-reads.md` |
 | `weights.py` | Lead | `weights_dir()`: where trained model weights live (D-038) |
 | `service/` | M2 / M3 | Service flows (`onboarding`, `monitoring`, `review`) wiring agent, checks, risk, HITL, audit and policy (API and batch runner call it) |
 

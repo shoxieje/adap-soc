@@ -1,0 +1,55 @@
+# Combined KYC and ARM64 release preparation — 2026-12-04
+
+Base: current main `bc2e233`, preserving PR #129's UI/MLOps and single-staff-role changes.
+The earlier deployment and document-admission worktrees were combined on
+`codex/kyc-deploy-integration`. No EC2 installation, production restart, tunnel cutover or
+GitHub deployment workflow was performed. The user deleted the incorrect EC2 instance;
+the obsolete local `ekyc_k.pem` was removed at their request.
+
+## Release assembly
+
+- DOC-1/r03 remains frozen at confidence 0.902, ONNX SHA-256
+  `72235e27f6361d8ab506d9be47a35610defb1db0f461603bdfe1b5ed23c979f2`.
+- All 17 protected classifier artifacts/sources and 12 quality/routing sources match the
+  recorded quality-v5 freeze. The installed release passes the externally pinned verifier.
+- Generic capture validity (#14), document type/side (#13), and supported-card quality (#1)
+  gate identity checks on both upload and onboarding. All frozen thresholds are unchanged.
+- The admission migration follows main's staff-role migration; `alembic heads` has one head.
+- API and check worker both use the same nine pinned CPU Triton models, one instance/thread
+  each. Private checks compare API/worker pins, policy fingerprint, schema and model hashes.
+- Rehearsal includes six actual multipart upload canaries, persistence/idempotency, and a
+  24-case cohort with safe gate stopping and complete downstream coverage when admitted.
+- The deployment decision is D-059: main already used D-058 for the staff-role change.
+- Image builds use the frozen Bun lock with all workspace manifests present and exclude
+  Python development/training dependencies. The UI scorecard identifies the opened DOC-1
+  and quality holdouts and does not present them as production/device accuracy.
+
+## Local checks
+
+Raw logs remain in ignored `data/generated/integration-*` in the integration checkout.
+
+- `make check`: 2,693 backend tests, 104 frontend tests; Ruff, mypy, ty, Biome and tsc pass.
+- Optimized `make test-integration`: 199 passed in 28.44 seconds on a fresh PostgreSQL 18
+  database; all migrations succeeded and its unique project/volume were removed afterwards.
+- Training implementation gate: mypy and 4 tests pass, in a separate Torch process.
+- Browser admission recovery: 4 passed.
+- Six configured real-model development probes pass locally: front/back ready, wrong side,
+  unsupported replacement, blur and blank-frame retakes. No classifier injection or tuning.
+- `make compose-config`, `actionlint`, shell checks, attribution/secret/large-file hooks and
+  the import boundary pass. Frozen CSV bytes/CRLF are preserved for their recorded hashes.
+- ARM64 image build and private Docker rehearsal are still being completed; their results
+  will be added here before this is represented as fully rehearsed.
+
+## On-demand runner
+
+The user selected native macOS ARM64, installer 2.336.0, `team-163-shoxieje`, `team-163`.
+The official archive SHA-256 was verified. Registration succeeded with the user-supplied
+token; no alternative token was generated. Phoenix shows it online with
+`self-hosted, macOS, ARM64, team-163`, and `run.sh` reports version 2.336.0 listening for jobs.
+No service/startup item is installed. The temporary unregistered Linux VM was stopped and
+removed after the user selected native macOS. A real CI dispatch is still to be verified.
+
+A controlled benchmark on the new EC2 host remains future work. It must record the actual
+image/model/configuration hashes and measure uploads, queue wait, worker latency, throughput,
+peak resources and failures under concurrent AML/onboarding. These local checks establish
+release wiring, not Graviton performance or real-citizen accuracy.

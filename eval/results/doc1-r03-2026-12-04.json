@@ -1,0 +1,511 @@
+{
+  "run": "DOC-1/r03",
+  "date": "2026-12-04",
+  "status": "frozen non-serving candidate",
+  "active_run": "DOC-1/r02",
+  "automatic_promotion": false,
+  "independent_test_read": true,
+  "dataset": {
+    "version": "document-type-v4",
+    "train": 2572,
+    "validation": 656,
+    "validation_groups": 176,
+    "independent_test": 800
+  },
+  "selection": {
+    "best_epoch": 12,
+    "temperature": 1.1969315960759683,
+    "threshold": 0.902,
+    "optimizer_steps": 971,
+    "training_seconds": 4855.704,
+    "criterion": "minimum validation cross-entropy; temperature/confidence on validation only"
+  },
+  "artifacts": {
+    "model_sha256": "72235e27f6361d8ab506d9be47a35610defb1db0f461603bdfe1b5ed23c979f2",
+    "safetensors_sha256": "d791b9e0e55587aaac39096b063044897a372adf91ee894e4797e5520829959a",
+    "freeze_sha256": "ed6b81b14d8546114edd69d75ab8d6a7597bbed856fc018d8d960263bf0e66a9",
+    "archive_sha256": "958ab577ed39c55ceda402b472364b19d02291bef82f33b2c34d97923107a223",
+    "archive_bytes": 29998163,
+    "drive": "MyDrive/Agentic_eKYC/DOC-1/r03",
+    "local_weights": "data/weights/DOC-1/r03",
+    "files": {
+      "model.onnx": "72235e27f6361d8ab506d9be47a35610defb1db0f461603bdfe1b5ed23c979f2",
+      "model.safetensors": "d791b9e0e55587aaac39096b063044897a372adf91ee894e4797e5520829959a",
+      "manifest.json": "da5c01c58242a8e104d2c46b4cd07050066f76722dd4dc6e93bf3321954cc6dc",
+      "run.json": "1d31fb2a7f8b686e955c292d6ff1dcc0a3aca6135c750ddac85dda990da96074",
+      "history.jsonl": "b5abdcbf044a8a3928c00c9d0b528a4b2ea8a3cb6e6e489b3026354b67244180",
+      "validation.npz": "2c1ffa6a7cfc31452790445346a424a7e70b5b9d2d990b576d965e7d679def90",
+      "validation-verification.json": "41be6beeb942eedacde8d5da49d2dbdd6a64cd97a657331d7bd2dbd0e4036739",
+      "run-plan.json": "892a4d36aeded08eb88b710c3366b95dd076a451fa92f3e64d895da5eb4c0323",
+      "source.zip": "c62f6396b847ab40814866faa8482279b7797c6627292311388bb2e8fd8e678d",
+      "model-card.md": "24f70fb082714f3dcad9b9a18e06c2c34fcf2e84aa028d31846da850b9eb208d",
+      "freeze.json": "ed6b81b14d8546114edd69d75ab8d6a7597bbed856fc018d8d960263bf0e66a9"
+    },
+    "source_notebook": "document_classifier_r03_colab-55ab04961c5b.ipynb",
+    "source_notebook_sha256": "55ab04961c5bd79e3631ab34f68a8c371d24c2fe41b2981938063b654583da2c"
+  },
+  "provenance": {
+    "git_sha": "3d6572244d42c3f637f6c082d53e8ff20b769ccc",
+    "dirty_source": true,
+    "package_sha256": "f4b99c3f1c0c8c0a0ff1980621e111158bdf4e310ae49d3cce7ce00317988c1c",
+    "trainer_sha256": "fa21eb4f1d09868ab4613ac9df4a9c95ad452b9b0771d6064d10c9dc90ffba45",
+    "feature_sha256": "deb43e3f6a516fb4dd989525256f591fabe80797d5f5ea1be52597cc71fa5132",
+    "development_manifest_sha256": "e1bd4e766929ea55e392bb80b9313e7d05f82103e30fd9a119c9fbce739a07bb",
+    "dataset_lock_sha256": "0be763f8e85af85e5ff68c7fe2a708af5502f6fc74b618a44b942fd077cc7638",
+    "seed": 20261203,
+    "epochs": 12,
+    "batch": 32,
+    "learning_rate": 0.001,
+    "frozen_blocks": 6,
+    "data_loader_workers": 2,
+    "device": "cuda",
+    "hardware": "Tesla T4",
+    "python": "3.13.16",
+    "libraries": {
+      "torch": "2.14.1+cu130",
+      "torchvision": "0.29.1+cu130",
+      "numpy": "2.5.4",
+      "Pillow": "13.0.0",
+      "opencv-python-headless": "5.1.0.95",
+      "onnx": "1.23.2",
+      "safetensors": "0.8.0"
+    },
+    "test_read": false
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "val_loss": 0.06093794107437134,
+      "val_accuracy": 0.9878048896789551,
+      "optimizer_steps": 81,
+      "epoch_seconds": 389.752,
+      "best": true,
+      "checkpoint_sha256": "18c3d730e3c2154a3ab0de7d9715b7df489c59faab93fe00b2ae9575d8495c2c"
+    },
+    {
+      "epoch": 2,
+      "val_loss": 0.024397721514105797,
+      "val_accuracy": 0.9923780560493469,
+      "optimizer_steps": 162,
+      "epoch_seconds": 389.969,
+      "best": true,
+      "checkpoint_sha256": "9d195a32311365c3016233724c32b7a38999a13fc965ab7edd2f9011b5119d0b"
+    },
+    {
+      "epoch": 3,
+      "val_loss": 0.20427410304546356,
+      "val_accuracy": 0.9893292784690857,
+      "optimizer_steps": 243,
+      "epoch_seconds": 389.965,
+      "best": false
+    },
+    {
+      "epoch": 4,
+      "val_loss": 0.02808409556746483,
+      "val_accuracy": 0.9923780560493469,
+      "optimizer_steps": 324,
+      "epoch_seconds": 406.532,
+      "best": false
+    },
+    {
+      "epoch": 5,
+      "val_loss": 0.059716057032346725,
+      "val_accuracy": 0.9725610017776489,
+      "optimizer_steps": 405,
+      "epoch_seconds": 406.3,
+      "best": false
+    },
+    {
+      "epoch": 6,
+      "val_loss": 0.034960824996232986,
+      "val_accuracy": 0.9923780560493469,
+      "optimizer_steps": 485,
+      "epoch_seconds": 397.891,
+      "best": false
+    },
+    {
+      "epoch": 7,
+      "val_loss": 0.046644192188978195,
+      "val_accuracy": 0.9923780560493469,
+      "optimizer_steps": 566,
+      "epoch_seconds": 407.604,
+      "best": false
+    },
+    {
+      "epoch": 8,
+      "val_loss": 0.019060902297496796,
+      "val_accuracy": 0.9878048896789551,
+      "optimizer_steps": 647,
+      "epoch_seconds": 402.851,
+      "best": true,
+      "checkpoint_sha256": "639733846ca0a3b3a4c67f390bf26c771b8474e135073ac872e66c51020aadfd"
+    },
+    {
+      "epoch": 9,
+      "val_loss": 0.062226779758930206,
+      "val_accuracy": 0.9908536672592163,
+      "optimizer_steps": 728,
+      "epoch_seconds": 404.79,
+      "best": false
+    },
+    {
+      "epoch": 10,
+      "val_loss": 0.42270031571388245,
+      "val_accuracy": 0.9878048896789551,
+      "optimizer_steps": 809,
+      "epoch_seconds": 398.891,
+      "best": false
+    },
+    {
+      "epoch": 11,
+      "val_loss": 0.8499014377593994,
+      "val_accuracy": 0.8399389982223511,
+      "optimizer_steps": 890,
+      "epoch_seconds": 401.672,
+      "best": false
+    },
+    {
+      "epoch": 12,
+      "val_loss": 0.01414465345442295,
+      "val_accuracy": 0.9954268336296082,
+      "optimizer_steps": 971,
+      "epoch_seconds": 404.437,
+      "best": true,
+      "checkpoint_sha256": "d791b9e0e55587aaac39096b063044897a372adf91ee894e4797e5520829959a"
+    }
+  ],
+  "validation": {
+    "run": "DOC-1/r03",
+    "split": "val",
+    "test_read": false,
+    "count": 656,
+    "document_groups": 176,
+    "classes": [
+      "specimen_front",
+      "specimen_back",
+      "other_document"
+    ],
+    "temperature": 1.1969315960759683,
+    "threshold": 0.902,
+    "best_epoch": 12,
+    "metrics": {
+      "top1_accuracy": 0.9954268292682927,
+      "confidence_coverage": 0.9801829268292683,
+      "confident_error_rate": 0,
+      "unsupported_false_support_rate": 0,
+      "supported_wrong_side_rate": 0,
+      "supported_false_unsupported_rate": 0
+    },
+    "group_bootstrap": {
+      "resamples": 2000,
+      "seed": 20261204,
+      "method": "whole document groups, unstratified, percentile 95%",
+      "intervals": {
+        "top1_accuracy": [
+          0.9876538970288969,
+          1
+        ],
+        "confidence_coverage": [
+          0.9642857142857143,
+          0.9926470588235294
+        ],
+        "confident_error_rate": [
+          0,
+          0
+        ],
+        "unsupported_false_support_rate": [
+          0,
+          0
+        ],
+        "supported_wrong_side_rate": [
+          0,
+          0
+        ],
+        "supported_false_unsupported_rate": [
+          0,
+          0
+        ]
+      },
+      "limitation": "Validation also selected epoch and operating point; intervals are descriptive. Zero-error bootstrap intervals do not establish a zero population error rate."
+    },
+    "by_class": {
+      "specimen_front": {
+        "count": 180,
+        "correct": 177,
+        "confident": 175,
+        "confident_errors": 0,
+        "uncertain": 5
+      },
+      "specimen_back": {
+        "count": 180,
+        "correct": 180,
+        "confident": 175,
+        "confident_errors": 0,
+        "uncertain": 5
+      },
+      "other_document": {
+        "count": 296,
+        "correct": 296,
+        "confident": 293,
+        "confident_errors": 0,
+        "uncertain": 3
+      }
+    },
+    "by_source": {
+      "dlc": {
+        "count": 11,
+        "correct": 11,
+        "confident": 11,
+        "confident_errors": 0,
+        "uncertain": 0
+      },
+      "fantasyid": {
+        "count": 25,
+        "correct": 25,
+        "confident": 25,
+        "confident_errors": 0,
+        "uncertain": 0
+      },
+      "generated": {
+        "count": 540,
+        "correct": 537,
+        "confident": 527,
+        "confident_errors": 0,
+        "uncertain": 13
+      },
+      "idnet": {
+        "count": 25,
+        "correct": 25,
+        "confident": 25,
+        "confident_errors": 0,
+        "uncertain": 0
+      },
+      "idnet_extra": {
+        "count": 30,
+        "correct": 30,
+        "confident": 30,
+        "confident_errors": 0,
+        "uncertain": 0
+      },
+      "sidtd": {
+        "count": 25,
+        "correct": 25,
+        "confident": 25,
+        "confident_errors": 0,
+        "uncertain": 0
+      }
+    },
+    "confusion": [
+      [
+        177,
+        3,
+        0
+      ],
+      [
+        0,
+        180,
+        0
+      ],
+      [
+        0,
+        0,
+        296
+      ]
+    ],
+    "validation_misses": [
+      {
+        "path": "images/val/437409e232223ea351125eac.jpg",
+        "group": "specimen:50010",
+        "source": "generated",
+        "expected": "specimen_front",
+        "predicted": "specimen_back",
+        "confidence": 0.8390156030654907,
+        "confident": false
+      },
+      {
+        "path": "images/val/a58fc8e85155f6f76d788af3.jpg",
+        "group": "specimen:50050",
+        "source": "generated",
+        "expected": "specimen_front",
+        "predicted": "specimen_back",
+        "confidence": 0.8842467069625854,
+        "confident": false
+      },
+      {
+        "path": "images/val/91ab80c4e9e99d63a0ad27d9.jpg",
+        "group": "specimen:50050",
+        "source": "generated",
+        "expected": "specimen_front",
+        "predicted": "specimen_back",
+        "confidence": 0.9018815755844116,
+        "confident": false
+      }
+    ],
+    "parity": {
+      "validation_rows": 656,
+      "onnx_vs_saved_validation_max_abs": 9.47713851928711e-06,
+      "cpu_torch_cases": 12,
+      "cpu_torch_vs_onnx_max_abs": 6.135087460279465e-08,
+      "argmax_mismatches": 0,
+      "confidence_routing_mismatches": 0,
+      "best_checkpoint_state_identical": true
+    },
+    "scope": "Own synthetic specimen layout only; validation selection is optimistic; no independent test or actual-device accuracy claim."
+  },
+  "baseline_same_validation": {
+    "run": "DOC-1/r02",
+    "count": 656,
+    "correct": 614,
+    "top1_accuracy": 0.9359756097560976,
+    "decisive": 627,
+    "confidence_coverage": 0.9557926829268293,
+    "threshold": 0.8,
+    "test_read": false
+  },
+  "admission_canary": {
+    "run": "DOC-1/r03",
+    "freeze_sha256": "ed6b81b14d8546114edd69d75ab8d6a7597bbed856fc018d8d960263bf0e66a9",
+    "threshold": 0.902,
+    "split": "development only",
+    "independent_test_read": false,
+    "counts": {
+      "back:ready": 28,
+      "front:ready": 28,
+      "development_negative:unsupported": 274,
+      "development_negative:retake": 22,
+      "development_uncertain:retake": 13
+    },
+    "development_demo_misses": [],
+    "validation_routing": {
+      "specimen_front:ready": 171,
+      "specimen_back:ready": 166,
+      "other_document:unsupported": 274,
+      "other_document:retake": 22,
+      "specimen_back:retake": 14,
+      "specimen_front:retake": 9
+    },
+    "validation_quality_reasons": {
+      "GLARE_DETECTED": 7,
+      "CARD_BLURRED": 11,
+      "CARD_CROPPED": 27
+    },
+    "low_confidence_quality_blocked": 13,
+    "classifier_miss_admission": [
+      {
+        "path": "images/val/437409e232223ea351125eac.jpg",
+        "profile": "low_light",
+        "action": "retake",
+        "code": "CARD_BLURRED",
+        "document_executed": false
+      },
+      {
+        "path": "images/val/a58fc8e85155f6f76d788af3.jpg",
+        "profile": "tilted",
+        "action": "retake",
+        "code": "CARD_CROPPED",
+        "document_executed": false
+      },
+      {
+        "path": "images/val/91ab80c4e9e99d63a0ad27d9.jpg",
+        "profile": "low_light",
+        "action": "retake",
+        "code": "CARD_CROPPED",
+        "document_executed": false
+      }
+    ],
+    "validation_confident_misroutes": 0,
+    "probes": {
+      "wrong_side": {
+        "action": "retake",
+        "code": "WRONG_DOCUMENT_SIDE"
+      },
+      "controlled_uncertainty": {
+        "action": "uncertain",
+        "code": "DOCUMENT_UNCERTAIN",
+        "fault_injected": true
+      },
+      "empty_frame": {
+        "action": "retake",
+        "code": "CARD_NOT_FOUND",
+        "document_check_blocked": true
+      },
+      "missing_model": {
+        "action": "unavailable",
+        "code": "MODEL_MISSING"
+      }
+    },
+    "local_cpu_parity": {
+      "cases": 12,
+      "max_abs": 1.1920928955078125e-07,
+      "passed": true
+    },
+    "passed": true,
+    "scope": "Existing development demos and validation rows; not independent accuracy or deployed performance."
+  },
+  "environment_audit": {
+    "sha256": "4a4d5b6839aeedbf0e3bf07920abf36ea4505701fe8187c0a195c5f9b3b74386",
+    "distribution_count": 735,
+    "gpu_driver": "Tesla T4, 580.82.07, 15360 MiB",
+    "initialization_url": "https://download.pytorch.org/models/efficientnet_b0_rwightman-7f5810bc.pth",
+    "initialization_sha256": "7f5810bc96def8f7552d5b7e68d53c4786f81167d28291b21c0d90e1fca14934"
+  },
+  "restore_rehearsal": {
+    "run": "DOC-1/r03",
+    "restore_rehearsal_passed": true,
+    "files": [
+      {
+        "file": "document-type-v4-colab.zip",
+        "sha256": "f4b99c3f1c0c8c0a0ff1980621e111158bdf4e310ae49d3cce7ce00317988c1c",
+        "bytes": 273555875
+      },
+      {
+        "file": "training/checkpoint-epoch-08.safetensors",
+        "sha256": "639733846ca0a3b3a4c67f390bf26c771b8474e135073ac872e66c51020aadfd",
+        "bytes": 16248892
+      },
+      {
+        "file": "source/ekyc/checks/document/train_type.py",
+        "sha256": "fa21eb4f1d09868ab4613ac9df4a9c95ad452b9b0771d6064d10c9dc90ffba45",
+        "bytes": 12717
+      }
+    ],
+    "training_pid": 8785,
+    "training_still_running": true,
+    "test_read": false,
+    "scope": "Restores data and model state, not optimizer/RNG continuation"
+  },
+  "verification_source_sha256": {
+    "eval/l1/document_type_canary.py": "e6e8f80556aad8dcfed7a46a044723d8144d478a91a1f3a53757cb0d6d04393f",
+    "backend/ekyc/checks/document/type_release.py": "0597570bbbfda4b8700976c5f8bf4fc6b8bca87691f9507ce622cb15f836ad52",
+    "notebooks/document_classifier_r03_colab.ipynb": "55ab04961c5bd79e3631ab34f68a8c371d24c2fe41b2981938063b654583da2c",
+    "data/manifests/doc1-r03-plan.json": "abdf777f8647ea62bd18e831ec026c4113babfa0c81455b407b131362a2b5a85"
+  },
+  "checks": {
+    "make_check": {
+      "backend_tests": 2665,
+      "frontend_tests": 102,
+      "status": "passed"
+    },
+    "make_test_train": {
+      "tests": 4,
+      "status": "passed"
+    },
+    "monitoring_sql": "PostgreSQL 18 synthetic rehearsal passed",
+    "source_notebook": "18 cells syntax-checked; outputs and credentials excluded",
+    "declared_executed_plan_equivalent": true
+  },
+  "limitations": [
+    "Validation selected epoch and operating point; these are optimistic development metrics, not independent accuracy.",
+    "Synthetic supported specimen layouts only; no held-out phone or real-citizen-document generalization claim.",
+    "All 13 low-confidence validation captures were blocked by quality before classification. Uncertain admission was exercised with a clearly marked injected model-output probe.",
+    "45 of 656 validation captures received quality retakes; renderer profile annotations are not a human-adjudicated quality benchmark.",
+    "Model-state checkpoints omit optimizer/scaler/RNG state, so an interrupted run cannot resume exactly.",
+    "The independent test is now reported separately; production alert delivery and actual-device/deployed validation remain release gates."
+  ],
+  "independent_test_used_for_training": false,
+  "independent_test_evaluation": {
+    "report": "eval/results/doc1-r03-independent-test-2026-12-04.md",
+    "model_and_threshold_unchanged": true,
+    "promotion": "on hold: quality gating"
+  }
+}

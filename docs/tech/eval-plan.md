@@ -19,7 +19,9 @@
 ## 2. L1: Benchmarks (public test splits, deterministic models)
 | # | Component | Dataset (test split) | Metrics | Operating point | Baseline |
 |---|---|---|---|---|---|
-| 1 | Quality gate | Augmented synthetic cards | Precision / recall of "needs retake" | — | Fixed thresholds |
+| 1 | Supported-card quality after family/side recognition | Reference-audited synthetic captures; quality v5 holdout | Clean supported readiness, degraded retakes, false readiness; whole-document intervals | 0.5, code/config frozen before fresh holdout; [quality v5 result](../../eval/results/quality-v5-2026-12-04.md) | Fixed thresholds |
+| 14 | Generic capture quality before recognition | Reference-audited damage, blank/noise frames and public mock documents | Invalid capture retakes, harmless bright-substrate retakes, stage-specific recovery | 0.5, `capture-v1`; separate generic validity and supported-card quality labels | Supported-ID geometry applied to every input |
+| 13 | Document type and side | Watermarked specimens + public mock documents; document/portrait/source-byte disjoint; actual-device evaluation pending | Wrong support, wrong side, abstention and false escalation | Frozen r03 confidence 0.902; [v4 classifier result](../../eval/results/doc1-r03-independent-test-2026-12-04.md), [fresh quality/routing holdout](../../eval/results/quality-v5-2026-12-04.md) | Quality-only admission |
 | 2 | OCR | Synthetic CCCD; MIDV-500 | Field accuracy, character error rate | — | **B0 Tesseract `vie`** |
 | 3 | CCCD rules | Hand-written unit cases | Pass rate | — | — (must be 100%) |
 | 4 | Forgery / recapture | SIDTD test + synthetic recaptures | **False-alarm rate (BPCER) at APCER ≤ x**, ROC-AUC | Chosen W5 | ImageNet backbone, linear probe |

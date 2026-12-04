@@ -1,6 +1,12 @@
 # Every pinned model (D-038): the run folder under `weights_dir()/<model id>/` and each file's
 # SHA-256. Changed only by a reviewed PR. `active` = served; only the active run may read its
-# sealed test result (`ekyc.registry.read_sealed`).
+# sealed test result (`ekyc.registry.read_sealed`). Non-serving `candidates.<run>` maps
+# artifact file names to hashes without changing the top-level serving pin.
+DOC-1:
+  run: r03
+  stage: active
+  files:
+    model.onnx: 72235e27f6361d8ab506d9be47a35610defb1db0f461603bdfe1b5ed23c979f2
 aml-1:
   run: r04
   stage: active

@@ -1,0 +1,43 @@
+{
+  "version": "document-quality-v5",
+  "date": "2026-12-04",
+  "frozen_classifier": {
+    "run": "DOC-1/r03",
+    "model_sha256": "72235e27f6361d8ab506d9be47a35610defb1db0f461603bdfe1b5ed23c979f2",
+    "freeze_sha256": "ed6b81b14d8546114edd69d75ab8d6a7597bbed856fc018d8d960263bf0e66a9",
+    "confidence": 0.902,
+    "temperature": 1.1969315960759683
+  },
+  "opened_v4_role": "development/regression evidence only; never claim it as a new blind test",
+  "development_document_groups": 24,
+  "holdout_document_groups": 40,
+  "development_seed": 2026120411,
+  "holdout_seed": 2026120473,
+  "profiles": ["matte_gradient", "matte_bright", "jpeg_readable", "blank_highlight", "blur_bad", "glare_text", "crop_bad", "contrast_bad"],
+  "classes": ["specimen_front", "specimen_back", "other_document"],
+  "generic_invalid_frames": {"development": 16, "holdout": 24},
+  "fresh_public_mock_negatives": {"development": 20, "holdout": 40},
+  "independence": "New document groups, unused portrait/source identities, disjoint image hashes; changed capture renderer/parameters on holdout. Exclude every v4 document, portrait and source hash. No actual-device or fully generator-independent claim.",
+  "label_audit": {
+    "basis": "Known clean reference and causal damage masks/PSF, separate basic-validity and supported-card-quality labels; never label from the gate being evaluated",
+    "clean": "Critical print preserved; smooth substrate lighting and highlights confined to known blank regions are usable",
+    "blur_bad": "Gaussian PSF at least seven canonical card pixels",
+    "glare_text": "Opaque highlight erases at least 20 percent of reference critical dark print",
+    "crop_bad": "Partial capture removes at least 20 percent of reference critical print",
+    "contrast_bad": "Critical-print contrast attenuated to at most 15 percent",
+    "review": "Reference audit on every image plus recorded assistant visual review of representative development examples; no human/phone ground truth claimed"
+  },
+  "sequence": "Build and inspect development only; tune quality on development, freeze code/config/criteria, then materialize and measure holdout once",
+  "quality_threshold": 0.5,
+  "acceptance_budgets": {
+    "clean_supported_ready_min": 0.9,
+    "clear_unsupported_route_min": 0.95,
+    "degraded_supported_retake_min": 0.95,
+    "generic_invalid_retake_min": 0.95,
+    "unsupported_false_ready_max_count": 0,
+    "degraded_supported_ready_max_count": 0,
+    "technical_error_max_count": 0
+  },
+  "uncertainty": {"method": "whole-document bootstrap", "resamples": 1000, "seed": 20261204},
+  "deployment": "No deployment or automatic retuning; prepare reviewable configuration only if verification succeeds"
+}

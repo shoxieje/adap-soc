@@ -97,6 +97,7 @@ def test_without_sink_nothing_is_collected_and_log_line_is_unchanged(
     assert line["event"] == "plain.step" and line["count"] == 2
 
 
+@pytest.mark.usefixtures("admitted_documents")
 def test_onboarding_run_nests_planner_steps_and_checks_under_root() -> None:
     records: list[SpanRecord] = []
     with collecting_spans(records.append), observe("onboarding.run", subject_id="c-9"):
@@ -107,10 +108,10 @@ def test_onboarding_run_nests_planner_steps_and_checks_under_root() -> None:
     top = sorted(
         (r for r in records if r.parent_id == root.span_id), key=lambda r: r.started_at
     )
-    # The plan, the ten checks (in waves, so in no fixed order), the finish plan, policy
+    # The plan, the twelve checks (in waves, so in no fixed order), the finish plan, policy
     assert [r.name for r in top] == [
         "planner.step",
-        *["check.run"] * 10,
+        *["check.run"] * 12,
         "planner.step",
         "policy",
     ]

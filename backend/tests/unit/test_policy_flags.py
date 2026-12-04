@@ -35,7 +35,12 @@ def decide(**statuses: CheckStatus) -> Decision:
     results = {c: result(c, "pass") for c in THRESHOLDS.required_checks}
     for check, status in statuses.items():
         results[check] = result(check, status)
-    d = evaluate("case", list(results.values()), THRESHOLDS, card_retakes=0)
+    d = evaluate(
+        "case",
+        list(results.values()),
+        THRESHOLDS,
+        card_retakes=THRESHOLDS.retry_budgets.quality_per_step,
+    )
     assert isinstance(d, Decision)
     return d
 
@@ -50,7 +55,12 @@ def test_amber_label_says_the_document_image_is_blurred() -> None:
     results = {c: result(c, "pass") for c in THRESHOLDS.required_checks}
     results["quality_gate"] = result("quality_gate", "fail", reasons=["CARD_BLURRED"])
 
-    d = evaluate("case", list(results.values()), THRESHOLDS, card_retakes=0)
+    d = evaluate(
+        "case",
+        list(results.values()),
+        THRESHOLDS,
+        card_retakes=THRESHOLDS.retry_budgets.quality_per_step,
+    )
 
     assert isinstance(d, Decision)
     assert (d.outcome, d.label) == ("AMBER", "Ảnh giấy tờ bị mờ")
@@ -62,7 +72,12 @@ def test_the_first_final_colour_hit_names_the_label_not_a_later_blur() -> None:
     results["face_match"] = result("face_match", "grey")
     results["quality_gate"] = result("quality_gate", "fail", reasons=["CARD_BLURRED"])
 
-    d = evaluate("case", list(results.values()), THRESHOLDS, card_retakes=0)
+    d = evaluate(
+        "case",
+        list(results.values()),
+        THRESHOLDS,
+        card_retakes=THRESHOLDS.retry_budgets.quality_per_step,
+    )
 
     assert isinstance(d, Decision)
     assert d.flags[0] == "FACE_MISMATCH"
