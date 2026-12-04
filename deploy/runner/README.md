@@ -61,6 +61,8 @@ connected on 04/12/2026; no alternate installer was substituted.
 - New commits cancel obsolete CI runs. Deployment is manual, serialized and main-only, on a
   separate Linux ARM64 host labelled `ekyc-deploy`. Never give the laptop that label. Its
   application image excludes dev/training dependencies; pins and canaries precede private checks.
+  Register that future deployment runner with `--no-default-labels --labels linux,ARM64,ekyc-deploy`
+  so it cannot receive generic `self-hosted` PR jobs. No deployment runner was registered here.
 
 Use `actionlint`, `shellcheck scripts/test.sh deploy/*.sh`, and the CI routing unit tests for
 local verification. After registration, also record a real PR run and its runner/conclusion;

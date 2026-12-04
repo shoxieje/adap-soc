@@ -28,7 +28,7 @@ the obsolete local `ekyc_k.pem` was removed at their request.
 
 Raw logs remain in ignored `data/generated/integration-*` in the integration checkout.
 
-- `make check`: 2,693 backend tests, 104 frontend tests; Ruff, mypy, ty, Biome and tsc pass.
+- `make check`: 2,694 backend tests, 104 frontend tests; Ruff, mypy, ty, Biome and tsc pass.
 - Optimized `make test-integration`: 199 passed in 28.44 seconds on a fresh PostgreSQL 18
   database; all migrations succeeded and its unique project/volume were removed afterwards.
 - Training implementation gate: mypy and 4 tests pass, in a separate Torch process.
@@ -55,9 +55,11 @@ The official archive SHA-256 was verified. Registration succeeded with the user-
 token; no alternative token was generated. Phoenix shows it online with
 `self-hosted, macOS, ARM64, team-163`, and the initial `run.sh` connection reported version 2.336.0. GitHub then automatically updated
 the listener to 2.338.2; no alternative installer was substituted.
-No service/startup item is installed. The temporary unregistered Linux VM was stopped and
-removed after the user selected native macOS. GitHub dispatched PR #130's `check` job to
-`team-163-shoxieje` in run `47368957433`; final CI conclusions are still being verified.
+No service/startup item is installed. GitHub dispatched PR #130's `check` job to
+`team-163-shoxieje` in run `47368957433`. Final CI conclusions are tracked in
+[PR #130 checks](https://github.com/AI20K-Build-Phase-Cohort-5/P-163/pull/130/checks).
+A regression check enforces separate CI/deployment labels: the future deployment runner
+must register without the generic `self-hosted` label, so PR jobs cannot reach it.
 The first run exposed unnecessary remote cache upload overhead. Self-hosted jobs now retain
 local uv/Bun caches without remote cache upload or global cache pruning.
 

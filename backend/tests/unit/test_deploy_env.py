@@ -23,6 +23,17 @@ def test_upload_api_and_checks_worker_share_the_pinned_triton_service() -> None:
         }
 
 
+def test_ci_and_deployment_use_disjoint_runner_labels() -> None:
+    ci = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())
+    deployment = yaml.safe_load(
+        (ROOT / ".github/workflows/deploy-docker-compose.yml").read_text()
+    )
+    assert all(job["runs-on"] == "self-hosted" for job in ci["jobs"].values())
+    labels = deployment["jobs"]["deploy"]["runs-on"]
+    assert "ekyc-deploy" in labels
+    assert "self-hosted" not in labels
+
+
 def test_deploy_env_creates_private_secrets_without_printing_them(
     tmp_path: Path,
 ) -> None:

@@ -186,6 +186,11 @@ The optional manual GitHub workflow requires a trusted ARM64 self-hosted runner 
 `EKYC_DEPLOY_DIR` pointing to a persistent clean checkout already at the selected commit,
 with private env/assets present. It accepts only `main` and does not provision AWS or switch source revisions. The on-demand macOS laptop CI runner has no deployment label; see [runner setup](runner/README.md).
 
+Register the deployment runner with `--no-default-labels --labels linux,ARM64,ekyc-deploy`.
+It must not carry `self-hosted` or `team-163`: ordinary PR jobs use the generic `self-hosted`
+pool and must never execute on the machine holding deployment credentials. GitHub supports
+[runners without default labels](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job).
+
 ## Benchmark on the target host
 
 A controlled synthetic benchmark can run privately on EC2 before public cutover. Freeze the

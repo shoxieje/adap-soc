@@ -17,9 +17,9 @@ concurrency:
 
 jobs:
   deploy:
-    # CI laptop/pool runners never receive production jobs.
+    # Register this runner with --no-default-labels, so generic CI cannot land on it.
     if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, ARM64, ekyc-deploy]
+    runs-on: [linux, ARM64, ekyc-deploy]
     timeout-minutes: 30
     env:
       EKYC_DEPLOY_DIR: ${{ vars.EKYC_DEPLOY_DIR }}
