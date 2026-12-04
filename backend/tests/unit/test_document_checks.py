@@ -139,6 +139,29 @@ def test_quality_gate_passes_clean_and_white_background_cards(
     assert res_white.evidence["front_metrics"]["glare_ratio"] == 0.0
 
 
+def test_quality_gate_preserves_readable_matte_lighting_and_blank_highlights(
+    store: ImageStore,
+) -> None:
+    base = _synthetic_card()
+    pixels = np.asarray(base, dtype=np.float32)
+    gain = 1 + 0.18 * (np.arange(base.width) / base.width - 0.5)
+    diffuse = Image.fromarray(
+        np.clip(pixels * gain[None, :, None], 0, 255).astype(np.uint8)
+    )
+    blank_highlight = base.copy()
+    ImageDraw.Draw(blank_highlight).rectangle((740, 340, 815, 480), fill="white")
+    for image in (diffuse, blank_highlight):
+        result = QualityGate(store=lambda: store).run(
+            CheckInput(
+                subject_id="matte",
+                as_of=AS_OF,
+                refs={"card_front": _store_card(store, image)},
+            ),
+            Q_CFG,
+        )
+        assert result.status == "pass", result.reasons
+
+
 def test_quality_gate_is_scale_invariant_on_high_res_cards(store: ImageStore) -> None:
     qg = QualityGate(store=lambda: store)
     high_res = _synthetic_card().resize((2568, 1620), Image.Resampling.BICUBIC)
@@ -546,7 +569,7 @@ def test_quality_gate_glare_triggers_r1b_lighting_retake_hint(
 ) -> None:
     """Real #1 QualityGate GLARE_DETECTED -> policy R1b emits retake_hint='lighting'."""
     from ekyc.checks.document.rules import CCCDRules
-    from ekyc.policy.engine import RetakeRequest, evaluate
+    from ekyc.policy.engine import DocumentRequest, evaluate
     from ekyc.policy.thresholds import load_thresholds
 
     glared = _synthetic_card().copy()
@@ -591,7 +614,7 @@ def test_quality_gate_glare_triggers_r1b_lighting_retake_hint(
     decision = evaluate(
         "c-r1b", [q_res, ocr_res, cccd_res], load_thresholds(), card_retakes=0
     )
-    assert isinstance(decision, RetakeRequest)
+    assert isinstance(decision, DocumentRequest)
     assert decision.retake_hint == "lighting"
 
 

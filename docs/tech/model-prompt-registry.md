@@ -7,7 +7,9 @@
 | ID | Model | Used for | Train / reuse | Licence | Threshold (`thresholds.yaml`) | Owner | Active run (D-038) |
 |---|---|---|---|---|---|---|---|
 | LLM-1 | **Claude Opus 5.5** (`claude-opus-5-5`): demo and final checkpoint. **Gemini 3.1 Flash-Lite** (`gemini-3.1-flash-lite`): configured for nightly runs. Development: each member's own choice. D-009 | Planner, explainer, investigator | API, no fine-tune | Provider ToS | n/a | M2 | — |
-| QG-1 | OpenCV canonical-resolution Laplacian variance, median-relative specular glare blobs, and ID-1 card quad detector (`checks/document/quality.py`, `card_detect.py`) | #1 quality gate | Code | ✅ OpenCV Apache-2.0 | 0.5 (`QG-1/r01`) | M1 | — |
+| DOC-1 | EfficientNet-B0, three classes: specimen front, specimen back, other document; temperature-scaled ONNX | #13 supported document family/side, independent of forgery | Fine-tune, own watermarked specimens + public mock negatives | torchvision BSD; existing research-data licences | confidence 0.902, frozen; otherwise abstain | M1 | DOC-1/r03 (configured in this worktree; deployment pending; [quality/routing evidence](../../eval/results/quality-v5-2026-12-04.md)) |
+| CAPQ-1 | OpenCV contrast, focus, noise, clipped glyphs and detail-obscuring glare; an available quad selects the photometric ROI without requiring supported-card geometry (`capture_quality.py`) | #14 generic capture quality before document recognition | Code | ✅ OpenCV Apache-2.0 | 0.5, frozen with `QG-1/r02` | M1 | `capture-v1` |
+| QG-1 | OpenCV canonical-resolution Laplacian variance, interior bright blobs adjacent to print, and ID-1 card quad detector (`checks/document/quality.py`, `card_detect.py`) | #1 supported-card quality after document recognition | Code | ✅ OpenCV Apache-2.0 | 0.5 (`QG-1/r02`); unchanged numeric cutoff | M1 | `opencv-v3` |
 | OCR-1 | PaddleOCR PP-OCRv3 DBNet (`det.onnx`, `monkt/paddleocr-onnx` @ `7b02d0a3`) + VieSVTR v7 Vietnamese single-pass CTC (`viesvtr_v7.onnx`, `ngocthua830/viesvtr` @ `61bcfb92`, 229-char VietOCR vocab) on onnxruntime (`checks/document/ocr.py`, `data/download/ocr_models.py`) | #2 OCR | Reuse | ✅ PaddleOCR Apache-2.0; ⚠️ VieSVTR CC-BY-NC-4.0 (academic use) | 0.75, grey [0.60, 0.75] (`OCR-1/r01`) | M1 | `ocr-1/ppocrv3-viesvtr-v7` (SHA-256 `ee40e800…b935`, `da8dc9ca…6b5e`) |
 | OCR-B0 | Tesseract with `vie` traineddata | #2 baseline (named in the brief) | Reuse | ✅ Apache-2.0 | — | M1 | — |
 | FRG-1 | EfficientNet-B0, ImageNet weights + temperature scaling (`checks/document/train.py`, ONNX + safetensors). Runs `FRG-1/r01`–`r04`; `FRG-1/r03` served with card quad straightening (`checks/document/forgery.py`, `card_detect.py`) | #4 forgery / recapture | **Fine-tune** on `forgery-split v2` (SIDTD + synthetic edits + simulated recaptures) | ✅ torchvision weights BSD | 0.2892, hard 0.9988 (`FRG-1/r03`, val APCER 5% / BPCER 0.1%) | M1 | `FRG-1/r03` (`active` in `ekyc/models.yaml`, SHA-256 `08189476…7830`) |
@@ -20,6 +22,24 @@
 | CAP-2 | Own card detector and quality measures (`frontend/src/components/Onboarding/camera/`): Sobel + oriented Hough + quad scoring for the corners; sharpness (normalised Tenengrad), exposure and glare on the straightened card; QR via the browser's `BarcodeDetector` for the side check | Live card guidance hints + best-frame auto-capture. **Not a check** (D-033) | Code | ✅ own code | hint thresholds in `cardHints.ts` (UX only) | Lead | — |
 | AML-1 | Graph features (pandas, NumPy CSR graph) + velocity rules → XGBoost + TreeSHAP. Served: **r04**, 71 inputs: the per-account features over a 3-day window (the day and the 2 before), graph features and the velocity rules; XGBoost JSON, TreeSHAP by `pred_contribs`. r04 beats r02 (1-day window, 42 inputs) under the same protocol: recall at FAR 0.1% +3.0 points, AP 0.604 vs 0.573 (AML-1/r04 in the experiment log). The replay passes it the 2 days before each day | #12 AML detector (live, top priority) | **Train** on IBM AML HI-Small | ✅ | `c1_threshold` 0.0529 in `ekyc/models.yaml`: score at validation false-alarm rate 0.1% (T1), recall 61.2% (D-052) | M3 | aml-1/r04 (active in `ekyc/models.yaml`, SHA-256 `69eaeb75…ee06b`) |
 | AML-1b | XGBoost on Elliptic's node features | #12b AML graph benchmark | **Train**; L1 only | ✅ | operating point in the L1 run config **TBD** | M3 | — |
+
+## Frozen document release
+
+`models.yaml` pins the release configuration prepared for review. The r03 pin and 0.902 cutoff are prepared
+together in this worktree; no running deployment was switched. Non-serving candidates, when
+present, neither serve requests nor open sealed test results.
+
+| Run | Model SHA-256 | Freeze SHA-256 | Validation operating point | Evidence |
+|---|---|---|---|---|
+| DOC-1/r03 | `72235e27f6361d8ab506d9be47a35610defb1db0f461603bdfe1b5ed23c979f2` | `ed6b81b14d8546114edd69d75ab8d6a7597bbed856fc018d8d960263bf0e66a9` | temperature 1.1969315960759683; confidence 0.902; 643/656 decisive, 0 confident errors | [r03 result](../../eval/results/doc1-r03-2026-12-04.md), [MLOps workflow](document-classifier-mlops.md) |
+
+r03 completed 12 T4 epochs; epoch 12 was selected by the frozen validation-loss rule. Its weights,
+temperature, classifier preprocessing and 0.902 cutoff remain unchanged. The first 800-image
+independent test exposed excessive quality retakes and is now opened regression data:
+[v4 result](../../eval/results/doc1-r03-independent-test-2026-12-04.md). Quality/routing changes
+were developed on fresh reference-audited data, frozen, then measured once on a new disjoint
+973-image holdout. All preset budgets passed; [results and remaining mismatches](../../eval/results/quality-v5-2026-12-04.md).
+These synthetic/public-mock results do not establish actual-phone or real CCCD performance.
 
 ## Prompts
 Store the text in `backend/ekyc/agent/prompts/<name>/vN.md`. Never edit an active version in place.

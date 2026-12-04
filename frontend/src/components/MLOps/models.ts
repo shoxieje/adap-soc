@@ -1,6 +1,7 @@
 // What each pinned model in backend/ekyc/models.yaml is and which check reads it. The API
 // (GET /api/v1/system) sends the pins; this map adds the words. Taken from the code that loads
 // each model with `PinnedModel.from_registry(...)`:
+//   DOC-1               ekyc/checks/document/document_type.py                #13
 //   aml-1               ekyc/risk/aml/model.py, risk/replay/config.py        #12
 //   FRG-1               ekyc/checks/document/forgery.py                      #4
 //   insightface         ekyc/checks/person/faces.py, used by face_match.py,
@@ -33,9 +34,16 @@ export const CHECK_NAME: Record<string, string> = {
   "#7": "Ảnh do AI tạo",
   "#9": "Khuôn mặt trùng",
   "#12": "Rửa tiền",
+  "#13": "Loại và mặt giấy tờ",
 }
 
 export const MODEL_CARD: Record<string, ModelCard> = {
+  "DOC-1": {
+    name: "Loại và mặt giấy tờ",
+    arch: "EfficientNet-B0 tinh chỉnh",
+    checks: ["#13"],
+    note: "Nhận diện mẫu tổng hợp, không xác nhận tính thật",
+  },
   "aml-1": {
     name: "Phát hiện rửa tiền",
     arch: "XGBoost · cửa sổ 3 ngày + đồ thị",

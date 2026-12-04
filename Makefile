@@ -7,6 +7,7 @@ BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
 .PHONY: help install hooks check check-backend check-frontend fmt test-integration test-train compose-config triton \
+        deploy-init deploy-prepare deploy-build deploy-up deploy-check deploy-publish deploy-rehearse \
         eval-l1 eval-l1-all eval-l2 eval-l3 eval-copilot eval-copilot-holdout final-checkpoint verify-audit
 
 help: ## List the targets
@@ -41,16 +42,41 @@ fmt: ## Format and autofix backend and frontend
 	$(UV) ruff format app ekyc tests
 	cd frontend && bun run lint
 
-test-integration: ## The template's API tests against a disposable Postgres in Docker (builds, runs, tears down)
+test-integration: ## API tests with disposable Postgres only; unique project/port and automatic cleanup
 	bash scripts/test.sh
 
 test-train: ## The model-training code: types and tests (needs the `train` group: torch). Own process: torch's OpenMP aborts beside XGBoost's
-	$(UV) --group train mypy ekyc/checks/document/train.py ekyc/checks/person/train_spoof.py tests/train/test_forgery_train.py
+	$(UV) --group train mypy ekyc/checks/document/train.py ekyc/checks/document/train_type.py ekyc/checks/person/train_spoof.py tests/train/test_forgery_train.py tests/train/test_document_type_train.py
 	$(UV) --group train pytest tests/train -q
 
 compose-config: ## Validate the Docker Compose files (needs .env)
 	docker compose config --quiet
-	DOMAIN=$${DOMAIN:-ekyc.example.invalid} CLOUDFLARED_CREDENTIALS=$${CLOUDFLARED_CREDENTIALS:-/dev/null} docker compose -f compose.yml -f compose.deploy.yml config --quiet
+	CI_POSTGRES_PASSWORD=configuration-only docker compose -f compose.ci.yml config --quiet
+	DOMAIN=$${DOMAIN:-ekyc.example.invalid} CLOUDFLARED_CREDENTIALS=$${CLOUDFLARED_CREDENTIALS:-/dev/null} docker compose -f compose.yml -f compose.deploy.yml --profile triton config --quiet
+
+deploy-init: ## Create deploy/.env once with fresh private credentials
+	python3 deploy/init_env.py
+
+deploy-prepare: ## Build the pinned CPU model repository for the two-vCPU EC2 host
+	$(UV) --with onnx python ../scripts/prepare_triton_models.py --output "$(CURDIR)/data/generated/triton-deploy" --instances 1 --threads 1
+	$(UV) python ../deploy/prepare_canaries.py
+
+deploy-build: ## Build the ARM64 deployment image (built frontend + backend + workers)
+	bash deploy/compose.sh build backend
+
+deploy-up: ## Start PostgreSQL, app, workers and CPU Triton privately; keep the public tunnel off
+	bash deploy/compose.sh up -d --wait --wait-timeout 180 db triton backend worker-checks worker-monitor
+
+deploy-check: ## Verify the app, PostgreSQL + pgvector and every pinned Triton model
+	bash deploy/compose.sh exec -T worker-checks python < deploy/check.py
+
+deploy-publish: ## Start the named Cloudflare Tunnel after the private check (cutover instructions in deploy/README.md)
+	$(MAKE) deploy-check
+	bash deploy/compose.sh --profile public up -d cloudflared
+
+deploy-rehearse: ## Run 24 synthetic applicants through the real API and checks worker (disposable project only)
+	@bash deploy/compose.sh config --format json | python3 -c 'import json, sys; assert json.load(sys.stdin)["name"].endswith("-smoke"), "Use a disposable COMPOSE_PROJECT_NAME ending in -smoke"'
+	bash deploy/compose.sh exec -T backend python < deploy/rehearse.py
 
 triton: ## Serve the pinned ONNX models on Triton (D-053): build the model repository, start it, run four worker-checks on it
 	$(UV) --with onnx python ../scripts/prepare_triton_models.py

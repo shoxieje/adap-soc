@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ekyc.io import file_sha256
 
@@ -34,6 +34,7 @@ class ModelEntry(BaseModel):
     run: str
     stage: ModelStage
     files: dict[str, str]  # file name -> SHA-256
+    candidates: dict[str, dict[str, str]] = Field(default_factory=dict)
     c1_threshold: float | None = None
 
     @field_validator("run")
@@ -48,8 +49,28 @@ class ModelEntry(BaseModel):
     def _valid_files(cls, v: dict[str, str]) -> dict[str, str]:
         if not v:
             raise ValueError("a model pins at least one file")
+        if any(
+            not name or name in {".", ".."} or "/" in name or "\\" in name for name in v
+        ):
+            raise ValueError("each artifact file name must stay inside its run")
         if not all(_SHA256.fullmatch(sha) for sha in v.values()):
             raise ValueError("each sha256 is 64 lowercase hex digits")
+        return v
+
+    @model_validator(mode="after")
+    def _distinct_candidates(self) -> ModelEntry:
+        if self.run in self.candidates:
+            raise ValueError("the current run cannot also be a candidate")
+        return self
+
+    @field_validator("candidates")
+    @classmethod
+    def _valid_candidates(
+        cls, v: dict[str, dict[str, str]]
+    ) -> dict[str, dict[str, str]]:
+        for run, files in v.items():
+            cls._valid_run(run)
+            cls._valid_files(files)
         return v
 
     @field_validator("c1_threshold")

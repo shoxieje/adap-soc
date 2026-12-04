@@ -1,0 +1,392 @@
+{
+  "version": "document-quality-v5",
+  "development_rows": 612,
+  "raw_holdout_rows": 1024,
+  "screened_holdout_rows": 973,
+  "screened_holdout_groups": 102,
+  "excluded_group_count": 2,
+  "excluded_rows": [
+    {
+      "path": "images/da61e101bbe40a4505e8ce82.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "d76d21e9ba01a2044199039ccf001ce9ddd3e10b0b4e0530bf805218a860122f",
+      "profile": "matte_gradient",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/0a67274f4232a5ec58e594d6.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "6c38750d4614cb44829e7ed60c6aef868614948007cefc4994270de606d74ce0",
+      "profile": "matte_bright",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/ad07b776bea368c5d3e3ac2d.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "f4661969dfb5b8b28613fcaf3aa9f22dc9ff1266907ecc952197d3e880148e16",
+      "profile": "jpeg_readable",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/38a94c6285d03bfed0043027.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "66972e6ba87fb8cf2cfc6080fad31617cbe0c5bcf3b4bc343c540f4e12a1ed4d",
+      "profile": "blank_highlight",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/0654fd85fce398ed0b4fe537.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "030f7ea45342f1024db753d3859defc089df7a54734c567b5a6f0633cb954c81",
+      "profile": "blur_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/b36fcee6eafce011dae22e33.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "aded992e10014c44a822ab70c6e2995473858034a6a658b9edffb39430d60bf6",
+      "profile": "glare_text",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/b242993a6104ed87be4699e3.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "5935b4c384c61b18593f444fd2748c4565df089a4d6f2d03c73e060a72a5f6ab",
+      "profile": "crop_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/57fea6956d4206c29fa624d6.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "d77ed7bed33a70b60bfdf2804ba7838810196406190c2165f0056998fa6417e3",
+      "profile": "contrast_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/6b76c11254967772a3b76bc0.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "0803510dc203998bc11bae056e48f14fe17e6f75584366e079deff904f2b510f",
+      "profile": "matte_gradient",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/2c75ca37fc50846903c5c3c4.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "3e084beec0ef978e779737f4ae90be5e1b6d3fb94021f140961c8b3a24cf8afb",
+      "profile": "matte_bright",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/06e59b25ad01fa7756b71df2.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "5d21c8c5dffde098977183edc2a9fe6903846b8554108b1ef51cd090da25d899",
+      "profile": "jpeg_readable",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/4b92a688c3763f1f2954848a.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "e7b0e770f4903db5143b1b5e2ed38532773542f2f17a778aa7ebb7fe7cbcc6d1",
+      "profile": "blank_highlight",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/49991bb46ddcc23f48d8bbb6.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "68828e4ab84220ff2fee5649ca70ea723923923390e9f79fd544d8994d288d90",
+      "profile": "blur_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/d5a5be30f40fb59a5e541a9b.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "09693bb46e7cbd7088172e135efe8db91418ac3d3c03e7dcdd3a35949b08e870",
+      "profile": "glare_text",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/a4771977e8c2503e952096a9.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "a65923b73f43e428a6914004b7a5334461fed4573234b62b61fc2ec1526d5f8e",
+      "profile": "crop_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/d579b9e114263f080f80a976.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "826c7612d9c84c79115336cefe7d50e4c3f8252df24dc3582b8ad19f98600d10",
+      "profile": "contrast_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/0f816e37a23d3820aeb50e9f.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "75bbcfe9c6776356325a0b97e6eb373a5751cdcec5880d58424a747939871ee0",
+      "profile": "matte_gradient",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/105755d9b8a9ca2d03a432b5.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "584d57121dfea090438b78d508ff3198a06e4ef6fe22dca53a0fd57d5a8de65f",
+      "profile": "matte_bright",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/ed77c208025badeab3a4aec7.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "47274f5c426a610048ab1223955d5428d04d4f6fedf2c75e4c39ffdd7423894e",
+      "profile": "jpeg_readable",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/8eaadeac3a10f7fa487383a6.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "b29ff7b57c2cd9477e17916beb91316c88c5e7f655a10f7c4762d89bc1cafc4d",
+      "profile": "blank_highlight",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/4935d9f58b4542140fba397c.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "5f56647a2d5292cbeddc1226d2cd0b6a127061ab1cac316665eb812b33384743",
+      "profile": "blur_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/04efa2c2a302748b93928751.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "eb81b0c80035e5f52c6c923b164f8092bf5e7e9963bf8b023fcc0d48d051290a",
+      "profile": "glare_text",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/f40bd0619b861d391e62b979.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "288e235b9188a5d0d512b40e9646001cbe96017610a20c308e6dbadba0ccea58",
+      "profile": "crop_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/bf2aa1abaa1844678241a3f3.jpg",
+      "group": "qgv5:holdout:2026120486",
+      "sha256": "2ebc0df3fcd1e44777a167ce9e3a1fc2f766f80758bceb23a2b3ab124c2ff3ac",
+      "profile": "contrast_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/333f1b49dcd93c052d065f84.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "7106f3972a215480924614cbb9378f698841501847f200a64abf62863a0ec315",
+      "profile": "matte_gradient",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/f5900594389f25af20f183ce.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "b0a4936c190fd12c27236dc310c97c2c68f163cbf792c883380103fa3602fe1e",
+      "profile": "matte_bright",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/6a20ac213f6108abf8698127.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "0558cf622e090d7ecf5f6971905bd262aeb5aa49181c733cbdadb8e9e3140f86",
+      "profile": "jpeg_readable",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/b276781f0ef54255f6fe92fc.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "8094bdbcad13a5f4d90c2115181aca67a3abdde8a605fdcc8aef071c6452ea81",
+      "profile": "blank_highlight",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/1c89ddbf193e2331ef751522.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "891f21975bb6ca21df3a2acbad886518d28638ec287a715273de5bb7188f48d2",
+      "profile": "blur_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/2eac85445d5cdf5f9ab5af53.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "fb2187528c4013f13a211253e69e9961e9e36de7f87b83c4ea45883a5c4ed8f7",
+      "profile": "glare_text",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/56c592df19d5fd7183047345.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "a70464c3c0afba3a2b5ee0a6c615eb516c618c92d98117b99e9ac606448c3451",
+      "profile": "crop_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/0b57a453b2104642acb93830.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "ed341a0ee38d3452c178997108f923b93fac84b79c2cad23f77c18c6557c8cc8",
+      "profile": "contrast_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/9c540dfa6285a1f976c72d38.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "82b37206ddea7ada1fafb06ecca821d74e11c4d47d0e2ff9d40924364afefbff",
+      "profile": "matte_gradient",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/93c9eb021f27adb38a56417d.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "70ee2814c676ea5e70bea7e76432b502feab5c897e72083bb29a2fe4c8c56c5a",
+      "profile": "matte_bright",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/73082e90efda993832d84e50.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "72d6251e7e32ad5b5b54bfc2db3d1421a2722807e4d5882f23a22b037acc2daa",
+      "profile": "jpeg_readable",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/fa324f8d42152b021da8dcc5.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "f7d5af8fd23e7965976629b495d086354e0da0203601fe186d726067fe698514",
+      "profile": "blank_highlight",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/ce5917dc4e504986e9403ede.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "b5846a570a3ae9982f1319c3a0d971ab918c3d00f1545e06bd36bd120103b9c4",
+      "profile": "blur_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/2492ada1ff956b0485a5ebc2.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "4e5928451313cdbaa330b4970d15b9ab2578e2e80958439f6027ceb93d35b49f",
+      "profile": "glare_text",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/d1d2c44685d28d65eb5cb20c.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "0e9a4415426e7edfe11627ed2555bd261f264d6dd606bec32dd2486bcd020530",
+      "profile": "crop_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/5acfe3c8629b3b8e8cd1361d.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "c9716fe11074a38dcfe67e84a12f76ec7de30e4ece9e906c845cc6cd7d671c06",
+      "profile": "contrast_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/36085d828954eb084afc817b.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "fe1a095e05597791777f916991a557a8088cbecf354c814e68423c39ae466856",
+      "profile": "matte_gradient",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/ae3aaa7e3f3c633dc1bb0eee.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "c146a53b57e89a6ec032cb754972fd5d617d95a5795dbc037b87e89dfffe35e9",
+      "profile": "matte_bright",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/c786e2f82a553c40dfbd101c.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "cd8dc00044d3abf3f178723193f4a47e2679e3aec4c850859adcabb6dae96e04",
+      "profile": "jpeg_readable",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/b5e863bee4230d78bb53ca35.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "9404b608c3a9ed617ae386ae0988293102110bc821469be2d70131ee57708233",
+      "profile": "blank_highlight",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/41f8c160cf03ceac02d60dba.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "7a2301ba5bbab9f5e7f0dc987d45dbaac038547e0e5b83c5c02cbbe70366ead0",
+      "profile": "blur_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/354ab6c880ab08537e501dc1.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "075d373669203240c5340c20b474ab9ee4c9b3cb92a4b3a81b05f4ddcd347ed4",
+      "profile": "glare_text",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/7e068b620ca308f7d7df223d.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "fe5ae7517d2183351c0851b58c413008b4f72294e42a7031c14d91271e5d1a8a",
+      "profile": "crop_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/694cc6fa43ad6b2c8cb632b9.jpg",
+      "group": "qgv5:holdout:2026120487",
+      "sha256": "9b2df335a3ef98462170e2d372c18e1a81c9bce29b7be891823e820bf192c5ec",
+      "profile": "contrast_bad",
+      "reason": "whole group excluded: contains development-overlapping asset"
+    },
+    {
+      "path": "images/ea1a0ddcc29fafcd17bdb538.jpg",
+      "group": "qgv5:holdout:2026120496",
+      "sha256": "67e3bdaaed810548ecd52c3dac3d86d5abca6ad83b5fe67f90d5028df3192744",
+      "profile": "crop_bad",
+      "reason": "duplicate image within holdout: keep first manifest occurrence"
+    },
+    {
+      "path": "images/7db90d36e05481cb2b025170.jpg",
+      "group": "qgv5:holdout:2026120501",
+      "sha256": "2266acdb6e8ce5eadc7f93d74e973e48834e1ca9d9c6874719054a34dbd60db4",
+      "profile": "crop_bad",
+      "reason": "duplicate image within holdout: keep first manifest occurrence"
+    },
+    {
+      "path": "images/4193b5d9e62f1191bfa8a557.jpg",
+      "group": "qgv5:holdout:2026120506",
+      "sha256": "10b60f7181524c2938b02e278f84d7a4f9aabb3af6fa4579b3a97f62161dc4e5",
+      "profile": "crop_bad",
+      "reason": "duplicate image within holdout: keep first manifest occurrence"
+    }
+  ],
+  "excluded_reason_counts": {
+    "whole group excluded: contains development-overlapping asset": 48,
+    "duplicate image within holdout: keep first manifest occurrence": 3
+  },
+  "development_vs_holdout_overlap": {
+    "groups": 0,
+    "portraits": 0,
+    "image_or_source_hashes": 0
+  },
+  "prior_exposure_overlap": {
+    "groups": 0,
+    "portraits": 0,
+    "image_or_source_hashes": 0
+  },
+  "causal_quality_audit_passed": true,
+  "all_asset_hashes_verified": true,
+  "frozen_flow_sources_verified": 12,
+  "protected_classifier_files_verified": 17,
+  "flow_freeze_sha256": "c8871847c931ceaeea5586c46da9ad664c4202eef743b1d28fc82a0c043c2c80",
+  "development_manifest_sha256": "0712180853832a84fa98eceeebb9b797cd76d33bb5e3d00725e3dfb0bc8ff1eb",
+  "raw_holdout_manifest_sha256": "16aa2884b91c0791706815544580ecfe321375e9c687a81a66fbd50c96f87ebb",
+  "screened_holdout_manifest_sha256": "3b4559e9314a98248ccb0aa292420a8bf322a2235a872f32de18891597cad5cc",
+  "screening_source_sha256": "8481f996d854d2b6179b69aca9a065f1fb31885d63a1d9e238ed4f51228a87d2",
+  "before_holdout_model_inference": true,
+  "limitations": "Synthetic/reference labels, no human/device adjudication; related supported layouts and generators. Duplicate cropped backs arise when cropping removes distinguishing fields."
+}

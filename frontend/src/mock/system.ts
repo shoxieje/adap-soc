@@ -10,11 +10,24 @@ const pin = (model_id: string, name: string, sha256: string) => ({
 export function mockSystem(): SystemInfo {
   return {
     environment: "development",
-    policy_version: "v1+mock00000000",
+    policy_version: "v3+mock00000000",
     llm_provider: "disabled",
     llm_model: null,
     inference_backend: "local",
     models: [
+      {
+        model_id: "DOC-1",
+        run: "r03",
+        stage: "active",
+        c1_threshold: null,
+        files: [
+          pin(
+            "DOC-1",
+            "model.onnx",
+            "72235e27f6361d8ab506d9be47a35610defb1db0f461603bdfe1b5ed23c979f2",
+          ),
+        ],
+      },
       {
         model_id: "aml-1",
         run: "r04",

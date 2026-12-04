@@ -1,0 +1,478 @@
+{
+  "run": "QG-1/r02",
+  "date": "2026-12-04",
+  "flow": "capture_quality (#14) -> document_type (#13) -> supported quality_gate (#1); stop on non-pass",
+  "classifier": {
+    "run": "DOC-1/r03",
+    "model_sha256": "72235e27f6361d8ab506d9be47a35610defb1db0f461603bdfe1b5ed23c979f2",
+    "freeze_sha256": "ed6b81b14d8546114edd69d75ab8d6a7597bbed856fc018d8d960263bf0e66a9",
+    "confidence": 0.902,
+    "temperature": 1.1969315960759683,
+    "protected_files_unchanged": 17,
+    "quality_cutoff": 0.5,
+    "capture_cutoff": 0.5
+  },
+  "flow_freeze": {
+    "path": "data/manifests/document-quality-v5-flow-freeze.json",
+    "sha256": "c8871847c931ceaeea5586c46da9ad664c4202eef743b1d28fc82a0c043c2c80",
+    "source_files_unchanged": 12,
+    "frozen_utc": "2026-12-04T10:53:09.607218+00:00"
+  },
+  "label_audit": {
+    "path": "data/manifests/document-quality-v5-holdout-audit.json",
+    "sha256": "c8189c0e7d30d755ac974231d50ce98e37114d8a5d0345d32433abe8b153cef4",
+    "development_rows": 612,
+    "raw_holdout_rows": 1024,
+    "screened_holdout_rows": 973,
+    "groups": 102,
+    "overlapping_groups_removed": 2,
+    "rows_removed_with_groups": 48,
+    "within_holdout_duplicate_rows_removed": 3,
+    "reference_masks_and_psf_audited": true,
+    "development_vs_holdout_overlap": {
+      "groups": 0,
+      "portraits": 0,
+      "image_or_source_hashes": 0
+    },
+    "prior_exposure_overlap": {
+      "groups": 0,
+      "portraits": 0,
+      "image_or_source_hashes": 0
+    },
+    "human_adjudicated": false,
+    "actual_device_captures": false
+  },
+  "development": {
+    "role": "development",
+    "count": 612,
+    "groups": 60,
+    "metrics": {
+      "clean_supported_ready": {
+        "numerator": 190,
+        "denominator": 192,
+        "rate": 0.9895833333333334,
+        "ci95": [
+          0.9722222222222222,
+          1.0
+        ]
+      },
+      "clear_unsupported_route": {
+        "numerator": 116,
+        "denominator": 116,
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ]
+      },
+      "degraded_supported_retake": {
+        "numerator": 191,
+        "denominator": 192,
+        "rate": 0.9947916666666666,
+        "ci95": [
+          0.9829545454545454,
+          1.0
+        ]
+      },
+      "generic_invalid_retake": {
+        "numerator": 296,
+        "denominator": 304,
+        "rate": 0.9736842105263158,
+        "ci95": [
+          0.9548360546926855,
+          0.9900016556291391
+        ]
+      },
+      "unsupported_false_ready": {
+        "numerator": 0,
+        "denominator": 228,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "degraded_supported_ready": {
+        "numerator": 0,
+        "denominator": 192,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "technical_error": {
+        "numerator": 0,
+        "denominator": 612,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "acceptance": {
+      "clean_supported_ready_min": true,
+      "clear_unsupported_route_min": true,
+      "degraded_supported_retake_min": true,
+      "generic_invalid_retake_min": true,
+      "unsupported_false_ready_max_count": true,
+      "degraded_supported_ready_max_count": true,
+      "technical_error_max_count": true
+    },
+    "acceptance_passed": true,
+    "actions": {
+      "ready": 190,
+      "retake": 296,
+      "unsupported": 119,
+      "uncertain": 7
+    },
+    "stage_codes": {
+      "quality_gate:DOCUMENT_SUPPORTED": 190,
+      "capture_quality:CARD_BLURRED": 72,
+      "capture_quality:GLARE_DETECTED": 65,
+      "capture_quality:CARD_CROPPED": 66,
+      "capture_quality:CAPTURE_LOW_CONTRAST": 72,
+      "capture_quality:DOCUMENT_UNSUPPORTED": 119,
+      "quality_gate:CARD_CROPPED": 5,
+      "capture_quality:DOCUMENT_UNCERTAIN": 7,
+      "capture_quality:CARD_NOT_FOUND": 8,
+      "capture_quality:CAPTURE_NOISY": 8
+    },
+    "seconds": 58.86839483299991,
+    "data_manifest_sha256": "0712180853832a84fa98eceeebb9b797cd76d33bb5e3d00725e3dfb0bc8ff1eb",
+    "observations_sha256": "00ef63565d22304cb97aa98ade02dd3a06c3116f5bca02e060d08dce8d7b3e4a"
+  },
+  "independent_holdout": {
+    "role": "holdout",
+    "count": 973,
+    "groups": 102,
+    "metrics": {
+      "clean_supported_ready": {
+        "numerator": 299,
+        "denominator": 304,
+        "rate": 0.9835526315789473,
+        "ci95": [
+          0.9695925346077785,
+          0.9962149064171123
+        ]
+      },
+      "clear_unsupported_route": {
+        "numerator": 192,
+        "denominator": 192,
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ]
+      },
+      "degraded_supported_retake": {
+        "numerator": 300,
+        "denominator": 301,
+        "rate": 0.9966777408637874,
+        "ci95": [
+          0.9888212449664964,
+          1.0
+        ]
+      },
+      "generic_invalid_retake": {
+        "numerator": 462,
+        "denominator": 477,
+        "rate": 0.9685534591194969,
+        "ci95": [
+          0.9568016385612228,
+          0.9803439803439803
+        ]
+      },
+      "unsupported_false_ready": {
+        "numerator": 0,
+        "denominator": 368,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "degraded_supported_ready": {
+        "numerator": 0,
+        "denominator": 301,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "technical_error": {
+        "numerator": 0,
+        "denominator": 973,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "acceptance": {
+      "clean_supported_ready_min": true,
+      "clear_unsupported_route_min": true,
+      "degraded_supported_retake_min": true,
+      "generic_invalid_retake_min": true,
+      "unsupported_false_ready_max_count": true,
+      "degraded_supported_ready_max_count": true,
+      "technical_error_max_count": true
+    },
+    "acceptance_passed": true,
+    "actions": {
+      "ready": 299,
+      "retake": 463,
+      "unsupported": 196,
+      "uncertain": 15
+    },
+    "stage_codes": {
+      "quality_gate:DOCUMENT_SUPPORTED": 299,
+      "capture_quality:CARD_BLURRED": 114,
+      "capture_quality:GLARE_DETECTED": 101,
+      "capture_quality:CARD_CROPPED": 110,
+      "capture_quality:CAPTURE_LOW_CONTRAST": 114,
+      "capture_quality:DOCUMENT_UNSUPPORTED": 196,
+      "capture_quality:DOCUMENT_UNCERTAIN": 15,
+      "capture_quality:CARD_NOT_FOUND": 12,
+      "capture_quality:CAPTURE_NOISY": 12
+    },
+    "seconds": 111.71635000000242,
+    "data_manifest_sha256": "3b4559e9314a98248ccb0aa292420a8bf322a2235a872f32de18891597cad5cc",
+    "observations_sha256": "9c014b1c981515f8ddd2ebba89578598b89f9e319a1799381b1b09e96f78cbbf"
+  },
+  "holdout_mismatches": [
+    {
+      "group": "qgv5:holdout:2026120475",
+      "label": "specimen_front",
+      "profile": "jpeg_readable",
+      "expected_action": "ready",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120477",
+      "label": "specimen_back",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120481",
+      "label": "specimen_front",
+      "profile": "jpeg_readable",
+      "expected_action": "ready",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120485",
+      "label": "specimen_front",
+      "profile": "matte_bright",
+      "expected_action": "ready",
+      "action": "retake",
+      "code": "GLARE_DETECTED"
+    },
+    {
+      "group": "qgv5:holdout:2026120488",
+      "label": "specimen_back",
+      "profile": "jpeg_readable",
+      "expected_action": "ready",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120488",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "unsupported",
+      "code": "DOCUMENT_UNSUPPORTED"
+    },
+    {
+      "group": "qgv5:holdout:2026120491",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120494",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120497",
+      "label": "other_document",
+      "profile": "crop_bad",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120498",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "unsupported",
+      "code": "DOCUMENT_UNSUPPORTED"
+    },
+    {
+      "group": "qgv5:holdout:2026120499",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120500",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "unsupported",
+      "code": "DOCUMENT_UNSUPPORTED"
+    },
+    {
+      "group": "qgv5:holdout:2026120501",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "unsupported",
+      "code": "DOCUMENT_UNSUPPORTED"
+    },
+    {
+      "group": "qgv5:holdout:2026120502",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120504",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120506",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120508",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120510",
+      "label": "specimen_front",
+      "profile": "matte_bright",
+      "expected_action": "ready",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120511",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    },
+    {
+      "group": "qgv5:holdout:2026120512",
+      "label": "other_document",
+      "profile": "glare_text",
+      "expected_action": "retake",
+      "action": "uncertain",
+      "code": "DOCUMENT_UNCERTAIN"
+    }
+  ],
+  "test_opening": {
+    "sealed_result_sha256": "3275013d20bc17293cc87885ff689c31012f56c48e32b9ed2063b726245d76d9",
+    "published_result_sha256": "3275013d20bc17293cc87885ff689c31012f56c48e32b9ed2063b726245d76d9",
+    "protocol_sha256": "e8c1680799a1611a21f2cf158179f1a361d88e0c374a2093557c98aefa0df94b",
+    "input_access_sha256": "0a020902bd6afc201cab54801d69be0c3f3e2e997fde8be95bc933eb86ad9639",
+    "reads": 1,
+    "old_v4_test_role": "opened regression data only; not reused as fresh independent evidence"
+  },
+  "verification": {
+    "backend_tests": 2678,
+    "frontend_tests": 102,
+    "api_tests": 9,
+    "browser_tests": 4,
+    "monitoring_sql": "passed disposable PostgreSQL 18 read-only synthetic rehearsal",
+    "logs": {
+      "final_make_check": {
+        "path": "data/generated/quality-v5-final-check.log",
+        "sha256": "cf597108d02c3ea6f365b2e0b281e48ed17aa6ac98e6fc088fa8d7870602fbe4"
+      },
+      "api_integration": {
+        "path": "data/generated/quality-v5-api-integration.log",
+        "sha256": "4b26a032561f709ff939420f89d7faf79d8d8e97058ef0d0eb9aa9fc6c00bf50"
+      },
+      "browser_recovery": {
+        "path": "data/generated/quality-v5-browser.log",
+        "sha256": "8324674b630ef916a92ab20892023156b5c99618c585e45b0782fb6c79402b35"
+      },
+      "monitoring_sql": {
+        "path": "data/generated/quality-v5-monitoring-sql.log",
+        "sha256": "84caf009cf50a47eb65a08d0cd5d94611b9707d977a1f959bb54d95041fb46da"
+      },
+      "configured_canaries": {
+        "path": "data/generated/quality-v5-configured-canary.log",
+        "sha256": "31bf74372b225c47cea346ba7b617138b8e33005460c514442da5a853fa8c528"
+      },
+      "environment": {
+        "path": "data/generated/quality-v5-environment.json",
+        "sha256": "bf4a08881b072f1a82cb515e47f28270ddaa924e8f8d30ebb640b5a0ca2bd263"
+      }
+    },
+    "configured_real_model_development_canaries": 5,
+    "diff_whitespace": "Handwritten files clean; generator-produced SDK has one whitespace-only added line, left unchanged under the no-manual-generated-edits rule."
+  },
+  "configuration": {
+    "worktree_doc1_run": "r03",
+    "worktree_doc1_cutoff": 0.902,
+    "deployed": false,
+    "model_or_threshold_retrained_or_retuned": false,
+    "models_yaml_sha256": "b8342520da5c97bb4fcd2ee3c60b177e399d1a84b3ab4b6b4a72cf5edd06c4f1",
+    "thresholds_yaml_sha256": "b3afbd6dc466532e5f944b694077a3bbbd54cf79a0d69171f55aea0c88be8bb2",
+    "prior_release": {
+      "run": "r02",
+      "confidence": 0.8,
+      "model_sha256": "d2a3cc2334a3a62237b2c263ed2b73120f52023b155d6223a3242b39bb587d1d"
+    }
+  },
+  "limitations": [
+    "Synthetic/reference-derived quality truth with assistant visual review; no human or actual-device validation.",
+    "Same supported layout and related generators; group/portrait/source-byte disjointness is not full generator independence.",
+    "Zero-event bootstrap intervals do not establish zero population risk.",
+    "20 mismatches remain; none marked ready. Four clean supported captures abstained; one clean bright-matte capture was retaken. One degraded supported capture abstained. Four degraded non-ID captures were unsupported and ten abstained instead of retaking.",
+    "The new holdout is now opened. Any behavior tuning based on it requires another fresh holdout.",
+    "New holdout metrics describe quality/routing with frozen r03, not new classifier-only accuracy or full KYC activation accuracy."
+  ],
+  "next_steps": [
+    "Review the prepared coupled model/threshold/gate configuration; deploy separately with the documented synthetic canary and rollback.",
+    "Collect consented team phone captures of watermarked specimens and unrelated allowed documents across devices, sessions and lighting; have humans adjudicate quality before a new validation/test split.",
+    "Monitor stage/version/threshold-specific retake, unsupported, uncertainty and unavailable rates after release.",
+    "Keep r03/.902 fixed; consider a separately versioned classifier experiment only if development miss analysis justifies it."
+  ]
+}

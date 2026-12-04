@@ -2,6 +2,11 @@ name: Deploy with Docker Compose
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Start the public tunnel (previous connector must already be stopped)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,29 +17,31 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: self-hosted
+    # Register this runner with --no-default-labels, so generic CI cannot land on it.
+    if: github.ref == 'refs/heads/main'
+    runs-on: [linux, ARM64, ekyc-deploy]
     timeout-minutes: 30
     env:
-      DOMAIN: ${{ vars.DOMAIN }}
-      CLOUDFLARED_CREDENTIALS: ${{ vars.CLOUDFLARED_CREDENTIALS }}
-      PROJECT_NAME: ${{ vars.PROJECT_NAME }}
-      SECRET_KEY: ${{ secrets.SECRET_KEY }}
-      FIRST_SUPERUSER: ${{ vars.FIRST_SUPERUSER }}
-      FIRST_SUPERUSER_PASSWORD: ${{ secrets.FIRST_SUPERUSER_PASSWORD }}
-      SMTP_HOST: ${{ vars.SMTP_HOST }}
-      SMTP_USER: ${{ vars.SMTP_USER }}
-      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-      EMAILS_FROM_EMAIL: ${{ vars.EMAILS_FROM_EMAIL }}
-      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-      SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+      EKYC_DEPLOY_DIR: ${{ vars.EKYC_DEPLOY_DIR }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify the persistent deployment checkout
+        run: |
+          test -n "$EKYC_DEPLOY_DIR"
+          test "$(git -C "$EKYC_DEPLOY_DIR" rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git -C "$EKYC_DEPLOY_DIR" status --porcelain --untracked-files=normal)"
+          test -f "$EKYC_DEPLOY_DIR/deploy/.env"
+      - name: Install uv for pinned model preparation
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
-          persist-credentials: false
-      - name: Build
-        run: docker compose -f compose.yml -f compose.deploy.yml build
-      - name: Prepare database
-        run: docker compose -f compose.yml -f compose.deploy.yml run --rm backend bash scripts/prestart.sh
-      - name: Start application
-        run: docker compose -f compose.yml -f compose.deploy.yml up -d
+          version: latest-known
+      - name: Build and start privately
+        working-directory: ${{ vars.EKYC_DEPLOY_DIR }}
+        run: |
+          make deploy-prepare
+          make deploy-build
+          make deploy-up
+          make deploy-check
+      - name: Publish after private verification
+        if: inputs.publish
+        working-directory: ${{ vars.EKYC_DEPLOY_DIR }}
+        run: make deploy-publish

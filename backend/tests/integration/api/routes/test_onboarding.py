@@ -28,7 +28,6 @@ from app.models import (
     Trace,
     User,
 )
-from app.onboarding_identity import SqlOnboardingIdentity
 from ekyc.checks.base import StubCheck
 from ekyc.checks.registry import ONBOARDING_CHECKS
 from ekyc.contracts.check import CheckInput, CheckResult
@@ -107,6 +106,7 @@ def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
     shown = client.get(f"{API}/{case_id}", headers=h).json()
     assert shown == {
         "case_id": case_id,
+        "card_retakes": 0,
         "status": "in_review",
         "message": "Hồ sơ đang được xem xét.",
     }  # no flag, no score
@@ -115,7 +115,8 @@ def test_a_submitted_session_is_run_by_the_worker_and_goes_to_a_reviewer(
     ).all()
     assert decision.outcome == "AMBER" and decision.decided_by == "policy"
     runs = db.exec(select(CheckRun).where(CheckRun.case_id == case_id)).all()
-    assert len(runs) == 10 and {r.trace_id for r in runs} == {decision.trace_id}
+    assert len(runs) == 1 and runs[0].check_name == "capture_quality"
+    assert {r.trace_id for r in runs} == {decision.trace_id}
     case = db.get(ReviewCase, case_id)
     assert case is not None and case.kind == "onboarding" and case.status == "open"
     review_path = f"{settings.API_V1_STR}/cases/{case_id}"
@@ -167,23 +168,12 @@ def test_a_card_resend_is_refused_unless_a_retake_was_asked(
     jobs.jobs_app.run_worker(queues=[jobs.CHECKS], wait=False)
 
 
-def test_r1b_resubmits_new_card_once_and_reuses_the_original_selfie(
+def test_quality_retake_resubmits_new_card_once_and_reuses_the_original_selfie(
     client: TestClient,
     normal_user_token_headers: dict[str, str],
     db: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class SyntheticOCR:
-        name = "ocr"
-        number = 2
-
-        def run(self, inp: CheckInput, cfg: CheckThreshold) -> CheckResult:
-            return (
-                StubCheck(self.name, self.number)
-                .run(inp, cfg)
-                .model_copy(update={"status": "pass", "reasons": [], "evidence": {}})
-            )
-
     original = _captures(db, settings.EMAIL_TEST_USER)
     monkeypatch.setattr(settings, "LLM_PROVIDER", "disabled")
 
@@ -194,8 +184,12 @@ def test_r1b_resubmits_new_card_once_and_reuses_the_original_selfie(
                 .run(inp, cfg)
                 .model_copy(
                     update={
-                        "status": "fail",
-                        "reasons": ["GLARE_DETECTED"],
+                        "status": "fail"
+                        if inp.refs.get("card_front") == original["card_front"]
+                        else "error",
+                        "reasons": ["GLARE_DETECTED"]
+                        if inp.refs.get("card_front") == original["card_front"]
+                        else ["MODEL_UNAVAILABLE"],
                         "evidence": {},
                     }
                 )
@@ -206,18 +200,10 @@ def test_r1b_resubmits_new_card_once_and_reuses_the_original_selfie(
         "ONBOARDING_CHECKS",
         {
             **ONBOARDING_CHECKS,
-            "ocr": SyntheticOCR(),
-            "quality_gate": GlareDetected("quality_gate", 1),
+            "capture_quality": GlareDetected("capture_quality", 14),
         },
     )
 
-    def fields(identity: SqlOnboardingIdentity) -> dict[str, str]:
-        values = {"full_name": "Mẫu Hồ Sơ", "id_number": "000000000001"}
-        if identity.current.front_capture_id != original["card_front"]:
-            values |= {"dob": "01/01/2001", "sex": "Nam", "expiry_date": "01/01/2040"}
-        return values
-
-    monkeypatch.setattr(SqlOnboardingIdentity, "read_fields", fields)
     headers = normal_user_token_headers
     submitted = _post(client, "", headers, json=original)
     assert submitted.status_code == 200
@@ -228,6 +214,7 @@ def test_r1b_resubmits_new_card_once_and_reuses_the_original_selfie(
     jobs.jobs_app.run_worker(queues=[jobs.CHECKS], wait=False)
     assert client.get(f"{API}/{case_id}", headers=headers).json() == {
         "case_id": case_id,
+        "card_retakes": 1,
         "status": "retake",
         "message": "Vui lòng chụp lại hai mặt thẻ. Tránh ánh sáng phản chiếu trên thẻ.",
     }
@@ -238,7 +225,7 @@ def test_r1b_resubmits_new_card_once_and_reuses_the_original_selfie(
     assert db.get(ReviewCase, case_id) is None
     db.expire_all()
     retake_row = db.get(OnboardingSession, case_id)
-    assert retake_row is not None and retake_row.id_number_hash is not None
+    assert retake_row is not None and retake_row.id_number_hash is None
     retake_trace = db.exec(
         select(Trace).where(Trace.name == "onboarding.run", Trace.subject_id == case_id)
     ).one()
@@ -261,6 +248,7 @@ def test_r1b_resubmits_new_card_once_and_reuses_the_original_selfie(
         assert response.status_code == 200
         assert response.json() == {
             "case_id": case_id,
+            "card_retakes": 1,
             "status": "submitted",
             "message": "Hồ sơ đang được xử lý.",
         }
@@ -281,7 +269,7 @@ def test_r1b_resubmits_new_card_once_and_reuses_the_original_selfie(
         len(db.exec(select(DecisionRow).where(DecisionRow.case_id == case_id)).all())
         == 1
     )
-    assert len(db.exec(select(CheckRun).where(CheckRun.case_id == case_id)).all()) == 20
+    assert len(db.exec(select(CheckRun).where(CheckRun.case_id == case_id)).all()) == 2
 
 
 def test_rolled_back_submit_leaves_no_job(

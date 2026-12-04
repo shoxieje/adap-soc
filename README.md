@@ -34,7 +34,7 @@ Sơ đồ: [architecture_diagram.md](docs/architecture_diagram.md). Đánh giá:
 | Agent | LangGraph; mọi lần gọi LLM qua một giao diện `LLMClient`, mặc định tắt (`DisabledLLM`). Dự kiến: Claude Opus cho buổi demo và đợt đánh giá cuối, Gemini cho các lần chạy hằng đêm (D-009) |
 | Kiểm tra và mô hình | Đang dùng: pandas, NumPy. Dự kiến: OpenCV, PaddleOCR + VietOCR, InsightFace, XGBoost, SHAP |
 | Dữ liệu | PostgreSQL + pgvector, kho ảnh mã hoá AES-GCM |
-| Vận hành | Docker Compose, GitHub Actions, Cloudflare Tunnel (laptop của Lead, D-013) |
+| Vận hành | Docker Compose, GitHub Actions, Cloudflare Tunnel (AWS r6g.large, D-059) |
 
 CI (GitHub Actions) chạy `make check` trên mọi pull request. Trên repo của khoá học, GitHub tạm thời chưa cho chạy vì tài khoản thanh toán của tổ chức; trong lúc chờ ban tổ chức xử lý, nhóm chạy `make check` trên máy trước mỗi lần gộp mã.
 
@@ -113,7 +113,7 @@ Danh sách đầy đủ, có thể thử trực tiếp, ở `http://localhost:80
 | 2 | README | tệp này |
 | 3 | Sơ đồ kiến trúc | [docs/architecture_diagram.md](docs/architecture_diagram.md) |
 | 4 | Log sử dụng AI | [CONTRIBUTING.md, mục AI usage log](CONTRIBUTING.md#ai-usage-log) |
-| 5 | Địa chỉ công khai | từ W5, trên laptop của Lead qua Cloudflare Tunnel (D-013) |
+| 5 | Địa chỉ công khai | từ W5, trên AWS r6g.large qua Cloudflare Tunnel (D-059) |
 | 6–7 | Video demo, slide | [presentation/](presentation/) |
 | 8 | Nhật ký tuần | [JOURNAL.md](JOURNAL.md) |
 | 9 | Nhật ký công việc | [WORKLOG.md](WORKLOG.md) |

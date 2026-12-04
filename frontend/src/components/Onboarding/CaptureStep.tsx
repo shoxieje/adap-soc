@@ -14,12 +14,14 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
+import type { CardCapturePublic } from "@/client"
 import { CapturesService } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { sendOnce } from "@/lib/idempotent"
 import { MOCK } from "@/lib/role"
 import { cn } from "@/lib/utils"
+import { CardRecovery } from "./CardRecovery"
 import { detectQuad } from "./camera/cardDetect"
 import {
   type CardHint,
@@ -95,6 +97,7 @@ export function CaptureStep(
           side: CardSide
           instruction: string
           onDone: (captureId: string) => void
+          onReview: (captureId: string) => void
         }
       | { kind: "selfie"; onDone: (captureId: string) => void }
     ),
@@ -106,6 +109,7 @@ export function CaptureStep(
           side={props.side}
           instruction={props.instruction}
           onDone={props.onDone}
+          onReview={props.onReview}
         />
       ) : (
         <SelfieCamera onDone={props.onDone} />
@@ -404,16 +408,18 @@ async function faceOnCard(
   }
 }
 
-type Busy = "uploading" | null
+type Busy = "uploading" | "feedback" | null
 
 function CardCamera({
   side,
   instruction,
   onDone,
+  onReview,
 }: {
   side: CardSide
   instruction: string
   onDone: (captureId: string) => void
+  onReview: (captureId: string) => void
 }) {
   const { videoRef, status, stream } = useCamera("card")
   const viewRef = useRef<HTMLDivElement>(null)
@@ -427,6 +433,7 @@ function CardCamera({
   // on screen the way the hand moves. A phone's back camera is not mirrored.
   const mirrored = !!stream && facingOf(stream) !== "environment"
   const [hint, setHint] = useState<CardHint | null>("no_card")
+  const [admission, setAdmission] = useState<CardCapturePublic | null>(null)
   const [retake, setRetake] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [taking, setTaking] = useState(false) // between the tap and the upload
@@ -452,7 +459,13 @@ function CardCamera({
           body: { image: file },
         }),
       )
-      onDoneRef.current(r.data.capture_id)
+      if (r.data.admission.action === "ready")
+        onDoneRef.current(r.data.capture_id)
+      else {
+        setAdmission(r.data)
+        setBusy("feedback")
+        setTaking(false)
+      }
     } catch (e) {
       setRetake(rejectionMessage(e))
       setBusy(null) // restarts the sampling loop
@@ -733,7 +746,18 @@ function CardCamera({
       busy={busy === "uploading" ? "Đang kiểm tra ảnh…" : null}
       bottom={
         <>
-          <Instruction text={instruction} retake={retake} />
+          {admission ? (
+            <CardRecovery
+              admission={admission.admission}
+              onRetry={() => {
+                setAdmission(null)
+                setBusy(null)
+              }}
+              onReview={() => onReview(admission.capture_id)}
+            />
+          ) : (
+            <Instruction text={instruction} retake={retake} />
+          )}
           {status === "ready" && !busy && (
             <ShutterButton
               disabled={taking}

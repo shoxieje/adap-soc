@@ -1,0 +1,36 @@
+{
+  "run": "DOC-1/r03",
+  "date": "2026-12-04",
+  "dataset": "document-type-v4",
+  "development_manifest_sha256": "e1bd4e766929ea55e392bb80b9313e7d05f82103e30fd9a119c9fbce739a07bb",
+  "package_sha256": "f4b99c3f1c0c8c0a0ff1980621e111158bdf4e310ae49d3cce7ce00317988c1c",
+  "initialization": "torchvision EfficientNet-B0 IMAGENET1K_V1",
+  "seed": 20261203,
+  "epochs": 12,
+  "batch_size": 32,
+  "learning_rate": 0.001,
+  "optimizer": "AdamW",
+  "frozen_feature_blocks": 6,
+  "cuda_amp": "float16",
+  "data_loader_workers": 2,
+  "selection": "minimum validation cross-entropy epoch",
+  "temperature_grid": {
+    "minimum": 0.5,
+    "maximum": 3,
+    "points": 40,
+    "spacing": "geometric"
+  },
+  "confidence_rule": {
+    "minimum": 0.8,
+    "maximum": 1,
+    "points": 201,
+    "selection": "lowest cutoff with no confident mislabels on validation",
+    "report_infeasibility": true
+  },
+  "test_access": "No test images or labels during training, calibration, validation or freeze; retain independent test outside runtime",
+  "active_baseline": "DOC-1/r02",
+  "automatic_promotion": false,
+  "git_sha": "3d6572244d42c3f637f6c082d53e8ff20b769ccc",
+  "dirty_source": true,
+  "trainer_sha256": "fa21eb4f1d09868ab4613ac9df4a9c95ad452b9b0771d6064d10c9dc90ffba45"
+}

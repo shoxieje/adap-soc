@@ -44,7 +44,7 @@ def _run_subset(tmp_path: Path, attack_types: list[str]) -> str:
     manifest = tmp_path / "mini.json"
     manifest.write_text(json.dumps(dataset), encoding="utf-8")
     output = tmp_path / "report"
-    subprocess.run(
+    completed = subprocess.run(
         [
             sys.executable,
             str(root / "eval/run_batch.py"),
@@ -54,9 +54,12 @@ def _run_subset(tmp_path: Path, attack_types: list[str]) -> str:
             str(output),
             "--allow-partial",
         ],
-        check=True,
+        check=False,
         cwd=root / "backend",
     )
+    assert (
+        completed.returncode == 1
+    )  # no captures: admission blocks the labelled checks
     return (output / "report.md").read_text(encoding="utf-8")
 
 
@@ -70,7 +73,7 @@ def test_runner_writes_a_honest_markdown_report(tmp_path: Path) -> None:
 def test_blocked_checks_do_not_make_prompt_injection_caught(tmp_path: Path) -> None:
     report = _run_subset(tmp_path, ["prompt_injection", "blacklist"])
     assert "| prompt_injection | not measurable |" in report
-    assert "| blacklist | 1/1 | 100.0% |" in report
+    assert "| blacklist | not measurable |" in report
 
 
 def test_a_set_without_genuine_rows_still_reports(tmp_path: Path) -> None:

@@ -14,7 +14,9 @@ from ekyc.observe import observe
 
 _PROMPT_ID = "reviewer_explanation/v1"
 _LABELS = {
-    "quality_gate": "Chất lượng ảnh",
+    "capture_quality": "Độ rõ khung hình",
+    "quality_gate": "Chất lượng giấy tờ",
+    "document_type": "Loại và mặt giấy tờ",
     "ocr": "Đọc thông tin trên thẻ",
     "cccd_rules": "Kiểm tra thông tin CCCD",
     "forgery": "Kiểm tra giả mạo thẻ",

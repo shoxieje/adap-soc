@@ -1,0 +1,3165 @@
+{
+  "run": "DOC-1/r03",
+  "evaluation": "independent test",
+  "date": "2026-12-04",
+  "recommendation": "hold promotion: quality-gating usability is unacceptable under these held-out capture conditions",
+  "model_and_threshold_unchanged": true,
+  "model_sha256": "72235e27f6361d8ab506d9be47a35610defb1db0f461603bdfe1b5ed23c979f2",
+  "freeze_sha256": "ed6b81b14d8546114edd69d75ab8d6a7597bbed856fc018d8d960263bf0e66a9",
+  "threshold": 0.902,
+  "temperature": 1.1969315960759683,
+  "configured_serving_run": "DOC-1/r02",
+  "configured_serving_threshold": 0.8,
+  "count": 800,
+  "document_groups": 260,
+  "test_archive_sha256": "d1963d88305854bac0d5955fa787f1350025d7fc27c63b61a05ba796b0af7929",
+  "test_manifest_sha256": "eb14c11f40e2ec044f8d4a8d3b2b37e011bb578e371f2a1f7cf2582ea662ee87",
+  "protocol_sha256": "c550da420facfdc542ace178c113320d96ef48f7b247a63cfa8ebb3bf21b076a",
+  "published_sha256": "b36fd279142754337856160de16781e4c94263f78ca1fe4c7587ca3f3c877c07",
+  "sealed_result_sha256": "b36fd279142754337856160de16781e4c94263f78ca1fe4c7587ca3f3c877c07",
+  "observations_sha256": "9b1604c54d1c6d5f668f59ff24d5387ea44925b947fa09eba85980ab0751d5bc",
+  "evaluation_registry_sha256": "6537389846dc6473766a4a3f608441ceca8e1150cbec237bca35836540029a42",
+  "evaluation_registry_scope": "isolated active nomination for D-038; serving registry unchanged",
+  "bootstrap": {
+    "method": "unstratified whole-document groups through the shared harness",
+    "resamples": 1000,
+    "seed": 20261204,
+    "level": 0.95,
+    "limitation": "A zero-error percentile interval is not a population error upper bound; undefined denominators are null."
+  },
+  "primary_nominal_usable": {
+    "count": 740,
+    "document_groups": 260,
+    "rates": {
+      "top1_accuracy": {
+        "numerator": 733,
+        "denominator": 740,
+        "rate": 0.9905405405405405,
+        "ci95": [
+          0.9782017543859649,
+          1.0
+        ]
+      },
+      "confidence_coverage": {
+        "numerator": 681,
+        "denominator": 740,
+        "rate": 0.9202702702702703,
+        "ci95": [
+          0.8961743379571249,
+          0.9413478717068883
+        ]
+      },
+      "confident_error_rate": {
+        "numerator": 0,
+        "denominator": 681,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "unsupported_false_support_rate": {
+        "numerator": 0,
+        "denominator": 380,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "post_quality_false_support_any_side": {
+        "numerator": 0,
+        "denominator": 380,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "supported_wrong_side_rate": {
+        "numerator": 0,
+        "denominator": 360,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "supported_false_unsupported_rate": {
+        "numerator": 0,
+        "denominator": 360,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "supported_ready_rate": {
+        "numerator": 12,
+        "denominator": 360,
+        "rate": 0.03333333333333333,
+        "ci95": [
+          0.01694915254237288,
+          0.05
+        ]
+      },
+      "unsupported_false_ready_rate": {
+        "numerator": 0,
+        "denominator": 380,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "quality_retake_rate": {
+        "numerator": 623,
+        "denominator": 740,
+        "rate": 0.8418918918918918,
+        "ci95": [
+          0.8055394990366089,
+          0.8730792682926829
+        ]
+      },
+      "nominal_usable_quality_retake_rate": {
+        "numerator": 623,
+        "denominator": 740,
+        "rate": 0.8418918918918918,
+        "ci95": [
+          0.8055394990366089,
+          0.8730792682926829
+        ]
+      },
+      "quality_challenge_recall": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "ci95": null
+      },
+      "quality_challenge_false_pass": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "ci95": null
+      },
+      "quality_challenge_unsafe_ready": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "ci95": null
+      },
+      "uncertain_route_rate": {
+        "numerator": 5,
+        "denominator": 740,
+        "rate": 0.006756756756756757,
+        "ci95": [
+          0.0012312267211342064,
+          0.015028523766372846
+        ]
+      },
+      "unavailable_rate": {
+        "numerator": 0,
+        "denominator": 740,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "confusion": [
+      [
+        173,
+        0,
+        7
+      ],
+      [
+        0,
+        180,
+        0
+      ],
+      [
+        0,
+        0,
+        380
+      ]
+    ]
+  },
+  "all_images": {
+    "count": 800,
+    "document_groups": 260,
+    "rates": {
+      "top1_accuracy": {
+        "numerator": 785,
+        "denominator": 800,
+        "rate": 0.98125,
+        "ci95": [
+          0.9683188873211046,
+          0.9920031496062992
+        ]
+      },
+      "confidence_coverage": {
+        "numerator": 723,
+        "denominator": 800,
+        "rate": 0.90375,
+        "ci95": [
+          0.8809192547207569,
+          0.9247793448058468
+        ]
+      },
+      "confident_error_rate": {
+        "numerator": 3,
+        "denominator": 723,
+        "rate": 0.004149377593360996,
+        "ci95": [
+          0.0,
+          0.011025039806312299
+        ]
+      },
+      "unsupported_false_support_rate": {
+        "numerator": 0,
+        "denominator": 400,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "post_quality_false_support_any_side": {
+        "numerator": 0,
+        "denominator": 400,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "supported_wrong_side_rate": {
+        "numerator": 0,
+        "denominator": 400,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "supported_false_unsupported_rate": {
+        "numerator": 3,
+        "denominator": 400,
+        "rate": 0.0075,
+        "ci95": [
+          0.0,
+          0.020103040454799246
+        ]
+      },
+      "supported_ready_rate": {
+        "numerator": 12,
+        "denominator": 400,
+        "rate": 0.03,
+        "ci95": [
+          0.015243515537947257,
+          0.04546103896103896
+        ]
+      },
+      "unsupported_false_ready_rate": {
+        "numerator": 0,
+        "denominator": 400,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "quality_retake_rate": {
+        "numerator": 677,
+        "denominator": 800,
+        "rate": 0.84625,
+        "ci95": [
+          0.8116289341752209,
+          0.8746908593798546
+        ]
+      },
+      "nominal_usable_quality_retake_rate": {
+        "numerator": 623,
+        "denominator": 740,
+        "rate": 0.8418918918918918,
+        "ci95": [
+          0.8055394990366089,
+          0.8730792682926829
+        ]
+      },
+      "quality_challenge_recall": {
+        "numerator": 54,
+        "denominator": 60,
+        "rate": 0.9,
+        "ci95": [
+          0.8222222222222222,
+          0.9642857142857143
+        ]
+      },
+      "quality_challenge_false_pass": {
+        "numerator": 6,
+        "denominator": 60,
+        "rate": 0.1,
+        "ci95": [
+          0.03571428571428571,
+          0.17777777777777778
+        ]
+      },
+      "quality_challenge_unsafe_ready": {
+        "numerator": 0,
+        "denominator": 60,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "uncertain_route_rate": {
+        "numerator": 5,
+        "denominator": 800,
+        "rate": 0.00625,
+        "ci95": [
+          0.0011516809803100126,
+          0.013788039039101928
+        ]
+      },
+      "unavailable_rate": {
+        "numerator": 0,
+        "denominator": 800,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "confusion": [
+      [
+        187,
+        1,
+        12
+      ],
+      [
+        0,
+        198,
+        2
+      ],
+      [
+        0,
+        0,
+        400
+      ]
+    ]
+  },
+  "quality_challenges": {
+    "count": 60,
+    "document_groups": 20,
+    "rates": {
+      "top1_accuracy": {
+        "numerator": 52,
+        "denominator": 60,
+        "rate": 0.8666666666666667,
+        "ci95": [
+          0.7666666666666667,
+          0.95
+        ]
+      },
+      "confidence_coverage": {
+        "numerator": 42,
+        "denominator": 60,
+        "rate": 0.7,
+        "ci95": [
+          0.6166666666666667,
+          0.7833333333333333
+        ]
+      },
+      "confident_error_rate": {
+        "numerator": 3,
+        "denominator": 42,
+        "rate": 0.07142857142857142,
+        "ci95": [
+          0.0,
+          0.17391304347826086
+        ]
+      },
+      "unsupported_false_support_rate": {
+        "numerator": 0,
+        "denominator": 20,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "post_quality_false_support_any_side": {
+        "numerator": 0,
+        "denominator": 20,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "supported_wrong_side_rate": {
+        "numerator": 0,
+        "denominator": 40,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "supported_false_unsupported_rate": {
+        "numerator": 3,
+        "denominator": 40,
+        "rate": 0.075,
+        "ci95": [
+          0.0,
+          0.2
+        ]
+      },
+      "supported_ready_rate": {
+        "numerator": 0,
+        "denominator": 40,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "unsupported_false_ready_rate": {
+        "numerator": 0,
+        "denominator": 20,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "quality_retake_rate": {
+        "numerator": 54,
+        "denominator": 60,
+        "rate": 0.9,
+        "ci95": [
+          0.8333333333333334,
+          0.9666666666666667
+        ]
+      },
+      "nominal_usable_quality_retake_rate": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null,
+        "ci95": null
+      },
+      "quality_challenge_recall": {
+        "numerator": 54,
+        "denominator": 60,
+        "rate": 0.9,
+        "ci95": [
+          0.8333333333333334,
+          0.9666666666666667
+        ]
+      },
+      "quality_challenge_false_pass": {
+        "numerator": 6,
+        "denominator": 60,
+        "rate": 0.1,
+        "ci95": [
+          0.03333333333333333,
+          0.16666666666666666
+        ]
+      },
+      "quality_challenge_unsafe_ready": {
+        "numerator": 0,
+        "denominator": 60,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "uncertain_route_rate": {
+        "numerator": 0,
+        "denominator": 60,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "unavailable_rate": {
+        "numerator": 0,
+        "denominator": 60,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "confusion": [
+      [
+        14,
+        1,
+        5
+      ],
+      [
+        0,
+        18,
+        2
+      ],
+      [
+        0,
+        0,
+        20
+      ]
+    ]
+  },
+  "cohort_breakdowns": {
+    "source:generated": {
+      "count": 600,
+      "document_groups": 60,
+      "confusion": [
+        [
+          187,
+          1,
+          12
+        ],
+        [
+          0,
+          198,
+          2
+        ],
+        [
+          0,
+          0,
+          200
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 585,
+          "denominator": 600,
+          "rate": 0.975,
+          "ci95": [
+            0.9591503267973857,
+            0.9897448979591837
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 525,
+          "denominator": 600,
+          "rate": 0.875,
+          "ci95": [
+            0.8463893766461809,
+            0.9021918593307969
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 3,
+          "denominator": 525,
+          "rate": 0.005714285714285714,
+          "ci95": [
+            0.0,
+            0.014871973039641452
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 200,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 12,
+          "denominator": 400,
+          "rate": 0.03,
+          "ci95": [
+            0.01530225726654298,
+            0.046798029556650245
+          ]
+        },
+        "quality_retake_rate": {
+          "numerator": 555,
+          "denominator": 600,
+          "rate": 0.925,
+          "ci95": [
+            0.900990099009901,
+            0.9493918239991539
+          ]
+        }
+      }
+    },
+    "source:idnet_extra": {
+      "count": 120,
+      "document_groups": 120,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          120
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 120,
+          "denominator": 120,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 118,
+          "denominator": 120,
+          "rate": 0.9833333333333333,
+          "ci95": [
+            0.9583333333333334,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 118,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 120,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 120,
+          "denominator": 120,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "source:public_known_holdout": {
+      "count": 80,
+      "document_groups": 80,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          80
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 80,
+          "denominator": 80,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 80,
+          "denominator": 80,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 80,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 80,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 2,
+          "denominator": 80,
+          "rate": 0.025,
+          "ci95": [
+            0.0,
+            0.0625
+          ]
+        }
+      }
+    },
+    "family:IDNet-CA": {
+      "count": 120,
+      "document_groups": 120,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          120
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 120,
+          "denominator": 120,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 118,
+          "denominator": 120,
+          "rate": 0.9833333333333333,
+          "ci95": [
+            0.9583333333333334,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 118,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 120,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 120,
+          "denominator": 120,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "family:access": {
+      "count": 50,
+      "document_groups": 15,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          50
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 50,
+          "denominator": 50,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 50,
+          "denominator": 50,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 50,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 50,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 43,
+          "denominator": 50,
+          "rate": 0.86,
+          "ci95": [
+            0.7142857142857143,
+            0.98
+          ]
+        }
+      }
+    },
+    "family:boarding": {
+      "count": 50,
+      "document_groups": 15,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          50
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 50,
+          "denominator": 50,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 49,
+          "denominator": 50,
+          "rate": 0.98,
+          "ci95": [
+            0.94,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 49,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 50,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 48,
+          "denominator": 50,
+          "rate": 0.96,
+          "ci95": [
+            0.9,
+            1.0
+          ]
+        }
+      }
+    },
+    "family:dlc": {
+      "count": 2,
+      "document_groups": 2,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          2
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 2,
+          "denominator": 2,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 2,
+          "denominator": 2,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 2,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 2,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 0,
+          "denominator": 2,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "family:fantasyid": {
+      "count": 10,
+      "document_groups": 10,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          10
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 10,
+          "denominator": 10,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 10,
+          "denominator": 10,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 10,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 10,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 0,
+          "denominator": 10,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "family:idnet": {
+      "count": 25,
+      "document_groups": 25,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          25
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 25,
+          "denominator": 25,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 25,
+          "denominator": 25,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 25,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 25,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 0,
+          "denominator": 25,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "family:insurance": {
+      "count": 50,
+      "document_groups": 15,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          50
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 50,
+          "denominator": 50,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 50,
+          "denominator": 50,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 50,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 50,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 38,
+          "denominator": 50,
+          "rate": 0.76,
+          "ci95": [
+            0.5882352941176471,
+            0.9166666666666666
+          ]
+        }
+      }
+    },
+    "family:invoice": {
+      "count": 50,
+      "document_groups": 15,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          50
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 50,
+          "denominator": 50,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 49,
+          "denominator": 50,
+          "rate": 0.98,
+          "ci95": [
+            0.94,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 49,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 50,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 43,
+          "denominator": 50,
+          "rate": 0.86,
+          "ci95": [
+            0.7254901960784313,
+            0.9791772959183673
+          ]
+        }
+      }
+    },
+    "family:sidtd": {
+      "count": 43,
+      "document_groups": 43,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          43
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 43,
+          "denominator": 43,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 43,
+          "denominator": 43,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 43,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 43,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 2,
+          "denominator": 43,
+          "rate": 0.046511627906976744,
+          "ci95": [
+            0.0,
+            0.11627906976744186
+          ]
+        }
+      }
+    },
+    "family:specimen": {
+      "count": 400,
+      "document_groups": 60,
+      "confusion": [
+        [
+          187,
+          1,
+          12
+        ],
+        [
+          0,
+          198,
+          2
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 385,
+          "denominator": 400,
+          "rate": 0.9625,
+          "ci95": [
+            0.9387254901960784,
+            0.9846173469387756
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 327,
+          "denominator": 400,
+          "rate": 0.8175,
+          "ci95": [
+            0.7733822212270489,
+            0.860699723034313
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 3,
+          "denominator": 327,
+          "rate": 0.009174311926605505,
+          "ci95": [
+            0.0,
+            0.023740638688709903
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "supported_ready_rate": {
+          "numerator": 12,
+          "denominator": 400,
+          "rate": 0.03,
+          "ci95": [
+            0.01530225726654298,
+            0.046798029556650245
+          ]
+        },
+        "quality_retake_rate": {
+          "numerator": 383,
+          "denominator": 400,
+          "rate": 0.9575,
+          "ci95": [
+            0.9356355598246392,
+            0.9769230769230769
+          ]
+        }
+      }
+    },
+    "profile:blur": {
+      "count": 21,
+      "document_groups": 7,
+      "confusion": [
+        [
+          7,
+          0,
+          0
+        ],
+        [
+          0,
+          7,
+          0
+        ],
+        [
+          0,
+          0,
+          7
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 21,
+          "denominator": 21,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 17,
+          "denominator": 21,
+          "rate": 0.8095238095238095,
+          "ci95": [
+            0.7142857142857143,
+            0.9523809523809523
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 17,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 7,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 14,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "quality_retake_rate": {
+          "numerator": 21,
+          "denominator": 21,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "profile:crop": {
+      "count": 18,
+      "document_groups": 6,
+      "confusion": [
+        [
+          2,
+          0,
+          4
+        ],
+        [
+          0,
+          4,
+          2
+        ],
+        [
+          0,
+          0,
+          6
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 12,
+          "denominator": 18,
+          "rate": 0.6666666666666666,
+          "ci95": [
+            0.5,
+            0.8333333333333334
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 14,
+          "denominator": 18,
+          "rate": 0.7777777777777778,
+          "ci95": [
+            0.6666666666666666,
+            0.8888888888888888
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 3,
+          "denominator": 14,
+          "rate": 0.21428571428571427,
+          "ci95": [
+            0.0,
+            0.4666666666666667
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 6,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 12,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "quality_retake_rate": {
+          "numerator": 13,
+          "denominator": 18,
+          "rate": 0.7222222222222222,
+          "ci95": [
+            0.6666666666666666,
+            0.8333333333333334
+          ]
+        }
+      }
+    },
+    "profile:flat": {
+      "count": 180,
+      "document_groups": 60,
+      "confusion": [
+        [
+          59,
+          0,
+          1
+        ],
+        [
+          0,
+          60,
+          0
+        ],
+        [
+          0,
+          0,
+          60
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 179,
+          "denominator": 180,
+          "rate": 0.9944444444444445,
+          "ci95": [
+            0.9833333333333333,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 160,
+          "denominator": 180,
+          "rate": 0.8888888888888888,
+          "ci95": [
+            0.85,
+            0.9277777777777778
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 160,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 60,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 120,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "quality_retake_rate": {
+          "numerator": 178,
+          "denominator": 180,
+          "rate": 0.9888888888888889,
+          "ci95": [
+            0.9722222222222222,
+            1.0
+          ]
+        }
+      }
+    },
+    "profile:glare": {
+      "count": 21,
+      "document_groups": 7,
+      "confusion": [
+        [
+          5,
+          1,
+          1
+        ],
+        [
+          0,
+          7,
+          0
+        ],
+        [
+          0,
+          0,
+          7
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 19,
+          "denominator": 21,
+          "rate": 0.9047619047619048,
+          "ci95": [
+            0.8095238095238095,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 11,
+          "denominator": 21,
+          "rate": 0.5238095238095238,
+          "ci95": [
+            0.38095238095238093,
+            0.6190476190476191
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 11,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 7,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 14,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "quality_retake_rate": {
+          "numerator": 20,
+          "denominator": 21,
+          "rate": 0.9523809523809523,
+          "ci95": [
+            0.8571428571428571,
+            1.0
+          ]
+        }
+      }
+    },
+    "profile:jpeg": {
+      "count": 180,
+      "document_groups": 60,
+      "confusion": [
+        [
+          57,
+          0,
+          3
+        ],
+        [
+          0,
+          60,
+          0
+        ],
+        [
+          0,
+          0,
+          60
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 177,
+          "denominator": 180,
+          "rate": 0.9833333333333333,
+          "ci95": [
+            0.9611111111111111,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 160,
+          "denominator": 180,
+          "rate": 0.8888888888888888,
+          "ci95": [
+            0.85,
+            0.9277777777777778
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 160,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 60,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 10,
+          "denominator": 120,
+          "rate": 0.08333333333333333,
+          "ci95": [
+            0.041666666666666664,
+            0.13333333333333333
+          ]
+        },
+        "quality_retake_rate": {
+          "numerator": 154,
+          "denominator": 180,
+          "rate": 0.8555555555555555,
+          "ci95": [
+            0.8055555555555556,
+            0.9
+          ]
+        }
+      }
+    },
+    "profile:public_capture": {
+      "count": 80,
+      "document_groups": 80,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          80
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 80,
+          "denominator": 80,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 80,
+          "denominator": 80,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 80,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 80,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 2,
+          "denominator": 80,
+          "rate": 0.025,
+          "ci95": [
+            0.0,
+            0.0625
+          ]
+        }
+      }
+    },
+    "profile:public_unseen_family": {
+      "count": 120,
+      "document_groups": 120,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          120
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 120,
+          "denominator": 120,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 118,
+          "denominator": 120,
+          "rate": 0.9833333333333333,
+          "ci95": [
+            0.9583333333333334,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 118,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 120,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 120,
+          "denominator": 120,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "profile:tilted": {
+      "count": 180,
+      "document_groups": 60,
+      "confusion": [
+        [
+          57,
+          0,
+          3
+        ],
+        [
+          0,
+          60,
+          0
+        ],
+        [
+          0,
+          0,
+          60
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 177,
+          "denominator": 180,
+          "rate": 0.9833333333333333,
+          "ci95": [
+            0.9611111111111111,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 163,
+          "denominator": 180,
+          "rate": 0.9055555555555556,
+          "ci95": [
+            0.8666666666666667,
+            0.9388888888888889
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 163,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 60,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 2,
+          "denominator": 120,
+          "rate": 0.016666666666666666,
+          "ci95": [
+            0.0,
+            0.041666666666666664
+          ]
+        },
+        "quality_retake_rate": {
+          "numerator": 169,
+          "denominator": 180,
+          "rate": 0.9388888888888889,
+          "ci95": [
+            0.9055555555555556,
+            0.9722222222222222
+          ]
+        }
+      }
+    },
+    "label:other_document": {
+      "count": 400,
+      "document_groups": 260,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          400
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 400,
+          "denominator": 400,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 396,
+          "denominator": 400,
+          "rate": 0.99,
+          "ci95": [
+            0.9779924067210131,
+            0.9976692680869015
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 0,
+          "denominator": 396,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 400,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "supported_ready_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "quality_retake_rate": {
+          "numerator": 294,
+          "denominator": 400,
+          "rate": 0.735,
+          "ci95": [
+            0.681575484764543,
+            0.7815414354288486
+          ]
+        }
+      }
+    },
+    "label:specimen_back": {
+      "count": 200,
+      "document_groups": 60,
+      "confusion": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          198,
+          2
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 198,
+          "denominator": 200,
+          "rate": 0.99,
+          "ci95": [
+            0.9752475247524752,
+            1.0
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 197,
+          "denominator": 200,
+          "rate": 0.985,
+          "ci95": [
+            0.9660152735022496,
+            1.0
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 2,
+          "denominator": 197,
+          "rate": 0.01015228426395939,
+          "ci95": [
+            0.0,
+            0.025
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "supported_ready_rate": {
+          "numerator": 4,
+          "denominator": 200,
+          "rate": 0.02,
+          "ci95": [
+            0.0049261083743842365,
+            0.04040404040404041
+          ]
+        },
+        "quality_retake_rate": {
+          "numerator": 196,
+          "denominator": 200,
+          "rate": 0.98,
+          "ci95": [
+            0.9595959595959596,
+            0.9950738916256158
+          ]
+        }
+      }
+    },
+    "label:specimen_front": {
+      "count": 200,
+      "document_groups": 60,
+      "confusion": [
+        [
+          187,
+          1,
+          12
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "rates": {
+        "top1_accuracy": {
+          "numerator": 187,
+          "denominator": 200,
+          "rate": 0.935,
+          "ci95": [
+            0.8883488985264404,
+            0.9744897959183674
+          ]
+        },
+        "confidence_coverage": {
+          "numerator": 130,
+          "denominator": 200,
+          "rate": 0.65,
+          "ci95": [
+            0.5633806337486541,
+            0.7350329601990049
+          ]
+        },
+        "confident_error_rate": {
+          "numerator": 1,
+          "denominator": 130,
+          "rate": 0.007692307692307693,
+          "ci95": [
+            0.0,
+            0.024390243902439025
+          ]
+        },
+        "unsupported_false_support_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "rate": null,
+          "ci95": null
+        },
+        "supported_ready_rate": {
+          "numerator": 8,
+          "denominator": 200,
+          "rate": 0.04,
+          "ci95": [
+            0.015151515151515152,
+            0.06765771526001703
+          ]
+        },
+        "quality_retake_rate": {
+          "numerator": 187,
+          "denominator": 200,
+          "rate": 0.935,
+          "ci95": [
+            0.8921435815705593,
+            0.9696969696969697
+          ]
+        }
+      }
+    }
+  },
+  "routing": {
+    "pass:0:retake": 167,
+    "pass:0:ready": 8,
+    "retake:0:retake": 20,
+    "pass:1:retake": 176,
+    "retake:1:retake": 20,
+    "pass:2:retake": 280,
+    "retake:2:retake": 14,
+    "retake:2:unsupported": 6,
+    "pass:2:unsupported": 100,
+    "pass:0:uncertain": 5,
+    "pass:1:ready": 4
+  },
+  "quality_reasons": {
+    "GLARE_DETECTED": 601,
+    "CARD_BLURRED": 31,
+    "CARD_CROPPED": 45
+  },
+  "confident_classifier_errors": [
+    {
+      "path": "images/test/d964bbc40afd660a9f1e941b.jpg",
+      "sha256": "08e3be093e5749f1890077244d0ccee7b379104e3151512489cc64bec87a7f5c",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "crop",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.977728545665741,
+        "group": "specimen:90002",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.0101685905829072,
+        0.012102818116545677,
+        0.977728545665741
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "CARD_BLURRED",
+      "quality_code": "CARD_BLURRED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 37.24304196657613
+    },
+    {
+      "path": "images/test/d9be7e1a6f6abe8b3021cc33.jpg",
+      "sha256": "afd354cda29c0d4e61a49a53fc92a22fe3bc7ad216c95469b957d737513d246f",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "crop",
+      "observation": {
+        "expected": 1,
+        "predicted": 2,
+        "confidence": 0.9539710283279419,
+        "group": "specimen:90002",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.0035680111031979322,
+        0.04246096312999725,
+        0.9539710283279419
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "CARD_BLURRED",
+      "quality_code": "CARD_BLURRED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 37.518124969210476
+    },
+    {
+      "path": "images/test/9349db3a2a788bca2d769193.jpg",
+      "sha256": "c651e9c3c3b6372433d0094bfedb80aa2ed797e8454f6543736deca489d74dac",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "crop",
+      "observation": {
+        "expected": 1,
+        "predicted": 2,
+        "confidence": 0.9275655746459961,
+        "group": "specimen:90005",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.00690626772120595,
+        0.06552816927433014,
+        0.9275655746459961
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "CARD_BLURRED",
+      "quality_code": "CARD_BLURRED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 37.769165995996445
+    }
+  ],
+  "all_classifier_errors": [
+    {
+      "path": "images/test/d964bbc40afd660a9f1e941b.jpg",
+      "sha256": "08e3be093e5749f1890077244d0ccee7b379104e3151512489cc64bec87a7f5c",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "crop",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.977728545665741,
+        "group": "specimen:90002",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.0101685905829072,
+        0.012102818116545677,
+        0.977728545665741
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "CARD_BLURRED",
+      "quality_code": "CARD_BLURRED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 37.24304196657613
+    },
+    {
+      "path": "images/test/d9be7e1a6f6abe8b3021cc33.jpg",
+      "sha256": "afd354cda29c0d4e61a49a53fc92a22fe3bc7ad216c95469b957d737513d246f",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "crop",
+      "observation": {
+        "expected": 1,
+        "predicted": 2,
+        "confidence": 0.9539710283279419,
+        "group": "specimen:90002",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.0035680111031979322,
+        0.04246096312999725,
+        0.9539710283279419
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "CARD_BLURRED",
+      "quality_code": "CARD_BLURRED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 37.518124969210476
+    },
+    {
+      "path": "images/test/a93d1bf6d0a15b5df9bfc5bd.jpg",
+      "sha256": "160f7983ac019ef368466dde2502579ba82b242a594214b88d319b4f92dffd8c",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "flat",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.8397308588027954,
+        "group": "specimen:90003",
+        "quality_expected": "pass",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.1591634601354599,
+        0.0011056979419663548,
+        0.8397308588027954
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "GLARE_DETECTED",
+      "quality_code": "GLARE_DETECTED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 36.63333295844495
+    },
+    {
+      "path": "images/test/670061684638a38d3a9d1cda.jpg",
+      "sha256": "0c27818a554828fcb4f6b82778b837717b5a5516374894b6398dadb2d97eef16",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "tilted",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.8944634199142456,
+        "group": "specimen:90003",
+        "quality_expected": "pass",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.10460174083709717,
+        0.0009348305175080895,
+        0.8944634199142456
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "GLARE_DETECTED",
+      "quality_code": "GLARE_DETECTED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 41.03575000772253
+    },
+    {
+      "path": "images/test/9bb03b66590f82653ec8952f.jpg",
+      "sha256": "0495a05436a1b42f7ba5641313948f013dc00002300d998fb0213222347bdde7",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "jpeg",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.8787837624549866,
+        "group": "specimen:90003",
+        "quality_expected": "pass",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.1200001984834671,
+        0.0012160476762801409,
+        0.8787837624549866
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "GLARE_DETECTED",
+      "quality_code": "GLARE_DETECTED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 39.08508300082758
+    },
+    {
+      "path": "images/test/e0662c27565be3750102e6a4.jpg",
+      "sha256": "548b98cc309f742fee36fdf059fec7d82d7f9fb9934fd4cb46db0ee65643be70",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "glare",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.7976875901222229,
+        "group": "specimen:90004",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.1903841197490692,
+        0.011928295716643333,
+        0.7976875901222229
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "GLARE_DETECTED",
+      "quality_code": "GLARE_DETECTED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 38.690832967404276
+    },
+    {
+      "path": "images/test/9349db3a2a788bca2d769193.jpg",
+      "sha256": "c651e9c3c3b6372433d0094bfedb80aa2ed797e8454f6543736deca489d74dac",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "crop",
+      "observation": {
+        "expected": 1,
+        "predicted": 2,
+        "confidence": 0.9275655746459961,
+        "group": "specimen:90005",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.00690626772120595,
+        0.06552816927433014,
+        0.9275655746459961
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "CARD_BLURRED",
+      "quality_code": "CARD_BLURRED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 37.769165995996445
+    },
+    {
+      "path": "images/test/142d950f941a614d9a49e1dd.jpg",
+      "sha256": "e3da49b57e4c42c4d17b35936b32b5bddb4ba1ae900b07e3b370f40ae97c58f8",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "tilted",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.5755755305290222,
+        "group": "specimen:90006",
+        "quality_expected": "pass",
+        "quality_status": "pass",
+        "action": "uncertain"
+      },
+      "probabilities": [
+        0.3607162833213806,
+        0.06370821595191956,
+        0.5755755305290222
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "DOCUMENT_UNCERTAIN",
+      "quality_code": "QUALITY_PASS",
+      "document_ran": true,
+      "serving_label": "other_document",
+      "serving_confidence": 0.5755755305290222,
+      "direct_classifier_ms": 38.17137499572709
+    },
+    {
+      "path": "images/test/6915f954f45a1be8143108d3.jpg",
+      "sha256": "4699340e4f0c55a777fb5122d834861111c34facec0f09a6200c1a7a8109d009",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "jpeg",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.6953598260879517,
+        "group": "specimen:90006",
+        "quality_expected": "pass",
+        "quality_status": "pass",
+        "action": "uncertain"
+      },
+      "probabilities": [
+        0.24422739446163177,
+        0.06041283905506134,
+        0.6953598260879517
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "DOCUMENT_UNCERTAIN",
+      "quality_code": "QUALITY_PASS",
+      "document_ran": true,
+      "serving_label": "other_document",
+      "serving_confidence": 0.6953598260879517,
+      "direct_classifier_ms": 38.47450000466779
+    },
+    {
+      "path": "images/test/9305416101b555476715ead0.jpg",
+      "sha256": "6ab764ca02daffc7e39d40a31b84d614cf54c2169231e0f5390028fa25af37be",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "crop",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.8472221493721008,
+        "group": "specimen:90008",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.10694731771945953,
+        0.04583054035902023,
+        0.8472221493721008
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "CARD_BLURRED",
+      "quality_code": "CARD_BLURRED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 37.02587494626641
+    },
+    {
+      "path": "images/test/4df00597a4ee31dfd1f7d023.jpg",
+      "sha256": "3cd3d90bdcb0e166d40c76cf7208e6d5e9d9ad236092bbe0d6ff214d78a4be24",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "glare",
+      "observation": {
+        "expected": 0,
+        "predicted": 1,
+        "confidence": 0.8142786026000977,
+        "group": "specimen:90010",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.1856604814529419,
+        0.8142786026000977,
+        6.0854294133605435e-05
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "GLARE_DETECTED",
+      "quality_code": "GLARE_DETECTED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 37.644541007466614
+    },
+    {
+      "path": "images/test/1fc3f902a3ec4060555dd4e7.jpg",
+      "sha256": "308c47c882be3983f98bac6206bc6bf33680850bc3b483d6bdb3719de97d6c23",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "crop",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.8746575713157654,
+        "group": "specimen:90011",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.08498084545135498,
+        0.04036158695816994,
+        0.8746575713157654
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "CARD_BLURRED",
+      "quality_code": "CARD_BLURRED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 40.11666600126773
+    },
+    {
+      "path": "images/test/745eaf522ec744a6b5654986.jpg",
+      "sha256": "4af2cddca091961b05043f67d86dec0fd63a930ca8c022206ce9b7a6d36c51ae",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "crop",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.7513887286186218,
+        "group": "specimen:90014",
+        "quality_expected": "retake",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.027317194268107414,
+        0.2212940901517868,
+        0.7513887286186218
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "CARD_BLURRED",
+      "quality_code": "CARD_BLURRED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 37.72274998482317
+    },
+    {
+      "path": "images/test/d1a5e0b3f943231bd8bfd758.jpg",
+      "sha256": "49228772dafb3c70705e3682ebe072efa66d823821c7b2b803e5c511a0acccc9",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "tilted",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.8995434641838074,
+        "group": "specimen:90047",
+        "quality_expected": "pass",
+        "quality_status": "fail",
+        "action": "retake"
+      },
+      "probabilities": [
+        0.09977041929960251,
+        0.0006861696019768715,
+        0.8995434641838074
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "GLARE_DETECTED",
+      "quality_code": "GLARE_DETECTED",
+      "document_ran": false,
+      "serving_label": null,
+      "serving_confidence": null,
+      "direct_classifier_ms": 40.869500022381544
+    },
+    {
+      "path": "images/test/b9b6f86c275b64db800699a3.jpg",
+      "sha256": "465bbd1851bc6bc34ed2ae758eb33adce6d3e72b44705cc39bb7e7263d0809a9",
+      "source": "generated",
+      "family": "specimen",
+      "profile": "jpeg",
+      "observation": {
+        "expected": 0,
+        "predicted": 2,
+        "confidence": 0.8632016181945801,
+        "group": "specimen:90047",
+        "quality_expected": "pass",
+        "quality_status": "pass",
+        "action": "uncertain"
+      },
+      "probabilities": [
+        0.13599435985088348,
+        0.000803977542091161,
+        0.8632016181945801
+      ],
+      "classifier_status": "grey",
+      "classifier_code": "DOCUMENT_UNCERTAIN",
+      "admission_code": "DOCUMENT_UNCERTAIN",
+      "quality_code": "QUALITY_PASS",
+      "document_ran": true,
+      "serving_label": "other_document",
+      "serving_confidence": 0.8632016181945801,
+      "direct_classifier_ms": 40.85362498881295
+    }
+  ],
+  "quality_miss_examples": [
+    {
+      "path": "images/test/86e487ee799ab56289d1cdc6.jpg",
+      "sha256": "51b5117f651e460759f662f373a2f30245f4db68e46a0a391aa577d0800875a0",
+      "source": "generated",
+      "family": "insurance",
+      "profile": "glare",
+      "observation": {
+        "expected": 2,
+        "predicted": 2,
+        "confidence": 0.9983013868331909,
+        "group": "specimen:90001",
+        "quality_expected": "retake",
+        "quality_status": "pass",
+        "action": "unsupported"
+      },
+      "probabilities": [
+        0.001635072403587401,
+        6.352746277116239e-05,
+        0.9983013868331909
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "DOCUMENT_UNSUPPORTED",
+      "quality_code": "QUALITY_PASS",
+      "document_ran": true,
+      "serving_label": "other_document",
+      "serving_confidence": 0.9983013868331909,
+      "direct_classifier_ms": 36.6005830001086
+    },
+    {
+      "path": "images/test/7fa2a0d1537ae8d2ba00ac76.jpg",
+      "sha256": "24802fc92a1e23cbb85f5bc55d42404dc7d70477a68809f0a0f14cc76d4392ae",
+      "source": "generated",
+      "family": "access",
+      "profile": "crop",
+      "observation": {
+        "expected": 2,
+        "predicted": 2,
+        "confidence": 0.999930739402771,
+        "group": "specimen:90002",
+        "quality_expected": "retake",
+        "quality_status": "pass",
+        "action": "unsupported"
+      },
+      "probabilities": [
+        6.564513023477048e-05,
+        3.602753395171021e-06,
+        0.999930739402771
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "DOCUMENT_UNSUPPORTED",
+      "quality_code": "QUALITY_PASS",
+      "document_ran": true,
+      "serving_label": "other_document",
+      "serving_confidence": 0.999930739402771,
+      "direct_classifier_ms": 33.00891601247713
+    },
+    {
+      "path": "images/test/a675ce24b6db7df1f388dcba.jpg",
+      "sha256": "16f2cb9fefe1e42e27dda24c40bcdca6f64b0eeacedd2277e26dcf3537de7994",
+      "source": "generated",
+      "family": "insurance",
+      "profile": "crop",
+      "observation": {
+        "expected": 2,
+        "predicted": 2,
+        "confidence": 0.9980158805847168,
+        "group": "specimen:90005",
+        "quality_expected": "retake",
+        "quality_status": "pass",
+        "action": "unsupported"
+      },
+      "probabilities": [
+        0.0004849903634749353,
+        0.0014991109492257237,
+        0.9980158805847168
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "DOCUMENT_UNSUPPORTED",
+      "quality_code": "QUALITY_PASS",
+      "document_ran": true,
+      "serving_label": "other_document",
+      "serving_confidence": 0.9980158805847168,
+      "direct_classifier_ms": 33.8700829888694
+    },
+    {
+      "path": "images/test/14b1f43f1a32ffb19242670d.jpg",
+      "sha256": "2dcf92cd54bae5f52462241cfbe93df4e0347fecefea9cbcfbffd52e5c3af9b3",
+      "source": "generated",
+      "family": "invoice",
+      "profile": "crop",
+      "observation": {
+        "expected": 2,
+        "predicted": 2,
+        "confidence": 0.9997498393058777,
+        "group": "specimen:90011",
+        "quality_expected": "retake",
+        "quality_status": "pass",
+        "action": "unsupported"
+      },
+      "probabilities": [
+        0.00024176658189389855,
+        8.36418621474877e-06,
+        0.9997498393058777
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "DOCUMENT_UNSUPPORTED",
+      "quality_code": "QUALITY_PASS",
+      "document_ran": true,
+      "serving_label": "other_document",
+      "serving_confidence": 0.9997498393058777,
+      "direct_classifier_ms": 36.13808302907273
+    },
+    {
+      "path": "images/test/e639e917a2b7e97a944144fc.jpg",
+      "sha256": "59cd29189ffe77626476309bb0c28d34466a19c2f1d0f81436d0f7a49e45bb0b",
+      "source": "generated",
+      "family": "access",
+      "profile": "crop",
+      "observation": {
+        "expected": 2,
+        "predicted": 2,
+        "confidence": 0.9997612833976746,
+        "group": "specimen:90014",
+        "quality_expected": "retake",
+        "quality_status": "pass",
+        "action": "unsupported"
+      },
+      "probabilities": [
+        0.00023191006039269269,
+        6.779197974537965e-06,
+        0.9997612833976746
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "DOCUMENT_UNSUPPORTED",
+      "quality_code": "QUALITY_PASS",
+      "document_ran": true,
+      "serving_label": "other_document",
+      "serving_confidence": 0.9997612833976746,
+      "direct_classifier_ms": 34.394541988149285
+    },
+    {
+      "path": "images/test/abcda3dede06d3a683f3ba45.jpg",
+      "sha256": "6a36a5a4d04f0619904a146ae7d401b356ede13deac06ffb72339a17596f0b63",
+      "source": "generated",
+      "family": "insurance",
+      "profile": "crop",
+      "observation": {
+        "expected": 2,
+        "predicted": 2,
+        "confidence": 0.9999035596847534,
+        "group": "specimen:90017",
+        "quality_expected": "retake",
+        "quality_status": "pass",
+        "action": "unsupported"
+      },
+      "probabilities": [
+        9.509804658591747e-05,
+        1.3065337043371983e-06,
+        0.9999035596847534
+      ],
+      "classifier_status": "fail",
+      "classifier_code": "DOCUMENT_UNSUPPORTED",
+      "admission_code": "DOCUMENT_UNSUPPORTED",
+      "quality_code": "QUALITY_PASS",
+      "document_ran": true,
+      "serving_label": "other_document",
+      "serving_confidence": 0.9999035596847534,
+      "direct_classifier_ms": 33.838292001746595
+    }
+  ],
+  "quality_diagnostics": {
+    "scope": "read-only post-test diagnostics on three representative glare failures; no classifier inference, fitting or threshold search",
+    "cases": [
+      {
+        "path": "07401d6a517771995db8fce2.jpg",
+        "exif_present": false,
+        "upload_pixels_unchanged": true,
+        "quality_status": "fail",
+        "quality_score": 0.0,
+        "quality_reasons": [
+          "GLARE_DETECTED"
+        ],
+        "quality_metrics": {
+          "front_metrics": {
+            "card_found": true,
+            "quad_detected": true,
+            "card_width_px": 912.6,
+            "card_height_px": 576.7,
+            "area_ratio": 0.4352,
+            "coverage_score": 1.0,
+            "blur_score": 1.0,
+            "laplacian_var": 967.69,
+            "glare_ratio": 0.1693,
+            "glare_score": 0.0
+          }
+        }
+      },
+      {
+        "path": "b3b435eff3b745c6777657f8.jpg",
+        "exif_present": false,
+        "upload_pixels_unchanged": true,
+        "quality_status": "fail",
+        "quality_score": 0.0,
+        "quality_reasons": [
+          "GLARE_DETECTED"
+        ],
+        "quality_metrics": {
+          "front_metrics": {
+            "card_found": true,
+            "quad_detected": true,
+            "card_width_px": 883.5,
+            "card_height_px": 507.9,
+            "area_ratio": 0.3711,
+            "coverage_score": 1.0,
+            "blur_score": 1.0,
+            "laplacian_var": 601.21,
+            "glare_ratio": 0.0981,
+            "glare_score": 0.0
+          }
+        }
+      },
+      {
+        "path": "f05b10c27dea87b5c52808a2.jpg",
+        "exif_present": false,
+        "upload_pixels_unchanged": true,
+        "quality_status": "fail",
+        "quality_score": 0.0,
+        "quality_reasons": [
+          "GLARE_DETECTED"
+        ],
+        "quality_metrics": {
+          "front_metrics": {
+            "card_found": true,
+            "quad_detected": false,
+            "card_width_px": 1024.0,
+            "card_height_px": 648.0,
+            "area_ratio": 1.0,
+            "coverage_score": 1.0,
+            "blur_score": 1.0,
+            "laplacian_var": 991.89,
+            "glare_ratio": 0.0763,
+            "glare_score": 0.0
+          }
+        }
+      }
+    ]
+  },
+  "runtime": {
+    "python": "3.14.8",
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "libraries": {
+      "numpy": "2.5.4",
+      "Pillow": "13.0.0",
+      "opencv-python-headless": "5.1.0.95",
+      "onnxruntime": "1.32.0",
+      "pydantic": "2.13.5"
+    }
+  },
+  "measurement_seconds": 67.43757862498751,
+  "classifier_ms": {
+    "median": 37.26866698707454,
+    "p95": 44.88529647060204,
+    "scope": "warm local CPU preprocessing + direct inference, not deployed or total admission latency"
+  },
+  "source_sha256": {
+    "backend/../eval/l1/document_type_test.py": "bc340e16bd992314f0dfe774625a15c4c32ad5b8753722a5073f85e35c0a4328",
+    "backend/ekyc/checks/document/type_evaluation.py": "b1a7c4d8dcdc3d9f2cfc8088138a2cb19045f1958fa4b170cf228c331912c65a",
+    "backend/ekyc/eval/metrics.py": "0b9954032e65f11e7ab4a5936f6a80002cce6175a276274a8118278bbe27c528",
+    "backend/ekyc/checks/document/document_type.py": "5c3d9424a3f25409088050e37eef37f77c25db3825bf06b0f1405eb39f7c5b23",
+    "backend/ekyc/checks/document/type_features.py": "deb43e3f6a516fb4dd989525256f591fabe80797d5f5ea1be52597cc71fa5132",
+    "backend/ekyc/checks/document/type_dataset.py": "3e118f820ec432bca8b72c3a748f54ebcf05c6db448fee50e5a7ef6075ea580c",
+    "backend/ekyc/checks/document/card_detect.py": "cdbe2181caf01fdc1b4ba9e86aef39039bfcf7d44f1832293e44e93f26c1223e",
+    "backend/ekyc/checks/document/forgery_features.py": "ec2eb20d445dfa28659cd0e00c4fe25c6a3ba347b51b5a018a449efb5af0aecd",
+    "backend/ekyc/checks/document/quality.py": "b9971821fd09c9db14cfc79cbcafb57e466c3bba5e77b252e9fe9bd5f9e85cf0",
+    "backend/ekyc/service/admission.py": "4d4ddf670449ea6c269d2ab355ab267b1c3b1c60aaae2aa1ad5f16564cd8fe4c",
+    "backend/ekyc/capture/images.py": "64a72fe11da9da89d195e865d1eac34c081e2034aefed22219b083b327a31fbc",
+    "backend/ekyc/capture/card.py": "6f31157b864132a611c6a74b8a041a8e0d2ed265086168c3184f17fbd421015d",
+    "backend/ekyc/registry.py": "5e58ee220468604ec56cc729f3d1f17035f4a9692fee7e216891ee9d03d03410"
+  },
+  "limitations": [
+    "Nominal quality and quality challenges are renderer-derived labels, not human-adjudicated or actual-phone quality truth.",
+    "Zero observed false-support errors do not establish zero population risk; percentile bootstrap intervals degenerate at zero events.",
+    "This is an independent document/portrait/byte holdout, not a generator-independent or real-device/citizen-ID benchmark.",
+    "Three inspected glare failures had unchanged upload pixels and full blur/coverage scores; bright-region glare handling and exposure/annotation mismatch are supported hypotheses, not a full causal audit of every failure.",
+    "The holdout is now opened. If its cases guide fixes or tuning, it becomes development evidence and a fresh independent holdout is required."
+  ],
+  "next_steps": [
+    "Keep r03 weights/calibration frozen and keep the new release unpromoted.",
+    "Audit quality labels and repair glare/quality routing on fresh, human-labeled development captures of watermarked specimens and allowed mock documents.",
+    "Separate generic image validity from document-specific quality so clearly unsupported documents can receive replacement guidance instead of repeated retakes.",
+    "Validate the repaired flow on a new document/session/device-disjoint holdout with predeclared usability and safety budgets, then staging canaries and monitoring."
+  ],
+  "serving_classifier_parity": {
+    "cases": 123,
+    "label_mismatches": 0,
+    "max_confidence_difference": 0.0
+  }
+}

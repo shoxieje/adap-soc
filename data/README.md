@@ -21,3 +21,9 @@ Holds download scripts, generators and manifests only. **No data in git.**
 
 Never commit or redistribute CelebA-Spoof or IEEE-CIS data. No real citizen data, ever. Team
 selfies and liveness clips (D-036) need written consent, stay out of git and are deleted at project end.
+
+DOC-1 training uses `build_document_type.py` (watermarked front/back and non-ID cards with balanced portrait presence, document-disjoint splits, public mock negatives) and `ekyc.checks.document.train_type`. Weights and images stay ignored. See [document admission](../docs/tech/document-admission.md) for commands and limits.
+
+DOC-1 v4 freezes 2,572 training, 656 validation and 800 independent test images. The training archive excludes all test images and labels; the separate sealed test stays out of the Colab runtime. Source attribution, hash audits, commands and measured preparation limits are in [the v4 protocol](../docs/tech/document-type-v4.md).
+
+DOC-1/r03 uses immutable model states, validation evidence, a source snapshot and a hash-bound release freeze. User-authorized Colab backups live under `MyDrive/Agentic_eKYC/DOC-1/r03`; no archive or weight belongs in git. See the [document classifier MLOps runbook](../docs/tech/document-classifier-mlops.md) for verification and recovery limits.

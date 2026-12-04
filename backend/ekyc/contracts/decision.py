@@ -34,6 +34,9 @@ Flag = Literal[
     "OCR_UNCERTAIN",  # #2
     "CHECK_ERROR",  # a check could not produce a result
     "CHECK_MISSING",  # a required check never ran
+    "DOCUMENT_UNSUPPORTED",
+    "DOCUMENT_UNCERTAIN",
+    "REVIEW_REQUESTED",
 ]
 
 # Reviewer-facing Vietnamese copy. These labels are deterministic presentation of policy
@@ -58,6 +61,9 @@ _FLAG_LABELS: dict[Flag, str] = {
     "OCR_UNCERTAIN": "Thông tin OCR chưa đủ tin cậy",
     "CHECK_ERROR": "Không thể hoàn tất một bước kiểm tra",
     "CHECK_MISSING": "Thiếu kết quả kiểm tra bắt buộc",
+    "DOCUMENT_UNSUPPORTED": "Loại giấy tờ chưa được hỗ trợ",
+    "DOCUMENT_UNCERTAIN": "Chưa xác định được loại giấy tờ",
+    "REVIEW_REQUESTED": "Người đăng ký yêu cầu thẩm định",
 }
 
 
@@ -68,7 +74,9 @@ class RuleHit(BaseModel):
 
     rule: str
     inputs: dict[str, RuleInput]
-    effect: Literal["GREEN", "AMBER", "RED", "request_retake", "alert"]
+    effect: Literal[
+        "GREEN", "AMBER", "RED", "request_retake", "request_document", "alert"
+    ]
     flag: Flag | None = None  # None for R5 (GREEN), R1b and a T1 score hit
 
 

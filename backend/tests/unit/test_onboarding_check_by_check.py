@@ -120,9 +120,9 @@ def test_retry_after_check_5_failure_runs_only_remaining_checks_and_matches_clea
     assert resumed.outcome == clean_decision.outcome
     assert resumed.flags == clean_decision.flags
     assert resumed.rule_trace == clean_decision.rule_trace
-    assert len(recorded) == 10
+    assert len(recorded) == 12
     assert set(retry_calls).isdisjoint(first_five)
-    assert len(retry_calls) == 4
+    assert len(retry_calls) == 6
 
 
 def test_the_run_goes_on_with_the_result_the_recorder_holds(
@@ -176,7 +176,7 @@ def test_completed_checkpoint_starts_fresh_on_retake(
         count_attempts=lambda _id: 1,
         checkpointer=saver,
     )
-    assert isinstance(first, Decision) and len(calls) == 9
+    assert isinstance(first, Decision) and len(calls) == 11
 
     calls.clear()
     second = onboarding_service.run_onboarding(
@@ -187,7 +187,7 @@ def test_completed_checkpoint_starts_fresh_on_retake(
         count_attempts=lambda _id: 1,
         checkpointer=saver,
     )
-    assert isinstance(second, Decision) and len(calls) == 9
+    assert isinstance(second, Decision) and len(calls) == 11
 
 
 def test_committing_recorder_commits_each_check_in_its_own_short_session(

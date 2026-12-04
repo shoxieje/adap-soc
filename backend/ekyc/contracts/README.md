@@ -19,6 +19,7 @@ The only thing modules share. One module per object; nothing is re-exported from
 | `transaction.py` | `Transaction`, `TotalsByCurrency` | data.md §3; the finance tools' input and output (M3) |
 | `finance.py` | `FinanceWindow`, `AccountSummary`, `AmountTotals`, `UsdEstimate`, `RelatedAccounts` and their parts | data.md §5, D-049; the finance tools' window and results (M3) |
 | `capture.py` | `CardCapture` | D-033: one card side as uploaded, the Lead -> M1 handoff for #1-#4 |
+| `admission.py` | `CardAdmission` | Server quality and document support/side feedback, including bounded recovery and review; no fraud scores |
 | `liveness.py` | `LivenessCapture`, `LivenessFrame` | D-035: the Lead -> M1 handoff for #5-#7, #9 |
 | `thresholds.py` | `Thresholds` (schema of `policy/thresholds.yaml`) | first draft |
 | `chatbot.py` | `ToolResponse`, `ToolMeta`, `RefusalData`, and each reviewer copilot tool's params and data (`TOOL_MODELS`) | the copilot's tool contract with the decisions in its docstring; the tools (`app/chatbot/`) and the copilot (`ekyc.agent`) read it. Standard library and pydantic only |

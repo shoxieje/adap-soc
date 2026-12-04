@@ -125,6 +125,7 @@ def test_gemini_schema_mismatch_raises_invalid_output_without_response_text() ->
         assert exc.value.__cause__ is None
 
 
+@pytest.mark.usefixtures("admitted_documents")
 def test_gemini_can_reorder_checks_without_changing_the_decision() -> None:
     chosen: list[str] = []
 

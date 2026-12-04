@@ -128,8 +128,7 @@ services:
       - traefik.http.routers.backend-http.rule=Host(`${DOMAIN:-localhost}`)
       - traefik.http.routers.backend-http.entrypoints=http
 
-  # The AML replay's worker (app/jobs.py): plays one business day per job, so the api never
-  # loads a model. Same image as the backend; the backend waits for the migrations, so it waits
+  # The AML replay's worker (app/jobs.py): scores one business day per job outside the API. Same image as the backend; the backend waits for the migrations, so it waits
   # for the backend.
   worker-monitor:
     image: agentic-ekyc-backend:latest
@@ -157,7 +156,8 @@ services:
       - replay-cache:/app/data/generated/replay-cache
 
   # The onboarding worker (app/jobs.py, queue `checks`): loads the vision models once and runs
-  # checks #1-#10 and policy per submitted session, so the api never loads a model.
+  # checks #14, #13 and #1-#10 plus policy per submitted session. Upload admission
+  # also invokes the gates in the API; deployment routes both through shared Triton.
   worker-checks:
     image: agentic-ekyc-backend:latest
     command: ["python", "-m", "app.worker", "checks"]

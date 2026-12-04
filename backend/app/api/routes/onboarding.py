@@ -26,18 +26,20 @@ router = APIRouter(prefix="/onboarding/sessions", tags=["onboarding"])
 
 
 class CardIn(BaseModel):
-    card_front: str
-    card_back: str
+    card_front: str | None = None
+    card_back: str | None = None
+    review_requested: bool = False
 
 
 class SubmitIn(CardIn):
-    liveness_capture: str
+    liveness_capture: str | None = None
 
 
 class SessionPublic(BaseModel):
     case_id: str
     status: str  # submitted | retake | approved | in_review
     message: str
+    card_retakes: int
 
 
 def _public(s: OnboardingSession) -> SessionPublic:
@@ -45,12 +47,15 @@ def _public(s: OnboardingSession) -> SessionPublic:
         case_id=s.case_id,
         status=s.status,
         message=applicant_message(s.status, retake_hint=s.retake_hint),
+        card_retakes=s.card_retakes,
     )
 
 
 def _own_capture(
-    session: Session, owner_id: uuid.UUID, capture_id: str, kind: CaptureKind
-) -> str:
+    session: Session, owner_id: uuid.UUID, capture_id: str | None, kind: CaptureKind
+) -> str | None:
+    if capture_id is None:
+        return None
     c = session.get(Capture, capture_id)
     if c is None or c.owner_id != owner_id or c.kind != kind:
         raise HTTPException(
@@ -90,11 +95,17 @@ def submit(
     body: SubmitIn, session: SessionDep, applicant: ApplicantUser, key: IdempotencyKey
 ) -> Any:
     def work() -> SessionPublic:
+        if not (body.card_front or body.card_back) or (
+            not body.review_requested
+            and not (body.card_front and body.card_back and body.liveness_capture)
+        ):
+            raise HTTPException(status_code=422, detail={"code": "CAPTURES_REQUIRED"})
         s = OnboardingSession(
             case_id=f"case-{uuid.uuid4().hex[:16]}",
             owner_id=applicant.id,
             status=SUBMITTED,
             submitted_at=get_datetime_utc(),
+            review_requested=body.review_requested,
             front_capture_id=_own_capture(
                 session, applicant.id, body.card_front, CaptureKind.card_front
             ),
@@ -116,7 +127,7 @@ def submit(
         owner_id=applicant.id,
         scope="onboarding.submit",
         key=key,
-        request=request_hash(body.card_front, body.card_back, body.liveness_capture),
+        request=request_hash(body.model_dump_json()),
         work=work,
     )
 
@@ -133,15 +144,23 @@ def retake_card(
 
     def work() -> SessionPublic:
         s = _own_session(session, applicant.id, case_id, lock=True)
-        if s.status != RETAKE:
+        if s.status not in {RETAKE, "unsupported", "uncertain"}:
             raise HTTPException(status_code=409, detail={"code": "NOT_RETAKE"})
-        front = _own_capture(
-            session, applicant.id, body.card_front, CaptureKind.card_front
+        if not body.review_requested and not (body.card_front and body.card_back):
+            raise HTTPException(status_code=422, detail={"code": "CAPTURES_REQUIRED"})
+        front = (
+            _own_capture(session, applicant.id, body.card_front, CaptureKind.card_front)
+            if body.card_front
+            else s.front_capture_id
         )
-        back = _own_capture(
-            session, applicant.id, body.card_back, CaptureKind.card_back
+        back = (
+            _own_capture(session, applicant.id, body.card_back, CaptureKind.card_back)
+            if body.card_back
+            else s.back_capture_id
         )
-        if front == s.front_capture_id or back == s.back_capture_id:
+        if not body.review_requested and (
+            front == s.front_capture_id or back == s.back_capture_id
+        ):
             raise HTTPException(
                 status_code=422, detail={"code": "RETAKE_REQUIRES_NEW_CARD"}
             )
@@ -149,6 +168,7 @@ def retake_card(
         s.front_capture_id, s.back_capture_id = front, back
         s.id_number_hash = None
         s.status, s.retake_hint = SUBMITTED, None
+        s.review_requested = body.review_requested
         s.submitted_at, s.updated_at = now, now
         session.add(s)
         session.flush()
@@ -161,7 +181,7 @@ def retake_card(
         owner_id=applicant.id,
         scope="onboarding.retake",
         key=key,
-        request=request_hash(case_id, body.card_front, body.card_back),
+        request=request_hash(case_id, body.model_dump_json()),
         work=work,
     )
 

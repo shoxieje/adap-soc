@@ -79,7 +79,7 @@ def test_walking_skeleton_stub_applicant_goes_to_review() -> None:
     d = run_onboarding("case-1", as_of=AS_OF, card_retakes=0)
     assert isinstance(d, Decision)
     assert (d.outcome, d.decided_by) == ("AMBER", "policy")
-    assert d.flags == ["CHECK_ERROR"]
+    assert d.flags == ["CHECK_ERROR", "CHECK_MISSING"]
 
 
 def test_llm_on_and_off_give_the_same_outcome() -> None:
@@ -103,7 +103,9 @@ def test_the_graph_state_is_kept_under_the_case_id() -> None:
     run_onboarding("case-1", as_of=AS_OF, card_retakes=0, checkpointer=saver)
     state = saver.get_tuple({"configurable": {"thread_id": "case-1"}})
     assert state is not None
-    assert {r.check for r in state.checkpoint["channel_values"]["results"]} >= {"ocr"}
+    assert {r.check for r in state.checkpoint["channel_values"]["results"]} == {
+        "capture_quality"
+    }
 
 
 def test_the_checkpoint_serializer_restores_the_state_models() -> None:
@@ -133,7 +135,7 @@ def test_the_batch_runner_reports_the_policy_outcome() -> None:
             "case_id": "case-1",
             "outcome": "AMBER",
             "decided_by": "policy",
-            "flags": ["CHECK_ERROR"],
+            "flags": ["CHECK_ERROR", "CHECK_MISSING"],
         }
     ]
 

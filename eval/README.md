@@ -52,3 +52,15 @@ Rules (eval-plan §1.1): thresholds chosen on validation, reported on test; iden
 face data; every headline metric with a 95% CI; every run writes a manifest (dataset versions,
 model versions, thresholds fingerprint, prompt versions, git SHA). Record each run in
 `docs/logs/experiment-log.md`.
+
+DOC-1 candidate verification, validation-only admission and artifact installation are documented in the [document classifier MLOps runbook](../docs/tech/document-classifier-mlops.md). The frozen [r03 result](results/doc1-r03-2026-12-04.md) includes full export parity, retained misses and the distinction between classifier confidence and quality-gated admission. The independent test remains reserved for D-038 L1.
+
+DOC-1 independent L1 uses `eval/l1/document_type_test.py` with the frozen artifact/archive hashes and an isolated active evaluation registry. It never edits the serving registry, weights or cutoff. The [r03 independent result](results/doc1-r03-independent-test-2026-12-04.md) reports classifier metrics separately from quality-gated routing; its holdout is now opened and must not be reused as blind evidence for fixes informed by it.
+
+Quality/routing verification with frozen DOC-1/r03 is `eval/l1/document_quality.py`. The v5
+plan separates generic capture validity from supported-card quality; freeze source/configuration
+before creating holdout and audit group/portrait/byte disjointness before inference. The runner
+refuses output overwrite and verifies the freeze, artifact hashes and effective thresholds.
+An isolated active evaluation registry and access record precede holdout image reads; results
+are sealed and opened once through the logged guard. The now-opened 973-image holdout is
+reported in [quality v5 results](results/quality-v5-2026-12-04.md), not available for retuning.

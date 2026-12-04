@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-03",
+  "preparation_only": true,
+  "typing_gate": "make test-train passed",
+  "application_gate": "make check passed (2625 backend + 102 frontend tests)",
+  "dataset": {
+    "train": 2572,
+    "val": 656,
+    "independent_test": 800,
+    "train_groups": 652,
+    "val_groups": 176,
+    "test_groups": 260,
+    "audited_overlaps": 0,
+    "prior_doc1_test_exposure_overlap": 0,
+    "actual_device_holdout": false
+  },
+  "colab": {
+    "gpu": "Tesla T4",
+    "python": "3.13.16",
+    "versions_for_fresh_processes": {
+      "torch": "2.14.1+cu130",
+      "torchvision": "0.29.1+cu130",
+      "numpy": "2.5.4",
+      "Pillow": "13.0.0",
+      "opencv-python-headless": "5.1.0.95",
+      "onnx": "1.23.2",
+      "onnxruntime": "1.32.0",
+      "safetensors": "0.8.0"
+    },
+    "archive_sha256": "f4b99c3f1c0c8c0a0ff1980621e111158bdf4e310ae49d3cce7ce00317988c1c",
+    "archive_bytes": 273555875,
+    "forward_check": {
+      "dry_run": true,
+      "device": "cuda",
+      "train": 2572,
+      "val": 656,
+      "batch_shape": [
+        32,
+        3,
+        224,
+        320
+      ],
+      "output_shape": [
+        32,
+        3
+      ],
+      "optimizer_steps": 0,
+      "test_read": false,
+      "weights_initialization": "random, forward check only",
+      "manifest_sha256": "e1bd4e766929ea55e392bb80b9313e7d05f82103e30fd9a119c9fbce739a07bb"
+    },
+    "independent_test_archive_present": false,
+    "test_images_present": false,
+    "training_started": false,
+    "preprocessing_parity_cases": 6,
+    "preprocessing_max_abs_error": 0
+  },
+  "new_model_training_performed": false,
+  "independent_test_scored": false,
+  "active_model": "DOC-1/r02"
+}

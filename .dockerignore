@@ -1,4 +1,15 @@
 .git
+.env
+**/.env
+**/.env.*
+.ai-log
+data/raw
+data/generated
+data/weights
+data/store
+data/legal/raw
+**/*.pem
+**/*.key
 **/__pycache__
 **/.venv
 backend/htmlcov

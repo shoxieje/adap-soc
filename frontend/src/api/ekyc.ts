@@ -115,6 +115,7 @@ export const {
 } = real
 /** The real API keeps each capture by id until the three are sent together. */
 export const rememberCapture = MOCK ? () => {} : real.rememberCapture
+export const submitForReview = real.submitForReview
 
 export const getMyAccount = () =>
   MOCK ? get<Account | null>("/api/v1/me/account") : real.getMyAccount()

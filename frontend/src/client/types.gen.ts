@@ -469,17 +469,49 @@ export type CapturePublic = {
 };
 
 /**
+ * CardAdmission
+ */
+export type CardAdmission = {
+    /**
+     * Action
+     */
+    action: 'ready' | 'retake' | 'unsupported' | 'uncertain' | 'unavailable' | 'review';
+    /**
+     * Code
+     */
+    code: string;
+    quality: CheckResult;
+    document: CheckResult | null;
+};
+
+/**
+ * CardCapturePublic
+ */
+export type CardCapturePublic = {
+    /**
+     * Capture Id
+     */
+    capture_id: string;
+    kind: CaptureKind;
+    admission: CardAdmission;
+};
+
+/**
  * CardIn
  */
 export type CardIn = {
     /**
      * Card Front
      */
-    card_front: string;
+    card_front?: string | null;
     /**
      * Card Back
      */
-    card_back: string;
+    card_back?: string | null;
+    /**
+     * Review Requested
+     */
+    review_requested?: boolean;
 };
 
 /**
@@ -1276,6 +1308,65 @@ export type ChatTurnFeedback = {
 };
 
 /**
+ * CheckResult
+ *
+ * Architecture §5. Every number the LLM may quote comes from one of these.
+ */
+export type CheckResult = {
+    /**
+     * Check
+     */
+    check: string;
+    /**
+     * Score
+     */
+    score: number | null;
+    /**
+     * Direction
+     */
+    direction: 'higher_is_safer' | 'higher_is_riskier';
+    /**
+     * Threshold
+     */
+    threshold: number | null;
+    /**
+     * Grey Zone
+     */
+    grey_zone: [
+        number,
+        number
+    ] | null;
+    /**
+     * Status
+     */
+    status: 'pass' | 'grey' | 'fail' | 'hard_fail' | 'error';
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Evidence
+     */
+    evidence: {
+        [key: string]: unknown;
+    };
+    /**
+     * Model Version
+     */
+    model_version: string;
+    /**
+     * Latency Ms
+     */
+    latency_ms: number;
+    /**
+     * Timings Ms
+     */
+    timings_ms?: {
+        [key: string]: number;
+    };
+};
+
+/**
  * ClockPublic
  */
 export type ClockPublic = {
@@ -1531,7 +1622,7 @@ export type Decision = {
     /**
      * Flags
      */
-    flags?: Array<'BLACKLISTED' | 'DUPLICATE_IDENTITY' | 'FORGED_DOCUMENT' | 'ID_RULE_VIOLATION' | 'FACE_MISMATCH' | 'SPOOF_SUSPECTED' | 'DEEPFAKE_SUSPECTED' | 'SUSPICIOUS_ATTEMPTS' | 'RETRY_EXHAUSTED' | 'OCR_UNCERTAIN' | 'CHECK_ERROR' | 'CHECK_MISSING'>;
+    flags?: Array<'BLACKLISTED' | 'DUPLICATE_IDENTITY' | 'FORGED_DOCUMENT' | 'ID_RULE_VIOLATION' | 'FACE_MISMATCH' | 'SPOOF_SUSPECTED' | 'DEEPFAKE_SUSPECTED' | 'SUSPICIOUS_ATTEMPTS' | 'RETRY_EXHAUSTED' | 'OCR_UNCERTAIN' | 'CHECK_ERROR' | 'CHECK_MISSING' | 'DOCUMENT_UNSUPPORTED' | 'DOCUMENT_UNCERTAIN' | 'REVIEW_REQUESTED'>;
     /**
      * Policy Version
      */
@@ -2762,11 +2853,11 @@ export type RuleHit = {
     /**
      * Effect
      */
-    effect: 'GREEN' | 'AMBER' | 'RED' | 'request_retake' | 'alert';
+    effect: 'GREEN' | 'AMBER' | 'RED' | 'request_retake' | 'request_document' | 'alert';
     /**
      * Flag
      */
-    flag?: 'BLACKLISTED' | 'DUPLICATE_IDENTITY' | 'FORGED_DOCUMENT' | 'ID_RULE_VIOLATION' | 'FACE_MISMATCH' | 'SPOOF_SUSPECTED' | 'DEEPFAKE_SUSPECTED' | 'SUSPICIOUS_ATTEMPTS' | 'RETRY_EXHAUSTED' | 'OCR_UNCERTAIN' | 'CHECK_ERROR' | 'CHECK_MISSING' | null;
+    flag?: 'BLACKLISTED' | 'DUPLICATE_IDENTITY' | 'FORGED_DOCUMENT' | 'ID_RULE_VIOLATION' | 'FACE_MISMATCH' | 'SPOOF_SUSPECTED' | 'DEEPFAKE_SUSPECTED' | 'SUSPICIOUS_ATTEMPTS' | 'RETRY_EXHAUSTED' | 'OCR_UNCERTAIN' | 'CHECK_ERROR' | 'CHECK_MISSING' | 'DOCUMENT_UNSUPPORTED' | 'DOCUMENT_UNCERTAIN' | 'REVIEW_REQUESTED' | null;
 };
 
 /**
@@ -2841,6 +2932,10 @@ export type SessionPublic = {
      * Message
      */
     message: string;
+    /**
+     * Card Retakes
+     */
+    card_retakes: number;
 };
 
 /**
@@ -2938,15 +3033,19 @@ export type SubmitIn = {
     /**
      * Card Front
      */
-    card_front: string;
+    card_front?: string | null;
     /**
      * Card Back
      */
-    card_back: string;
+    card_back?: string | null;
+    /**
+     * Review Requested
+     */
+    review_requested?: boolean;
     /**
      * Liveness Capture
      */
-    liveness_capture: string;
+    liveness_capture?: string | null;
 };
 
 /**
@@ -3389,7 +3488,7 @@ export type DecisionWritable = {
     /**
      * Flags
      */
-    flags?: Array<'BLACKLISTED' | 'DUPLICATE_IDENTITY' | 'FORGED_DOCUMENT' | 'ID_RULE_VIOLATION' | 'FACE_MISMATCH' | 'SPOOF_SUSPECTED' | 'DEEPFAKE_SUSPECTED' | 'SUSPICIOUS_ATTEMPTS' | 'RETRY_EXHAUSTED' | 'OCR_UNCERTAIN' | 'CHECK_ERROR' | 'CHECK_MISSING'>;
+    flags?: Array<'BLACKLISTED' | 'DUPLICATE_IDENTITY' | 'FORGED_DOCUMENT' | 'ID_RULE_VIOLATION' | 'FACE_MISMATCH' | 'SPOOF_SUSPECTED' | 'DEEPFAKE_SUSPECTED' | 'SUSPICIOUS_ATTEMPTS' | 'RETRY_EXHAUSTED' | 'OCR_UNCERTAIN' | 'CHECK_ERROR' | 'CHECK_MISSING' | 'DOCUMENT_UNSUPPORTED' | 'DOCUMENT_UNCERTAIN' | 'REVIEW_REQUESTED'>;
     /**
      * Policy Version
      */
@@ -3921,7 +4020,7 @@ export type capturesUploadCardResponses = {
     /**
      * Successful Response
      */
-    200: CapturePublic;
+    200: CardCapturePublic;
 };
 
 export type capturesUploadCardResponse = capturesUploadCardResponses[keyof capturesUploadCardResponses];
@@ -4773,7 +4872,7 @@ export type demoTakeCardResponses = {
     /**
      * Successful Response
      */
-    200: CapturePublic;
+    200: CardCapturePublic;
 };
 
 export type demoTakeCardResponse = demoTakeCardResponses[keyof demoTakeCardResponses];

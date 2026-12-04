@@ -1,13 +1,14 @@
-FROM oven/bun:1 AS frontend-build
+FROM oven/bun:1.3.13 AS frontend-build
 
 WORKDIR /app
 
 COPY package.json bun.lock /app/
 COPY frontend/package.json /app/frontend/
+COPY packages/react-email/package.json /app/packages/react-email/
 
 WORKDIR /app/frontend
 
-RUN bun install
+RUN bun install --frozen-lockfile
 
 COPY ./frontend /app/frontend
 COPY data/manifests/legal-corpus-v1.json /app/data/manifests/
@@ -44,7 +45,7 @@ ENV PATH="/app/.venv/bin:$PATH"
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --no-install-workspace --package agentic-ekyc
+    uv sync --frozen --no-dev --no-install-workspace --package agentic-ekyc
 
 COPY ./backend/scripts /app/backend/scripts
 
@@ -64,7 +65,7 @@ COPY --from=frontend-build /app/backend/app/frontend /app/backend/app/frontend
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --package agentic-ekyc
+    uv sync --frozen --no-dev --package agentic-ekyc
 
 WORKDIR /app/backend/
 

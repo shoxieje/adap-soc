@@ -40,7 +40,13 @@ from app.stores.cases import SqlDecisionStore
 from ekyc.policy.thresholds import load_thresholds
 
 router = APIRouter(prefix="/review/live", tags=["review"])
-IN_PROGRESS_STATUSES = ("in_progress", "submitted", "retake")
+IN_PROGRESS_STATUSES = (
+    "in_progress",
+    "submitted",
+    "retake",
+    "unsupported",
+    "uncertain",
+)
 RECENT_WINDOW = timedelta(minutes=30)
 
 

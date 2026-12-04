@@ -2,7 +2,7 @@
 
 **Owner:** Lead.
 
-Consent → card front → card back → liveness selfie → result. The captures are real: each goes
+Consent → card front admission → card back admission → liveness selfie → result. The captures are real: each goes
 to `/api/v1/captures` (backend `ekyc/capture/`) and comes back as a capture id. Submitting sends
 those ids to the onboarding API (`/api/v1/onboarding/sessions`), polls until checks finish, and
 submits new card captures via `POST .../{case_id}/card` when R1b asks for a retake.
@@ -40,3 +40,9 @@ Android phone, an iPhone and a 720p laptop webcam. `bun test src` runs the unit 
 
 Not verified yet on a real device: the card detector on real backgrounds, the head-pose
 directions, Safari's MP4 rotation on the server.
+
+`CardRecovery` renders server admission feedback and requires an explicit retry. Unsupported
+inputs request a supported replacement; uncertain inputs and outages offer human review.
+The server enforces the recovery budget. A review request submits available card references
+without collecting more biometrics, through `sendOnce()`. The same admission contract applies
+to prepared samples. A `recovery_version` preserves replacement captures across repeated polls.

@@ -17,9 +17,9 @@ from pydantic import BaseModel
 
 from app.api.deps import ApplicantUser, SessionDep
 from app.api.idempotency import IdempotencyKey, once, request_hash
-from app.api.routes.captures import StoreDep
+from app.api.routes.captures import StoreDep, record_card_admission
 from app.core.config import settings
-from app.models import Capture, CaptureKind, CapturePublic
+from app.models import Capture, CaptureKind, CapturePublic, CardCapturePublic
 from ekyc.capture.card import ingest_card
 from ekyc.capture.images import check_image
 from ekyc.capture.rejection import CaptureRejected
@@ -148,7 +148,7 @@ def read_face_frame(sample_id: str, index: int, _: ApplicantUser) -> Any:
     return FileResponse(paths[index], media_type="image/jpeg")
 
 
-@router.post("/samples/{sample_id}/card/{side}", response_model=CapturePublic)
+@router.post("/samples/{sample_id}/card/{side}", response_model=CardCapturePublic)
 def take_card(
     sample_id: str,
     side: CardSide,
@@ -160,14 +160,12 @@ def take_card(
     """The card step's capture from the sample, through the camera upload's ingest."""
     folder = _folder(sample_id)
 
-    def work() -> CapturePublic:
+    def work() -> CardCapturePublic:
         try:
             card = ingest_card(store, (folder / f"{side}.jpg").read_bytes(), side)
         except CaptureRejected as e:
             raise HTTPException(status_code=422, detail={"code": e.code})
-        kind = CaptureKind.card_front if side == "front" else CaptureKind.card_back
-        session.add(Capture(id=card.capture_id, owner_id=applicant.id, kind=kind))
-        return CapturePublic(capture_id=card.capture_id, kind=kind)
+        return record_card_admission(session, applicant, store, card)
 
     return once(
         session,

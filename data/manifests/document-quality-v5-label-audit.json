@@ -1,0 +1,26 @@
+{
+  "version": "document-quality-v5",
+  "development_rows": 612,
+  "reference_audit_passed": true,
+  "old_v4_overlap": {
+    "groups": 0,
+    "portraits": 0,
+    "image_or_source_hashes": 0
+  },
+  "label_revisions_before_holdout": [
+    "Reference print mask excludes barcode graphics; insufficient damage examples rejected before measurement",
+    "Severe contrast and critical-print glare are basic-invalid for every family, independent of classifier outputs"
+  ],
+  "visual_review": {
+    "reviewer": "assistant",
+    "human_adjudicated": false,
+    "profiles": [
+      "matte_bright",
+      "glare_text",
+      "crop_bad"
+    ],
+    "finding": "Readable diffuse white substrate preserved; glare and crop remove known critical print"
+  },
+  "holdout_created": false,
+  "limitations": "Reference-derived synthetic truth and assistant visual review, not actual-phone/human quality ground truth"
+}

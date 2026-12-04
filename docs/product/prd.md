@@ -158,7 +158,7 @@ Mục tiêu của dự án là kết quả xuất sắc, không chỉ đạt. Đ
 Mỗi lần chụp xong, máy chủ kiểm tra ngay chất lượng ảnh, rồi chạy song song các bước kiểm tra dùng được ảnh đó trong khi người đăng ký chuyển sang bước tiếp theo. Người đăng ký chỉ phải chờ ở ba chỗ: bước kiểm tra chất lượng sau mỗi lần chụp (vài giây), vì chỉ bước này đưa ra hướng dẫn chụp lại; OCR của cả hai mặt thẻ trước màn hình xác nhận thông tin (bước 4), vì màn hình này hiện các trường OCR đọc được; và sau bước khuôn mặt, khi mọi bước kiểm tra đang chạy nền xong rồi mới có kết quả. Agent lập kế hoạch cho từng lần chụp: chọn những bước kiểm tra nào chạy hoặc chạy lại trên ảnh đó; khi tắt LLM, một bộ bước kiểm tra cố định cho mỗi lần chụp được chạy (D-043, đề xuất). Kết quả của các bước kiểm tra rủi ro (giả mạo, danh sách đen, deepfake…) chỉ đi vào bộ quy tắc, không làm gián đoạn luồng, để kẻ gian không biết bước nào đã phát hiện mình.
 
 1. Đăng ký / đăng nhập → màn hình đồng ý cho thu thập dữ liệu sinh trắc học (theo quy định bảo vệ dữ liệu cá nhân).
-2. **Mặt trước CCCD.** Quét bằng camera trực tiếp. Trình duyệt hướng dẫn (quá tối, bị loá, bị mờ, đưa lại gần, giữ yên) và tự chọn khung hình nét nhất trong số các khung đạt, không có màn xác nhận (D-033).
+2. **Mặt trước CCCD.** Quét bằng camera trực tiếp. Trình duyệt hướng dẫn (quá tối, bị loá, bị mờ, đưa lại gần, giữ yên) và tự chọn khung hình nét nhất trong số các khung đạt, không có màn xác nhận (D-033). Máy chủ kiểm tra chất lượng ảnh chung (#14), phân loại loại giấy tờ/mặt thẻ (#13), rồi mới kiểm tra chất lượng riêng của thẻ được hỗ trợ (#1): chụp lại có hướng dẫn khi ảnh không dùng được, đổi giấy tờ chưa hỗ trợ, hoặc thử lại/yêu cầu nhân viên khi chưa chắc chắn. Giấy tờ chưa hỗ trợ hoặc chưa chắc chắn không phải vượt qua kiểm tra hình dạng thẻ #1. Lỗi mô hình không bị coi là giấy tờ không hợp lệ; backend kiểm tra lại các cổng khi nhận hồ sơ. DOC-1 chỉ hỗ trợ bố cục mẫu của nhóm ([giới hạn](../tech/document-admission.md)).
    - Máy chủ kiểm tra chất lượng ảnh (#1) ngay: mờ, loá, bị cắt, có thẻ trong ảnh. Không đạt thì agent yêu cầu chụp lại mặt trước, với hướng dẫn **cụ thể**.
    - Đạt thì bắt đầu ngay, chạy song song: OCR mặt trước (#2), đọc xong các trường thì đối chiếu danh sách đen bằng họ tên, ngày sinh và số CCCD (#8); kiểm tra giả mạo / chụp lại từ màn hình hoặc bản in trên ảnh mặt trước (#4).
 3. **Mặt sau CCCD.** Quét như mặt trước. Kiểm tra chất lượng ảnh (#1) ngay; đạt thì chạy song song: OCR mặt sau (#2) và kiểm tra giả mạo trên ảnh mặt sau (#4).
@@ -224,9 +224,9 @@ Brief yêu cầu "kiểm định chặt chẽ tỷ lệ báo động giả và �
 - Bắt đầu từ một khung dự án có sẵn (D-021) cho đăng nhập, vai trò, Postgres và triển khai bằng Docker; chỉ tự xây những gì brief yêu cầu.
 - **Chỉ dùng dữ liệu mô phỏng hoặc công khai** (D-036): các bộ dữ liệu nghiên cứu công khai, tải được sau khi đồng ý điều khoản; dữ liệu do công cụ của nhóm sinh ra; và video kiểm tra người thật do chính thành viên trong nhóm tự quay, có đồng ý bằng văn bản (chỉ để trong `data/raw/`, xoá khi kết thúc dự án). Không dùng ảnh CCCD thật và không dùng dữ liệu sinh trắc học của bất kỳ ai khác.
 - Huấn luyện trên CPU laptop và GPU miễn phí của Colab/Kaggle.
-- **Triển khai: laptop của Lead** (chạy mô hình bằng CPU), công khai ra Internet qua Cloudflare Tunnel, triển khai vào W5 cho buổi chạy thử và buổi thuyết trình (D-013).
-  - Brief ghi "deploy cloud". Nhóm đáp ứng bằng một địa chỉ web HTTPS công khai đi qua mạng của Cloudflare, không thuê máy chủ đám mây. Lý do: không tốn tiền, không phải cấu hình máy chủ, và laptop dự kiến chạy được mọi mô hình cùng lúc (đo bộ nhớ ở mốc C2).
-  - Hạn chế: địa chỉ chỉ truy cập được khi laptop đang bật và đang chạy hệ thống.
+- **Triển khai: AWS EC2 r6g.large** (ARM64, 2 vCPU, RAM 16 GiB; Ubuntu 24.04 LTS, EBS gp3 mã hoá), chạy PostgreSQL + pgvector, API/frontend, các worker và Triton bằng CPU trên một máy (D-059).
+  - Địa chỉ HTTPS công khai qua Cloudflare Tunnel; kiểm tra riêng trước khi chuyển tunnel từ máy đang phục vụ sang EC2. Không mở cổng PostgreSQL, Triton hay API ra Internet.
+  - Chuẩn bị và chạy thử cục bộ trước; triển khai và đo tải thật trên EC2 khi có quyền truy cập. Sao lưu DB cùng kho ảnh mã hoá ra ngoài máy; R2 là lựa chọn lưu tệp/sao lưu, không thay PostgreSQL.
 - Giấy phép nghiên cứu phi thương mại (mô hình InsightFace, CelebA-Spoof) được chấp nhận cho dự án môn học.
 - Tuân thủ: quy định eKYC của Ngân hàng Nhà nước (NHNN), Nghị định 13/2023, Luật Bảo vệ dữ liệu cá nhân, Luật Phòng, chống rửa tiền 2022 (kiểm tra lại văn bản hiện hành trước báo cáo cuối; xem [sổ rủi ro và an toàn](../tech/risk-safety-register.md)). Quy định thật của NHNN yêu cầu đối chiếu với dữ liệu trong chip hoặc VNeID. Nhóm mô phỏng nguồn dữ liệu danh tính và ghi rõ đây là hạn chế.
 - **Giới hạn của ứng dụng web (ghi trong báo cáo cuối):**
@@ -248,7 +248,7 @@ Brief yêu cầu "kiểm định chặt chẽ tỷ lệ báo động giả và �
 ## 8. Truy vết yêu cầu (brief → tính năng → bằng chứng)
 | # | Yêu cầu trong brief | Tính năng | Chứng minh bằng |
 |---|---|---|---|
-| R1 | Web deploy, đăng nhập, vai trò | React + FastAPI + xác thực, Cloudflare Tunnel về laptop của Lead | Địa chỉ công khai; bài kiểm tra vai trò (FR-1) |
+| R1 | Web deploy, đăng nhập, vai trò | React + FastAPI + xác thực, Cloudflare Tunnel tới AWS r6g.large | Địa chỉ công khai; bài kiểm tra vai trò (FR-1) |
 | R2 | Tải giấy tờ + selfie, OCR + đối chiếu khuôn mặt | Các bước chụp; bước kiểm tra #2, #5 | L1 OCR và khuôn mặt; L2 |
 | R3 | Kết luận đạt / không đạt kèm giải thích | Bộ quy tắc + danh sách quy tắc đã áp dụng + phần giải thích | L2; demo |
 | R4 | Agent tự lập kế hoạch các bước, yêu cầu bổ sung khi thiếu / mờ | Agent lập kế hoạch bằng LangGraph, kiểm tra chất lượng ảnh | Các tình huống chụp lại trong L2 |
@@ -271,7 +271,7 @@ Brief yêu cầu "kiểm định chặt chẽ tỷ lệ báo động giả và �
 ## 9. Các mốc (chi tiết trong [lộ trình](../team/roadmap.md))
 | # | Khi nào | Điều kiện hoàn thành |
 |---|---|---|
-| G0 | S0, CN 15/11 | Danh sách thành viên, quyết định D-009 / D-013, repo, bắt đầu tải dữ liệu, khung hợp đồng dữ liệu |
+| G0 | S0, CN 15/11 | Danh sách thành viên, quyết định D-009 / D-059, repo, bắt đầu tải dữ liệu, khung hợp đồng dữ liệu |
 | C0 | Thứ Tư W1 | Đã chia sẻ khung hợp đồng dữ liệu; ứng dụng khung có đăng nhập chạy được |
 | C1 | Thứ Tư W2 | Bản khung chạy thông từ đầu đến cuối với các bước kiểm tra tạm (giả lập); chạy hàng loạt trên 100 người đăng ký tổng hợp |
 | C2 | Thứ Sáu W3 | Các bước kiểm tra cốt lõi là thật; bộ phát hiện rửa tiền bản đầu (#12); các rào chắn chạy trong CI; mọi hạng mục W4 đã bắt đầu; lần chạy L2 đầu tiên trên các bước kiểm tra thật |

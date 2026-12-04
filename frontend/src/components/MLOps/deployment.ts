@@ -44,7 +44,7 @@ export const SERVICES: Service[] = [
   {
     name: "worker-checks",
     image: BACKEND_IMAGE,
-    job: "Kiểm tra #1–#10 và chính sách cho từng hồ sơ",
+    job: "Kiểm tra #14 → #13 → #1, sau đó #2–#10 và chính sách",
     where: "always",
   },
   {
@@ -115,7 +115,11 @@ export const PROMOTION: Step[] = [
   {
     title: "Triển khai",
     code: "Deploy with Docker Compose",
-    lines: ["Chạy tay trên runner của máy chủ", "build → migration → up -d"],
+    lines: [
+      "AWS r6g.large · ARM64 · 2 vCPU · 16 GiB",
+      "Chuẩn bị mô hình → build → migration → kiểm tra riêng",
+      "Bật tunnel riêng sau khi kiểm tra đạt",
+    ],
   },
   {
     title: "Production",

@@ -46,7 +46,7 @@ function Home() {
   // Sent and still being checked: the onboarding page waits for the outcome.
   if (a?.status === "checking") return <Navigate to="/onboarding" replace />
   if (!a || a.status === "collecting")
-    return <NotStarted resume={!!a?.captured.front} />
+    return <NotStarted resume={!!a?.captured.front} message={a?.message} />
   if (a.status === "in_review") return <InReview a={a} />
   if (a.status === "rejected") return <Rejected message={a.message} />
   // Verified, and the account not there yet.
@@ -69,7 +69,13 @@ const ONBOARDING_STEPS = [
   "Quay video khuôn mặt",
 ]
 
-function NotStarted({ resume }: { resume: boolean }) {
+function NotStarted({
+  resume,
+  message,
+}: {
+  resume: boolean
+  message?: string | null
+}) {
   return (
     <Screen
       actions={
@@ -85,7 +91,10 @@ function NotStarted({ resume }: { resume: boolean }) {
         tone="start"
         icon={<IdCard className="size-7" strokeWidth={1.75} />}
         title="Xác minh danh tính"
-        lede="Khoảng hai phút, xong là mở được tài khoản."
+        lede={
+          message ??
+          "Chụp hai mặt căn cước và quay khuôn mặt để bắt đầu xác minh."
+        }
       />
       <ol className="flex flex-col">
         {ONBOARDING_STEPS.map((step, i) => (

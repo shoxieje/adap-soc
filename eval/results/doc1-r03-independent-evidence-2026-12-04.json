@@ -1,0 +1,14 @@
+{
+  "run": "DOC-1/r03",
+  "date": "2026-12-04",
+  "evidence_archive": "eval/reports/doc1-r03-test-2026-12-04/doc1-r03-independent-evidence.zip",
+  "evidence_sha256": "e15bffeab48a2ddf603c8eeb6b67f799e3b4b72da51c392113228536e0b4b433",
+  "bytes": 307318,
+  "members": 24,
+  "drive_backup": "MyDrive/Agentic_eKYC/DOC-1/r03/independent-test-2026-12-04/doc1-r03-independent-evidence-e15bffeab48a.zip",
+  "drive_copy_sha256_verified": true,
+  "contents": "Immutable protocol, evaluation registry/threshold snapshot, input-access receipt, raw observations, sealed and published results, evaluation source, report and quality diagnostics",
+  "images_or_weights_uploaded": false,
+  "model_and_threshold_unchanged": true,
+  "backup_runtime": "user-selected Colab CPU High-RAM; metadata preservation only, zero optimizer steps"
+}

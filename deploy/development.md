@@ -101,7 +101,7 @@ docker compose watch
 
 Copy `.env.example` to `.env` (never commit `.env`). It holds local development defaults, passwords, and other configuration. Its hostnames use `localhost` for processes running on your machine. Docker Compose overrides hostnames such as the database and SMTP server with their Compose service names.
 
-Do not store deployment secrets in `.env`. Configure them as described in the [Docker Compose deployment guide](./docker-compose.md).
+Deployment uses a separate private `deploy/.env`. Follow the [EC2 deployment guide](./README.md).
 
 ## Pre-commit Hooks and Code Linting
 

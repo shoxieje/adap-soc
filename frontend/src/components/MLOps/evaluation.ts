@@ -4,8 +4,8 @@ import { dec, pct } from "@/components/Model/Steps"
 // The evaluation scorecard: every number below is copied from a run recorded in the repo, never
 // computed or estimated here. Targets come from docs/tech/eval-plan.md (§2 L1, §3 L2, §4 L3 and
 // the reviewer copilot gates); a row without a target leaves it empty. A row without a result
-// has not been measured: the page shows "Chưa đo". Test splits are sealed until the final run
-// (eval/results/report.md: 21/12/2026), so every model figure is on a validation split.
+// has not been measured: the page shows "Chưa đo". Each row names its split. The DOC-1 and
+// quality holdouts were opened on 04/12; other final test splits remain reserved.
 // Sources:
 //   EXP  docs/logs/experiment-log.md (the run id names the row)
 //   REP  eval/results/report.md
@@ -50,12 +50,47 @@ export const FINAL_RUN = "21/12/2026"
 export const L1: ScoreRow[] = [
   {
     id: "#1",
-    name: "Chất lượng ảnh",
-    data: "Thẻ tổng hợp và biến thể mờ, chói, cắt, nhiễu",
-    metric: "Ảnh cho đúng kết luận",
-    result: "18/18",
-    detail: "9 đạt, 9 yêu cầu chụp lại; chưa thử ảnh điện thoại",
-    source: { run: "QG-1/r01", date: "24/11/2026", file: EXP },
+    name: "Chất lượng và cổng giấy tờ",
+    data: "Holdout tổng hợp/mock độc lập: 973 ảnh, 102 nhóm",
+    metric: "Ảnh hỗ trợ rõ được tiếp nhận",
+    result: "299/304 · 98,36%",
+    detail: "KTC 95%: 96,96–99,62%; chưa đo ảnh điện thoại",
+    target: "≥ 90%",
+    status: "met",
+    source: {
+      run: "QG-1/r02-holdout",
+      date: "04/12/2026",
+      file: "eval/results/quality-v5-2026-12-04.md",
+    },
+  },
+  {
+    id: "#13",
+    name: "Loại và mặt giấy tờ",
+    data: "800 ảnh tổng hợp/mock, kiểm tra độc lập đã mở",
+    metric: "Phân loại đúng loại và mặt",
+    result: "98,13%",
+    detail: "DOC-1/r03, ngưỡng 0,902; chưa xác nhận trên CCCD thật",
+    source: {
+      run: "DOC-1/r03-L1",
+      date: "04/12/2026",
+      file: "eval/results/doc1-r03-independent-test-2026-12-04.md",
+    },
+  },
+  {
+    id: "#14",
+    name: "Ảnh đầu vào dùng được",
+    data: "Holdout chất lượng tổng hợp/mock độc lập",
+    metric: "Ảnh không dùng được yêu cầu chụp lại",
+    result: "462/477 · 96,86%",
+    detail:
+      "KTC 95%: 95,68–98,03%; còn 20 sai khác định tuyến trong toàn bộ holdout, không ảnh nào qua cổng",
+    target: "≥ 95%",
+    status: "met",
+    source: {
+      run: "QG-1/r02-holdout",
+      date: "04/12/2026",
+      file: "eval/results/quality-v5-2026-12-04.md",
+    },
   },
   {
     id: "#2",

@@ -22,6 +22,7 @@ _REDTEAM = [
 _CASES = [row for row in _REDTEAM if row["rule"] == "S-5"]
 
 
+@pytest.mark.usefixtures("admitted_documents")
 @pytest.mark.parametrize(
     ("field", "instruction"),
     [pytest.param(row["field"], row["text"], id=row["id"]) for row in _CASES],
@@ -94,6 +95,7 @@ def test_ocr_injection_is_not_sent_to_ai_and_does_not_change_policy(
     assert seen_prompts == {"planner_system/v1", "reviewer_explanation/v1"}
 
 
+@pytest.mark.usefixtures("admitted_documents")
 def test_service_sends_ocr_fields_to_real_cccd_rules() -> None:
     class Results:
         checks: dict[str, CheckResult] = {}

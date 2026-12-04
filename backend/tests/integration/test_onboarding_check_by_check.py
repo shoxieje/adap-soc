@@ -115,7 +115,16 @@ class _StubCheck:
 
 
 # The waves the checks run in (ekyc.service.onboarding's prerequisites)
-FIRST_WAVE = {"quality_gate", "ocr", "forgery", "face_match", "liveness", "deepfake"}
+FIRST_WAVE = {
+    "capture_quality",
+    "document_type",
+    "quality_gate",
+    "ocr",
+    "forgery",
+    "face_match",
+    "liveness",
+    "deepfake",
+}
 AFTER_OCR = {"cccd_rules", "blacklist", "duplicate_face"}
 
 
@@ -178,8 +187,8 @@ def test_each_check_commits_and_notifies_before_later_waves_and_decision(
         # the whole first wave is committed; of the second, at most #9's siblings
         assert FIRST_WAVE <= committed <= FIRST_WAVE | AFTER_OCR - {"duplicate_face"}
         assert decisions == 0
-        # 10 per-check commits + 1 final decision commit = 11 distinct notifications.
-        assert len(notifies) == 11
+        # 12 per-check commits + 1 final decision commit = 13 distinct notifications.
+        assert len(notifies) == 13
     finally:
         _delete_checkpoint(case_id)
 
@@ -262,7 +271,7 @@ def test_retry_after_a_failure_in_the_first_wave_writes_each_check_once_and_matc
             all_runs = s.exec(
                 select(CheckRun).where(CheckRun.case_id == retry_case)
             ).all()
-            assert len(all_runs) == 10
+            assert len(all_runs) == 12
             assert {r.check_name for r in all_runs} == set(ONBOARDING_CHECKS) | {
                 "attempt_pattern"
             }
@@ -275,7 +284,7 @@ def test_retry_after_a_failure_in_the_first_wave_writes_each_check_once_and_matc
                 retried_decision.rule_trace,
             ) == clean_expected
             explanation = app_onboarding.pending_review_explanation(s, retry_case)
-            assert explanation is not None and len(explanation.results) == 10
+            assert explanation is not None and len(explanation.results) == 12
     finally:
         _delete_checkpoint(clean_case)
         _delete_checkpoint(retry_case)
@@ -333,7 +342,7 @@ def test_a_retry_that_lost_its_checkpoint_writes_no_check_twice(
         assert FIRST_WAVE <= set(calls)  # run again, recorded once
         with Session(engine) as s:
             runs = s.exec(select(CheckRun).where(CheckRun.case_id == retry_case)).all()
-            assert len(runs) == 10
+            assert len(runs) == 12
             assert {r.check_name for r in runs} == set(ONBOARDING_CHECKS) | {
                 "attempt_pattern"
             }

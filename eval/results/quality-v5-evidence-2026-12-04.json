@@ -1,0 +1,15 @@
+{
+  "run": "QG-1/r02",
+  "date": "2026-12-04",
+  "archive_path": "data/generated/quality-v5-evidence-ab22ea4026ae.zip",
+  "sha256": "ab22ea4026aea976996aca28f81bc7d24aa35613b9441bf5ca520544c588f9ff",
+  "bytes": 648787,
+  "content_file_count": 80,
+  "inventory": "evidence-files.json inside archive",
+  "contains_images_or_weights": false,
+  "contents": "Immutable raw evaluation results/protocol/source snapshots, data metadata, exact frozen flow/classifier sources, screening program, freeze/audits/configuration, model provenance and verification logs.",
+  "backup_status": "Local hash-verified archive; no new remote copy yet.",
+  "report_sha256": "af5cbc343de866519bce900cd55699788b103ef3ff189cd6c7b924a2723ed514",
+  "flow_freeze_sha256": "c8871847c931ceaeea5586c46da9ad664c4202eef743b1d28fc82a0c043c2c80",
+  "holdout_published_sha256": "3275013d20bc17293cc87885ff689c31012f56c48e32b9ed2063b726245d76d9"
+}

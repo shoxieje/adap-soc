@@ -317,7 +317,7 @@ function Page() {
           <StatTile
             label="L1 · Từng thành phần"
             value={`${measured}/${L1.length}`}
-            sub="đã đo trên tập kiểm định"
+            sub="đã đo; tập dữ liệu ghi tại từng dòng"
           />
           <StatTile
             label="L2 · Toàn hệ thống"
@@ -335,7 +335,7 @@ function Page() {
       <JumpBar />
       <Layer
         id="l1"
-        note="Ngưỡng chọn trên tập kiểm định; tập kiểm tra đọc một lần ở lần đo cuối"
+        note="Ngưỡng chọn trên tập kiểm định. Từng dòng ghi rõ dữ liệu; holdout DOC-1 và chất lượng đã mở ngày 04/12. Các tập cuối còn lại được giữ riêng."
         empty={none(L1)}
       >
         <ScoreTable rows={L1} show={show} />

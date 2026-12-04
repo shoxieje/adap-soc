@@ -34,16 +34,15 @@ The system diagram is in [architecture_diagram.md](../architecture_diagram.md#s�
 | HITL | Queue, case lifecycle, reviewer decisions, reason codes | FastAPI + React | M2 (API); Lead (screens) | `hitl/` |
 | Audit | Append-only, hash-chained events; replay script | Postgres | M2 | `audit/` |
 | Eval | Benchmark scripts (L1, one per benchmark in `eval/l1/`), batch runner (L2), red-team suite (L3), report generator | pytest, pandas | M2 (L2 runner, L3, report); M3 (L1 harness); each owner (L1 rows) | `eval/` |
-| Deploy | Docker Compose on the Lead's machine behind a Cloudflare Tunnel (D-013), CI, from the template (D-021) | Docker, cloudflared, GitHub Actions | Lead | `deploy/` |
+| Deploy | Docker Compose on AWS r6g.large behind a Cloudflare Tunnel (D-059), CI, from the template (D-021) | Docker, cloudflared, GitHub Actions | Lead | `deploy/` |
 
 ## 3. Onboarding graph (LangGraph)
 The graph is drawn in [architecture_diagram.md](../architecture_diagram.md#luồng-mở-tài-khoản-langgraph).
 
 - **The card steps receive the stills the wizard captured from the live camera** (D-033). **The face step receives the recorded challenge clip and one still grabbed from inside the recording** (D-035); the server picks the frames it analyses and keeps the still plus at most 4 audit frames. After the still, the screen plays a random colour sequence the server drew, and the recording continues through it (D-045). The browser's live hints help the applicant frame the shot; they are not checks and never reach the graph or the policy.
-- **Checks start per capture, in parallel (Proposed, D-043).** Each capture (card front, card back, selfie clip) first runs its quality gate (#1), the only check that gives retake guidance; the applicant waits for it. On a pass, the checks that capture makes possible start at once, in parallel, while the applicant moves on: front → OCR (#2), then blacklist (#8) on name + DOB + ID, and forgery (#4); back → OCR (#2) and forgery (#4); both sides read → CCCD rules (#3) on the fields of both sides; clip → face match (#5), liveness (#6), deepfake (#7), duplicate face (#9). The field confirmation (D-034) waits for OCR of both sides, since it shows the fields OCR read. After the face step the applicant waits for every running check; the graph joins the branches and runs attempt pattern (#10). Risk results only feed the policy, so the flow never shows which risk check fired.
-- **One final result per check.** The policy takes exactly one `CheckResult` per check (`policy/engine.py`). A check that runs once per side (#2, #4) returns one result covering both sides: the worse status, and the evidence of each side. When the applicant corrects a field (D-034), the checks that read it re-run on the corrected value; the policy reads the re-run result, and the result on the OCR value stays on the case as evidence the reviewer sees next to it.
-- **The planner plans the verification steps, per capture.** After each capture's quality gate, and again when everything has joined, the LLM planner chooses among allowed edges: which checks to run (or re-run) on that capture, whether to ask for a retake or another document, and when to finish. Its output is a list of schema-validated `PlannerAction`s (`run_check | request_retake | request_document | finish`); the `run_check` actions of one capture run in parallel. It has no `approve`, `reject` or `lock` action, and skipping a required check never helps: a check with no final result is `CHECK_MISSING` → AMBER (R6). The worker's run after submission plans twice: once at the start, a `PlannerPlan` with every check once in the planner's order, and once after the join (`finish`). Between the two, a deterministic dispatcher starts every planned check whose prerequisites have run, all at once: the checks that need nothing, then #3, #8 and #9 on #2's fields, then #10 (`agent/onboarding/graph.py`).
-- **Fallback:** if the LLM fails or times out, the fixed per-capture set above runs. Policy is unaffected (baseline B3).
+- **Server admission per card capture (D-043).** The upload and demo card routes run #14 generic capture quality, #13 document type/side, then #1 supported-card quality only for a supported result. Clear unsupported and uncertain documents skip ID-specific quality. The wizard advances only on `ready`; retake, unsupported replacement, uncertain/manual review and technical outage are distinct. Retakes are explicit and bounded; idempotency replays do not spend attempts. Browser guidance is advisory.
+- **Server gates on every onboarding run.** The service independently enforces #1 → #13 → remaining checks. A non-pass gate ends execution before OCR, forgery or biometrics; policy receives the partial results. On admission, OCR, forgery and the person checks run in prerequisite waves; #3/#8/#9 wait for OCR, and #10 runs last. One final result per check is recorded. Risk results feed policy and never give diagnostic feedback to the applicant.
+- **Planner and fallback.** The planner orders a schema-validated plan containing every required check once, then finishes after the join. It cannot change the deterministic admission prerequisites or grant activation. DisabledLLM uses the same fixed plan and produces the same outcomes (B3). Recovery requests come from policy. Missing required results are `CHECK_MISSING` → AMBER.
 - **Case memory:** the LangGraph checkpointer persists graph state per applicant. The `ApplicantProfile` table keeps prior sessions, attempts and decisions across sessions.
 
 ## 4. Checks
@@ -60,6 +59,8 @@ The graph is drawn in [architecture_diagram.md](../architecture_diagram.md#luồ
 | 9 | B | Duplicate face across applicants | pgvector nearest neighbour on face embeddings | Code | Synthetic duplicates | Yes |
 | 10 | — | Attempt pattern | Rules on profile history | Code | Scenario cases | Yes |
 | 11 | D | Fraud / transaction anomaly (offline, L1 only) | XGBoost + SHAP + velocity rules | **Train** | PaySim test split; IEEE-CIS | Yes |
+| 13 | A | Document type and side | DOC-1 EfficientNet-B0; low confidence abstains | Fine-tune on our watermarked specimen layout + public mock negatives | Group-disjoint validation; frozen r03 tested, see document admission | Yes |
+| 14 | A | Generic capture quality | Contrast, focus, noise, clipped glyphs and detail-obscuring glare; no supported-ID shape requirement | Code | Reference-audited synthetic/public-mock development and fresh holdout | No |
 | 12 | D | Money laundering (AML): the live transaction detector, top priority | Graph features (pandas, NumPy CSR graph) + velocity rules → XGBoost + SHAP | **Train** | IBM AML HI-Small; Elliptic | Yes |
 
 ### 4.1 CCCD ID-number rules (check #3)
@@ -104,9 +105,11 @@ class PlannerPlan(BaseModel):   # every check it starts now, or one finish
 ```
 Also in the skeleton: `ApplicantProfile`, `Case` (HITL lifecycle: open → in_review → decided), `AuditEvent` (prev_hash, hash, actor, type, payload_ref), `Alert`, `InvestigationNote`, and every tool's input/output schema.
 
-## 6. Policy (v1, deterministic)
+## 6. Policy (v2, deterministic)
 | Rule | Condition | Outcome |
 |---|---|---|
+| Q1 / D1 | Unusable capture, wrong side, unsupported document or uncertain classification; retry budget remains | Specific retake / supported replacement / uncertain recovery, never a fraud verdict |
+| D2 | Applicant explicitly requests human review | AMBER, never automatic activation; hard failures still RED |
 | R1 | Any `hard_fail`: blacklist hit, duplicate face with a different ID, forgery score ≥ hard threshold, ID-number rule violation | **RED** → HITL |
 | R2 | Any `fail` on face match or liveness after the retake budget | **RED** → HITL |
 | R2b | Deepfake #7 is **report-only**: a high deepfake score adds a confidence warning | **AMBER** → HITL (never RED on its own) |
@@ -134,43 +137,35 @@ Policy sets one flag per rule hit, from the check that fired it (a check that ha
 | `SPOOF_SUSPECTED` | #6 liveness | RED after the retakes (R2); AMBER if grey (including a weak flash response, D-045) |
 | `DEEPFAKE_SUSPECTED` | #7 deepfake | AMBER only (R2b) |
 | `SUSPICIOUS_ATTEMPTS` | #10 attempt pattern | AMBER (R4) |
-| `RETRY_EXHAUSTED` | #1 quality gate, budget used up | AMBER (R4); RED (R1) on hard_fail |
+| `RETRY_EXHAUSTED` | #14 capture quality or #1 supported-card quality, budget used up | AMBER (R4); RED (R1) on hard_fail |
 | `OCR_UNCERTAIN` | #2 OCR | AMBER (R3, R6); RED (R1) on hard_fail |
 | `CHECK_ERROR` | any check returning `error` (under R2b, R4 or R6), and a #12 error or non-finite score in T1 | AMBER; T1: alert |
 | `CHECK_MISSING` | a required check that never ran | AMBER (R6) |
+| `DOCUMENT_UNSUPPORTED` | #13 confidently another document family, recovery exhausted | AMBER, never fraud by itself |
+| `DOCUMENT_UNCERTAIN` | #13 abstains or wrong side remains unresolved | AMBER |
+| `REVIEW_REQUESTED` | explicit applicant request | AMBER; existing RED wins |
 
 ### 6.2 Pseudocode: from the last upload to the outcome
-Everything below runs on the server after the card stills and the liveness clip are uploaded. Only the steps marked LLM call a language model, and none of them sets a number, a flag or the outcome.
+The upload admission and the submitted-session checks both run on the server. Only the steps marked LLM call a language model, and none of them sets a number, a flag or the outcome.
 
 ```text
-on capture_uploaded(case, capture):               # card front / back (D-033) or liveness clip (D-035)
-    q = CHECKS[quality_gate].run(capture)          # the applicant waits for this one
-    if q needs a retake and budget left:
-        ask_applicant(template(q.retake_key)); return              # specific guidance
-    actions = planner.plan(case, capture, results)  # LLM: run_check for checks this capture
-                                                   #   makes possible; fallback = fixed set (§3)
-    for run_check(c) in actions, in parallel:
-        results[c] = combine(results.get(c), CHECKS[c].run(capture, thresholds.checks[c]))
-                                                   # one final result per check (§3)
-    if both card sides are read: show the fields to confirm (D-034)
-        on a correction: re-run the checks that read the field; keep the old result as evidence
+on card_uploaded(capture):
+    capture_quality = run_capture_quality(capture)
+    document = run_document_type(capture) only if capture_quality passed
+    quality = run_supported_quality(capture) only if document passed
+    persist admission inside once(); count consecutive recoverable failures per owner/side
+    return ready | retake | unsupported | uncertain | unavailable | review
 
-on all_captures_done(case):                        # after the face step
-    wait for every running check; results[attempt_pattern] = CHECKS[attempt_pattern].run(case)
-    loop:
-        step = planner.next(case, results)         # LLM: request_retake | request_document |
-                                                   #      run_check (a re-run) | finish
-        if step is finish: break
-        ask_applicant(template(step.user_message_key)) or run the check; wait; continue
-
-    verdict = policy.evaluate(case.id, results.values(), thresholds)       # pure function
-    audit.append(results, verdict)                                         # hash-chained
-
-    if verdict is RetakeRequest:                   # R1b: the card's fields may be misread
-        hint = "lighting" if #1 says glare else "frame"  # deterministic fixed copy key
-        commit(verdict, hint)
-        ask_applicant(template("retake_card", hint)); restart from the card step
-        return
+on session_submitted(case):
+    # A partial card submission with review_requested is allowed; never auto-activates.
+    plan = planner(required_checks)                # LLM or fixed fallback
+    run capture_quality, document_type, quality_gate # deterministic prerequisites
+    if all three passed: run remaining checks in prerequisite waves
+    verdict = policy(results, card_retakes, review_requested)
+    audit.append(results, verdict)
+    if verdict is DocumentRequest:
+        persist verdict.kind and prewritten hint; increment card_retakes
+        request recapture, supported replacement or offer human review; return
 
     if verdict.outcome == GREEN:
         activate(case)                             # the only automatic activation
@@ -185,8 +180,8 @@ on all_captures_done(case):                        # after the face step
                or template(results, verdict)
         short_transaction(hitl.save_summary(case, text))
 
-policy.evaluate(results, card_retakes):            # architecture §6, ekyc/policy/engine.py
-    if any check in results is not an onboarding check (#1-#10): raise error
+policy.evaluate(results, card_retakes, review_requested):            # architecture §6, ekyc/policy/engine.py
+    if any check in results is not an onboarding check (#1-#10, #13, #14): raise error
     hits = []
     for r in results (sorted by check name):       # order never changes the outcome (S-14)
         if r.status == pass: skip
@@ -195,16 +190,25 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
         elif r.status == hard_fail:             hits += (R1,  RED,   flag)
         elif r.status == fail and r.check in {face_match, liveness}:
                                                 hits += (R2,  RED,   flag)
-        elif r.check in {attempt_pattern, quality_gate}:
+        elif r.check in {attempt_pattern, capture_quality, quality_gate}:
                                                 hits += (R4,  AMBER, flag)
         elif r.status == grey:                  hits += (R3,  AMBER, flag)
         else:                                   hits += (R6,  AMBER, flag)
     for c in required_checks missing from results:
         hits += (R6, AMBER, CHECK_MISSING)
+    if not review_requested and card_retakes < quality_per_step and no RED hit:
+        if capture_quality is fail or grey:
+            return DocumentRequest(kind=retake, trace=[Q1, specific quality hint])
+        if capture_quality is not error and document_type in {fail, grey}:
+            return DocumentRequest(kind=unsupported | uncertain | retake, trace=[D1])
+        if capture_quality is not error and document_type is pass and quality_gate in {fail, grey}:
+            return DocumentRequest(kind=retake, trace=[Q1, specific quality hint])
+    if review_requested:
+        hits += (D2, AMBER, REVIEW_REQUESTED)
     others = hits without the cccd_rules hit
-    if card_retakes < quality_per_step and no RED hit in others and
+    if not review_requested and card_retakes < quality_per_step and no RED hit in others and
        (cccd_rules failed and ocr is grey  or  cccd_rules could not read a field and ocr ran):
-        return RetakeRequest(trace = [R1b] + others)  # R1b; otherwise the cccd_rules hit stays
+        return DocumentRequest(trace = [R1b] + others)  # R1b; otherwise the cccd_rules hit stays
     if no hits:
         hits = [(R5, GREEN)]
     outcome = RED if any RED else AMBER if any AMBER else GREEN
@@ -227,12 +231,13 @@ policy.evaluate(results, card_retakes):            # architecture §6, ekyc/poli
 ## 8. Deployment & non-functional
 | Concern | Target |
 |---|---|
-| Deploy | One host, the Lead's machine (CPU serving, all models loaded at once, estimated at a few GB; D-013; the ONNX models can run on Triton instead of in `worker-checks`, the `triton` compose profile, D-053), Docker Compose, public HTTPS URL through a named Cloudflare Tunnel, deployed in W5 for the rehearsal and the demo; until then the same compose stack runs locally. Memory smoke test with all real models loaded at C2 (W3); load test in W5 |
+| Deploy | One AWS r6g.large host (ARM64, 2 vCPU, 16 GiB; Ubuntu 24.04 LTS, encrypted gp3 EBS; D-059), Docker Compose: PostgreSQL + pgvector, one API process, one checks worker, AML worker and CPU Triton (one instance/thread per pinned ONNX model). Private checks precede the named Cloudflare Tunnel cutover; only one host's connector is active. The same deploy config can be rehearsed in an isolated local project. Local preparation is not EC2 load-test evidence; load test the host before C4. See `deploy/README.md` |
+| CI | Phoenix `self-hosted` pool plus an on-demand macOS ARM64 laptop runner (`team-163-shoxieje`, label `team-163`, initial installer 2.336.0). No service or automatic startup. Change-aware fast checks precede disposable-Postgres API tests; dependency caches remain local to each self-hosted runner without remote cache uploads or global pruning. Production jobs require `ekyc-deploy`, manual dispatch and `main`. See `deploy/runner/README.md` |
 | Nightly evals | Run on the host (cron) against `main`, not on hosted CI runners: the models and datasets are too large for them |
 | Environments | `local` (compose) until W5; `prod-demo` (the host) from W5, deployed by the manual workflow. |
 | Retries | Every write is idempotent (D-039): a route that changes state takes an `Idempotency-Key` and runs through `app.api.idempotency.once()`; the browser sends it through `sendOnce()`, which retries a lost answer with the same key. A retry replays the first answer and never does the work twice. `tests/safety/test_idempotent_writes.py` fails on a write route without the key |
 | Onboarding latency | Every check run is a `checkrun` row (`ekyc.service.onboarding.run_check`) with `latency_ms`, per-stage `timings_ms`, `cold_start` and a `trace_id` shared by one onboarding run, plus one JSON log line (`ekyc.checks`, no field values); p50 / p95 per check and stage come from that table, warm runs only; end-to-end target **TBD** in W5 |
-| Background jobs | Procrastinate on the same Postgres (D-046): the api enqueues, a worker runs. `worker-monitor` plays the AML replay one business day per job (`replay.advance_day`, `app/jobs.py`, `app/replay.py`) and, in the same transaction, queues that day's LLM investigation (`investigator.run_day`, its own lock `inv-day:<run>:<day>`: the day's alerts of onboarded customers first, then by score, up to 8; an alert that already has an LLM note is skipped, so a failed or repeated investigation never fails or changes the day); a reviewer re-runs one alert's investigation with `investigator.run_case`. It also loads the demo bank (`bank.populate`, `app/demo_bank.py`): the IBM AML file's accounts and transactions, each onboarded customer bound to a dataset account (an approval with no spare account left opens a provisional `ONB/...` account, which the next load binds), progress and counts in `bank_ingest_run`. The admin pipeline page drives the cohort, the load and the replay (`/api/v1/admin/pipeline`: status, `seed-onboarding` for the synthetic cohort, `populate-bank`); `reset` (API only, no button) returns to a clean slate that keeps staff accounts, decisions and the audit log and removes the deleted captures' images. A job whose worker stops sending heartbeats (killed mid-job) goes back to `todo` within a minute (`jobs.retry_stalled`). The api never loads a model. `worker-checks` runs a submitted onboarding session (`POST /onboarding/sessions`), one job per case at a time (`app/onboarding.py`): it reads the session without a lock, runs checks #1-#10 through the resumable LangGraph graph (`thread = case id`), and commits each `CheckRun` (with any card fields and `pg_notify`) in its own short transaction as soon as that check returns; #9 searches the face index and enrols the face in one short transaction under an advisory lock, so several `worker-checks` (`CHECKS_WORKERS`) cannot miss each other's duplicate. Only the final short transaction locks `OnboardingSession` `FOR UPDATE`, re-checks `submitted`, and commits the policy decision, review case (when AMBER or RED), audit event and status; the reviewer explainer then runs with no database transaction open and saves its summary in another short transaction. Every job is enqueued inside the request's database transaction (`app.jobs.defer_in_session`) |
+| Background jobs | Procrastinate on the same Postgres (D-046): the api enqueues, a worker runs. `worker-monitor` plays the AML replay one business day per job (`replay.advance_day`, `app/jobs.py`, `app/replay.py`) and, in the same transaction, queues that day's LLM investigation (`investigator.run_day`, its own lock `inv-day:<run>:<day>`: the day's alerts of onboarded customers first, then by score, up to 8; an alert that already has an LLM note is skipped, so a failed or repeated investigation never fails or changes the day); a reviewer re-runs one alert's investigation with `investigator.run_case`. It also loads the demo bank (`bank.populate`, `app/demo_bank.py`): the IBM AML file's accounts and transactions, each onboarded customer bound to a dataset account (an approval with no spare account left opens a provisional `ONB/...` account, which the next load binds), progress and counts in `bank_ingest_run`. The admin pipeline page drives the cohort, the load and the replay (`/api/v1/admin/pipeline`: status, `seed-onboarding` for the synthetic cohort, `populate-bank`); `reset` (API only, no button) returns to a clean slate that keeps staff accounts, decisions and the audit log and removes the deleted captures' images. A job whose worker stops sending heartbeats (killed mid-job) goes back to `todo` within a minute (`jobs.retry_stalled`). Upload admission runs the capture/type/supported-quality gates in the API; the deployment API and checks worker share pinned Triton models. `worker-checks` runs a submitted onboarding session (`POST /onboarding/sessions`), one job per case at a time (`app/onboarding.py`): it reads the session without a lock, runs gates #14 → #13 → #1 before checks #2-#10 through the resumable LangGraph graph (`thread = case id`), and commits each `CheckRun` (with any card fields and `pg_notify`) in its own short transaction as soon as that check returns; #9 searches the face index and enrols the face in one short transaction under an advisory lock, so several `worker-checks` (`CHECKS_WORKERS`) cannot miss each other's duplicate. Only the final short transaction locks `OnboardingSession` `FOR UPDATE`, re-checks `submitted`, and commits the policy decision, review case (when AMBER or RED), audit event and status; the reviewer explainer then runs with no database transaction open and saves its summary in another short transaction. Every job is enqueued inside the request's database transaction (`app.jobs.defer_in_session`) |
 | Batch mode | `eval/run_batch.py` calls the **same service layer** as the API (no UI), with LLM-response caching and fixed seeds |
 | Reproducibility | Every run writes a manifest: dataset versions, model versions, `thresholds.yaml` hash, prompt versions, git SHA |
 
