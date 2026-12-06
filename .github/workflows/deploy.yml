@@ -1,0 +1,43 @@
+name: deploy
+
+# Every commit on main whose check passed goes to production (D-061); a manual run redeploys main.
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    # Only the laptop runner holds the EC2 SSH key.
+    runs-on: [self-hosted, macOS, ARM64, team-163]
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: https://ekyc-test.adap.vn
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Ship to EC2 (fast-forward, rebuild, verify; roll back on failure)
+        run: bash deploy/ship.sh "$SHA"
+      - name: Public hosts answer
+        run: |
+          curl -fsS --retry 6 --retry-delay 10 --retry-all-errors https://ekyc-test.adap.vn/api/v1/utils/health-check/
+          curl -fsS --retry 6 --retry-delay 10 --retry-all-errors -o /dev/null https://admin-ekyc-test.adap.vn/

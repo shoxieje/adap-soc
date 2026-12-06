@@ -1,2 +1,2 @@
 self-hosted-runner:
-  labels: [team-163, ekyc-deploy]
+  labels: [team-163]

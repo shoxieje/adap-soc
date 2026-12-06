@@ -182,14 +182,29 @@ bash deploy/compose.sh --profile public down  # retains volumes
 Review logs privately and redact credentials/PII before sharing. Logs rotate at 3 x 10 MB per
 service. Enabled services resume on reboot; explicitly stopped services stay stopped.
 
-The optional manual GitHub workflow requires a trusted ARM64 self-hosted runner labelled `ekyc-deploy` and
-`EKYC_DEPLOY_DIR` pointing to a persistent clean checkout already at the selected commit,
-with private env/assets present. It accepts only `main` and does not provision AWS or switch source revisions. The on-demand macOS laptop CI runner has no deployment label; see [runner setup](runner/README.md).
+## Continuous deployment
 
-Register the deployment runner with `--no-default-labels --labels linux,ARM64,ekyc-deploy`.
-It must not carry `self-hosted` or `team-163`: ordinary PR jobs use the generic `self-hosted`
-pool and must never execute on the machine holding deployment credentials. GitHub supports
-[runners without default labels](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job).
+Every commit on `main` whose `check` workflow passes is deployed by `.github/workflows/deploy.yml`
+(D-061), one at a time, recorded as the GitHub `production` environment. It runs on the laptop
+runner ([runner setup](runner/README.md)), the machine that holds the EC2 SSH key, and calls
+`deploy/ship.sh <commit>`:
+
+1. Refuses when the EC2 checkout has local changes or the commit is not a fast-forward of the
+   deployed one; does nothing when EC2 already runs it.
+2. Sends the new commits as a git bundle (EC2 has no GitHub credentials) and fast-forwards
+   `~/ekyc`. When only Markdown changed, it stops there: the app ships no `.md` content.
+3. `make deploy-build`, `deploy-up`, `deploy-check`. The tunnel keeps running.
+4. When the check fails, resets the checkout to the previous commit and brings that back up.
+
+Then the workflow checks both public hosts. Models are prepared by hand (`deploy-prepare`
+needs the weights and uv, which the host does not have): a commit that changes a pinned model
+fails `deploy-check` until its repository is on the host, and rolls back. A manual run of the
+workflow redeploys `main`; `bash deploy/ship.sh <commit>` does the same from any checkout.
+
+The laptop also runs PR jobs, so code from any open PR runs on the machine that holds the
+deployment key. Only organisation members open PRs on this private repository; a separate
+deployment runner on EC2 would remove that exposure, and needs an organisation admin to
+register it.
 
 ## Benchmark on the target host
 

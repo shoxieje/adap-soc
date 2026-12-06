@@ -1,7 +1,7 @@
 // How this app is deployed and promoted, as the repo does it. Sources: compose.yml,
 // compose.deploy.yml and compose.override.yml (the services), deploy/README.md (the host and
-// its URLs), .github/workflows/check.yml (the PR gate), .github/workflows/deploy-docker-compose.yml
-// (the deploy), CONTRIBUTING.md and AGENTS.md (branches, review, squash-merge).
+// its URLs), .github/workflows/check.yml (the PR gate), .github/workflows/deploy.yml and
+// deploy/ship.sh (the deploy), CONTRIBUTING.md and AGENTS.md (branches, review, squash-merge).
 
 export type Where = "always" | "start" | "production" | "development" | "triton"
 
@@ -114,11 +114,11 @@ export const PROMOTION: Step[] = [
   },
   {
     title: "Triển khai",
-    code: "Deploy with Docker Compose",
+    code: "deploy (tự động sau check trên main)",
     lines: [
       "AWS r6g.large · ARM64 · 2 vCPU · 16 GiB",
-      "Chuẩn bị mô hình → build → migration → kiểm tra riêng",
-      "Bật tunnel riêng sau khi kiểm tra đạt",
+      "Cập nhật mã → build → migration → kiểm tra riêng",
+      "Kiểm tra không đạt thì tự quay về bản trước",
     ],
   },
   {

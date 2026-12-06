@@ -58,11 +58,11 @@ connected on 04/12/2026; no alternate installer was substituted.
   gets a unique Compose project and loopback port and cleans up only its own volumes.
 - Training implementation tests run for training/shared-toolchain changes, in a separate
   process from XGBoost. They use synthetic fixtures and do not fit a release model.
-- New commits cancel obsolete CI runs. Deployment is manual, serialized and main-only, on a
-  separate Linux ARM64 host labelled `ekyc-deploy`. Never give the laptop that label. Its
-  application image excludes dev/training dependencies; pins and canaries precede private checks.
-  Register that future deployment runner with `--no-default-labels --labels linux,ARM64,ekyc-deploy`
-  so it cannot receive generic `self-hosted` PR jobs. No deployment runner was registered here.
+- New commits cancel obsolete CI runs. Deployment (D-061) follows a passed `check` on `main`,
+  one at a time, on this runner only (`team-163`): it is the machine with the EC2 SSH key
+  (`~/.ssh/ekyc-ec2.conf`). `deploy/ship.sh` fast-forwards the EC2 checkout from a git bundle,
+  rebuilds, restarts and runs the private checks, and returns to the previous commit when they
+  fail. A deploy waits in the queue while the runner is off.
 
 Use `actionlint`, `shellcheck scripts/test.sh deploy/*.sh`, and the CI routing unit tests for
 local verification. After registration, also record a real PR run and its runner/conclusion;

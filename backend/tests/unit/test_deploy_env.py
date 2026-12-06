@@ -23,15 +23,21 @@ def test_upload_api_and_checks_worker_share_the_pinned_triton_service() -> None:
         }
 
 
-def test_ci_and_deployment_use_disjoint_runner_labels() -> None:
+def test_deployment_follows_a_passed_check_on_main_from_the_laptop_runner() -> None:
     ci = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())
-    deployment = yaml.safe_load(
-        (ROOT / ".github/workflows/deploy-docker-compose.yml").read_text()
-    )
+    deployment = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text())
     assert all(job["runs-on"] == "self-hosted" for job in ci["jobs"].values())
-    labels = deployment["jobs"]["deploy"]["runs-on"]
-    assert "ekyc-deploy" in labels
-    assert "self-hosted" not in labels
+    trigger = deployment[True]["workflow_run"]  # PyYAML reads the key `on` as True
+    assert trigger == {
+        "workflows": ["check"],
+        "types": ["completed"],
+        "branches": ["main"],
+    }
+    job = deployment["jobs"]["deploy"]
+    assert "team-163" in job["runs-on"]
+    assert "github.event.workflow_run.conclusion == 'success'" in job["if"]
+    assert "github.event.workflow_run.event == 'push'" in job["if"]
+    assert deployment["concurrency"]["cancel-in-progress"] is False
 
 
 def test_deploy_env_creates_private_secrets_without_printing_them(
