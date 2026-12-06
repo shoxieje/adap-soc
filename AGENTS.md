@@ -122,9 +122,10 @@ make hooks                    # git hooks: lint on commit, no-AI-attribution on 
 make check                    # the PR gate: ruff, mypy, ty, unit + safety tests, biome, tsc. Seconds, no Docker
 make fmt                      # autofix and format backend and frontend
 make eval-l3                  # L3 safety suite (built: S-13, S-14, S-2)
-make eval-l1 CHECK=<name>     # one L1 benchmark          (not built yet)
-make eval-l2 SET=<version>    # end-to-end batch run       (not built yet)
-make final-checkpoint         # L1 + L2 + L3 + audit       (not built yet)
+make eval-l1 CHECK=<name>     # one L1 benchmark (PART=val by default; test once, at the end)
+make eval-l1-all              # every L1 benchmark; missing data is reported as a gap
+make eval-l2 SET=<set>        # both L2 legs: applicants through the service, transaction replay
+make final-checkpoint SET=<set> [PART=test]   # L1 + L2 + L3, one report in eval/reports/$(RUN)/
 make test-integration         # API tests in-process, disposable Postgres only; cleans up its own project
 make test-train               # model-training tests (torch, `train` group); own process, not in check
 make compose-config           # validate the compose files

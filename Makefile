@@ -84,8 +84,8 @@ triton: ## Serve the pinned ONNX models on Triton (D-053): build the model repos
 
 # ---- Final checkpoint (docs/tech/eval-plan.md §6) -------------------------------------------
 
-eval-l3: ## C2 safety subset: policy, guardrails, privacy, roles and audit-chain checks
-	$(UV) pytest tests/safety tests/unit/test_contracts.py tests/unit/test_onboarding.py tests/unit/test_gemini.py tests/unit/test_audit_log.py tests/unit/test_roles.py tests/unit/test_check_runs.py -v
+eval-l3: ## C2 safety subset: policy, guardrails, privacy, roles and audit-chain checks (JUNIT=<file> to keep a record)
+	$(UV) pytest tests/safety tests/unit/test_contracts.py tests/unit/test_onboarding.py tests/unit/test_gemini.py tests/unit/test_audit_log.py tests/unit/test_roles.py tests/unit/test_check_runs.py -v $(if $(JUNIT),--junitxml="$(JUNIT)")
 
 eval-copilot: ## Reviewer copilot development suites (PROVIDER=gemini for the live model, REPEAT=N to repeat)
 	status=0; for suite in golden redteam false_refusal validation; do \
@@ -95,23 +95,34 @@ eval-copilot: ## Reviewer copilot development suites (PROVIDER=gemini for the li
 eval-copilot-holdout: ## Frozen reviewer copilot hold-out, once per release (aggregate output)
 	@$(UV) python ../eval/chatbot/run.py --provider $(or $(PROVIDER),disabled) --suite holdout --out ../eval/reports/chatbot/holdout-$(or $(PROVIDER),disabled)
 
-eval-l1: ## One L1 benchmark: make eval-l1 CHECK=face_match
-	@test -n "$(CHECK)" || { echo "usage: make eval-l1 CHECK=<check name>"; exit 2; }
-	@echo "eval-l1 CHECK=$(CHECK): NOT BUILT YET (owner: the check's owner; harness ekyc.eval.metrics: M3)."
+# PART=val is the rehearsal (validation data and identities; nothing sealed is read). The final
+# checkpoint runs once with PART=test; the transaction replay stays on validation and AML's
+# test result opens through read_sealed (D-038). RUN names the folder under eval/reports/.
+PART ?= val
+RUN ?= checkpoint-$(PART)
+EVAL_OUT = $(CURDIR)/eval/reports/$(RUN)
+L1_DATA = $(if $(DOC_DATA),--doc-data "$(DOC_DATA)") $(if $(VI_FACES),--vi-faces "$(VI_FACES)")
 
-eval-l1-all: ## All L1 benchmarks
-	@echo "eval-l1-all: NOT BUILT YET (one script per benchmark under eval/l1/)."
+eval-l1: ## One L1 benchmark: make eval-l1 CHECK=forgery (names: eval/l1/run_all.py)
+	@test -n "$(CHECK)" || { echo "usage: make eval-l1 CHECK=<benchmark name>"; exit 2; }
+	$(UV) python ../eval/l1/run_all.py --part $(PART) --out "$(EVAL_OUT)/l1" --only $(CHECK) $(L1_DATA)
 
-eval-l2: ## Labelled onboarding batch: make eval-l2 SET=applicants-v0.5 RUN=c2-01
-	@test -n "$(SET)" || { echo "usage: make eval-l2 SET=<applicant set version>"; exit 2; }
-	$(UV) --env-file ../.env python ../eval/run_batch.py --manifest "../data/generated/$(SET).json" --output "../eval/reports/$(or $(RUN),$(SET))" --prepared-db
+eval-l1-all: ## All L1 benchmarks (DOC_DATA=, VI_FACES= where the data lives elsewhere)
+	$(UV) python ../eval/l1/run_all.py --part $(PART) --out "$(EVAL_OUT)/l1" $(L1_DATA)
+
+eval-l2: ## Both L2 legs: make eval-l2 SET=applicants-v2.0-validation
+	@test -n "$(SET)" || { echo "usage: make eval-l2 SET=<applicant set folder under data/generated>"; exit 2; }
+	$(UV) python ../eval/run_batch.py --set ../data/generated/$(SET) --output "$(EVAL_OUT)/l2-onboarding"
+	$(UV) --env-file ../.env python ../eval/run_transactions.py --part val --output "$(EVAL_OUT)/l2-transactions"
 
 verify-audit: ## Verify the audit hash chain and name the first broken link (S-15)
 	$(UV) python -m ekyc.audit.verify
 
-final-checkpoint: eval-l1-all eval-l2-default eval-l3 verify-audit ## L1 + L2 + L3 + audit replay, one report
-	@echo "final-checkpoint: NOT BUILT YET: the report generator (M2) combines the parts above."
-
-.PHONY: eval-l2-default
-eval-l2-default:
-	@$(MAKE) --no-print-directory eval-l2 SET=applicants-v1.0
+final-checkpoint: ## L1 + L2 + L3, one report in eval/reports/$(RUN)/report.md (SET= the applicant set)
+	@test -n "$(SET)" || { echo "usage: make final-checkpoint SET=<applicant set> [PART=test]"; exit 2; }
+	status=0; \
+	$(MAKE) --no-print-directory eval-l1-all || status=1; \
+	$(MAKE) --no-print-directory eval-l2 || status=1; \
+	$(MAKE) --no-print-directory eval-l3 JUNIT="$(EVAL_OUT)/l3.xml" || status=1; \
+	$(UV) python ../eval/final_report.py "$(EVAL_OUT)" > /dev/null && echo "wrote $(EVAL_OUT)/report.md"; \
+	exit $$status

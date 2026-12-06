@@ -11,7 +11,7 @@ from ekyc.agent.onboarding.planner import fallback_plan, plan
 from ekyc.contracts.check import CheckResult
 from ekyc.contracts.decision import Decision
 from ekyc.contracts.planner import PlannerAction
-from ekyc.eval.batch import count_session_attempt, run_batch
+from ekyc.eval.batch import count_session_attempt
 from ekyc.service.onboarding import run_onboarding
 
 T = TypeVar("T", bound=BaseModel)
@@ -128,16 +128,14 @@ def test_the_checkpoint_serializer_restores_the_state_models() -> None:
         assert serializer.loads_typed(serializer.dumps_typed(value)) == value
 
 
-def test_the_batch_runner_reports_the_policy_outcome() -> None:
-    rows = run_batch(["case-1"], as_of=AS_OF, run_case=run_onboarding)
-    assert [r.model_dump() for r in rows] == [
-        {
-            "case_id": "case-1",
-            "outcome": "AMBER",
-            "decided_by": "policy",
-            "flags": ["CHECK_ERROR", "CHECK_MISSING"],
-        }
-    ]
+def test_onboarding_without_evidence_is_decided_by_policy_for_review() -> None:
+    result = run_onboarding("case-1", as_of=AS_OF, card_retakes=0)
+    assert isinstance(result, Decision)
+    assert (result.outcome, result.decided_by, list(result.flags)) == (
+        "AMBER",
+        "policy",
+        ["CHECK_ERROR", "CHECK_MISSING"],
+    )
 
 
 def test_batch_attempt_history_counts_cases_not_retake_callbacks() -> None:

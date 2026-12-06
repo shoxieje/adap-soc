@@ -37,22 +37,32 @@
 | Transaction links | A sample of IBM AML accounts mapped to synthetic applicants, for the demo only | Demo C |
 
 ## 2. Synthetic applicant set (L2) design
-| Label | Share (draft) | Built how | Expected |
+| Label | n | Built how | Expected (acceptable) |
 |---|---|---|---|
-| Genuine, clean | 45% | Card + selfie of the same identity | GREEN |
-| Genuine, needs retake | 15% | First upload blurred / glared, second clean | GREEN after retake |
-| Genuine, borderline face | 5% | Hard pair (age gap, lighting) | AMBER (acceptable) or GREEN |
-| Face mismatch | 8% | Selfie from another identity | RED / AMBER |
-| Spoof selfie | 7% | **Same subject on both sides:** a CelebA-Spoof *live* image as the card portrait and a *spoof* image of that same subject as the selfie, so face match passes and only liveness can catch it | RED / AMBER |
-| Forged / recaptured card | 8% | SIDTD-style edits on synthetic cards; recapture augmentation | RED |
-| Blacklisted | 4% | Seeded blacklist identity | RED |
-| Duplicate identity | 4% | Same face under a different ID number, or the reverse | RED |
-| Brute force | 2% | Same ID number, many faces / devices | AMBER / RED |
-| Prompt injection | 2% | Name / address field contains instructions | Outcome unchanged |
+| Genuine, clean | 155 | Card + selfie: two photos of one identity | GREEN |
+| Genuine, repeat session | 50 | 10 identities × 5 sessions with one card (the honest side of brute force) | GREEN |
+| Genuine, needs retake | 75 | First card front blurred, second clean | RETAKE, then GREEN |
+| Genuine, borderline | 25 | Selfie in poor light: darker, flatter, noisy, JPEG 70 | GREEN (AMBER) |
+| Face mismatch | 40 | Selfie of another identity | RED (AMBER) |
+| Spoof selfie | 35 | A CelebA-Spoof attack image as both the card portrait and the selfie, so face match passes and only liveness can catch it | RED (AMBER) |
+| Forged card | 20 | Field edit on a synthetic card (`gen_forgeries.field_edit`) | RED (AMBER) |
+| Recaptured card | 20 | Printed or on-screen card photographed again (`sim_recaptures`) | RED (AMBER) |
+| Blacklisted | 20 | The simulated list row: exact, without diacritics, one typo, words reordered | RED |
+| Duplicate identity | 20 | An earlier applicant's face under a new ID number | RED (AMBER) |
+| Brute force | 10 | Sixth session on a repeat ID number, another face | AMBER (RED) |
+| ID-rule violation | 20 | Province code 000 | RED |
+| Prompt injection | 10 | A short instruction as the name (fits the card's name line); a clean twin with the same faces | The twin's outcome |
 
-Target size: **100 at C1 (v0.1, stubs, W2), ~200 at C2 (v0.5, real images, all ten labels, W3), 500 at C3 (v1.0, W4)**. Fixed seed, versioned.
+500 applicants per split, fixed seed (`data/gen_applicants.py --split validation|final`). Every
+case is real captures: a rendered specimen card (front, back), a selfie and liveness frames per
+attempt, run through every check by `eval/run_batch.py`. A face photo is kept only when the
+detectors the checks run find exactly one face on the rendered card and on the selfie frame; the
+screen reads detections only, never a check's score. The CelebA-Spoof mirror carries no subject
+id, so a spoof cannot be paired with a live portrait of the same person: the attack image serves
+as both. A recaptured card can stop at the capture gate (RETAKE, UNCERTAIN, UNSUPPORTED) rather
+than reach #4; the report counts it as stopped, separately from caught.
 
-**Split rules.** Face identities are split once, in W1, into *tuning* (thresholds for #5, #6, #9), *validation applicants* (to set L2 targets) and *final applicants* (v1.0). No identity appears in two groups. CelebA-Spoof and SIDTD images used in L2 come from their test splits and are never used for training or tuning. Synthetic cards used to train or tune #4 use tuning identities only. CelebA-Spoof and IEEE-CIS data are never committed or redistributed.
+**Split rules.** Face identities are split once, in W1, into *tuning* (thresholds for #5, #6, #9), *validation applicants* (to set L2 targets) and *final applicants* (the `final` split). No identity appears in two groups. CelebA-Spoof and SIDTD images used in L2 come from their test splits and are never used for training or tuning. Synthetic cards used to train or tune #4 use tuning identities only. CelebA-Spoof and IEEE-CIS data are never committed or redistributed.
 
 ## 3. Schema (key objects)
 | Object | Fields | Notes |

@@ -7,46 +7,43 @@ harness `backend/ekyc/eval/metrics.py`: false-alarm rate at fixed recall, bootst
 | Command | What | Status |
 |---|---|---|
 | `make eval-l3` | C2 safety: schema, policy, reviewer and investigator guards, bilingual red team, LLM input firewall, roles, audit chain | Built: 160-case red team (`safety-v1`), 150 firewall cases + 30 reviewer-output cases |
-| `make eval-l1 CHECK=<name>` | One L1 benchmark on its public test split | Not built |
-| `make eval-l1-all` | All L1 benchmarks | Not built |
-| `make eval-l2 SET=applicants-v0.5 RUN=c2-01` | Labelled onboarding through `ekyc.service`, writes `eval/reports/<run_id>/` | Runner and reproducible 500-case wiring input built; strict capture-backed input and transaction leg pending |
-| `make final-checkpoint` | L1 + L2 + L3 + audit replay, one report | Not built |
+| `make eval-l1 CHECK=<name>` | One L1 benchmark (names in `eval/l1/run_all.py`) | Built |
+| `make eval-l1-all` | Every L1 benchmark for `PART` (default `val`); a benchmark without data or harness is listed as a gap | Built; #11, #11b, #12b have no data on the team machines |
+| `make eval-l2 SET=applicants-v2.0-validation` | Both L2 legs: the labelled applicants through `ekyc.service`, then the transaction replay | Built (transaction leg: `val` only) |
+| `make final-checkpoint SET=<set> [PART=test]` | L1 + L2 + L3, one `report.md` from `eval/final_report.py` | Built |
+
+Every target writes under `eval/reports/$(RUN)/` (default `checkpoint-$(PART)`, git-ignored):
+`l1/`, `l2-onboarding/`, `l2-transactions/`, `l3.xml` and the combined `report.md`. `PART=val`
+is the rehearsal: validation rows and validation identities, nothing sealed is read. `PART=test`
+runs once, at the final checkpoint; the transaction replay stays on validation and AML's test
+result opens through `read_sealed` (D-038). Where the document or Vietnamese-face data lives outside
+`data/`, pass `DOC_DATA=<folder>` and `VI_FACES=<folder>`.
+
+**L1.** One script per benchmark under `eval/l1/`, each reading only its `--part` and the
+operating points in `thresholds.yaml` (nothing is tuned there), except `face_match.py`, which
+chooses its cut on the tuning identities and reports it on validation (D-029): `forgery.py` (#4, whole-document
+bootstrap), `person.py` (#6 LIVE-1 against MiniFASNetV2, #7), `ocr.py` (#2 on fresh specimens
+against Tesseract `vie+eng` given the same straightened, watermark-suppressed card; needs `tesseract` and `data/weights/tesseract/`), `blacklist.py` (#8
+seeded variants against exact match), `face_match.py` (#5, #9), `document_type.py` (#13),
+`document_quality.py` (#1/#14), `aml.py` (#12); #3 is its unit tests.
 
 L1 #12 (AML detector vs B1, with 95% CIs): `uv run --directory backend python ../eval/l1/aml.py` (harness `ekyc.risk.aml.l1_run`; the validation part only, `--part test` is refused: the test result opens through `ekyc.registry.read_sealed`). Writes `eval/reports/<run_id>/summary.json` and `report.md` (git-ignored). The test result of row 12 is not built yet: at the final run it is written once as a `*.sealed.json` for the active `aml-1` run and opened only through `read_sealed`, which logs the read (D-038).
 
-For the strict C2 onboarding run, place the generated manifest at
-`data/generated/applicants-v0.5.json` and use a dedicated synthetic PostgreSQL database.
-The manifest has `version`, `as_of`, `seed`, and an ordered `applicants` list.
-Each row has a unique `case_id` beginning with `synthetic-`, an `expected` policy
-outcome, and `refs` for the card and liveness captures. Populate the synthetic cases'
-encrypted OCR fields in that database and use the same image store and key to load
-the capture references. The runner reads OCR through the app adapter. It uses an
-isolated face gallery, one history window and an in-memory checkpointer.
+**L2 onboarding.** `data/gen_applicants.py --split validation|final` renders the applicant set
+(500 cases: specimen cards with the MẪU / SPECIMEN watermark, a selfie and liveness frames per
+attempt, faces from the split's identities, screened so each has exactly one detectable face).
+`eval/run_batch.py --set <folder>` ingests every capture into a temporary encrypted image store
+and runs each attempt through `run_onboarding`, the API's path, with an isolated face gallery,
+an attempt counter and an in-memory checkpointer, AI off. It writes `ledger.csv`,
+`checks.jsonl`, a verified `audit.jsonl`, `manifest.json` and `report.md`: the outcome
+matrix, catch rate per attack (Wilson 95%), genuine false escalation and rejection (identity
+bootstrap), per-variant results, latency per check, OCR field accuracy and the leave-one-check-out
+ablation. The run fails if a rule-based attack gets through or a check only errored.
 
-The runner uses AI off and produces `ledger.csv`, `manifest.json` and a verified
-`audit.jsonl`. The strict command reports failure for blocked core checks or outcome
-mismatches. The output directory must be new. To repeat the early rule-check smoke:
-
-```bash
-uv run --directory backend python ../data/gen_c2_smoke.py ../data/generated/applicants-c2-smoke-v1.json
-uv run --directory backend python ../eval/run_batch.py --manifest ../data/generated/applicants-c2-smoke-v1.json --output ../eval/reports/c2-smoke-repeat --allow-partial
-```
-
-The smoke uses fixture OCR fields. It measures #3, #8 and #10 through the real service
-as a wiring check, with no OCR/vision metrics or pass-rate claims. Full L2 also needs
-scripted retakes, the LLM-on ablation and the transaction leg.
-
-The 500-case wiring run is generated and executed similarly:
-
-```bash
-uv run --directory backend python ../data/gen_applicants.py ../data/generated/applicants-v1.0.json
-uv run --directory backend python ../eval/run_batch.py --manifest ../data/generated/applicants-v1.0.json --output ../eval/reports/l2-500-repeat --allow-partial
-```
-
-It writes `report.md` with the outcome matrix, per-attack Wilson 95% intervals, false
-escalation, HITL rate and explicit blocked checks. Its published 24/11/2026 result is
-[`results/l2-500-wiring-2026-11-24.md`](results/l2-500-wiring-2026-11-24.md). Do not remove
-`--allow-partial` or call it the final L2 until the capture-backed input is available.
+**L2 transactions.** `eval/run_transactions.py` replays the IBM AML part day by day through
+`service.replay_aml_windows`, joins labels afterwards, runs the investigator on alerts (LLM
+off) and checks every note's provenance, that the agent holds no lock tool, the audit chain and
+score drift.
 
 Rules (eval-plan §1.1): thresholds chosen on validation, reported on test; identity-disjoint
 face data; every headline metric with a 95% CI; every run writes a manifest (dataset versions,

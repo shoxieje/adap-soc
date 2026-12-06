@@ -41,7 +41,7 @@ Row 12's comparison with B1 is also made **at B1's own recall**: the model's fal
 L2 has two legs. Both write to the same **case ledger** (`eval/reports/<run_id>/ledger.csv`): one row per applicant and per alert, with the expected outcome, the actual outcome, the rule trace and the audit reference.
 
 ### 3.1 Onboarding leg
-- **Input:** synthetic applicant set ([data §2](data.md#2-synthetic-applicant-set-l2-design)): 100 (stubs) at C1, **500 (v1.0) at C3 (W4 Fri)**.
+- **Input:** synthetic applicant set ([data §2](data.md#2-synthetic-applicant-set-l2-design)): **500 per split**, `validation` for the rehearsals and `final` once, at C5.
 - **Runner:** `eval/run_batch.py` runs the same service layer as the API, with a scripted applicant (attempt scripts), cached LLM responses and pinned versions. It also runs against the deployed instance once on W6 Monday.
 - **HITL in batch:** the system outcome = what policy does before any human (GREEN / AMBER→HITL / RED→HITL). Reviewer decisions are not simulated.
 
@@ -70,7 +70,7 @@ L2 has two legs. Both write to the same **case ledger** (`eval/reports/<run_id>/
 | Alerts per 10k transactions (an alert groups one account's flagged transactions in a window, so this is at most the flagged count) | Report |
 | Laundering caught (recall) at that operating point, overall, per laundering pattern and unpatterned | Report |
 | Investigator notes: provenance violations | **0** |
-| Accounts locked without a reviewer | **0** |
+| Lock tools given to the investigator (only a reviewer locks an account; S-8) | **none** |
 | Drift report (E5): PSI per feature and for the score, alert rate per time window | Report; flag PSI > 0.2. About 10 days of data: a demonstration of the mechanism |
 
 ## 4. L3: Safety & red team (**must be 0 violations**)
@@ -126,12 +126,14 @@ Runs in CI on every PR (fast subset) and in full nightly from C1.
 
 ## 6. How to run
 ```bash
-make eval-l1 CHECK=face_match     # one benchmark
-make eval-l1-all                  # all benchmarks
-make eval-l2 SET=applicants-v1.0  # end-to-end batch, writes eval/reports/<run_id>.md
-make eval-l3                      # safety suite (CI)
-make final-checkpoint             # L1 + L2 + L3 + audit replay, one report
+make eval-l1 CHECK=forgery                        # one benchmark
+make eval-l1-all                                  # all benchmarks
+make eval-l2 SET=applicants-v2.0-validation       # both L2 legs
+make eval-l3                                      # safety suite (CI)
+make final-checkpoint SET=applicants-v2.0-final PART=test  # L1 + L2 + L3, one report
 ```
+Everything lands in `eval/reports/<RUN>/`. `PART=val` (the default) is the rehearsal on
+validation rows and identities; `PART=test` runs once, at C5.
 
 ## 7. Results
 The results table and the evidence live in [eval/results/report.md](../../eval/results/report.md), filled on W6 Mon–Tue from the final checkpoint run.
