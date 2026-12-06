@@ -208,9 +208,10 @@ function CaseView() {
           )}
         </div>
 
-        <aside className="flex flex-col gap-6 xl:self-stretch">
-          {/* Only the decision stays in view; the checks under it scroll with the page. */}
-          <div className="z-10 bg-background xl:sticky xl:top-13 xl:-mt-5 xl:pt-5">
+        {/* The whole column stays in view below the top bar and scrolls on its own when taller
+         * than the screen, so nothing on the page passes behind the decision. */}
+        <aside className="flex flex-col gap-6 xl:sticky xl:top-19 xl:max-h-[calc(100dvh-5.5rem)] xl:overflow-y-auto xl:overscroll-contain">
+          <div>
             <div className="rounded-lg border bg-card p-5">
               <h2 className="pb-4 text-base font-medium">Quyết định</h2>
               {c.reviewer_decision ? (
