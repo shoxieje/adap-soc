@@ -44,14 +44,6 @@ from ekyc.risk.aml.rules import (
 )
 
 Direction = Literal["increase", "decrease"]
-# how a SHAP term moved the score: a statement about the model's prediction, nothing else
-EFFECT: dict[Direction, str] = {
-    "increase": "Trong dự đoán của mô hình, yếu tố này làm tăng điểm rủi ro.",
-    "decrease": "Trong dự đoán của mô hình, yếu tố này làm giảm điểm rủi ro.",
-}
-EFFECT_RULE_NO_SHAP = "Luật tần suất này được kích hoạt trong cảnh báo."
-MERGED = "Đã gộp {n} yếu tố cùng loại; giá trị là của yếu tố lớn nhất."
-
 Unit = Literal["flag", "count", "share", "money"]
 Group = Literal[
     "velocity",

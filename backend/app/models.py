@@ -549,7 +549,7 @@ class DecisionRow(SQLModel, table=True):
 
 
 class InvestigationNoteRow(SQLModel, table=True):
-    """Append-only AI investigator explanation attached to an alert."""
+    """Append-only investigation evidence with an optional AI summary."""
 
     __tablename__ = "investigation_note"
     __table_args__ = (
@@ -565,9 +565,11 @@ class InvestigationNoteRow(SQLModel, table=True):
     note_id: str = Field(primary_key=True, max_length=64)
     run_id: str = Field(max_length=64)
     alert_id: str = Field(max_length=64)
-    text: str
+    facts: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
+    reasons: list[dict[str, Any]] = Field(sa_column=Column(JSONB, nullable=False))
+    summary: str | None = Field(max_length=300)
     tool_call_ids: list[str] = Field(sa_column=Column(ARRAY(String), nullable=False))
-    prompt_version: str = Field(max_length=64)
+    prompt_version: str | None = Field(max_length=64)
     provenance_checked: bool
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)

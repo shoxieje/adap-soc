@@ -11,10 +11,7 @@ from ekyc.agent.guardrails.wording import BANNED
 from ekyc.contracts.decision import Flag
 from ekyc.risk.aml.labels import (
     CODES,
-    EFFECT,
-    EFFECT_RULE_NO_SHAP,
     LABELS,
-    MERGED,
     MONEY_COLUMNS,
 )
 from ekyc.risk.aml.model import KNOWN_INPUTS, MONEY_SUFFIX
@@ -30,7 +27,7 @@ CODE = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
 
 
 def all_words() -> list[str]:
-    words = [EFFECT_RULE_NO_SHAP, MERGED, *EFFECT.values()]
+    words: list[str] = []
     for label in LABELS.values():
         words += [label.label, label.description]
     return words
@@ -102,12 +99,6 @@ def test_no_sentence_gives_a_verdict_or_a_cause() -> None:
         low = text.lower()
         for word in BANNED:
             assert word not in low, (word, text)
-
-
-def test_a_sentence_says_what_the_model_did_not_what_the_account_did() -> None:
-    assert "dự đoán của mô hình" in EFFECT["increase"]
-    assert "làm tăng điểm rủi ro" in EFFECT["increase"]
-    assert "làm giảm điểm rủi ro" in EFFECT["decrease"]
 
 
 def test_labels_are_distinct_so_two_columns_never_read_alike() -> None:

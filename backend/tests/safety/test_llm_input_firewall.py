@@ -73,12 +73,12 @@ class RecordingLLM:
         ("reviewer_explanation/v1", {"checks": [{"id_number": "000000000001"}]}),
         ("planner_system/v1", {"evidence": {"front_image": "synthetic-image-ref"}}),
         (
-            "investigator_system/v1",
-            {"template_note": "x", "tool_results": [], "account_profile": {}},
+            "investigator_system/v2",
+            {"facts": {}, "reasons": [], "account_profile": {}},
         ),
         (
-            "investigator_system/v1",
-            {"template_note": "x", "tool_results": [{"full_name": "MẪU SYNTHETIC"}]},
+            "investigator_system/v2",
+            {"facts": {"full_name": "MẪU SYNTHETIC"}, "reasons": []},
         ),
         (
             "planner_system/v1",
@@ -121,10 +121,10 @@ def test_the_investigator_s_own_fields_reach_the_llm() -> None:
     inner = RecordingLLM()
 
     ObservedLLM(inner).structured(
-        prompt_id="investigator_system/v1",
+        prompt_id="investigator_system/v2",
         data={
-            "template_note": "note",
-            "tool_results": [{"tool": "reasons", "result": [{"label": "fan-out"}]}],
+            "facts": {"account_id": "12/800912441"},
+            "reasons": [{"label": "fan-out"}],
         },
         schema=PlannerAction,
     )

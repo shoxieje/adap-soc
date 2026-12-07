@@ -15,7 +15,7 @@ from ekyc.contracts.alert import (
     FeatureContribution,
     TransactionExplanation,
 )
-from ekyc.risk.aml.labels import CODES, EFFECT_RULE_NO_SHAP, LABELS
+from ekyc.risk.aml.labels import CODES, LABELS
 from ekyc.risk.aml.model import MODEL_INPUTS
 from ekyc.risk.aml.reasons import UnknownFeature, reasons
 from ekyc.risk.replay.window import score_window
@@ -47,10 +47,10 @@ def test_the_columns_of_one_code_become_one_reason_with_their_shap_added() -> No
     assert cur.features == ("from_n_currencies", "to_n_currencies")
     # the label, value and sentence are the largest term's: the sending account's
     assert (cur.label, cur.value) == (LABELS["from_n_currencies"].label, "5")
-    assert LABELS["from_n_currencies"].description in cur.text
+    assert cur.description == LABELS["from_n_currencies"].description
     assert len(out) == 2
-    assert "Đã gộp 2 yếu tố cùng loại" in cur.text
-    assert "Đã gộp" not in by_code["PAYMENT_FORMAT"].text  # nothing merged
+    assert cur.merged == 2
+    assert by_code["PAYMENT_FORMAT"].merged == 1
 
 
 def test_reasons_are_ordered_by_the_size_of_the_merged_shap() -> None:
@@ -101,7 +101,7 @@ def test_a_rule_the_alert_hit_comes_first_even_with_no_shap_term() -> None:
         "PASS_THROUGH",
     ]  # RULES order
     assert all(r.is_rule and r.shap is None and r.value == "kích hoạt" for r in rules)
-    assert all(r.direction == "increase" for r in rules)
+    assert all(r.direction is None for r in rules)
     assert out[2].reason_code == "PAYMENT_FORMAT" and not out[2].is_rule
 
 
@@ -134,8 +134,6 @@ def test_a_positive_shap_raises_the_risk_and_a_negative_one_lowers_it() -> None:
     )
 
     assert (up.direction, down.direction) == ("increase", "decrease")
-    assert up.text.endswith("làm tăng điểm rủi ro.")
-    assert down.text.endswith("làm giảm điểm rủi ro.")
     assert up.shap == 1.5 and down.shap == -1.0
 
 
@@ -149,7 +147,7 @@ def test_an_amount_is_never_printed_even_if_a_value_arrives() -> None:
 
     assert [r.value for r in out] == [None, None]
     for r in out:
-        assert not re.search(r"\d", r.text + r.label)
+        assert not re.search(r"\d", r.description + r.label)
 
 
 def test_values_are_formatted_for_a_reader() -> None:
@@ -203,7 +201,7 @@ def test_a_merged_group_picks_main_matching_the_groups_direction() -> None:
     assert len(up) == 1
     assert (up[0].direction, up[0].shap) == ("increase", 0.1)
     assert (up[0].label, up[0].value) == (LABELS["to_in_degree"].label, "5")
-    assert LABELS["to_in_degree"].description in up[0].text
+    assert LABELS["to_in_degree"].description == up[0].description
 
     down = reasons(
         txn(
@@ -215,7 +213,7 @@ def test_a_merged_group_picks_main_matching_the_groups_direction() -> None:
     assert len(down) == 1
     assert (down[0].direction, down[0].shap) == ("decrease", -0.1)
     assert (down[0].label, down[0].value) == (LABELS["to_in_degree"].label, "5")
-    assert LABELS["to_in_degree"].description in down[0].text
+    assert LABELS["to_in_degree"].description == down[0].description
 
 
 def test_a_rule_hit_on_another_transaction_uses_the_rule_only_reason() -> None:
@@ -232,10 +230,10 @@ def test_a_rule_hit_on_another_transaction_uses_the_rule_only_reason() -> None:
     assert (rule.is_rule, rule.value, rule.direction, rule.shap) == (
         True,
         "kích hoạt",
-        "increase",
+        None,
         None,
     )
-    assert EFFECT_RULE_NO_SHAP in rule.text
+    assert rule.description == LABELS["BURST_OUT"].description
 
 
 def test_a_column_with_no_label_is_an_error_not_a_gap() -> None:
@@ -290,8 +288,8 @@ def test_the_sample_alert_with_the_highest_score(tmp_path: Path) -> None:
     )
     for r in out:
         assert r.reason_code in CODES and set(r.features) <= set(MODEL_INPUTS)
-        assert r.text.endswith(".") and r.label
-        assert not any(w in r.text.lower() for w in BANNED)
+        assert r.description.strip() and r.label
+        assert not any(w in r.description.lower() for w in BANNED)
         amount = any(f.endswith("_usd_equiv") for f in r.features)
         assert (r.value is None) == amount
     rest = [abs(r.shap or 0) for r in out if not r.is_rule]

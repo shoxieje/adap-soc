@@ -4,12 +4,17 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
 
 from ekyc.audit.log import InMemoryAuditLog
-from ekyc.contracts.alert import InvestigationNote
+from ekyc.contracts.alert import (
+    InvestigationAmount,
+    InvestigationFacts,
+    InvestigationNote,
+)
 from ekyc.contracts.decision import ACTION_OUTCOME, Decision, ReviewerAction
 from ekyc.hitl.store import (
     CaseAlreadyDecidedError,
@@ -196,12 +201,27 @@ def test_investigation_notes_are_append_only_per_alert(
     note = InvestigationNote(
         note_id=f"note-{uuid.uuid4().hex[:8]}",
         alert_id=alert_id,
-        text="Counterparty burst observed.",
+        facts=InvestigationFacts(
+            account_id="bank/demo",
+            sent_count=1,
+            received_count=0,
+            counterparty_count=1,
+            sent_totals=[
+                InvestigationAmount(amount=Decimal("1456413.16"), currency="Rupee")
+            ],
+            received_totals=[],
+            related_accounts=["bank/peer"],
+            related_total_paths=None,
+        ),
+        reasons=[],
+        summary="Tổng tiền gửi là 1456413.16 Rupee.",
         tool_call_ids=["call-1"],
-        prompt_version="inv/v1",
+        prompt_version="investigator_system/v2",
         provenance_checked=True,
     )
     stores.notes.add(note, run_id=run_id)
     assert stores.notes.for_alert(alert_id, run_id=run_id) == [note]
+    assert stores.notes.add(note, run_id=run_id) == note
+    assert stores.notes.for_alert(alert_id, run_id=run_id) == [note]
     with pytest.raises(ValueError):
-        stores.notes.add(note, run_id=run_id)
+        stores.notes.add(note.model_copy(update={"summary": None}), run_id=run_id)

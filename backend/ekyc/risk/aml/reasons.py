@@ -25,18 +25,14 @@ score ("làm tăng / làm giảm điểm rủi ro của mô hình"), never what 
 
 from collections.abc import Sequence
 
-from pydantic import BaseModel, ConfigDict
-
 from ekyc.contracts.alert import (
     AlertExplanation,
     FeatureContribution,
+    InvestigationReason,
     TransactionExplanation,
 )
 from ekyc.risk.aml.labels import (
-    EFFECT,
-    EFFECT_RULE_NO_SHAP,
     LABELS,
-    MERGED,
     Direction,
     FeatureLabel,
 )
@@ -47,15 +43,7 @@ class UnknownFeature(ValueError):
     """A column the model reports has no entry in `labels.LABELS` (or a rule is unknown)."""
 
 
-class Reason(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    reason_code: str
-    label: str
-    text: str  # what the factor measures, then how it moved the score
-    # formatted; "kích hoạt" for a rule the alert hit; None for an amount, never printed
-    value: str | None
-    direction: Direction
+class Reason(InvestigationReason):
     shap: (
         float | None
     )  # sum of the merged SHAP terms (log-odds); None: a rule with no term
@@ -101,13 +89,13 @@ def _reason(terms: list[FeatureContribution], *, hit: bool = False) -> Reason | 
     same_sign = [t for t in terms if (t.shap > 0) == (total > 0)]
     main = max(same_sign, key=lambda t: abs(t.shap))
     label = _label(main.feature)
-    merged = " " + MERGED.format(n=len(terms)) if len(terms) > 1 else ""
     return Reason(
         reason_code=label.reason_code,
         label=label.label,
-        text=f"{label.description}. {EFFECT[direction]}{merged}",
+        description=label.description,
         value="kích hoạt" if hit else _format(label, main.value, main.feature),
         direction=direction,
+        merged=len(terms),
         shap=round(total, 6),
         features=tuple(t.feature for t in terms),
         is_rule=label.group == "velocity",
@@ -119,9 +107,10 @@ def _rule_only(rule: str) -> Reason:
     return Reason(
         reason_code=label.reason_code,
         label=label.label,
-        text=f"{label.description}. {EFFECT_RULE_NO_SHAP}",
+        description=label.description,
         value="kích hoạt",
-        direction="increase",
+        direction=None,
+        merged=1,
         shap=None,
         features=(rule,),
         is_rule=True,

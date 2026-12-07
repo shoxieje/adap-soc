@@ -240,14 +240,7 @@ function appendInvestigator(
     điểm: comma(alert.score),
     ngưỡng: comma(alert.threshold),
   })
-  const p1 = add("planner.step", "step", inv.id, start + 4, 0)
-  const l1 = Object.assign(
-    add("llm.call", "llm", p1.id, p1.start_ms + 4, n(280, 440)),
-    llmUsage(n, "investigator_system/v1", [500, 1000], [50, 120]),
-  )
-  p1.dur_ms = end(l1) - p1.start_ms + 4
-
-  let cur = end(p1) + 4
+  let cur = start + 4
   const tools: [string, Span["attrs"], [number, number]][] = [
     ["window", { "giao dịch": alert.txns }, [25, 60]],
     ["account_summary", {}, [30, 70]],
@@ -263,19 +256,15 @@ function appendInvestigator(
     cur = end(s) + 3
   }
 
-  const p2 = add("planner.step", "step", inv.id, cur, 0)
-  const l2 = Object.assign(
-    add("llm.call", "llm", p2.id, p2.start_ms + 4, n(260, 420)),
-    llmUsage(n, "investigator_system/v1", [600, 1150], [50, 120]),
+  const wording = add("investigator.wording", "step", inv.id, cur, 0, {
+    outcome: "llm",
+    reason: "",
+  })
+  const llm = Object.assign(
+    add("llm.call", "llm", wording.id, wording.start_ms + 4, n(400, 800)),
+    llmUsage(n, "investigator_system/v2", [450, 900], [40, 100]),
   )
-  p2.dur_ms = end(l2) - p2.start_ms + 4
-
-  const wording = add("investigator.wording", "step", inv.id, end(p2) + 4, 0)
-  const l3 = Object.assign(
-    add("llm.call", "llm", wording.id, wording.start_ms + 4, n(950, 1650)),
-    llmUsage(n, "investigator_system/v1", [950, 1900], [110, 250]),
-  )
-  wording.dur_ms = end(l3) - wording.start_ms + 4
+  wording.dur_ms = end(llm) - wording.start_ms + 4
 
   inv.dur_ms = end(wording) - inv.start_ms + 4
   return inv

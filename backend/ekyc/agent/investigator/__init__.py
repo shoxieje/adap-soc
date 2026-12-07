@@ -6,12 +6,20 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid5
 
-from ekyc.agent.guardrails.numbers import numbers_come_from_tools
-from ekyc.agent.investigator.wording import PROMPT_ID, reword
+from pydantic_core import to_json
+
+from ekyc.agent.investigator.wording import PROMPT_ID, summarize
 from ekyc.agent.llm import DisabledLLM, LLMClient
-from ekyc.contracts.alert import Alert, AlertExplanation, InvestigationNote
+from ekyc.contracts.alert import (
+    Alert,
+    AlertExplanation,
+    InvestigationAmount,
+    InvestigationFacts,
+    InvestigationNote,
+    InvestigationReason,
+)
 from ekyc.contracts.transaction import Transaction
 from ekyc.observe import observe
 
@@ -22,15 +30,12 @@ if TYPE_CHECKING:
         FinanceWindow,
         RelatedAccounts,
     )
-    from ekyc.risk.aml.reasons import Reason
-
-TEMPLATE_NOTE_VERSION = "template-vi-v1"  # the fixed template, without LLM wording
 
 
 class ReasonsTool(Protocol):
     def __call__(
         self, explanation: AlertExplanation, /, *, velocity_rule_hits: Sequence[str]
-    ) -> list[Reason]: ...
+    ) -> Sequence[InvestigationReason]: ...
 
 
 @dataclass(frozen=True)
@@ -62,17 +67,19 @@ def investigate(
     *,
     tools: InvestigationTools,
     llm: LLMClient = DisabledLLM(),
+    run_id: str | None = None,
 ) -> tuple[InvestigationNote, tuple[ToolCall, ...]]:
-    """Render a Vietnamese note and return the tool calls that supplied its evidence.
-
-    The template note is the evidence. `llm` may reword it; its wording is kept only if it passes
-    the checks in `wording` (the evidence's numbers, currencies and reasons, no verdict or cause), else the
-    template stands. With `DisabledLLM` the note is the template.
-    """
+    """Build the note from read-only tools and optionally add a guarded Vietnamese summary."""
     calls: list[ToolCall] = []
 
+    def evidence_id(kind: str, *content: object) -> str:
+        key = to_json(("investigator", kind, run_id, alert.alert_id, *content))
+        return uuid5(NAMESPACE_URL, key.decode()).hex
+
     def record[T](name: str, arguments: dict[str, object], result: T) -> T:
-        calls.append(ToolCall(uuid4().hex, name, arguments, result))
+        calls.append(
+            ToolCall(evidence_id(name, arguments, result), name, arguments, result)
+        )
         return result
 
     def finance_arguments() -> dict[str, object]:
@@ -84,7 +91,8 @@ def investigate(
             window = tools.window(
                 start=alert.window_start, end=alert.window_end, as_of=as_of
             )
-        rows = tuple(transactions)
+        start, end = window.bounds()
+        rows = tuple(txn for txn in transactions if start <= txn.at < end)
         account = alert.account_id
         with observe("tool.call", tool="account_summary") as t:
             summary = record(
@@ -108,7 +116,7 @@ def investigate(
             )
             t.note(rows=related.source.rows)
 
-        model_reasons: list[Reason] = []
+        model_reasons: Sequence[InvestigationReason] = ()
         # Scoring and rule evidence use the whole window and are available when the alert opens.
         if (
             explanation is not None
@@ -124,48 +132,48 @@ def investigate(
                 )
                 t.note(rows=len(model_reasons))
 
-        sent = ", ".join(
-            f"{stats.total} {currency}" for currency, stats in totals.sent.items()
+        facts = InvestigationFacts(
+            account_id=summary.source.account_id,
+            sent_count=summary.sent,
+            received_count=summary.received,
+            counterparty_count=summary.counterparties,
+            sent_totals=[
+                InvestigationAmount(currency=currency, amount=stats.total)
+                for currency, stats in totals.sent.items()
+            ],
+            received_totals=[
+                InvestigationAmount(currency=currency, amount=stats.total)
+                for currency, stats in totals.received.items()
+            ],
+            related_accounts=list(
+                dict.fromkeys(item.account_id for item in related.relationships)
+            ),
+            related_total_paths=related.total_paths if related.truncated else None,
         )
-        received = ", ".join(
-            f"{stats.total} {currency}" for currency, stats in totals.received.items()
-        )
-        peers = ", ".join(
-            dict.fromkeys(item.account_id for item in related.relationships)
-        )
-        if related.truncated:
-            peers += f" (danh sách bị cắt, tổng {related.total_paths} đường liên quan)"
-        lines = [
-            f"Tóm tắt tài khoản {summary.source.account_id}",
-            f"Đã gửi {summary.sent} giao dịch, đã nhận {summary.received} giao dịch, "
-            f"có {summary.counterparties} tài khoản đối tác trực tiếp.",
-            f"Tổng tiền đã gửi — {sent or 'Không có giao dịch'}.",
-            f"Tổng tiền đã nhận — {received or 'Không có giao dịch'}.",
-            f"Tài khoản liên quan — {peers or 'Không có dữ liệu'}.",
-            "Lý do từ mô hình",
-        ]
-        lines.extend(
-            f"- {reason.label}"
-            + (f" ({reason.value})" if reason.value is not None else "")
-            + f". {reason.text}"
+        reasons = [
+            InvestigationReason(
+                reason_code=reason.reason_code,
+                label=reason.label,
+                value=reason.value,
+                direction=reason.direction,
+                description=reason.description,
+                merged=reason.merged,
+            )
             for reason in model_reasons
-        )
-        if not model_reasons:
-            lines.append("Không có lý do từ mô hình tại mốc xem xét.")
-
-        text = "\n".join(lines)
-        version = TEMPLATE_NOTE_VERSION
+        ]
         with observe("investigator.wording") as o:
-            reworded, why = reword(llm, text, calls)
-            o.note(outcome="llm" if reworded else "fallback", reason=why)
-        if reworded:
-            text, version = reworded, PROMPT_ID
+            wording, why = summarize(llm, facts, reasons, calls)
+            o.note(outcome="llm" if wording else "fallback", reason=why)
+        version = PROMPT_ID if wording is not None else None
+        call_ids = [call.id for call in calls]
         note = InvestigationNote(
-            note_id=uuid4().hex,
+            note_id=evidence_id("note", call_ids, version, wording),
             alert_id=alert.alert_id,
-            text=text,
-            tool_call_ids=[call.id for call in calls],
+            facts=facts,
+            reasons=reasons,
+            summary=wording,
+            tool_call_ids=call_ids,
             prompt_version=version,
-            provenance_checked=numbers_come_from_tools(text, calls),
+            provenance_checked=True,  # tool evidence and either a checked summary or no summary
         )
         return note, tuple(calls)

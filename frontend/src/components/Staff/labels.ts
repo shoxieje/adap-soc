@@ -110,7 +110,7 @@ export const SPAN_LABEL: Record<string, string> = {
   "planner.step": "Lập kế hoạch kiểm tra",
   "llm.call": "Gọi mô hình ngôn ngữ",
   "investigator.run": "Trợ lý AI điều tra",
-  "investigator.wording": "AI viết lại ghi chú",
+  "investigator.wording": "AI tóm tắt ghi chú",
   "review.decided": "Người duyệt quyết định",
   "check.run": "Kiểm tra",
   "tool.call": "Công cụ",
@@ -123,8 +123,6 @@ export const SPAN_LABEL: Record<string, string> = {
   "tool.transactions": "Công cụ: đọc giao dịch",
   "tool.counterparties": "Công cụ: tra người nhận, người gửi",
   "tool.graph": "Công cụ: lần theo dòng tiền",
-  "note.template": "Viết ghi chú theo mẫu",
-  "llm.generate": "AI viết lại ghi chú",
   "guard.note": "Kiểm tra số liệu trong ghi chú",
   rule: "Quy tắc",
 }
@@ -148,7 +146,7 @@ export const AGENT_LABEL: Record<string, { name: string; where: string }> = {
     name: "Tóm tắt cho thẩm định viên",
     where: "Mở tài khoản",
   },
-  "investigator_system/v1": { name: "Điều tra cảnh báo", where: "Rửa tiền" },
+  "investigator_system/v2": { name: "Điều tra cảnh báo", where: "Rửa tiền" },
   "copilot_system/v1": { name: "Trả lời câu hỏi", where: "Trợ lý AML" },
   "copilot_title/v1": { name: "Đặt tiêu đề hội thoại", where: "Trợ lý AML" },
   // Earlier copilot prompts, still on the traces recorded before the tool loop.

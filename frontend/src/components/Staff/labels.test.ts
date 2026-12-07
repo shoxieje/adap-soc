@@ -10,7 +10,7 @@ describe("spanLabel", () => {
     expect(spanLabel("replay.window")).toBe("Chấm điểm một ngày giao dịch")
     expect(spanLabel("planner.step")).toBe("Lập kế hoạch kiểm tra")
     expect(spanLabel("llm.call")).toBe("Gọi mô hình ngôn ngữ")
-    expect(spanLabel("investigator.wording")).toBe("AI viết lại ghi chú")
+    expect(spanLabel("investigator.wording")).toBe("AI tóm tắt ghi chú")
     expect(spanLabel("review.decided")).toBe("Người duyệt quyết định")
   })
 

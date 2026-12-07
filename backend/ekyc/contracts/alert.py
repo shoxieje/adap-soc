@@ -8,6 +8,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ekyc.contracts.transaction import AccountId, Currency, Money
+
+SUMMARY_MAX_LENGTH = 300
+
 
 class Alert(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -78,14 +82,49 @@ class AlertExplanation(BaseModel):
     items: list[TransactionExplanation] = Field(max_length=10)
 
 
+class InvestigationAmount(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    amount: Money
+    currency: Currency
+
+
+class InvestigationFacts(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    account_id: AccountId
+    sent_count: int = Field(ge=0)
+    received_count: int = Field(ge=0)
+    counterparty_count: int = Field(ge=0)
+    sent_totals: list[InvestigationAmount]
+    received_totals: list[InvestigationAmount]
+    related_accounts: list[AccountId]
+    related_total_paths: int | None  # only present when the tool truncated its list
+
+
+class InvestigationReason(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reason_code: str
+    label: str
+    value: str | None
+    direction: (
+        Literal["increase", "decrease"] | None
+    )  # None for a rule hit without SHAP
+    description: str
+    merged: int = Field(ge=1)
+
+
 class InvestigationNote(BaseModel):
-    """Written by the investigator agent. AI-written and non-binding; a reviewer decides."""
+    """Tool evidence and an optional, non-binding AI summary for the reviewer."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     note_id: str
     alert_id: str
-    text: str
-    tool_call_ids: list[str]  # every number in `text` must come from one of these calls
-    prompt_version: str
+    facts: InvestigationFacts
+    reasons: list[InvestigationReason]
+    summary: str | None = Field(max_length=SUMMARY_MAX_LENGTH)
+    tool_call_ids: list[str]
+    prompt_version: str | None  # the prompt for an accepted summary
     provenance_checked: bool
