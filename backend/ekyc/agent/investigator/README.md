@@ -59,9 +59,11 @@ The optional Vietnamese `summary` is one or two sentences, up to 300 characters.
 passes its configured `ObservedLLM` client to `investigator_system/v2` with only `facts` and
 `reasons` as typed data. The model has no tools. `wording.py` checks exact numeric spellings
 against the supplied fields and tool calls, verifies account IDs and currency names and
-amount/currency pairs, and rejects disallowed verdict, cause, action or suspicion wording.
-It accepts explicit negations only for corresponding empty facts, and binds direction
-language to the labelled reasons within a clause.
+amount/currency pairs (a capitalised code the reasons themselves use, such as the payment
+format ACH, is not a currency), and rejects disallowed verdict, cause, action or suspicion
+wording. It accepts explicit negations only for corresponding empty facts. A clause's
+direction word must match the reasons the clause names; a clause that names none is accepted
+only when every reason with a direction moved the score that way.
 
 With `DisabledLLM`, a failed call or a rejected answer, `summary` and `prompt_version` are null.
 An accepted summary sets `prompt_version` to `investigator_system/v2`. `provenance_checked` is true

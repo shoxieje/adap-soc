@@ -141,6 +141,52 @@ def test_a_summary_can_highlight_a_subset_of_evidence(summary: str) -> None:
     assert note.summary == summary
 
 
+# the shape of the 2026-12-08 production replay: every reason raised the score, one names
+# the payment format ACH
+UP_ONLY = explanation(
+    FeatureContribution(feature="payment_format_ach", value=1, shap=0.9),
+    FeatureContribution(feature="from_cross_currency_share", value=0.5, shap=0.4),
+)
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        # seen live: ACH is the payment format named by a reason, not a currency code
+        "Tài khoản bank/demo thực hiện giao dịch qua ACH và đổi tiền tệ, làm tăng điểm mô hình.",
+        # seen live: the direction in its own clause, true of every reason
+        "Tài khoản bank/demo dùng USD và EUR, đồng thời ACH cũng góp phần làm tăng điểm mô hình.",
+    ],
+)
+def test_a_live_summary_about_reasons_that_all_raised_the_score_is_kept(
+    summary: str,
+) -> None:
+    note, _ = investigate(ALERT, UP_ONLY, MANY, END, tools=TOOLS, llm=Scripted(summary))
+
+    assert note.summary == summary
+
+
+@pytest.mark.parametrize(
+    ("summary", "code"),
+    [
+        ("Tài khoản bank/demo dùng ABC.", "currency"),  # capitals no evidence names
+        ("Các yếu tố làm giảm điểm mô hình.", "direction"),  # every reason raised it
+    ],
+)
+def test_a_summary_beyond_reasons_that_all_raised_the_score_falls_back(
+    summary: str, code: str
+) -> None:
+    spans: list[SpanRecord] = []
+    with collecting_spans(spans.append):
+        note, _ = investigate(
+            ALERT, UP_ONLY, MANY, END, tools=TOOLS, llm=Scripted(summary)
+        )
+
+    assert note.summary is None
+    wording = next(span for span in spans if span.name == "investigator.wording")
+    assert wording.fields["reason"] == code
+
+
 def test_only_typed_evidence_before_as_of_reaches_the_model() -> None:
     llm = Scripted("Tổng tiền gửi là 42.90 USD. Không có giao dịch nhận.")
     rows = (

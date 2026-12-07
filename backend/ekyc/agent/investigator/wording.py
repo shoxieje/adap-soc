@@ -87,13 +87,19 @@ def _mentions(label: str, text: str) -> bool:
 
 
 def _directions_agree(clause: str, reasons: Sequence[InvestigationReason]) -> bool:
+    """A clause's direction matches the reasons it names; one that names none is true only
+    when every reason with a direction moved the score that way."""
     named = {r.direction for r in reasons if _mentions(strip_accents(r.label), clause)}
     directions = {
         direction
         for direction, pattern in (("increase", _INCREASE), ("decrease", _DECREASE))
         if pattern.search(clause)
     }
-    return not directions or directions == named and len(directions) == 1
+    if not directions:
+        return True
+    if len(directions) > 1:
+        return False
+    return directions == (named or {r.direction for r in reasons if r.direction})
 
 
 def _problem(
@@ -133,7 +139,18 @@ def _problem(
         )
         + r")s?(?!\w)|(?<!\w)[A-Z]{3}(?!\w)"
     )
-    mentions = list(currency_pattern.finditer(prose))
+    # capitals the reasons themselves use (the payment format "ACH") are not currency codes
+    named_by_reasons = set(
+        re.findall(
+            r"(?<!\w)[A-Z]{3}(?!\w)",
+            " ".join(f"{r.label} {r.value or ''} {r.description}" for r in reasons),
+        )
+    ) - set(_CURRENCY_CODES)
+    mentions = [
+        match
+        for match in currency_pattern.finditer(prose)
+        if match[0] not in named_by_reasons
+    ]
     if _CURRENCY_SYMBOL.search(prose) or {match[0] for match in mentions} - currencies:
         return "currency"
 
