@@ -14,6 +14,7 @@ import pytest
 from ekyc.agent.investigator import InvestigationTools, investigate
 from ekyc.agent.investigator.wording import PROMPT_ID, Wording
 from ekyc.agent.llm import DisabledLLM, LLMInvalidOutput, LLMUnavailable, ObservedLLM
+from ekyc.contracts.alert import FeatureContribution
 from ekyc.risk.aml.rules import RULES
 from tests.unit.test_investigator import (
     ALERT,
@@ -159,6 +160,86 @@ def test_a_wording_that_adds_drops_or_changes_something_falls_back_and_says_why(
         if '"investigator.wording"' in r.getMessage()
     ]
     assert [(e["outcome"], e["reason"]) for e in logged] == [("fallback", why)]
+
+
+# the shape seen live: what each reason measures names a currency or the payment format, and
+# a merged reason says how many terms it merged
+LIVE = (
+    ALERT,
+    explanation(
+        FeatureContribution(feature="payment_format_ach", value=1, shap=0.9),
+        FeatureContribution(feature="amount_usd_equiv", value=53, shap=0.8),
+        FeatureContribution(feature="from_cross_currency_share", value=0.5, shap=0.4),
+        FeatureContribution(feature="to_cross_currency_share", value=0.25, shap=0.2),
+    ),
+    MANY,
+    END,
+)
+
+
+def live_note(llm: Any) -> tuple[str, str]:
+    note, _ = investigate(*LIVE, tools=TOOLS, llm=llm)
+    return note.text, note.prompt_version
+
+
+def reason_texts() -> list[str]:
+    _, calls = investigate(*LIVE, tools=TOOLS, llm=DisabledLLM())
+    return [
+        item.text
+        for call in calls
+        if call.name == "reasons" and isinstance(call.result, list)
+        for item in call.result
+    ]
+
+
+def condensed(change: Callable[[str], str] = lambda t: t) -> Scripted:
+    """A wording that drops what each reason measures and says once which way the reasons
+    moved the score, as the live answers did; then applies `change`."""
+
+    def say(data: Mapping[str, Any]) -> str:
+        text = str(data["template_note"])
+        for measured in reason_texts():
+            text = text.replace(". " + measured, ".")
+        text = text.replace("Lý do từ mô hình", "Các yếu tố làm tăng điểm rủi ro")
+        return change(text)
+
+    return Scripted(say)
+
+
+def test_a_wording_that_condenses_what_each_reason_measures_is_used() -> None:
+    """What a reason measures is explanation, not evidence: a wording may shorten it, the
+    currency, payment format and merge count it names included. Seen live: all eight
+    answers of a replay day were thrown away for this."""
+    texts = " ".join(reason_texts())
+    assert "US Dollar" in texts and "ACH" in texts and "Đã gộp 2" in texts
+
+    text, version = live_note(condensed())
+
+    assert version == PROMPT_ID
+    assert "Đã gộp" not in text and "quy đổi ra US Dollar" not in text
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda t: t.replace("53.00", "", 1),  # an amount dropped
+        lambda t: t.replace("53.00 USD", "53.00 EUR", 1),  # its currency changed
+        lambda t: t.replace("(50%)", "", 1),  # a reason's value dropped
+        lambda t: t + " Trong 3 ngày.",  # a digit the template does not have
+        lambda t: t + " Tương đương GBP.",  # a currency the template does not have
+        lambda t: t.replace("làm tăng", "làm giảm"),  # the direction flipped
+        lambda t: (
+            t + " Không có tài khoản khác."
+        ),  # a negation the template does not have
+    ],
+)
+def test_a_condensed_wording_must_still_keep_every_evidence_value(
+    change: Callable[[str], str],
+) -> None:
+    template = live_note(DisabledLLM())[0]
+    assert change(template) != template
+
+    assert live_note(condensed(change)) == (template, "template-vi-v1")
 
 
 @pytest.mark.parametrize(

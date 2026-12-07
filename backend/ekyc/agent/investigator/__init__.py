@@ -66,7 +66,7 @@ def investigate(
     """Render a Vietnamese note and return the tool calls that supplied its evidence.
 
     The template note is the evidence. `llm` may reword it; its wording is kept only if it passes
-    the checks in `wording` (same numbers, currencies and reasons, no verdict or cause), else the
+    the checks in `wording` (the evidence's numbers, currencies and reasons, no verdict or cause), else the
     template stands. With `DisabledLLM` the note is the template.
     """
     calls: list[ToolCall] = []

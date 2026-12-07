@@ -51,8 +51,8 @@ export function UserMenu({ className }: { className?: string }) {
           <Link to="/settings">Cài đặt</Link>
         </DropdownMenuItem>
         {APP === "staff" && (
-          <DropdownMenuItem onClick={() => void startTour()}>
-            Hướng dẫn sử dụng
+          <DropdownMenuItem onClick={startTour}>
+            Hướng dẫn trang này
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={logout}>Đăng xuất</DropdownMenuItem>

@@ -77,7 +77,10 @@ export function TableToolbar({
     Object.values(selected).some((values) => values.length > 0)
 
   return (
-    <div className={cn("flex flex-wrap items-center gap-2", className)}>
+    <div
+      data-tour="table-toolbar"
+      className={cn("flex flex-wrap items-center gap-2", className)}
+    >
       <div className="relative min-w-48 flex-1 sm:max-w-96">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input

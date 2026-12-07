@@ -50,11 +50,14 @@ note, `SqlInvestigationNoteStore.add(note, run_id=...)` takes the replay run ID.
 
 The note is the fixed Vietnamese template `template-vi-v1`. With an LLM the same note can be
 reworded (`wording.py`, prompt `investigator_system/v1`): the LLM gets the template note and the
-tool results as typed data, no tool, and returns one text. The text is used only if it has the
-same numbers (sign, `%` and separators included), the same currencies as the data spells them
-("US Dollar", "Euro", or a code) with each amount next to its own currency, the same accounts,
-the same negations and the same "tăng"/"giảm" count as the template, every model reason, no
-verdict, cause, action or suspicion word (`BANNED`), and no more than 1.5 times its length;
+tool results as typed data, no tool, and returns one text. The evidence is the template without
+the sentence that says what each reason measures (it may name a currency, the payment format or
+how many terms were merged); the wording may shorten that sentence. The text is used only if it
+keeps every number of the evidence (sign, `%` and separators included) and every currency as the
+data spells it ("US Dollar", "Euro", or a code), adds or changes none of the template's, keeps
+each amount next to its own currency, the same accounts, exactly the evidence's negations (plus
+those of an explanation kept word for word), the same "tăng"/"giảm" directions, every model
+reason, no verdict, cause, action or suspicion word (`BANNED`), and no more than 1.5 times its length;
 `note.prompt_version` is then `investigator_system/v1`. Any other case (a failed, slow, invalid
 or empty answer, or a failed check) leaves the template, `template-vi-v1`, and logs
 `investigator.wording` with `outcome=fallback` and a `reason` code. `DisabledLLM` (the default)

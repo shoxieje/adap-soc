@@ -32,7 +32,6 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { MOCK } from "@/lib/role"
 import { cn } from "@/lib/utils"
-import { EnvBadge } from "./EnvBadge"
 import { UserMenu } from "./UserMenu"
 import { Wordmark } from "./Wordmark"
 
@@ -355,8 +354,7 @@ export function StaffNav() {
         >
           <Menu className="size-4" strokeWidth={1.75} />
         </Button>
-        <Wordmark className="text-sm whitespace-nowrap" />
-        <EnvBadge className="mr-4 ml-2 hidden sm:inline-flex" />
+        <Wordmark className="mr-6 text-sm whitespace-nowrap" />
         <nav
           aria-label="Điều hướng nhân viên"
           className="hidden items-center gap-0.5 md:flex"
