@@ -1,123 +1,211 @@
-"""Optional LLM rewording of the investigator's template note.
-
-The template note is the evidence. The LLM may only say it again in easier Vietnamese, and its
-wording is used only when it adds, drops or changes nothing the checks below can see; otherwise
-the template stands and the reason is logged. The LLM gets typed data and no tool: it cannot
-call a tool, write or lock anything.
-"""
+"""Generate a short summary of the typed investigator evidence and check its claims."""
 
 import re
 import unicodedata
-from collections import Counter
 from collections.abc import Sequence
-from json import loads
-from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from pydantic_core import to_json
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from ekyc.agent.guardrails.numbers import NUMBER_RE, Call, numbers_come_from_tools
-from ekyc.agent.guardrails.wording import CURRENCY_NAMES, fold, has_banned_word
+from ekyc.agent.guardrails.pii import contains_pii_value
+from ekyc.agent.guardrails.wording import CURRENCY_NAMES, has_banned_word, strip_accents
 from ekyc.agent.llm import LLMClient, LLMInvalidOutput, LLMUnavailable
-
-PROMPT_ID = "investigator_system/v1"
-
-_CURRENCY = re.compile(
-    r"(?<!\w)(?:"
-    + "|".join(re.escape(n) for n in sorted(CURRENCY_NAMES, key=len, reverse=True))
-    + r"|[A-Z]{3})(?!\w)"
+from ekyc.contracts.alert import (
+    SUMMARY_MAX_LENGTH,
+    InvestigationFacts,
+    InvestigationReason,
 )
-_AMOUNT = re.compile(rf"({NUMBER_RE.pattern})\s+({_CURRENCY.pattern})")
-_ACCOUNT = re.compile(r"\b[\w.-]+/[\w.-]+\b")
-_NEGATION = re.compile(r"(?<!\w)(?:không|chưa|chẳng|chả|not|no|none|without)(?!\w)")
-_DIRECTION = re.compile(r"(?<!\w)(?:tăng|giảm|increase[sd]?|decrease[sd]?)(?!\w)")
-_LONGEST = 1.5  # a rewording longer than this many times the template adds something
+
+PROMPT_ID = "investigator_system/v2"
+
+_ACCOUNT = re.compile(r"(?<![\w/])[\w.-]+/\w+(?:[.-]\w+)*(?![\w/])")
+_ACCOUNT_NUMBER = re.compile(
+    r"\b(?:tài khoản|account)\s+(?:số\s+)?[#:]?\s*\w*\d\w*\b",
+    re.IGNORECASE,
+)
+_CURRENCY_ALIASES = (
+    "dollar",
+    "pound",
+    "peso",
+    "franc",
+    "won",
+    "baht",
+    "ringgit",
+    "dinar",
+    "dirham",
+    "đô la",
+    "đô",
+    "bảng anh",
+    "nhân dân tệ",
+    "đồng việt nam",
+)
+_CURRENCY_CODES = (
+    "USD",
+    "EUR",
+    "GBP",
+    "AUD",
+    "BRL",
+    "CAD",
+    "MXN",
+    "RUB",
+    "INR",
+    "SAR",
+    "ILS",
+    "CHF",
+    "JPY",
+    "CNY",
+    "BTC",
+    "VND",
+    "KRW",
+    "THB",
+    "MYR",
+    "SGD",
+    "HKD",
+)
+_CURRENCY_SYMBOL = re.compile(r"[$€£¥₫₹₿₽₪]")
+_NEGATION = re.compile(
+    r"\b(?:khong|chua|chang|cha|thieu|vang mat|not|no|none|without|never|"
+    r"neither|cannot|can.t|lack|absent)\b"
+)
+_INCREASE = re.compile(r"\b(?:tang|nang|day len|cao hon|increase\w*|rais\w*|higher)\b")
+_DECREASE = re.compile(r"\b(?:giam|ha|keo xuong|thap hon|decrease\w*|reduc\w*|lower)\b")
+_SENTENCE = re.compile(r"[!?]+|\.(?!\d)")
+_CLAUSE = re.compile(r"[;:]|,(?!\d)|\b(?:trong khi|nhung|whereas|but)\b")
+_SCALED_NUMBER = re.compile(
+    rf"{NUMBER_RE.pattern}(?:[eE][+-]?\d|\s*(?:[kmb]|nghin|ngan|trieu|ty|"
+    r"phan tram|percent|thousand|million|billion)\b|\s+%)"
+)
 
 
 class Wording(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    text: str = Field(min_length=1, max_length=4000)
+    text: str  # checked below so an overlong response has its own fallback reason
 
 
-def _reasons(calls: Sequence[Call]) -> list[Any]:
-    return [
-        item
-        for call in calls
-        if call.name == "reasons" and isinstance(call.result, list)
-        for item in call.result
-    ]
+def _mentions(label: str, text: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(label)}(?!\w)", text))
 
 
-def _evidence(template: str, calls: Sequence[Call]) -> str:
-    """The template without what each reason measures. That sentence explains a reason (it
-    may name a currency, the payment format or how many terms were merged); the rest is the
-    evidence a wording must keep."""
-    for item in _reasons(calls):
-        template = template.replace(unicodedata.normalize("NFC", item.text), "")
-    return template
+def _directions_agree(clause: str, reasons: Sequence[InvestigationReason]) -> bool:
+    named = {r.direction for r in reasons if _mentions(strip_accents(r.label), clause)}
+    directions = {
+        direction
+        for direction, pattern in (("increase", _INCREASE), ("decrease", _DECREASE))
+        if pattern.search(clause)
+    }
+    return not directions or directions == named and len(directions) == 1
 
 
-def _missing_or_new(candidate: list[str], template: list[str], kept: list[str]) -> bool:
-    """`candidate` adds or changes one of `template`'s, or drops one of `kept`'s."""
-    got = Counter(candidate)
-    return bool(got - Counter(template)) or bool(Counter(kept) - got)
-
-
-def problem(candidate: str, template: str, calls: Sequence[Call]) -> str:
-    """The first reason `candidate` is not a faithful rewording of `template`; "" if it is.
-    It keeps every number and currency of the evidence and adds none; it may shorten what
-    each reason measures."""
-    candidate = unicodedata.normalize("NFC", candidate)
-    template = unicodedata.normalize("NFC", template)
-    evidence = _evidence(template, calls)
-    low, base = fold(candidate), fold(template)
-    if not candidate.strip():
+def _problem(
+    text: str,
+    facts: InvestigationFacts,
+    reasons: Sequence[InvestigationReason],
+    calls: Sequence[Call],
+) -> str:
+    if not text:
         return "empty"
-    if _missing_or_new(
-        NUMBER_RE.findall(candidate),
-        NUMBER_RE.findall(template),
-        NUMBER_RE.findall(evidence),
+    if len(text) > SUMMARY_MAX_LENGTH:
+        return "too_long"
+    if any(unicodedata.category(char).startswith("C") for char in text):
+        return "format"
+
+    accounts = {facts.account_id, *facts.related_accounts}
+    if set(_ACCOUNT.findall(text)) - accounts:
+        return "account"
+    prose = _ACCOUNT.sub(" ", text)
+    if _ACCOUNT_NUMBER.search(prose):
+        return "account"
+    if contains_pii_value(prose):
+        return "pii"
+    if has_banned_word(" ".join(prose.split())):
+        return "banned_word"
+
+    totals = [*facts.sent_totals, *facts.received_totals]
+    currencies = {item.currency for item in totals}
+    currency_words = currencies.union(
+        CURRENCY_NAMES, _CURRENCY_ALIASES, _CURRENCY_CODES
+    )
+    currency_pattern = re.compile(
+        r"(?<!\w)(?i:"
+        + "|".join(
+            re.escape(word)
+            for word in sorted(currency_words, key=lambda word: (-len(word), word))
+        )
+        + r")s?(?!\w)|(?<!\w)[A-Z]{3}(?!\w)"
+    )
+    mentions = list(currency_pattern.finditer(prose))
+    if _CURRENCY_SYMBOL.search(prose) or {match[0] for match in mentions} - currencies:
+        return "currency"
+
+    values = {
+        str(facts.sent_count),
+        str(facts.received_count),
+        str(facts.counterparty_count),
+        *(str(item.amount) for item in totals),
+        *(
+            n
+            for reason in reasons
+            for n in NUMBER_RE.findall(
+                f"{reason.label} {reason.value or ''} {reason.description} {reason.merged}"
+            )
+        ),
+    }
+    if facts.related_total_paths is not None:
+        values.add(str(facts.related_total_paths))
+    if set(NUMBER_RE.findall(prose)) - values or _SCALED_NUMBER.search(
+        strip_accents(prose)
     ):
         return "number"
-    if not numbers_come_from_tools(candidate, calls):
+    if not numbers_come_from_tools(text, calls):
         return "number_not_from_tools"
-    if _missing_or_new(
-        _CURRENCY.findall(candidate),
-        _CURRENCY.findall(template),
-        _CURRENCY.findall(evidence),
-    ):
-        return "currency"
-    if Counter(_AMOUNT.findall(candidate)) != Counter(_AMOUNT.findall(template)):
-        return "currency"  # an amount moved to another currency
-    if set(_ACCOUNT.findall(candidate)) != set(_ACCOUNT.findall(template)):
-        return "account"
-    if has_banned_word(candidate):
-        return "banned_word"
-    # exact: the evidence's negations ("không có dữ liệu" must stay so) and those of any
-    # explanation kept word for word, nothing added
-    kept = [fold(item.text) for item in _reasons(calls) if fold(item.text) in low]
-    if Counter(_NEGATION.findall(low)) != Counter(
-        _NEGATION.findall(" ".join([fold(evidence), *kept]))
+    amounts = {(str(item.amount), item.currency) for item in totals}
+    for match in mentions:
+        before = re.search(rf"({NUMBER_RE.pattern})\s*$", prose[: match.start()])
+        after = NUMBER_RE.match(prose[match.end() :].lstrip())
+        if (before and (before[1], match[0]) not in amounts) or (
+            after and (after[0], match[0]) not in amounts
+        ):
+            return "currency"
+
+    sentences = [
+        sentence.strip()
+        for sentence in _SENTENCE.split(strip_accents(prose))
+        if sentence.strip()
+    ]
+    if len(sentences) > 2:
+        return "format"
+    supported_negations = {
+        phrase
+        for available, phrase in (
+            (facts.sent_count == 0, "khong co giao dich gui"),
+            (facts.received_count == 0, "khong co giao dich nhan"),
+            (not facts.related_accounts, "khong co tai khoan lien quan"),
+        )
+        if available
+    }
+    if any(
+        _NEGATION.search(sentence) and sentence not in supported_negations
+        for sentence in sentences
     ):
         return "negation"
-    if set(_DIRECTION.findall(low)) != set(_DIRECTION.findall(base)):
-        return "direction"  # a reason that raised the score now lowers it
-    if not all(fold(item.label) in low for item in _reasons(calls)):
-        return "reason"
-    if len(candidate) > _LONGEST * len(template):
-        return "too_long"
+    if any(
+        not _directions_agree(clause, reasons)
+        for sentence in sentences
+        for clause in _CLAUSE.split(sentence)
+    ):
+        return "direction"
     return ""
 
 
-def reword(
-    llm: LLMClient, template: str, calls: Sequence[Call]
+def summarize(
+    llm: LLMClient,
+    facts: InvestigationFacts,
+    reasons: Sequence[InvestigationReason],
+    calls: Sequence[Call],
 ) -> tuple[str | None, str]:
-    """(the LLM's wording, "") when it passes every check, else (None, why not)."""
     data = {
-        "template_note": template,
-        "tool_results": [
-            {"tool": call.name, "result": loads(to_json(call.result))} for call in calls
-        ],
+        "facts": facts.model_dump(mode="json"),
+        "reasons": [reason.model_dump(mode="json") for reason in reasons],
     }
     try:
         answer = llm.structured(prompt_id=PROMPT_ID, data=data, schema=Wording)
@@ -125,6 +213,6 @@ def reword(
         return None, "llm_invalid_output"
     except LLMUnavailable:
         return None, "llm_unavailable"
-    text = answer.text.strip()
-    why = problem(text, template, calls)
+    text = unicodedata.normalize("NFC", answer.text).strip()
+    why = _problem(text, facts, reasons, calls)
     return (None, why) if why else (text, "")

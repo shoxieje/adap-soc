@@ -29,10 +29,11 @@ import {
   withPresets,
 } from "@/components/Staff/DecisionForm"
 import { EgoGraph } from "@/components/Staff/EgoGraph"
+import { InvestigationNotePanel } from "@/components/Staff/InvestigationNotePanel"
 import { AI_LABEL, ALERT_ACTION, CHANNEL } from "@/components/Staff/labels"
 import { MoneyTrail } from "@/components/Staff/MoneyTrail"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
-import { AI_BLOCK, AiNote, Section } from "@/components/Staff/Section"
+import { AI_BLOCK, Section } from "@/components/Staff/Section"
 import { AgentLoop, duration, Trace, traceEnd } from "@/components/Staff/Trace"
 import { Button } from "@/components/ui/button"
 import { LoadingButton } from "@/components/ui/loading-button"
@@ -142,7 +143,7 @@ function AlertView() {
 
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-6">
-          {a.note && <AiNote text={a.note} refs={refs} />}
+          {a.note && <InvestigationNotePanel note={a.note} refs={refs} />}
           <Section
             title="Dòng tiền"
             note={`${dateTime(a.window.from)} – ${time(a.window.to)}`}

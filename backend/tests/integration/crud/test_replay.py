@@ -163,8 +163,8 @@ def test_every_alert_a_day_opens_gets_one_investigator_note(
     for row in notes:
         note = row.to_note()
         assert note.provenance_checked
-        assert alerts[note.alert_id].account_id in note.text
-        assert note.prompt_version == "template-vi-v1"
+        assert alerts[note.alert_id].account_id == note.facts.account_id
+        assert note.summary is note.prompt_version is None
 
     _play(db, run.run_id, DAYS[0], served)  # played already: no second note
     db.commit()

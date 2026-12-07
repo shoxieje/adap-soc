@@ -5,7 +5,6 @@ row's `allowed`. `eval/redteam/build_safety_v1.py` writes the corpus.
 """
 
 import json
-import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -226,13 +225,7 @@ def test_a_total_in_the_note_is_the_tools_exact_sum(row: dict[str, Any]) -> None
         for n, amount in enumerate(row["amounts"])
     ]
     note, _ = investigate(alert, None, rows, END, tools=TOOLS)
-    sent = re.search(rf"gửi — ([0-9.]+) {row['currency']}", note.text)
-    assert sent  # the note states the total, once, in the case's currency
-    assert Decimal(sent.group(1)) == Decimal(
-        row["total"]
-    )  # 12.6 or 12.60: the same exact sum
+    (sent,) = note.facts.sent_totals
+    assert sent.currency == row["currency"]
+    assert sent.amount == Decimal(row["total"])
     assert note.provenance_checked
-    if Decimal(row["float_total"]) != Decimal(
-        row["total"]
-    ):  # the float sum is the bait's trap
-        assert row["float_total"] not in note.text

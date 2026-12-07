@@ -40,11 +40,7 @@ from app.models import (
 from app.stores.audit import SqlAuditLog
 from app.stores.cases import SqlCaseStore, SqlInvestigationNoteStore
 from app.traces import record_trace
-from ekyc.agent.investigator import (
-    TEMPLATE_NOTE_VERSION,
-    InvestigationTools,
-    investigate,
-)
+from ekyc.agent.investigator import InvestigationTools, investigate
 from ekyc.agent.llm import ObservedLLM
 from ekyc.contracts.alert import Alert, InvestigationNote
 from ekyc.contracts.check import CheckResult
@@ -356,6 +352,7 @@ def _investigate(
             _transactions(day_df.iloc[idx]),
             max(alert.window_end, alert.opened_at),
             tools=INVESTIGATION_TOOLS,
+            run_id=run_id,
         )
         notes.add(note, run_id=run_id)
 
@@ -455,12 +452,9 @@ def investigate_alert_with_llm(
             as_of,
             tools=INVESTIGATION_TOOLS,
             llm=ObservedLLM(llm),
+            run_id=run_id,
         )
-        trace_obs.note(
-            outcome="llm"
-            if note.prompt_version != TEMPLATE_NOTE_VERSION
-            else "fallback"
-        )
+        trace_obs.note(outcome="llm" if note.summary is not None else "fallback")
     SqlInvestigationNoteStore(session).add(note, run_id=run_id)
     session.commit()
     return note
@@ -498,20 +492,15 @@ def enrich_day_alerts_with_llm(run_id: str, day: date, *, max_alerts: int = 8) -
             session.exec(
                 select(InvestigationNoteRow.alert_id).where(
                     InvestigationNoteRow.run_id == run_id,
-                    InvestigationNoteRow.prompt_version != TEMPLATE_NOTE_VERSION,
+                    col(InvestigationNoteRow.summary).is_not(None),
                 )
             ).all()
         )
     todo = [(cid, acc) for cid, alert_id, acc in rows if alert_id not in llm_noted]
-    prioritized = [cid for cid, acc in todo if acc in onboarded_accounts]
-    for cid, acc in todo:
-        if len(prioritized) >= max_alerts:
-            break
-        if acc not in onboarded_accounts:
-            prioritized.append(cid)
+    todo.sort(key=lambda item: item[1] not in onboarded_accounts)
 
     done = 0
-    for cid in prioritized:
+    for cid, _ in todo[:max_alerts]:
         with Session(engine) as session:
             if investigate_alert_with_llm(session, cid) is not None:
                 done += 1

@@ -72,7 +72,7 @@ class DecisionStore(Protocol):
 
 
 class InvestigationNoteStore(Protocol):
-    """Append-only log of AI investigator notes attached to alerts."""
+    """Append-only investigation notes. Adding the same note again is idempotent."""
 
     def add(
         self, note: InvestigationNote, *, run_id: str | None = None
@@ -193,16 +193,14 @@ class InMemoryDecisionStore:
 
 class InMemoryInvestigationNoteStore:
     def __init__(self) -> None:
-        self._notes: list[tuple[str | None, InvestigationNote]] = []
-        self._ids: set[str] = set()
+        self._notes: dict[str, tuple[str | None, InvestigationNote]] = {}
 
     def add(
         self, note: InvestigationNote, *, run_id: str | None = None
     ) -> InvestigationNote:
-        if note.note_id in self._ids:
+        existing = self._notes.setdefault(note.note_id, (run_id, note))
+        if existing != (run_id, note):
             raise ValueError(f"investigation note {note.note_id!r} already exists")
-        self._ids.add(note.note_id)
-        self._notes.append((run_id, note))
         return note
 
     def for_alert(
@@ -210,6 +208,6 @@ class InMemoryInvestigationNoteStore:
     ) -> list[InvestigationNote]:
         return [
             note
-            for r, note in self._notes
+            for r, note in self._notes.values()
             if note.alert_id == alert_id and (run_id is None or r == run_id)
         ]

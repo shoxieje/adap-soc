@@ -5,6 +5,8 @@ import type { LegalRefOut } from "@/client"
 // (check.py, decision.py, case.py). When a route lands, regenerate src/client and replace the
 // matching function in api/ekyc.ts with the generated service: the pages do not change.
 
+import type { InvestigationNote } from "@/client"
+
 export type Outcome = "GREEN" | "AMBER" | "RED"
 export type CheckStatus = "pass" | "grey" | "fail" | "hard_fail" | "error"
 export type Direction = "higher_is_safer" | "higher_is_riskier"
@@ -188,7 +190,7 @@ export interface AmlAlert {
   transactions: Transaction[]
   /** What the accounts paid in the alert paid on, up to six hours after it (the second step). */
   onward: Transaction[]
-  note: string // AI-written, non-binding
+  note: InvestigationNote | null
   trace_id?: string | null
   /** This alert's investigation inside `trace_id` when that is its replayed day's trace. */
   trace_root?: string | null

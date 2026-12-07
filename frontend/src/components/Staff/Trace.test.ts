@@ -47,7 +47,7 @@ describe("agentLoopSummary", () => {
     expect(out?.steps.map((s) => s.label)).toEqual([
       "Lập kế hoạch kiểm tra",
       "Công cụ: khung thời gian",
-      "AI viết lại ghi chú",
+      "AI tóm tắt ghi chú",
     ])
     expect(out?.steps.map((s) => s.kind)).toEqual(["llm", "tool", "llm"])
     expect(out?.llmCalls).toBe(2)

@@ -25,7 +25,7 @@ _R = TypeVar("_R")
 _PROMPT_INPUT_FIELDS = {
     "planner_system/v1": frozenset({"completed", "remaining"}),
     "reviewer_explanation/v1": frozenset({"checks"}),
-    "investigator_system/v1": frozenset({"template_note", "tool_results"}),
+    "investigator_system/v2": frozenset({"facts", "reasons"}),
     "copilot_title/v1": frozenset({"question"}),
 }
 

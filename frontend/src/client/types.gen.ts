@@ -1816,9 +1816,61 @@ export type InvestigateQueued = {
 };
 
 /**
+ * InvestigationAmount
+ */
+export type InvestigationAmount = {
+    /**
+     * Amount
+     */
+    amount: string;
+    /**
+     * Currency
+     */
+    currency: string;
+};
+
+/**
+ * InvestigationFacts
+ */
+export type InvestigationFacts = {
+    /**
+     * Account Id
+     */
+    account_id: string;
+    /**
+     * Sent Count
+     */
+    sent_count: number;
+    /**
+     * Received Count
+     */
+    received_count: number;
+    /**
+     * Counterparty Count
+     */
+    counterparty_count: number;
+    /**
+     * Sent Totals
+     */
+    sent_totals: Array<InvestigationAmount>;
+    /**
+     * Received Totals
+     */
+    received_totals: Array<InvestigationAmount>;
+    /**
+     * Related Accounts
+     */
+    related_accounts: Array<string>;
+    /**
+     * Related Total Paths
+     */
+    related_total_paths: number | null;
+};
+
+/**
  * InvestigationNote
  *
- * Written by the investigator agent. AI-written and non-binding; a reviewer decides.
+ * Tool evidence and an optional, non-binding AI summary for the reviewer.
  */
 export type InvestigationNote = {
     /**
@@ -1829,10 +1881,15 @@ export type InvestigationNote = {
      * Alert Id
      */
     alert_id: string;
+    facts: InvestigationFacts;
     /**
-     * Text
+     * Reasons
      */
-    text: string;
+    reasons: Array<InvestigationReason>;
+    /**
+     * Summary
+     */
+    summary: string | null;
     /**
      * Tool Call Ids
      */
@@ -1840,11 +1897,41 @@ export type InvestigationNote = {
     /**
      * Prompt Version
      */
-    prompt_version: string;
+    prompt_version: string | null;
     /**
      * Provenance Checked
      */
     provenance_checked: boolean;
+};
+
+/**
+ * InvestigationReason
+ */
+export type InvestigationReason = {
+    /**
+     * Reason Code
+     */
+    reason_code: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Value
+     */
+    value: string | null;
+    /**
+     * Direction
+     */
+    direction: 'increase' | 'decrease' | null;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Merged
+     */
+    merged: number;
 };
 
 /**

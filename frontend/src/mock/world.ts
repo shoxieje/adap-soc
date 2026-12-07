@@ -16,6 +16,7 @@ import type {
   ShapItem,
   Transaction,
 } from "@/api/types"
+import type { InvestigationNote } from "@/client"
 import { FLAG_LABEL } from "@/components/Staff/labels"
 import { kycTrace, traceEnd } from "./trace"
 
@@ -73,7 +74,7 @@ export interface MockAlert {
   rules: Omit<AlertRule, "legal_refs">[]
   shap: Omit<ShapItem, "code">[]
   txns: string[]
-  note: string
+  note: InvestigationNote
   status: "open" | "decided"
   decision: {
     action: "dismiss" | "watch" | "lock"
@@ -91,7 +92,7 @@ type Pattern = "fan_in" | "fan_out" | "burst" | "pass_through"
 type Pending = Omit<MockTxn, "id">
 
 export interface MockState {
-  v: 3
+  v: 4
   clock: number
   lastEval: number
   users: MockUser[]
@@ -125,7 +126,7 @@ function load(): MockState | null {
   try {
     const raw = localStorage.getItem(KEY)
     const s = raw ? (JSON.parse(raw) as MockState) : null
-    if (s?.v !== 3) return null
+    if (s?.v !== 4) return null
     // A world saved after "+24 giờ" may be ahead of now: bring it back.
     if (s.clock > Date.now()) shift(s, Date.now() - s.clock)
     return s
@@ -217,14 +218,6 @@ const vndShort = (n: number) =>
     : n >= 1e6
       ? `${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} triệu`
       : `${Math.round(n / 1e3).toLocaleString("vi-VN")} nghìn`
-const hhmm = (t: number) =>
-  new Date(t).toLocaleTimeString("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-  })
-const ddmm = (t: number) =>
-  new Date(t).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })
-
 export function log(
   s: MockState,
   actor: LogEntry["actor"],
@@ -1020,14 +1013,35 @@ export function simulate(s: MockState, hours: number) {
   }
 }
 
-const FEATURES: Record<string, string> = {
-  in_n: "Số người gửi đến trong 1 giờ",
-  out_n: "Số người nhận trong 1 giờ",
-  n_out: "Số lần chuyển đi trong 1 giờ",
-  pass: "Tiền vào bao nhiêu, ra gần hết",
-  night: "Giao dịch lúc 0–5 giờ sáng",
-  fresh: "Tài khoản mở chưa đến 7 ngày",
-  round: "Số tiền tròn chẵn",
+const FEATURES: Record<string, { label: string; description: string }> = {
+  in_n: {
+    label: "Số tài khoản gửi đến",
+    description: "Số tài khoản chuyển tiền vào trong một giờ.",
+  },
+  out_n: {
+    label: "Số tài khoản nhận",
+    description: "Số tài khoản nhận tiền trong một giờ.",
+  },
+  n_out: {
+    label: "Số lần chuyển đi",
+    description: "Số giao dịch gửi trong một giờ.",
+  },
+  pass: {
+    label: "Tỷ lệ chuyển tiếp",
+    description: "Tỷ lệ tiền gửi đi so với tiền nhận trong cùng giờ.",
+  },
+  night: {
+    label: "Giao dịch ban đêm",
+    description: "Có giao dịch từ nửa đêm đến 5 giờ sáng.",
+  },
+  fresh: {
+    label: "Tuổi tài khoản",
+    description: "Tài khoản mở chưa đến 7 ngày.",
+  },
+  round: {
+    label: "Số tiền tròn",
+    description: "Tỷ lệ giao dịch gửi có số tiền là bội của một triệu đồng.",
+  },
 }
 
 /** The four hard rules and the score for one account over [t0, t1). */
@@ -1119,22 +1133,8 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
     if (score < THRESHOLD) continue
     const shap: MockAlert["shap"] = Object.entries(c)
       .filter(([, v]) => v > 0)
-      .map(([k, v]) => ({ feature: k, label: FEATURES[k], value: v / 8 }))
+      .map(([k, v]) => ({ feature: k, label: FEATURES[k].label, value: v / 8 }))
       .sort((a, b) => b.value - a.value)
-    const note = investigatorNote(
-      acc,
-      f,
-      sumIn,
-      sumOut,
-      ratio,
-      t0,
-      t1,
-      ins.length,
-    )
-    const hitSummary = (hits: MockAlert["rules"]) =>
-      hits.length > 0
-        ? ` Quy tắc bị chạm: ${hits.map((hit) => hit.code).join(", ")}.`
-        : ""
     const open = s.alerts.find((a) => a.account === id && a.status === "open")
     if (open) {
       const fresh = tx.filter((x) => !open.txns.includes(x.id))
@@ -1146,7 +1146,12 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
         ...rules.filter((r) => !open.rules.some((o) => o.code === r.code)),
       ]
       open.to = t1
-      open.note = note + hitSummary(open.rules)
+      open.shap = shap
+      open.note = investigatorNote(
+        open,
+        s.txns.filter((x) => x.at >= open.from && x.at < open.to),
+        f,
+      )
       log(
         s,
         "agent",
@@ -1155,7 +1160,7 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
         t1,
       )
     } else {
-      const alert: MockAlert = {
+      const alert: Omit<MockAlert, "note"> = {
         id: nextId(s, "AML-"),
         account: id,
         score,
@@ -1165,11 +1170,10 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
         rules,
         shap,
         txns: tx.map((x) => x.id),
-        note: note + hitSummary(rules),
         status: "open",
         decision: null,
       }
-      s.alerts.push(alert)
+      s.alerts.push({ ...alert, note: investigatorNote(alert, tx, f) })
       log(
         s,
         "model",
@@ -1189,29 +1193,78 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
 }
 
 function investigatorNote(
-  acc: MockAccount,
-  f: Record<string, number>,
-  sumIn: number,
-  sumOut: number,
-  ratio: number,
-  t0: number,
-  t1: number,
-  nIn: number,
-) {
-  const parts: string[] = []
-  if (f.in_n >= 2)
-    parts.push(
-      `nhận ${nIn} khoản từ ${f.in_n} tài khoản, tổng ${vndShort(sumIn)}`,
-    )
-  else if (sumIn) parts.push(`nhận ${vndShort(sumIn)}`)
-  if (sumOut)
-    parts.push(
-      `chuyển đi ${vndShort(sumOut)}${sumIn ? ` (${Math.round(ratio * 100)}% tiền vào)` : ""} qua ${f.n_out} lần cho ${f.out_n} tài khoản`,
-    )
-  let s = `Từ ${hhmm(t0)} đến ${hhmm(t1)} ngày ${ddmm(t0)}, tài khoản ${acc.number} ${parts.join(", rồi ")}.`
-  if (f.fresh) s += " Tài khoản mở chưa đến 7 ngày."
-  if (f.night) s += " Có giao dịch lúc nửa đêm."
-  return `${s} Kiểm tra nguồn tiền và lịch sử giao dịch trước khi quyết định.`
+  alert: Omit<MockAlert, "note">,
+  rows: MockTxn[],
+  features: Record<string, number>,
+): InvestigationNote {
+  const sent = rows.filter((row) => row.from === alert.account)
+  const received = rows.filter((row) => row.to === alert.account)
+  const totals = (txns: MockTxn[]) =>
+    txns.length
+      ? [
+          {
+            amount: String(txns.reduce((sum, row) => sum + row.amount, 0)),
+            currency: "VND",
+          },
+        ]
+      : []
+  const peers = [
+    ...new Set([
+      ...sent.flatMap((row) =>
+        row.to && row.to !== alert.account ? [row.to] : [],
+      ),
+      ...received.flatMap((row) =>
+        row.from && row.from !== alert.account ? [row.from] : [],
+      ),
+    ]),
+  ]
+  const lead = alert.shap[0]
+  const noteId = `${alert.id}-${alert.to}`
+  return {
+    note_id: noteId,
+    alert_id: alert.id,
+    facts: {
+      account_id: alert.account,
+      sent_count: sent.length,
+      received_count: received.length,
+      counterparty_count: peers.length,
+      sent_totals: totals(sent),
+      received_totals: totals(received),
+      related_accounts: peers,
+      related_total_paths: null,
+    },
+    reasons: [
+      ...alert.rules.map((rule) => ({
+        reason_code: rule.code,
+        label: rule.label,
+        description: rule.detail,
+        value: "kích hoạt",
+        direction: null,
+        merged: 1,
+      })),
+      ...alert.shap.map(({ feature, label }) => ({
+        reason_code: feature.toUpperCase(),
+        label,
+        description: FEATURES[feature].description,
+        value: ["in_n", "out_n", "n_out"].includes(feature)
+          ? String(features[feature])
+          : null,
+        direction: "increase" as const,
+        merged: 1,
+      })),
+    ],
+    summary: lead
+      ? `Mô hình ghi nhận ${lead.label.toLocaleLowerCase("vi-VN")} là một yếu tố làm tăng điểm rủi ro.`
+      : null,
+    tool_call_ids: [
+      "account_summary",
+      "amount_totals",
+      "related_accounts",
+      "reasons",
+    ].map((tool) => `${noteId}/${tool}`),
+    prompt_version: lead ? "investigator_system/v2" : null,
+    provenance_checked: true,
+  }
 }
 
 export function decideAlert(
@@ -1243,7 +1296,7 @@ export function decideAlert(
 function seed(): MockState {
   const now = Date.now()
   const s: MockState = {
-    v: 3,
+    v: 4,
     clock: now - 32 * HOUR,
     lastEval: now - 30 * HOUR,
     users: [],

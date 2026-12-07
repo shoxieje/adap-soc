@@ -136,9 +136,7 @@ class CasePage(AlertEvidence):
     checks: list[CaseCheck] = Field(default_factory=list)
     fields: list[CaseField] = Field(default_factory=list)
     transactions: list[StandardTransaction] = Field(default_factory=list)
-    notes: list[
-        InvestigationNote
-    ] = []  # transaction alerts: the investigator's, oldest first
+    notes: list[InvestigationNote] = Field(default_factory=list)  # oldest first
     trace_id: str | None = None
     # an alert's own investigation inside `trace_id` (a replayed day's trace), else None
     trace_root: str | None = None

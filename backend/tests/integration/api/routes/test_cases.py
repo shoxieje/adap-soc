@@ -62,6 +62,32 @@ def test_a_played_day_fills_the_queue_highest_score_first(
     assert all(i["alert"]["case_id"] == i["case"]["case_id"] for i in queue)
 
 
+def test_an_alert_case_returns_structured_investigation_evidence(
+    client: TestClient, staff_token_headers: dict[str, str]
+) -> None:
+    h = staff_token_headers
+    _play_a_day(client, h)
+    case_id = client.get(API, headers=h).json()[0]["case"]["case_id"]
+
+    response = client.get(f"{API}/{case_id}", headers=h)
+    assert response.status_code == 200
+    page = response.json()
+    (note,) = page["notes"]
+
+    assert note["alert_id"] == page["alert"]["alert_id"]
+    assert note["summary"] is note["prompt_version"] is None
+    assert note["provenance_checked"] and note["tool_call_ids"]
+    assert "text" not in note
+    facts = note["facts"]
+    assert facts["account_id"] == page["alert"]["account_id"]
+    assert facts["sent_count"] > 0
+    assert all(isinstance(total["amount"], str) for total in facts["sent_totals"])
+    assert note["reasons"]
+    assert all(
+        reason["description"] and reason["merged"] >= 1 for reason in note["reasons"]
+    )
+
+
 def test_a_reviewer_claims_then_decides_once_and_the_decision_is_audited(
     client: TestClient, staff_token_headers: dict[str, str], db: Session
 ) -> None:

@@ -40,10 +40,10 @@ import {
   DecisionRecord,
   withPresets,
 } from "@/components/Staff/DecisionForm"
+import { InvestigationNotePanel } from "@/components/Staff/InvestigationNotePanel"
 import { ALERT_ACTION } from "@/components/Staff/labels"
 import { NetworkMap, ranker, tone } from "@/components/Staff/NetworkMap"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
-import { AiNote } from "@/components/Staff/Section"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -813,7 +813,7 @@ function Figure({
 /**
  * The investigator agent's note on each account, on request: a note the day's run already
  * wrote shows at once; an account without one is sent to the agent and its note shows when it
- * is written. The agent only words the facts the tools computed; the reviewer decides.
+ * is written. The tools supply the evidence and the agent can add a short summary.
  */
 function AgentSummary({
   alerts,
@@ -845,7 +845,7 @@ function AgentSummary({
           }
           if (!alert.note) throw new Error("no note yet")
         }
-        return { text: alert.note, rules: alert.rules }
+        return { note: alert.note, rules: alert.rules }
       },
     })),
   })
@@ -869,10 +869,10 @@ function AgentSummary({
         const q = notes[i]
         const subject = named ? holder(a.account_id) : undefined
         return q.data ? (
-          <AiNote
+          <InvestigationNotePanel
             key={a.case_id}
             subject={subject}
-            text={q.data.text}
+            note={q.data.note}
             refs={alertReferences(q.data.rules)}
           />
         ) : (

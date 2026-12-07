@@ -206,12 +206,19 @@ class SqlInvestigationNoteStore:
     ) -> InvestigationNote:
         if run_id is None:
             raise ValueError("run_id is required when persisting an investigation note")
-        if self.session.get(InvestigationNoteRow, note.note_id) is not None:
+        row = InvestigationNoteRow(run_id=run_id, **note.model_dump(mode="json"))
+        stored = self.session.exec(
+            insert(InvestigationNoteRow)
+            .values(row.model_dump())
+            .on_conflict_do_nothing(index_elements=["note_id"])
+            .returning(col(InvestigationNoteRow.note_id))
+        ).first()
+        if stored is not None:
+            return row.to_note()
+        existing = self.session.get(InvestigationNoteRow, note.note_id)
+        if existing is None or existing.run_id != run_id or existing.to_note() != note:
             raise ValueError(f"investigation note {note.note_id!r} already exists")
-        row = InvestigationNoteRow(run_id=run_id, **note.model_dump(mode="python"))
-        self.session.add(row)
-        self.session.flush()
-        return row.to_note()
+        return note
 
     def for_alert(
         self, alert_id: str, *, run_id: str | None = None

@@ -6,14 +6,14 @@ When a reviewer opens an alert, the service loads the alert, its stored explanat
 transaction window. Include transactions between other accounts in the window so the relationship
 tool can follow paths beyond the alert account.
 
-**Contract:** every number in a note comes from that turn's tool outputs (number provenance,
-eval-plan S-3). It never computes an amount (S-4) and never locks an account (S-8). Tools are
-injected by the service layer; this package imports no `ekyc.risk` code.
+**Contract:** deterministic tools supply all the evidence and ground every number in the optional
+summary (eval-plan S-3). The investigator never computes an amount (S-4) or locks an account (S-8).
+The service injects the tools.
 
 The service owns any persistence. The agent returns the note and the call records in memory.
 Each record carries the tool name, arguments, result and the ID referenced by `note.tool_call_ids`.
-The finance arguments hold the account, the window and the row count, not the rows.
-`provenance_checked` is the outcome of a check that every number of the note is in a tool result.
+The finance arguments hold the account, the window and the count of rows inside the cutoff.
+Note and tool-call IDs are stable for the same evidence, scoped to the replay run when supplied.
 
 ```python
 from ekyc.agent.investigator import InvestigationTools, investigate
@@ -38,6 +38,7 @@ note, calls = investigate(
     transactions,
     as_of,
     tools=investigator_tools,
+    run_id=run_id,
 )
 ```
 
@@ -48,18 +49,21 @@ after `window_start`. Finance evidence covers `[window_start, min(window_end, as
 available once the full window has closed and the alert has opened. When the service persists the
 note, `SqlInvestigationNoteStore.add(note, run_id=...)` takes the replay run ID.
 
-The note is the fixed Vietnamese template `template-vi-v1`. With an LLM the same note can be
-reworded (`wording.py`, prompt `investigator_system/v1`): the LLM gets the template note and the
-tool results as typed data, no tool, and returns one text. The evidence is the template without
-the sentence that says what each reason measures (it may name a currency, the payment format or
-how many terms were merged); the wording may shorten that sentence. The text is used only if it
-keeps every number of the evidence (sign, `%` and separators included) and every currency as the
-data spells it ("US Dollar", "Euro", or a code), adds or changes none of the template's, keeps
-each amount next to its own currency, the same accounts, exactly the evidence's negations (plus
-those of an explanation kept word for word), the same "tăng"/"giảm" directions, every model
-reason, no verdict, cause, action or suspicion word (`BANNED`), and no more than 1.5 times its length;
-`note.prompt_version` is then `investigator_system/v1`. Any other case (a failed, slow, invalid
-or empty answer, or a failed check) leaves the template, `template-vi-v1`, and logs
-`investigator.wording` with `outcome=fallback` and a `reason` code. `DisabledLLM` (the default)
-gives the template, character for character. `provenance_checked` is the number check on the
-final text. The service passes the `llm` it already wraps in `ObservedLLM`.
+`facts` holds the account ID, sent / received counts, direct counterparties, exact Decimal
+totals per original currency and related account IDs. Empty lists represent absent data.
+`related_total_paths` is set when the relationship tool capped its path list. `reasons` holds
+the tool's reason code, label, display value, description, SHAP direction and merged term
+count. Velocity hits appear first. A hit without a SHAP contribution has a null direction.
+
+The optional Vietnamese `summary` is one or two sentences, up to 300 characters. The service
+passes its configured `ObservedLLM` client to `investigator_system/v2` with only `facts` and
+`reasons` as typed data. The model has no tools. `wording.py` checks exact numeric spellings
+against the supplied fields and tool calls, verifies account IDs and currency names and
+amount/currency pairs, and rejects disallowed verdict, cause, action or suspicion wording.
+It accepts explicit negations only for corresponding empty facts, and binds direction
+language to the labelled reasons within a clause.
+
+With `DisabledLLM`, a failed call or a rejected answer, `summary` and `prompt_version` are null.
+An accepted summary sets `prompt_version` to `investigator_system/v2`. `provenance_checked` is true
+when evidence comes from the tool calls and any retained summary passed the number check.
+`investigator.wording` logs `outcome=llm` or `outcome=fallback` and a `reason` code.

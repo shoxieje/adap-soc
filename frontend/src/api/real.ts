@@ -49,8 +49,6 @@ type Extra = {
 }
 type Page = CasePage &
   Extra & {
-    // The investigator's note on an alert (#70); the AI writes it, a person decides.
-    notes?: { text: string }[] | null
     labels?: Record<string, string> | null
   }
 type Item = ApiQueueItem & { title?: string; subtitle?: string }
@@ -280,7 +278,7 @@ export async function getAlert(id: string): Promise<AmlAlert> {
     shap: shap(page),
     transactions,
     onward: [],
-    note: page.notes?.length ? page.notes[page.notes.length - 1].text : "",
+    note: page.notes?.slice(-1)[0] ?? null,
     trace_id: page.trace_id ?? traceIdOf(page.decisions),
     trace_root: page.trace_root ?? null,
     trace: [],
