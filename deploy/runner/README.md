@@ -58,7 +58,8 @@ connected on 04/12/2026; no alternate installer was substituted.
   gets a unique Compose project and loopback port and cleans up only its own volumes.
 - Training implementation tests run for training/shared-toolchain changes, in a separate
   process from XGBoost. They use synthetic fixtures and do not fit a release model.
-- New commits cancel obsolete CI runs. Deployment (D-061) follows a passed `check` on `main`,
+- New commits cancel obsolete CI runs. A merge whose tree already passed on its pull request
+  runs no job again on `main`. Deployment (D-061) follows a passed `check` on `main`,
   one at a time, on this runner only (`team-163`): it is the machine with the EC2 SSH key
   (`~/.ssh/ekyc-ec2.conf`). `deploy/ship.sh` fast-forwards the EC2 checkout from a git bundle,
   rebuilds, restarts and runs the private checks, and returns to the previous commit when they

@@ -187,7 +187,11 @@ service. Enabled services resume on reboot; explicitly stopped services stay sto
 Every commit on `main` whose `check` workflow passes is deployed by `.github/workflows/deploy.yml`
 (D-061), one at a time, recorded as the GitHub `production` environment. It runs on the laptop
 runner ([runner setup](runner/README.md)), the machine that holds the EC2 SSH key, and calls
-`deploy/ship.sh <commit>`:
+`deploy/ship.sh <commit>`. A merge whose tree is exactly that of its pull request's passed
+`check` is not checked again (`scripts/ci_tested_pr.py`): its `check` on `main` selects no job and
+the deploy starts at once.
+
+The ship script:
 
 1. Refuses when the EC2 checkout has local changes or the commit is not a fast-forward of the
    deployed one; does nothing when EC2 already runs it.

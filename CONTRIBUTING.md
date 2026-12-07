@@ -148,4 +148,5 @@ The private repo uses Phoenix self-hosted runners. The laptop runs the explicitl
 in the foreground only when CI needs it; setup and operations are in [deploy/runner/README.md](deploy/runner/README.md).
 CI selects affected checks, caches dependencies and starts only a disposable PostgreSQL for
 API tests. Every commit on `main` whose check passes deploys itself to EC2 from the laptop runner
-(`.github/workflows/deploy.yml`, `deploy/ship.sh`, D-061); a failed verification rolls back.
+(`.github/workflows/deploy.yml`, `deploy/ship.sh`, D-061); a failed verification rolls back. A
+merge whose tree already passed on its pull request is not checked again on `main`.
