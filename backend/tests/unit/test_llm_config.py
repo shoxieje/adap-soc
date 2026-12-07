@@ -7,20 +7,24 @@ from ekyc.agent.llm import DisabledLLM
 
 
 @pytest.mark.parametrize(
-    ("provider", "key", "expected"),
+    ("provider", "model", "key", "expected"),
     [
-        ("disabled", "test-key", DisabledLLM),
-        ("gemini", "", DisabledLLM),
-        ("gemini", "test-key", GeminiLLM),
+        ("disabled", "gemini-3.1-flash-lite", "test-key", DisabledLLM),
+        ("gemini", "gemini-3.1-flash-lite", "", DisabledLLM),
+        ("gemini", "gemini-unpriced", "test-key", DisabledLLM),
+        ("gemini", "gemini-3.1-flash-lite", "test-key", GeminiLLM),
     ],
 )
 def test_provider_is_selected_from_settings(
     monkeypatch: pytest.MonkeyPatch,
     provider: str,
+    model: str,
     key: str,
     expected: type[DisabledLLM] | type[GeminiLLM],
 ) -> None:
+    """A provider is used only under the budget, and only for a model with a price."""
     monkeypatch.setenv("LLM_PROVIDER", provider)
+    monkeypatch.setenv("LLM_MODEL", model)
     monkeypatch.setenv("GEMINI_API_KEY", key)
 
     class TestSettings(Settings):
@@ -38,4 +42,6 @@ def test_provider_is_selected_from_settings(
     monkeypatch.setattr(llm_config, "settings", test_settings)
 
     with llm_config.configured_llm() as client:
+        if isinstance(client, llm_config.BudgetedLLM):
+            client = client.inner
         assert isinstance(client, expected)

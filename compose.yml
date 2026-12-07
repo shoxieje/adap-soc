@@ -100,6 +100,7 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-disabled}
       LLM_MODEL: ${LLM_MODEL:-gemini-3.1-flash-lite}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_DAILY_BUDGET_USD: ${LLM_DAILY_BUDGET_USD:-0.10}
     volumes:
       # Trained model weights (D-038), read-only; ekyc.weights finds them here by default
       - ./data/weights:/app/data/weights:ro
@@ -148,6 +149,7 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-disabled}
       LLM_MODEL: ${LLM_MODEL:-gemini-3.1-flash-lite}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_DAILY_BUDGET_USD: ${LLM_DAILY_BUDGET_USD:-0.10}
     volumes:
       - ./data/weights:/app/data/weights:ro
       # IBM AML HI-Small (data/download/ibm_aml.py), read-only; never in the image
@@ -187,6 +189,7 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-disabled}
       LLM_MODEL: ${LLM_MODEL:-gemini-3.1-flash-lite}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_DAILY_BUDGET_USD: ${LLM_DAILY_BUDGET_USD:-0.10}
       EKYC_INFERENCE_BACKEND: ${EKYC_INFERENCE_BACKEND:-local}
       TRITON_GRPC_URL: ${TRITON_GRPC_URL:-triton:8001}
     volumes:

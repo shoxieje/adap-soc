@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     LLM_PROVIDER: Literal["disabled", "gemini"] = "disabled"
     LLM_MODEL: str = "gemini-3.1-flash-lite"
     GEMINI_API_KEY: SecretStr | None = None
+    # Hard cap on LLM spend per UTC day, across every process. Once reached, calls fall back.
+    LLM_DAILY_BUDGET_USD: float = 0.10
 
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
         if value == "changethis":

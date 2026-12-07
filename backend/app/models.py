@@ -884,3 +884,14 @@ class TraceSpan(SQLModel, table=True):
     attrs: dict[str, Any] = Field(
         default_factory=dict, sa_column=Column(JSONB, nullable=False)
     )
+
+
+class LlmSpend(SQLModel, table=True):
+    """What the LLM provider was paid on one UTC day, summed over every process. It caps
+    the spend (`LLM_DAILY_BUDGET_USD`) and survives the pipeline reset."""
+
+    __tablename__ = "llm_spend"
+
+    day: date = Field(primary_key=True)
+    usd: float = 0.0
+    calls: int = 0

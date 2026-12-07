@@ -60,6 +60,11 @@ Every `llm.call` log line carries `gen_ai.request.model`, `gen_ai.usage.input_to
 tier ([source](https://ai.google.dev/gemini-api/docs/pricing), read 2026-11-25). A model without a
 price logs `cost_usd: null`.
 
+Spend is capped. `app/llm.py` wraps the provider in `BudgetedLLM`: every call adds its cost to
+the `llm_spend` row of the UTC day (all processes share it; the pipeline reset keeps it), and once
+the day reaches `LLM_DAILY_BUDGET_USD` (default $0.10) no call goes out and each flow takes its
+deterministic fallback. A model without a price in `prices.py` is never called.
+
 | Flow | Avg in tok | Avg out tok | Calls | Est. cost |
 |---|---|---|---|---|
 | Onboarding planner | | | | |

@@ -128,8 +128,8 @@ curl -fsSI https://admin-ekyc-test.adap.vn
 ```
 
 Test staff login and one synthetic onboarding publicly. Then configure the chosen LLM
-provider/key privately and recreate services with `make deploy-up`. Current Compose passes
-Gemini credentials; this change does not add a Claude adapter. Retain deterministic fallbacks.
+provider/key privately and recreate services with `make deploy-up`. `LLM_DAILY_BUDGET_USD` caps the day's
+spend (past it, every flow falls back). Current Compose passes Gemini credentials; this change does not add a Claude adapter. Retain deterministic fallbacks.
 Record the actual AWS deployment in `docs/logs/change-log.md`; preparation is not a release.
 
 ## Backup and restore

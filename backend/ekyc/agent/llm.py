@@ -140,7 +140,7 @@ def report_usage(usage: Usage) -> None:
 
 
 @contextmanager
-def _collect_usage() -> Iterator[list[Usage]]:
+def collect_usage() -> Iterator[list[Usage]]:
     sink: list[Usage] = []
     token = _usage_sink.set(sink)
     try:
@@ -236,7 +236,7 @@ class ObservedLLM:
                 o.note(outcome="blocked")
                 failed = LLMUnavailable("LLM input blocked")
             else:
-                with _collect_usage() as used:
+                with collect_usage() as used:
                     try:
                         answer = invoke()
                         o.note(outcome="ok")
