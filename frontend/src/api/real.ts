@@ -87,6 +87,12 @@ export async function getQueue(): Promise<QueueItem[]> {
           (q.case.kind === "onboarding" ? "Mở tài khoản" : "Cảnh báo rửa tiền"),
         outcome:
           q.case.kind === "onboarding" ? (q.decision?.outcome ?? null) : null,
+        decided_by:
+          q.case.kind === "onboarding"
+            ? (q.decision?.decided_by ?? null)
+            : null,
+        reasons: q.decision?.flags?.length ?? 0,
+        checks: q.checks ?? null,
         score: q.alert?.score ?? null,
         threshold: q.alert?.threshold ?? null,
         opened_at: q.case.opened_at,

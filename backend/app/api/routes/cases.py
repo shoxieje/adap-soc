@@ -83,12 +83,18 @@ _FIELD_LABELS: dict[str, str] = {
 _FIELD_ORDER = {key: idx for idx, key in enumerate(_FIELD_LABELS)}
 
 
+class CheckCount(BaseModel):
+    passed: int
+    total: int
+
+
 class QueueItem(BaseModel):
     case: Case
     alert: Alert | None  # transaction-alert cases
     decision: Decision | None  # latest policy/reviewer decision, if one exists
     title: str
     subtitle: str
+    checks: CheckCount | None = None  # onboarding cases: latest run of each check
 
 
 class CaseApplicant(BaseModel):
@@ -266,6 +272,31 @@ def _applicant_names(session: Session, rows: Sequence[ReviewCase]) -> dict[str, 
     return {cid: name for cid, uid in uid_by_case.items() if (name := by_uid.get(uid))}
 
 
+def _check_counts(
+    session: Session, rows: Sequence[ReviewCase]
+) -> dict[str, CheckCount]:
+    """Passed and total over the latest run of each check, for a page of cases in one read."""
+    if not rows:
+        return {}
+    latest = session.exec(
+        select(CheckRun.case_id, CheckRun.status)
+        .where(col(CheckRun.case_id).in_([r.case_id for r in rows]))
+        .distinct(col(CheckRun.case_id), col(CheckRun.check_name))
+        .order_by(
+            col(CheckRun.case_id),
+            col(CheckRun.check_name),
+            col(CheckRun.created_at).desc(),
+            col(CheckRun.id).desc(),
+        )
+    ).all()
+    counts: dict[str, CheckCount] = {}
+    for case_id, status in latest:
+        c = counts.setdefault(case_id, CheckCount(passed=0, total=0))
+        c.total += 1
+        c.passed += status == "pass"
+    return counts
+
+
 def _onboarding_detail(
     session: Session, row: ReviewCase
 ) -> tuple[CaseApplicant | None, list[CaseCheck], list[CaseField]]:
@@ -322,6 +353,7 @@ def read_queue(
     def items(
         pairs: list[tuple[ReviewCase, AlertRow | None]],
         names: Mapping[str, str] = {},
+        checks: Mapping[str, CheckCount] = {},
     ) -> list[QueueItem]:
         s = seen(session)
         latest = SqlDecisionStore(session).latest_for_cases(
@@ -340,6 +372,7 @@ def read_queue(
                 subtitle=(
                     _SUBTITLE_ONBOARDING if c.kind == "onboarding" else _SUBTITLE_ALERT
                 ),
+                checks=checks.get(c.case_id),
             )
             for c, a in pairs
         ]
@@ -353,7 +386,11 @@ def read_queue(
                 limit
             )
         ).all()
-        return items([(r, None) for r in rows], _applicant_names(session, rows))
+        return items(
+            [(r, None) for r in rows],
+            _applicant_names(session, rows),
+            _check_counts(session, rows),
+        )
     run = current_run(session)
     if run is None:
         return []

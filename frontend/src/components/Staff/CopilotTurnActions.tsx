@@ -165,7 +165,7 @@ export function CopilotTurnActions({
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder="Ghi chú thêm cho đánh giá này..."
-            className="min-h-[52px] resize-none bg-background text-xs"
+            className="min-h-[52px] resize-none text-xs"
             maxLength={1000}
           />
           <div className="flex justify-end gap-1.5">

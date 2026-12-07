@@ -1308,6 +1308,20 @@ export type ChatTurnFeedback = {
 };
 
 /**
+ * CheckCount
+ */
+export type CheckCount = {
+    /**
+     * Passed
+     */
+    passed: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * CheckResult
  *
  * Architecture §5. Every number the LLM may quote comes from one of these.
@@ -2721,6 +2735,7 @@ export type QueueItem = {
      * Subtitle
      */
     subtitle: string;
+    checks?: CheckCount | null;
 };
 
 /**
@@ -3522,6 +3537,7 @@ export type QueueItemWritable = {
      * Subtitle
      */
     subtitle: string;
+    checks?: CheckCount | null;
 };
 
 export type loginLoginAccessTokenData = {

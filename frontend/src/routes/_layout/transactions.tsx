@@ -218,10 +218,7 @@ function TransactionPanel({ txn }: { txn: TxnRow }) {
   )
 }
 
-const FACET_PLACEHOLDERS = [
-  { label: "Kênh", rows: 4 },
-  { label: "Có cảnh báo", rows: 2 },
-]
+const FILTERS = ["Kênh", "Có cảnh báo"]
 
 function Transactions() {
   return (
@@ -233,7 +230,7 @@ function Transactions() {
       rowId={(t) => t.id}
       initialSort={{ id: "at", desc: true }}
       searchHint="Tìm theo tên, nội dung hoặc mã giao dịch"
-      facetPlaceholders={FACET_PLACEHOLDERS}
+      filterLabels={FILTERS}
       detail={(row) => <TransactionPanel key={row.id} txn={row} />}
     />
   )

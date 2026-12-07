@@ -7,20 +7,22 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Columns3,
-  Search,
   X,
 } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
 
+import {
+  type Facet,
+  type Sort,
+  TableToolbar,
+} from "@/components/Common/TableToolbar"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -35,11 +37,12 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
+import { type LocalQuery, queryRows } from "@/hooks/useTableQuery"
 import { cn } from "@/lib/utils"
 
 // One table for every staff list (traces, accounts, transactions, cases, people), shaped like
-// an observability console: filters with counts on the left, search, a column chooser,
-// sortable columns, pages, and a row that opens a side panel.
+// an observability console: the shared toolbar (search, filters with counts, sort), a column
+// chooser, sortable columns, pages, and a row that opens a side panel.
 
 export interface Column<T> {
   id: string
@@ -53,19 +56,10 @@ export interface Column<T> {
   className?: string
 }
 
-/** A filter on the left: its values and how many rows have each. */
-export interface Facet {
-  id: string
-  label: string
-  /** Single-choice facet (e.g. a server API taking one status enum). */
-  single?: boolean
-  values: { value: string; label: string; count: number | null }[]
-}
-
 export interface ViewState {
   q: string
   filters: Record<string, string[]>
-  sort: { id: string; desc: boolean } | null
+  sort: Sort | null
   page: number // from 0
   size: number
 }
@@ -82,12 +76,6 @@ const SIZES = [25, 50, 100]
 const SKELETON_ROWS = [0, 1, 2, 3, 4, 5]
 const LEFT_SKEL_WIDTHS = ["w-28", "w-36", "w-24", "w-32", "w-20", "w-28"]
 const RIGHT_SKEL_WIDTHS = ["w-14", "w-16", "w-12", "w-16", "w-14", "w-12"]
-const FILTER_SKEL_WIDTHS = ["w-20", "w-24", "w-16", "w-28"]
-
-export interface FacetPlaceholder {
-  label: string
-  rows?: number
-}
 
 export function StaffTable<T>({
   id,
@@ -104,7 +92,7 @@ export function StaffTable<T>({
   initialFilters = {},
   toolbar,
   refetchInterval,
-  facetPlaceholders,
+  filterLabels = [],
   onRowPrefetch,
 }: {
   /** Names the stored column choice and the query cache. */
@@ -125,8 +113,8 @@ export function StaffTable<T>({
   initialFilters?: ViewState["filters"]
   toolbar?: ReactNode
   refetchInterval?: number
-  /** Static filter labels to hold the left column during the first load so the table does not jump. */
-  facetPlaceholders?: FacetPlaceholder[]
+  /** The filters' names, shown in the toolbar during the first load so it does not jump. */
+  filterLabels?: string[]
   /** Prefetch a row's detail on hover/focus. */
   onRowPrefetch?: (row: T) => void
 }) {
@@ -165,17 +153,6 @@ export function StaffTable<T>({
   const pages = Math.max(1, Math.ceil(total / size))
   const visible = columns.filter((c) => shown.has(c.id))
 
-  const toggle = (facet: string, value: string, single?: boolean) => {
-    setPage(0)
-    setFilters((f) => {
-      const cur = new Set(f[facet] ?? [])
-      if (single) {
-        return { ...f, [facet]: cur.has(value) ? [] : [value] }
-      }
-      cur.has(value) ? cur.delete(value) : cur.add(value)
-      return { ...f, [facet]: [...cur] }
-    })
-  }
   const sortBy = (c: Column<T>) => {
     if (!c.sortable) return
     setPage(0)
@@ -211,238 +188,232 @@ export function StaffTable<T>({
           : null
       : null
 
-  const showFilterSkeleton =
-    facets.length === 0 &&
-    data.isPending &&
-    Boolean(facetPlaceholders && facetPlaceholders.length > 0)
-  const hasFilterCol = facets.length > 0 || showFilterSkeleton
-
   return (
     <div className="flex flex-col gap-3.5 text-[13px]">
       {title && (
-        <div className="flex items-baseline gap-2.5">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            {title}
-          </h1>
-          {data.isPending ? (
-            <Skeleton className="h-5 w-10 self-center rounded-full" />
-          ) : (
-            <span className="rounded-full bg-card px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground ring-1 ring-border">
-              {total.toLocaleString("vi-VN")}
-            </span>
-          )}
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+          {title}
+        </h1>
       )}
       <div className="overflow-hidden rounded-lg border border-border bg-card">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
-          <div className="relative min-w-56 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={searchHint}
-              className="h-8 border-transparent bg-transparent pl-8 text-[13px] tabular-nums shadow-none focus-visible:border-transparent focus-visible:ring-0"
-            />
-          </div>
-          {toolbar}
-          <ColumnChooser columns={columns} shown={shown} onChange={setShown} />
-        </div>
+        <TableToolbar
+          className="border-b border-border px-3 py-2"
+          search={q}
+          onSearch={setQ}
+          searchHint={searchHint}
+          filters={
+            facets.length > 0
+              ? facets
+              : filterLabels.map((label) => ({ id: label, label, values: [] }))
+          }
+          selected={filters}
+          onFilter={(facet, values) => {
+            setPage(0)
+            setFilters((f) => ({ ...f, [facet]: values }))
+          }}
+          sortFields={columns
+            .filter((c) => c.sortable)
+            .map((c) => ({ id: c.id, label: c.label }))}
+          sort={sort}
+          onSort={(s) => {
+            setPage(0)
+            setSort(s)
+          }}
+          count={data.isPending ? null : total}
+          onClear={() => {
+            setQ("")
+            setPage(0)
+            setFilters({})
+          }}
+          actions={
+            <>
+              {toolbar}
+              <ColumnChooser
+                columns={columns}
+                shown={shown}
+                onChange={setShown}
+              />
+            </>
+          }
+        />
 
-        <div
-          className={cn(
-            "grid",
-            hasFilterCol && "lg:grid-cols-[12.5rem_minmax(0,1fr)]",
-          )}
-        >
-          <Filters
-            facets={facets}
-            placeholders={showFilterSkeleton ? facetPlaceholders : undefined}
-            filters={filters}
-            onToggle={toggle}
-            onClear={(facet) => {
-              setPage(0)
-              setFilters((f) => ({ ...f, [facet]: [] }))
-            }}
-          />
-
-          <div className="flex min-w-0 flex-col">
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
-                <thead className="bg-muted">
-                  <tr className="border-b border-border">
-                    {visible.map((c) => (
-                      <th
-                        key={c.id}
-                        className={cn(
-                          "h-9 px-3 text-xs font-medium whitespace-nowrap text-muted-foreground",
-                          c.align === "right" ? "text-right" : "text-left",
-                        )}
-                      >
-                        {c.sortable ? (
-                          <button
-                            type="button"
-                            onClick={() => sortBy(c)}
-                            className={cn(
-                              "inline-flex items-center gap-1 transition-colors hover:text-foreground",
-                              sort?.id === c.id && "text-foreground",
-                            )}
-                          >
-                            {c.label}
-                            {sort?.id === c.id &&
-                              (sort.desc ? (
-                                <ArrowDown className="size-3 text-primary" />
-                              ) : (
-                                <ArrowUp className="size-3 text-primary" />
-                              ))}
-                          </button>
-                        ) : (
-                          c.label
-                        )}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody
-                  className={cn(
-                    "transition-opacity duration-150",
-                    data.isPlaceholderData && "opacity-60",
-                  )}
-                >
-                  {data.isPending &&
-                    SKELETON_ROWS.map((i) => (
-                      <tr
-                        key={i}
-                        className="border-b border-border-subtle last:border-0"
-                      >
-                        {visible.map((c, colIdx) => (
-                          <td
-                            key={c.id}
-                            className={cn(
-                              "px-3 py-2.5 align-middle whitespace-nowrap",
-                              c.align === "right" && "text-right",
-                            )}
-                          >
-                            <Skeleton
-                              className={cn(
-                                "my-[1.5px] h-4",
-                                c.align === "right"
-                                  ? cn(
-                                      "ml-auto",
-                                      RIGHT_SKEL_WIDTHS[
-                                        (i + colIdx) % RIGHT_SKEL_WIDTHS.length
-                                      ],
-                                    )
-                                  : LEFT_SKEL_WIDTHS[
-                                      (i + colIdx * 2) % LEFT_SKEL_WIDTHS.length
-                                    ],
-                              )}
-                            />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  {data.isError && (
-                    <tr>
-                      <td
-                        colSpan={visible.length}
-                        className="px-3 py-10 text-center text-muted-foreground"
-                      >
-                        <span>Không tải được dữ liệu. </span>
+        <div className="flex min-w-0 flex-col">
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="bg-muted">
+                <tr className="border-b border-border">
+                  {visible.map((c) => (
+                    <th
+                      key={c.id}
+                      className={cn(
+                        "h-9 px-3 text-xs font-medium whitespace-nowrap text-muted-foreground",
+                        c.align === "right" ? "text-right" : "text-left",
+                      )}
+                    >
+                      {c.sortable ? (
                         <button
                           type="button"
-                          onClick={() => data.refetch()}
-                          className="text-primary underline underline-offset-4 hover:text-primary-hover"
+                          onClick={() => sortBy(c)}
+                          className={cn(
+                            "inline-flex items-center gap-1 transition-colors hover:text-foreground",
+                            sort?.id === c.id && "text-foreground",
+                          )}
                         >
-                          Thử lại
+                          {c.label}
+                          {sort?.id === c.id &&
+                            (sort.desc ? (
+                              <ArrowDown className="size-3 text-primary" />
+                            ) : (
+                              <ArrowUp className="size-3 text-primary" />
+                            ))}
                         </button>
-                      </td>
-                    </tr>
-                  )}
-                  {data.isSuccess && rows.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={visible.length}
-                        className="px-3 py-12 text-center text-muted-foreground"
-                      >
-                        Không có dòng nào
-                      </td>
-                    </tr>
-                  )}
-                  {rows.map((row) => {
-                    const key = rowId(row)
-                    const active = activeId !== null && activeId === key
-                    return (
-                      <tr
-                        key={key}
-                        onMouseEnter={
-                          onRowPrefetch ? () => onRowPrefetch(row) : undefined
-                        }
-                        onFocus={
-                          onRowPrefetch ? () => onRowPrefetch(row) : undefined
-                        }
-                        // A row that opens is reached with Tab and opened with Enter or Space.
-                        tabIndex={hasDetail ? 0 : undefined}
-                        onClick={
-                          hasDetail
-                            ? (event) => {
-                                if (
-                                  event.target instanceof Element &&
-                                  event.target.closest("a, button")
-                                )
-                                  return
-                                openRow(row)
-                              }
-                            : undefined
-                        }
-                        onKeyDown={
-                          hasDetail
-                            ? (event) => {
-                                if (
-                                  event.target !== event.currentTarget ||
-                                  (event.key !== "Enter" && event.key !== " ")
-                                )
-                                  return
-                                event.preventDefault()
-                                openRow(row)
-                              }
-                            : undefined
-                        }
-                        className={cn(
-                          "border-b border-border-subtle transition-colors last:border-0",
-                          hasDetail &&
-                            "cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                          active && "bg-accent hover:bg-accent",
-                        )}
-                      >
-                        {visible.map((c) => (
-                          <td
-                            key={c.id}
+                      ) : (
+                        c.label
+                      )}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody
+                className={cn(
+                  "transition-opacity duration-150",
+                  data.isPlaceholderData && "opacity-60",
+                )}
+              >
+                {data.isPending &&
+                  SKELETON_ROWS.map((i) => (
+                    <tr
+                      key={i}
+                      className="border-b border-border-subtle last:border-0"
+                    >
+                      {visible.map((c, colIdx) => (
+                        <td
+                          key={c.id}
+                          className={cn(
+                            "px-3 py-2.5 align-middle whitespace-nowrap",
+                            c.align === "right" && "text-right",
+                          )}
+                        >
+                          <Skeleton
                             className={cn(
-                              "px-3 py-2.5 align-middle whitespace-nowrap",
-                              c.align === "right" && "text-right tabular-nums",
-                              c.className,
+                              "my-[1.5px] h-4",
+                              c.align === "right"
+                                ? cn(
+                                    "ml-auto",
+                                    RIGHT_SKEL_WIDTHS[
+                                      (i + colIdx) % RIGHT_SKEL_WIDTHS.length
+                                    ],
+                                  )
+                                : LEFT_SKEL_WIDTHS[
+                                    (i + colIdx * 2) % LEFT_SKEL_WIDTHS.length
+                                  ],
                             )}
-                          >
-                            {c.cell(row)}
-                          </td>
-                        ))}
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <Pager
-              page={page}
-              pages={pages}
-              size={size}
-              onPage={setPage}
-              onSize={(s) => {
-                setSize(s)
-                setPage(0)
-              }}
-            />
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                {data.isError && (
+                  <tr>
+                    <td
+                      colSpan={visible.length}
+                      className="px-3 py-10 text-center text-muted-foreground"
+                    >
+                      <span>Không tải được dữ liệu. </span>
+                      <button
+                        type="button"
+                        onClick={() => data.refetch()}
+                        className="text-primary underline underline-offset-4 hover:text-primary-hover"
+                      >
+                        Thử lại
+                      </button>
+                    </td>
+                  </tr>
+                )}
+                {data.isSuccess && rows.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={visible.length}
+                      className="px-3 py-12 text-center text-muted-foreground"
+                    >
+                      Không có dòng nào
+                    </td>
+                  </tr>
+                )}
+                {rows.map((row) => {
+                  const key = rowId(row)
+                  const active = activeId !== null && activeId === key
+                  return (
+                    <tr
+                      key={key}
+                      onMouseEnter={
+                        onRowPrefetch ? () => onRowPrefetch(row) : undefined
+                      }
+                      onFocus={
+                        onRowPrefetch ? () => onRowPrefetch(row) : undefined
+                      }
+                      // A row that opens is reached with Tab and opened with Enter or Space.
+                      tabIndex={hasDetail ? 0 : undefined}
+                      onClick={
+                        hasDetail
+                          ? (event) => {
+                              if (
+                                event.target instanceof Element &&
+                                event.target.closest("a, button")
+                              )
+                                return
+                              openRow(row)
+                            }
+                          : undefined
+                      }
+                      onKeyDown={
+                        hasDetail
+                          ? (event) => {
+                              if (
+                                event.target !== event.currentTarget ||
+                                (event.key !== "Enter" && event.key !== " ")
+                              )
+                                return
+                              event.preventDefault()
+                              openRow(row)
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        "border-b border-border-subtle transition-colors last:border-0",
+                        hasDetail &&
+                          "cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                        active && "bg-accent hover:bg-accent",
+                      )}
+                    >
+                      {visible.map((c) => (
+                        <td
+                          key={c.id}
+                          className={cn(
+                            "px-3 py-2.5 align-middle whitespace-nowrap",
+                            c.align === "right" && "text-right tabular-nums",
+                            c.className,
+                          )}
+                        >
+                          {c.cell(row)}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
+          <Pager
+            page={page}
+            pages={pages}
+            size={size}
+            onPage={setPage}
+            onSize={(s) => {
+              setSize(s)
+              setPage(0)
+            }}
+          />
         </div>
       </div>
 
@@ -476,97 +447,6 @@ export function StaffTable<T>({
   )
 }
 
-function Filters({
-  facets,
-  placeholders,
-  filters,
-  onToggle,
-  onClear,
-}: {
-  facets: Facet[]
-  placeholders?: FacetPlaceholder[]
-  filters: Record<string, string[]>
-  onToggle: (facet: string, value: string, single?: boolean) => void
-  onClear: (facet: string) => void
-}) {
-  if (facets.length === 0 && (!placeholders || placeholders.length === 0)) {
-    return null
-  }
-  return (
-    <div className="flex flex-col gap-4 border-b border-border p-3.5 text-xs lg:border-r lg:border-b-0">
-      <p className="font-medium text-foreground">Bộ lọc</p>
-      {facets.length === 0 && placeholders
-        ? placeholders.map((p, groupIdx) => (
-            <section key={p.label} className="flex flex-col gap-1">
-              <h3 className="font-medium text-muted-foreground">{p.label}</h3>
-              {Array.from({ length: p.rows ?? 3 }, (_, i) => (
-                <div
-                  key={`${p.label}-${i}`}
-                  className="flex items-center gap-2 px-1.5 py-1"
-                >
-                  <Skeleton className="size-3.5 shrink-0 rounded-[4px]" />
-                  <Skeleton
-                    className={cn(
-                      "h-3.5",
-                      FILTER_SKEL_WIDTHS[
-                        (groupIdx + i) % FILTER_SKEL_WIDTHS.length
-                      ],
-                    )}
-                  />
-                  <Skeleton className="ml-auto h-3.5 w-5" />
-                </div>
-              ))}
-            </section>
-          ))
-        : facets.map((f) => {
-            const on = filters[f.id] ?? []
-            return (
-              <section key={f.id} className="flex flex-col gap-1">
-                <div className="flex items-baseline justify-between">
-                  <h3 className="font-medium text-muted-foreground">
-                    {f.label}
-                  </h3>
-                  {on.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => onClear(f.id)}
-                      className="text-primary hover:text-primary-hover"
-                    >
-                      Bỏ lọc
-                    </button>
-                  )}
-                </div>
-                {f.values.map((v) => (
-                  // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox inside is the control
-                  <label
-                    key={v.value}
-                    className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-muted"
-                  >
-                    <Checkbox
-                      className="size-3.5"
-                      checked={on.includes(v.value)}
-                      onCheckedChange={() => onToggle(f.id, v.value, f.single)}
-                    />
-                    <span
-                      className="line-clamp-2 min-w-0 flex-1"
-                      title={v.label}
-                    >
-                      {v.label}
-                    </span>
-                    {v.count !== null && (
-                      <span className="tabular-nums text-muted-foreground">
-                        {v.count.toLocaleString("vi-VN")}
-                      </span>
-                    )}
-                  </label>
-                ))}
-              </section>
-            )
-          })}
-    </div>
-  )
-}
-
 function ColumnChooser<T>({
   columns,
   shown,
@@ -579,7 +459,7 @@ function ColumnChooser<T>({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="h-9 gap-1.5 text-xs">
+        <Button variant="outline" size="sm">
           <Columns3 className="size-3.5" />
           Cột{" "}
           <span className="text-muted-foreground tabular-nums">
@@ -692,61 +572,13 @@ function useShownColumns<T>(id: string, columns: Column<T>[]) {
 
 // ------------------------------------------------------------------ a source over rows in hand
 
-/**
- * Search, filter, sort and page rows already in the browser (the mock, or a short list), and
- * count each filter's values over the rows the other filters leave.
- */
+/** Search, filter, sort and page rows already in the browser (the mock, or a short list). */
 export function localSource<T>(
   load: () => Promise<T[]>,
-  opts: {
-    text: (row: T) => string
-    facets: {
-      id: string
-      label: string
-      value: (row: T) => string
-      labelOf?: (value: string) => string
-    }[]
-    sort: Record<string, (row: T) => number | string>
-  },
+  opts: LocalQuery<T>,
 ): Source<T> {
   return async (s) => {
-    const all = await load()
-    const needle = s.q.toLowerCase()
-    const pass = (row: T, skip?: string) =>
-      (!needle || opts.text(row).toLowerCase().includes(needle)) &&
-      opts.facets.every((f) => {
-        const on = s.filters[f.id] ?? []
-        return f.id === skip || on.length === 0 || on.includes(f.value(row))
-      })
-    let rows = all.filter((r) => pass(r))
-    if (s.sort && opts.sort[s.sort.id]) {
-      const key = opts.sort[s.sort.id]
-      const dir = s.sort.desc ? -1 : 1
-      rows = [...rows].sort((a, b) => {
-        const ka = key(a)
-        const kb = key(b)
-        return ka > kb ? dir : ka < kb ? -dir : 0
-      })
-    }
-    const facets = opts.facets.map((f) => {
-      const counts = new Map<string, number>()
-      for (const r of all)
-        if (pass(r, f.id))
-          counts.set(f.value(r), (counts.get(f.value(r)) ?? 0) + 1)
-      for (const v of s.filters[f.id] ?? [])
-        if (!counts.has(v)) counts.set(v, 0)
-      return {
-        id: f.id,
-        label: f.label,
-        values: [...counts]
-          .sort((a, b) => b[1] - a[1])
-          .map(([value, count]) => ({
-            value,
-            label: f.labelOf?.(value) ?? value,
-            count,
-          })),
-      }
-    })
+    const { rows, facets } = queryRows(await load(), s, opts)
     return {
       rows: rows.slice(s.page * s.size, (s.page + 1) * s.size),
       total: rows.length,

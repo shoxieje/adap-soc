@@ -7,6 +7,7 @@ import {
 import { ChevronLeft } from "lucide-react"
 
 import { SectionTabs, StaffNav } from "@/components/Common/StaffNav"
+import { useFirstVisitTour } from "@/components/Common/Tour"
 import { Button } from "@/components/ui/button"
 import { APP, requireAccount } from "@/lib/role"
 
@@ -16,19 +17,21 @@ export const Route = createFileRoute("/_layout")({
 })
 
 function Layout() {
-  if (APP === "staff") {
-    return (
-      <div className="min-h-svh bg-background">
-        <StaffNav />
-        <main className="mx-auto w-full max-w-[1440px] px-4 py-5 md:px-6">
-          <SectionTabs />
-          <Outlet />
-        </main>
-      </div>
-    )
-  }
+  return APP === "staff" ? <StaffLayout /> : <ApplicantLayout />
+}
 
-  return <ApplicantLayout />
+function StaffLayout() {
+  useFirstVisitTour()
+  return (
+    // The staff pages sit on a faintly grey canvas, so the white cards on it read as surfaces.
+    <div className="min-h-svh bg-background [--background:var(--canvas)]">
+      <StaffNav />
+      <main className="mx-auto w-full max-w-[1440px] px-4 py-5 md:px-6">
+        <SectionTabs />
+        <Outlet />
+      </main>
+    </div>
+  )
 }
 
 /** The applicant's pages, inside the phone (PhoneFrame). Home draws its own header and tab bar;

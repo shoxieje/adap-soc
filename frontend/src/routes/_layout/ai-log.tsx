@@ -5,9 +5,9 @@ import { z } from "zod"
 import { getAiCalls, getAlert, getCase, getTrace } from "@/api/ekyc"
 import type { AiCall } from "@/api/types"
 import { PageHeader } from "@/components/Common/PageHeader"
+import type { Facet } from "@/components/Common/TableToolbar"
 import {
   type Column,
-  type Facet,
   type Source,
   StaffTable,
 } from "@/components/Data/StaffTable"

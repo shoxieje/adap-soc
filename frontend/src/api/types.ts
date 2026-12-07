@@ -132,6 +132,9 @@ export interface QueueItem {
   title: string
   subtitle: string
   outcome: Outcome | null // KYC
+  decided_by: Decision["decided_by"] | null // KYC
+  reasons: number // KYC: flags on the decision; the subtitle names the first
+  checks: { passed: number; total: number } | null // KYC: latest run of each check
   score: number | null // AML
   threshold: number | null // AML: the alert's own C1 threshold
   opened_at: string

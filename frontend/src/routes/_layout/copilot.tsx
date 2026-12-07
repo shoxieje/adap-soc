@@ -443,7 +443,7 @@ function CopilotWorkbench() {
                     key={s.query}
                     type="button"
                     onClick={() => sendQuery(s.query)}
-                    className="rounded-full border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
+                    className="rounded-full border bg-card px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
                   >
                     {s.label}
                   </button>
@@ -624,7 +624,7 @@ function CopilotWorkbench() {
                                     key={fu.query}
                                     type="button"
                                     onClick={() => sendQuery(fu.query)}
-                                    className="rounded-full border bg-background px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
+                                    className="rounded-full border bg-card px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
                                   >
                                     {fu.label}
                                   </button>
@@ -665,7 +665,7 @@ function CopilotWorkbench() {
                   variant="outline"
                   size="icon-sm"
                   aria-label="Xuống tin nhắn mới nhất"
-                  className="absolute right-4 bottom-3 rounded-full bg-background shadow-sm sm:right-6"
+                  className="absolute right-4 bottom-3 rounded-full bg-card shadow-sm sm:right-6"
                   onClick={() => {
                     pinned.current = false
                     scrollToEnd("smooth")

@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
-/** Standard white card surface on the paper canvas (8px radius, hairline border, no shadow). */
+/** Standard white card surface on the staff canvas (8px radius, hairline border, no shadow). */
 export function Panel({
   title,
   note,

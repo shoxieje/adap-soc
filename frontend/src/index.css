@@ -2,9 +2,10 @@
 @import "tw-animate-css";
 
 /*
- * Raycast Light + Crimson. White everywhere, black ink, and every grey is black at low alpha
+ * Raycast Light + Crimson. White surfaces, black ink, and every grey is black at low alpha
  * (hairline borders, hover, selection), so the one brand colour, Crimson #C23B3B, carries the
- * primary action, focus, the active place and RED. Verdicts: green #006B4F, amber #F8A300,
+ * primary action, focus, the active place and RED. The staff pages sit on a faintly grey
+ * canvas so their white cards read as surfaces. Verdicts: green #006B4F, amber #F8A300,
  * crimson; always a dot with its word. Light only.
  * Be Vietnam Pro for the interface, JetBrains Mono for IDs, scores and hashes (self-hosted).
  */
@@ -95,6 +96,8 @@
   --crimson-900: #4a0107;
 
   --background: #ffffff;
+  /* The staff app's page (it becomes --background there); cards stay --card white. */
+  --canvas: #f7f7f7;
   --foreground: rgb(0 0 0 / 88%);
   --card: #ffffff;
   --card-foreground: rgb(0 0 0 / 88%);
@@ -189,4 +192,93 @@
   50% {
     opacity: 0.5;
   }
+}
+
+/* The staff tour (Tour.tsx, driver.js): its popover drawn as our own popover. Two classes, so
+ * these win over driver.css whichever loads first. */
+.driver-popover.tour-popover {
+  --driver-popover-font-family: var(--font-sans);
+  width: 20rem;
+  max-width: calc(100vw - 2rem);
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 12px 32px -12px rgb(0 0 0 / 28%),
+    0 2px 6px rgb(0 0 0 / 6%);
+}
+.tour-popover .driver-popover-title {
+  padding-right: 4rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.tour-popover .driver-popover-description {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+.tour-popover .driver-popover-close-btn {
+  top: 0.75rem;
+  right: 0.75rem;
+  width: auto;
+  height: auto;
+  padding: 0.125rem 0.25rem;
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.tour-popover .driver-popover-close-btn:hover,
+.tour-popover .driver-popover-close-btn:focus-visible {
+  color: var(--foreground);
+}
+.tour-popover .driver-popover-footer {
+  margin-top: 1rem;
+}
+.tour-popover .driver-popover-progress-text {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.tour-popover .driver-popover-footer-btn {
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--card);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 2rem;
+  color: var(--foreground);
+  transition: background-color 150ms;
+}
+.tour-popover .driver-popover-footer-btn:hover,
+.tour-popover .driver-popover-footer-btn:focus-visible {
+  background: var(--accent);
+}
+.tour-popover .driver-popover-footer .driver-popover-next-btn {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.tour-popover .driver-popover-footer .driver-popover-next-btn:hover,
+.tour-popover .driver-popover-footer .driver-popover-next-btn:focus-visible {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+}
+.tour-popover .driver-popover-footer-btn:focus-visible,
+.tour-popover .driver-popover-close-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* The first stop has no way back: no greyed-out Back button either. */
+.tour-popover .driver-popover-footer .driver-popover-btn-disabled {
+  display: none;
+}
+.tour-popover .driver-popover-navigation-btns button + button {
+  margin-inline-start: 0.5rem;
 }

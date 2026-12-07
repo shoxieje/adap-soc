@@ -58,10 +58,7 @@ export const Route = createFileRoute("/_layout/network")({
   head: () => ({ meta: [{ title: "Rửa tiền · Agentic KYC/AML" }] }),
 })
 
-const CLUSTER_FACET_PLACEHOLDERS = [
-  { label: "Kiểu", rows: 4 },
-  { label: "Cỡ", rows: 2 },
-]
+const CLUSTER_FILTERS = ["Kiểu", "Cỡ"]
 
 const MAP_SKELETON_DOTS = [
   { id: "m1", cls: "top-[28%] left-[22%] size-16 opacity-40" },
@@ -371,7 +368,10 @@ function Network() {
       />
 
       {net.isError ? (
-        <div className="flex flex-col items-center justify-center rounded-lg border bg-card py-24 text-center text-sm text-muted-foreground">
+        <div
+          data-tour="aml-panel"
+          className="flex flex-col items-center justify-center rounded-lg border bg-card py-24 text-center text-sm text-muted-foreground"
+        >
           <p>
             <span>Không tải được dữ liệu. </span>
             <button
@@ -384,7 +384,10 @@ function Network() {
           </p>
         </div>
       ) : net.isSuccess && all.length === 0 && !done ? (
-        <p className="py-24 text-center text-lg font-medium">
+        <p
+          data-tour="aml-panel"
+          className="py-24 text-center text-lg font-medium"
+        >
           Không còn cảnh báo nào
         </p>
       ) : (
@@ -422,7 +425,7 @@ function Network() {
                 rowId={(c) => c.id}
                 searchHint="Tìm chủ tài khoản hoặc số tài khoản"
                 initialSort={{ id: "score", desc: true }}
-                facetPlaceholders={CLUSTER_FACET_PLACEHOLDERS}
+                filterLabels={CLUSTER_FILTERS}
                 openId={done ? done.cluster.id : (selected?.id ?? null)}
                 onOpenChange={(id) => id && select(id)}
                 // The cluster opens in the panel beside the table, not in the table's drawer.
@@ -430,7 +433,10 @@ function Network() {
               />
             </div>
           </div>
-          <aside className="flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card xl:sticky xl:top-[4.75rem] xl:h-[calc(100svh-13.75rem)] xl:min-h-[30rem]">
+          <aside
+            data-tour="aml-panel"
+            className="flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card xl:sticky xl:top-[4.75rem] xl:h-[calc(100svh-13.75rem)] xl:min-h-[30rem]"
+          >
             {net.isPending ? (
               <ClusterPanelSkeleton />
             ) : done ? (

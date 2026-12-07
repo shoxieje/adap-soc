@@ -70,7 +70,7 @@ function RangeControl({
           className={cn(
             "rounded-md px-3 py-1 font-medium transition-colors",
             value === r.key
-              ? "bg-background text-foreground"
+              ? "bg-card text-foreground"
               : "text-muted-foreground hover:text-foreground",
           )}
         >

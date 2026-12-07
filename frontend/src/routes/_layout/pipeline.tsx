@@ -508,7 +508,10 @@ function PipelinePage() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-12">
       {header}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div
+        data-tour="pipeline"
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
         <StatTile
           label="Hồ sơ eKYC"
           value={fmtInt(onboarding.total)}

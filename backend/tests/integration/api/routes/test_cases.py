@@ -17,6 +17,7 @@ from app.models import (
     AuditEventRow,
     Capture,
     CaptureKind,
+    CheckRun,
     OnboardingSession,
     User,
 )
@@ -122,6 +123,58 @@ def test_onboarding_cases_list_oldest_first_and_a_missing_case_is_404(
     assert [i["case"]["case_id"] for i in listed if i["case"]["case_id"] in ids] == ids
     assert all(i["alert"] is None for i in listed)
     assert client.get(f"{API}/missing", headers=h).status_code == 404
+
+
+def _check_run(
+    case_id: str, check_name: str, status: str, created_at: datetime
+) -> CheckRun:
+    return CheckRun(
+        case_id=case_id,
+        source="app",
+        trace_id=uuid.uuid4().hex[:16],
+        check_name=check_name,
+        input_refs={},
+        input_hash="h",
+        status=status,
+        score=None,
+        direction="higher_is_safer",
+        reasons=[],
+        evidence={},
+        model_version="test/v1",
+        latency_ms=1,
+        timings_ms={},
+        cold_start=False,
+        content_hash="c",
+        created_at=created_at,
+    )
+
+
+def test_an_onboarding_item_counts_the_latest_run_of_each_check(
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
+) -> None:
+    cid = f"onb-{uuid.uuid4().hex[:8]}"
+    SqlCaseStore(db).open_for_applicant(
+        case_id=cid,
+        applicant_id=f"app-{cid}",
+        opened_at=datetime(2002, 1, 1, tzinfo=UTC),
+    )
+    first, retake = datetime(2002, 1, 1, tzinfo=UTC), datetime(2002, 1, 2, tzinfo=UTC)
+    for row in [
+        _check_run(cid, "quality", "fail", first),
+        _check_run(
+            cid, "quality", "pass", retake
+        ),  # the retake counts, not the first run
+        _check_run(cid, "face_match", "grey", first),
+        _check_run(cid, "liveness", "pass", first),
+    ]:
+        db.add(row)
+    db.commit()
+
+    listed = client.get(
+        API, headers=staff_token_headers, params={"kind": "onboarding", "limit": 500}
+    ).json()
+    item = next(i for i in listed if i["case"]["case_id"] == cid)
+    assert item["checks"] == {"passed": 2, "total": 3}
 
 
 def _policy_amber(case_id: str) -> Decision:

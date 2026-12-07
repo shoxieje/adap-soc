@@ -5,11 +5,11 @@ import { z } from "zod"
 import { getAlert, getCase, getLog, getTrace, getTraces } from "@/api/ekyc"
 import type { LogEntry, Outcome, Span, TraceQuery, TraceRow } from "@/api/types"
 import { PageHeader } from "@/components/Common/PageHeader"
+import type { Facet } from "@/components/Common/TableToolbar"
 import { OutcomeBadge } from "@/components/Dashboard/badges"
 import { Chip } from "@/components/Data/Chip"
 import {
   type Column,
-  type Facet,
   localSource,
   type Source,
   StaffTable,

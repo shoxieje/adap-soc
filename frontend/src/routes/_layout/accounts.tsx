@@ -116,7 +116,7 @@ const COLUMNS: Column<AccountSummary>[] = [
   },
 ]
 
-const FACET_PLACEHOLDERS = [{ label: "Trạng thái", rows: 3 }]
+const FILTERS = ["Trạng thái"]
 
 function Accounts() {
   const { open } = Route.useSearch()
@@ -133,7 +133,7 @@ function Accounts() {
       initialSort={{ id: "max_score", desc: true }}
       searchHint="Tìm theo tên hoặc số tài khoản"
       refetchInterval={5000}
-      facetPlaceholders={FACET_PLACEHOLDERS}
+      filterLabels={FILTERS}
       onRowPrefetch={(a) => {
         void queryClient.prefetchQuery({
           queryKey: ["account", a.id],

@@ -212,7 +212,10 @@ function CaseView() {
          * than the screen, so nothing on the page passes behind the decision. */}
         <aside className="flex flex-col gap-6 xl:sticky xl:top-19 xl:max-h-[calc(100dvh-5.5rem)] xl:overflow-y-auto xl:overscroll-contain">
           <div>
-            <div className="rounded-lg border bg-card p-5">
+            <div
+              data-tour="case-decision"
+              className="rounded-lg border bg-card p-5"
+            >
               <h2 className="pb-4 text-base font-medium">Quyết định</h2>
               {c.reviewer_decision ? (
                 <div className="flex flex-col gap-3">
