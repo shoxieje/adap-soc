@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_layout/ai-usage")({
   component: AiUsage,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Hoạt động AI · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Hoạt động AI · Adap SOC" }] }),
 })
 
 type RangeKey = "24h" | "7d" | "30d"

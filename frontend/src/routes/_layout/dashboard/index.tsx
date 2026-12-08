@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_layout/dashboard/")({
   component: Queue,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Mở tài khoản · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Mở tài khoản · Adap SOC" }] }),
 })
 
 const ROW_GRID =

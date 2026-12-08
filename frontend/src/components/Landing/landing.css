@@ -1,0 +1,1192 @@
+/* The landing page. One ink, one grey, soft pills, ink buttons, big two-tone statements, and a
+ * scroll-driven film over a dotted globe: payments fly between cities, accounts open, and a ring
+ * of five accounts is caught. Scoped under .lp. */
+
+.lp {
+  --bg: #fff;
+  --ink: #151515;
+  --ink-hover: #262626;
+  --ink-2: #858582;
+  --ink-3: #8c8c89;
+  --line: rgb(0 0 0 / 0.08);
+  --line-2: rgb(0 0 0 / 0.18);
+  --soft: #f4f4f3;
+  --soft-2: #ececea;
+  --lo: #8a8a86;
+  --ok: #1f9d55;
+  --warn: #e8590c;
+  /* the playful colours: payments, checks and the loop */
+  --coral: #ff6b4a;
+  --pink: #ff4f9a;
+  --violet: #8b5cf6;
+  --blue: #3b82f6;
+  --teal: #14b8a6;
+  --amber: #f5a524;
+  --gutter: clamp(24px, 6vw, 128px);
+  --max: 1680px;
+  --side: max(var(--gutter), 50% - var(--max) / 2);
+  --read-fs: clamp(18px, 1.5vw, 23px);
+  --note-fs: clamp(15px, 1.05vw, 16.5px);
+  --fs: clamp(28px, min(3.4vw, 5.8svh), 52px);
+  --o: 1;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --oe: cubic-bezier(0, 0, 0.58, 1);
+  --pop: cubic-bezier(0.2, 0.9, 0.3, 1.06);
+
+  color-scheme: light;
+  background: var(--bg);
+  color: var(--ink-2);
+  font:
+    400 13.5px / 1.62 "Inter Variable",
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  min-height: 100svh;
+}
+.lp a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.lp ::selection {
+  background: var(--ink);
+  color: var(--bg);
+}
+.lp :focus-visible {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.lp .wrap {
+  width: 100%;
+  max-width: calc(var(--max) + var(--gutter) * 2);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* buttons ------------------------------------------------------------ */
+.lp .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 23px;
+  border: 1px solid var(--line-2);
+  border-radius: 99px;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  white-space: nowrap;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s,
+    color 0.2s,
+    transform 0.2s var(--ease),
+    scale 0.15s var(--ease);
+}
+.lp .btn:hover {
+  border-color: var(--ink-3);
+}
+.lp .btn:active {
+  transform: scale(0.97);
+}
+.lp .btn--ink {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+  box-shadow:
+    0 13px 24px -6px rgb(0 0 0 / 0.17),
+    0 5px 10px -4px rgb(0 0 0 / 0.16);
+}
+.lp .btn--ink:hover {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+}
+.lp .btn--soft {
+  background: var(--soft);
+  border-color: transparent;
+}
+.lp .btn--soft:hover {
+  background: var(--soft-2);
+  border-color: transparent;
+}
+.lp .btn--sm {
+  height: 33px;
+  padding: 0 15px;
+  font-size: 13.5px;
+}
+.lp .btn--ink.btn--sm {
+  box-shadow:
+    0 10px 18px -5px rgb(0 0 0 / 0.17),
+    0 4px 8px -4px rgb(0 0 0 / 0.16);
+}
+
+/* a button says a second thing under the pointer: the first label leaves left, the second comes in
+   from the right, both through a blur */
+.lp .swap {
+  position: relative;
+}
+.lp .sw {
+  display: inline-grid;
+}
+.lp .sw > span {
+  transition:
+    opacity 0.3s var(--ease),
+    filter 0.3s var(--ease),
+    translate 0.4s var(--ease);
+}
+.lp .sw-b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  filter: blur(3px);
+  translate: 10px 0;
+}
+@media (hover: hover) {
+  .lp .swap:hover .sw-a {
+    opacity: 0;
+    filter: blur(3px);
+    translate: -10px 0;
+  }
+  .lp .swap:hover .sw-b {
+    opacity: 1;
+    filter: none;
+    translate: none;
+  }
+}
+.lp .duo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.lp .fine {
+  margin-top: 18px;
+  color: var(--ink-2);
+}
+
+/* the bar -------------------------------------------------------------- */
+.lp .mini {
+  position: fixed;
+  z-index: 30;
+  top: 18px;
+  left: var(--side);
+  height: 33px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.lp .controls {
+  position: fixed;
+  z-index: 30;
+  top: 18px;
+  right: calc(var(--side) - 6px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  line-height: 1;
+}
+.lp .get {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  translate: 0 -50%;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+.lp .get .btn {
+  pointer-events: auto;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(8px);
+  transition:
+    opacity 0.25s,
+    transform 0.45s var(--ease),
+    visibility 0s 0.45s;
+}
+.lp.is-past .get .btn {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 0.3s 0.12s,
+    transform 0.45s var(--ease);
+}
+.lp .controls > .link {
+  padding: 8px 6px;
+  color: var(--ink-2);
+}
+.lp .controls > .link:hover {
+  color: var(--ink);
+}
+.lp .controls > .link,
+.lp .controls > .pill {
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    opacity 0.3s 0.12s,
+    translate 0.45s var(--ease),
+    visibility 0s;
+}
+.lp .controls > .pill {
+  margin: 0 6px;
+}
+.lp.is-past .controls > .link,
+.lp.is-past .controls > .pill {
+  opacity: 0;
+  visibility: hidden;
+  translate: -8px 0;
+  transition:
+    opacity 0.15s,
+    translate 0.3s var(--ease),
+    visibility 0s 0.15s;
+}
+
+/* the blur band under the bar: eight bands, each blurring twice the last */
+.lp .edge {
+  position: fixed;
+  z-index: 15;
+  inset: 0 0 auto;
+  height: 76px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+  background: linear-gradient(#fff 30%, #fff0);
+}
+.lp.is-float .edge {
+  opacity: 1;
+}
+/* a progressive blur in three bands, light to strong toward the top: few layers, because each
+ * re-blurs the moving globe beneath it every frame */
+.lp .edge i {
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(var(--b));
+  -webkit-backdrop-filter: blur(var(--b));
+  --m: linear-gradient(
+    to top,
+    #0000 calc(var(--n) * 25%),
+    #000 calc((var(--n) + 1) * 25%) calc((var(--n) + 2) * 25%),
+    #0000 calc((var(--n) + 3) * 25%)
+  );
+  mask: var(--m);
+  -webkit-mask: var(--m);
+}
+.lp .edge i:nth-child(1) {
+  --n: 0;
+  --b: 2px;
+}
+.lp .edge i:nth-child(2) {
+  --n: 1;
+  --b: 6px;
+}
+.lp .edge i:nth-child(3) {
+  --n: 2;
+  --b: 14px;
+}
+
+/* type ------------------------------------------------------------------ */
+.lp .narr {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--fs);
+  line-height: 1.16;
+  letter-spacing: -0.024em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.lp .np {
+  display: block;
+}
+.lp .np + .np {
+  margin-top: 0.42em;
+}
+.lp .lo {
+  color: var(--lo);
+}
+/* a sentence's words sharpen in from a blur, 55ms apart; a said line leaves upward into a blur */
+.lp .w {
+  display: inline-block;
+  white-space: pre;
+  opacity: 0;
+  filter: blur(calc(var(--fs) * 0.16));
+  translate: 0 calc(var(--fs) * 0.1);
+  transition:
+    opacity 0.55s var(--oe),
+    filter 0.55s var(--oe),
+    translate 0.55s var(--oe);
+}
+.lp [data-s="said"] .w {
+  opacity: 1;
+  filter: none;
+  translate: 0 0;
+  transition-delay: calc(var(--i) * 55ms);
+}
+.lp [data-s="gone"] .w {
+  opacity: 0;
+  filter: blur(calc(var(--fs) * 0.24));
+  translate: 0 calc(var(--fs) * -0.12);
+  transition-duration: 0.4s;
+}
+.lp .say {
+  max-width: 21em;
+  margin: 0;
+  font-size: clamp(28px, 3.25vw, 52px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.022em;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+/* the film -------------------------------------------------------------- */
+.lp .film {
+  position: relative;
+  height: calc(100svh * var(--screens));
+}
+.lp .anchor {
+  position: absolute;
+  top: calc(100svh * 0.7);
+}
+.lp .pin {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: clip;
+}
+.lp .layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 72px var(--gutter) 6svh;
+  pointer-events: none;
+}
+.lp .layer > * {
+  pointer-events: auto;
+}
+
+/* the globe: a canvas over the whole stage */
+.lp .globe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* an account's mark: a small coloured circle (the staff screen's rows, the reviewer) */
+.lp .face {
+  display: block;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 2px #fff;
+}
+
+/* chapters: what is on stage besides the globe, scrubbed by the scroll (--k, data-at) */
+.lp .ch {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.45s var(--ease),
+    visibility 0s 0.45s;
+}
+.lp .ch.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.45s var(--ease),
+    visibility 0s;
+}
+.lp [data-at] {
+  opacity: 0;
+  scale: 0.85;
+  transition:
+    opacity 0.25s var(--oe),
+    scale 0.5s var(--pop),
+    translate 0.6s var(--ease),
+    filter 0.3s var(--oe);
+}
+.lp [data-at].is-lit {
+  opacity: 1;
+  scale: 1;
+}
+
+/* one person: a card draws itself, a light reads it, it folds away; the camera frame scans, the ring closes */
+.lp .hero {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: 0;
+  height: 0;
+}
+.lp .hero > * {
+  position: absolute;
+  translate: -50% -50%;
+}
+.lp .idframe {
+  width: calc(300px * var(--o));
+  height: calc(190px * var(--o));
+  overflow: visible;
+  transition:
+    opacity 0.5s var(--ease),
+    scale 0.7s var(--ease),
+    rotate 0.7s var(--ease);
+}
+.lp .idframe rect.card-edge {
+  fill: rgb(0 0 0 / 0.015);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--draw, 0) * 100);
+}
+.lp .idframe .bar {
+  fill: rgb(0 0 0 / 0.07);
+  opacity: var(--draw, 0);
+}
+.lp .idframe .light {
+  fill: url(#lp-sweep);
+  translate: calc((var(--sweep, 0) * 1.4 - 0.4) * 300px) 0;
+  opacity: calc(
+    min(var(--sweep, 0) * 6, 1) *
+    (1 - max(var(--sweep, 0) - 0.85, 0) * 6)
+  );
+}
+.lp .idframe.is-out {
+  opacity: 0;
+  scale: 0.7;
+  rotate: -8deg;
+}
+.lp .me {
+  --fsz: calc(64px * var(--o));
+  width: var(--fsz);
+  height: var(--fsz);
+  transition:
+    width 0.8s var(--ease),
+    height 0.8s var(--ease);
+}
+.lp .me.is-out {
+  --fsz: calc(150px * var(--o));
+}
+.lp .me {
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 24px 50px -20px rgb(0 0 0 / 0.25);
+}
+.lp .lens {
+  position: absolute;
+  inset: 24%;
+  overflow: hidden;
+}
+.lp .lens .b {
+  position: absolute;
+  width: 30%;
+  height: 30%;
+  border: 0 solid var(--ink);
+}
+.lp .lens .tl {
+  left: 0;
+  top: 0;
+  border-width: 3px 0 0 3px;
+  border-top-left-radius: 8px;
+}
+.lp .lens .tr {
+  right: 0;
+  top: 0;
+  border-width: 3px 3px 0 0;
+  border-top-right-radius: 8px;
+}
+.lp .lens .bl {
+  left: 0;
+  bottom: 0;
+  border-width: 0 0 3px 3px;
+  border-bottom-left-radius: 8px;
+}
+.lp .lens .br {
+  right: 0;
+  bottom: 0;
+  border-width: 0 3px 3px 0;
+  border-bottom-right-radius: 8px;
+}
+.lp .lens .scan {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ok);
+  box-shadow: 0 0 12px 2px rgb(31 157 85 / 0.45);
+  animation: scan 1.6s ease-in-out infinite alternate;
+}
+@keyframes scan {
+  from {
+    top: 10%;
+  }
+  to {
+    top: 88%;
+  }
+}
+.lp .me.is-matched .lens .b {
+  border-color: var(--ok);
+}
+.lp .spot {
+  position: absolute;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
+  overflow: visible;
+  animation: spin 24s linear infinite;
+}
+.lp .spot circle {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+  transition:
+    stroke 0.4s,
+    stroke-dasharray 0.6s,
+    stroke-width 0.4s;
+}
+.lp .me.is-matched .spot circle {
+  stroke: var(--ok);
+  stroke-width: 3;
+  stroke-dasharray: 100 0;
+}
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+.lp .orb {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px 8px 9px;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 28px -10px rgb(0 0 0 / 0.22);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  translate: calc(-50% + var(--ox) * var(--o))
+    calc(-50% + var(--oy) * var(--o) + 14px);
+}
+.lp .orb.is-lit {
+  translate: calc(-50% + var(--ox) * var(--o)) calc(-50% + var(--oy) * var(--o));
+}
+.lp .tick {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--c, var(--ok));
+  color: #fff;
+}
+.lp .tick svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* everyone: who is through, and who waits for a person */
+.lp .tally {
+  position: absolute;
+  left: calc(var(--side) + 4px);
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+.lp .tally span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 99px;
+  background: rgb(31 157 85 / 0.12);
+  color: #146c3a;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lp .tally .warn {
+  background: rgb(232 89 12 / 0.12);
+  color: #a63f08;
+}
+.lp .tally i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.lp .tally .warn i {
+  background: var(--warn);
+}
+
+/* the ring: what it adds up to */
+.lp .flag {
+  position: absolute;
+  left: var(--loopx, 50%);
+  top: var(--loopy, 40%);
+  translate: -50% -50%;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(255 79 154 / 0.25),
+    0 18px 40px -14px rgb(255 79 154 / 0.45);
+  color: var(--ink);
+  text-align: center;
+  white-space: nowrap;
+}
+.lp .flag b {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--pink);
+}
+.lp .flag small {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+/* the decision: the AI's note writes itself, a person reads it and decides */
+.lp .desk {
+  position: absolute;
+  left: 68%;
+  top: 46%;
+  translate: -50% -50%;
+  width: min(370px, 88vw);
+  display: grid;
+  gap: 10px;
+}
+.lp .note {
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 24px 48px -20px rgb(0 0 0 / 0.22);
+  color: var(--ink);
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+.lp .note small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.lp .note small::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7ab8ff, #c39bff);
+}
+.lp .note [data-at] {
+  display: inline;
+  scale: none;
+  filter: blur(4px);
+}
+.lp .note [data-at].is-lit {
+  filter: none;
+}
+.lp .decide {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 16px 34px -16px rgb(0 0 0 / 0.2);
+}
+.lp .decide .who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lp .rule {
+  justify-self: start;
+  padding: 7px 13px;
+  border-radius: 99px;
+  background: rgb(232 89 12 / 0.1);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.lp .rule b {
+  color: var(--warn);
+  font-weight: 600;
+}
+.lp .decide .btns {
+  display: flex;
+  gap: 6px;
+}
+.lp .decide .btns .btn {
+  pointer-events: none;
+}
+.lp .decide .btns .press.is-matched {
+  scale: 0.93;
+  background: #000;
+}
+.lp .cursor {
+  position: absolute;
+  right: 22px;
+  top: 26px;
+  width: 18px;
+  height: 25px;
+  translate: 70px 80px;
+}
+.lp .cursor.is-lit {
+  translate: 0 0;
+  transition:
+    opacity 0.3s,
+    translate 0.9s var(--ease);
+}
+.lp .done {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px 6px 7px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.lp .done .tick {
+  width: 18px;
+  height: 18px;
+}
+
+/* captions, low on the screen, stacked in one place */
+.lp .caps {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8svh;
+  display: grid;
+  padding-inline: var(--gutter);
+  text-align: center;
+  --fs: clamp(24px, 2.6vw, 40px);
+  pointer-events: none;
+}
+.lp .caps > * {
+  grid-area: 1 / 1;
+}
+.lp .caps .np + .np {
+  margin-top: 0;
+}
+
+/* the hello and the ending: words on the left, the globe turning on the right */
+.lp .hello,
+.lp .fin {
+  justify-self: start;
+  display: grid;
+  justify-items: start;
+  gap: 22px;
+  width: min(680px, 48vw);
+  margin-left: calc(var(--side) - var(--gutter));
+  text-align: left;
+}
+.lp .head {
+  --fs: clamp(40px, 4vw, 64px);
+  margin: 0;
+  font-size: var(--fs);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.lp .sub {
+  --fs: clamp(17px, 1.3vw, 20px);
+  max-width: 27em;
+  margin: 0;
+  font-size: var(--fs);
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.lp .hello .ctas,
+.lp .fin .ctas {
+  justify-items: start;
+  margin-top: 8px;
+}
+.lp .ctas {
+  display: grid;
+  justify-items: center;
+  transition:
+    opacity 0.5s var(--ease),
+    translate 0.6s var(--ease),
+    filter 0.5s var(--ease);
+}
+.lp .ctas:not(.is-on) {
+  opacity: 0;
+  translate: 0 10px;
+  filter: blur(4px);
+  pointer-events: none;
+}
+.lp .fin:not(.is-on) {
+  pointer-events: none;
+}
+
+/* sections after the film --------------------------------------------------- */
+.lp .block {
+  margin-top: clamp(120px, 14vw, 212px);
+}
+.lp .block > .duo,
+.lp .block > .fine {
+  margin-top: clamp(28px, 2.5vw, 44px);
+}
+/* a statement whose parts turn from grey to ink as they scroll past */
+.lp .st {
+  color: var(--lo);
+  transition: color 0.4s var(--oe);
+}
+.lp .st.is-lit {
+  color: var(--ink);
+  transition-duration: 0.28s;
+}
+
+/* the staff screen: alerts that keep coming */
+.lp .feedrow {
+  display: grid;
+  grid-template-columns: 1fr minmax(300px, 520px);
+  align-items: center;
+  gap: clamp(40px, 6vw, 120px);
+}
+.lp .feedrow .duo {
+  margin-top: clamp(28px, 2.5vw, 44px);
+}
+.lp .screen {
+  position: relative;
+  height: 560px;
+  border-radius: 34px;
+  background:
+    radial-gradient(60% 50% at 18% 12%, #ffb38a 0%, #ffb38a00 70%),
+    radial-gradient(55% 45% at 88% 30%, #ff8cc6 0%, #ff8cc600 70%),
+    radial-gradient(70% 55% at 30% 95%, #7cc4ff 0%, #7cc4ff00 70%),
+    radial-gradient(50% 45% at 90% 92%, #b79bff 0%, #b79bff00 70%), #ffe6d8;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.06),
+    inset 0 1px 0 #fff,
+    0 40px 80px -30px rgb(0 0 0 / 0.25);
+  overflow: hidden;
+}
+.lp .screen header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 26px 26px 14px;
+  color: #fff;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.12);
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.lp .screen header small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.lp .screen header small::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: live 1.6s ease-in-out infinite;
+}
+@keyframes live {
+  50% {
+    opacity: 0.25;
+  }
+}
+.lp .feed {
+  position: absolute;
+  inset: 76px 18px 0;
+  overflow: hidden;
+  mask: linear-gradient(#0000, #000 6%, #000 70%, #0000);
+  -webkit-mask: linear-gradient(#0000, #000 6%, #000 70%, #0000);
+}
+.lp .feed-in {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+  animation: feed 30s linear infinite;
+}
+.lp .screen:hover .feed-in {
+  animation-play-state: paused;
+}
+@keyframes feed {
+  to {
+    translate: 0 -50%;
+  }
+}
+.lp .alert {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.25);
+}
+.lp .alert .pile {
+  display: flex;
+}
+.lp .alert .pile .face {
+  --fsz: 26px;
+  width: 26px;
+  height: 26px;
+  font-size: 0;
+  margin-left: -9px;
+}
+.lp .alert .pile .face:first-child {
+  margin-left: 0;
+}
+.lp .alert b {
+  display: block;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.lp .alert p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.lp .alert .risk {
+  align-self: start;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.lp .risk--high {
+  background: #fde8dc;
+  color: #b4410a;
+}
+.lp .risk--mid {
+  background: #fdf3d6;
+  color: #8a6100;
+}
+.lp .risk--low {
+  background: var(--soft);
+  color: var(--ink-2);
+}
+
+.lp .faq {
+  max-width: 780px;
+  margin-top: clamp(32px, 3vw, 44px);
+}
+.lp .faq details + details {
+  border-top: 1px solid var(--line);
+}
+.lp .faq summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0;
+  color: var(--ink);
+  font-size: var(--read-fs);
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+  cursor: pointer;
+  list-style: none;
+}
+.lp .faq summary::-webkit-details-marker {
+  display: none;
+}
+/* the plus, drawn: it turns into a cross */
+.lp .faq summary::after {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: calc((1.4em - 14px) / 2);
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat;
+  color: var(--ink-2);
+  transition: rotate 0.3s var(--ease);
+}
+.lp .faq details[open] summary::after {
+  rotate: 45deg;
+}
+.lp .faq .a {
+  max-width: 60ch;
+  padding: 0 0 20px;
+  font-size: var(--note-fs);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.lp .colophon {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 20px 24px;
+  margin-top: clamp(80px, 9vw, 140px);
+  padding: 22px var(--side) clamp(40px, 5vw, 80px);
+}
+.lp .colophon nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+.lp .colophon nav a {
+  color: var(--ink-2);
+  transition: color 0.2s;
+}
+.lp .colophon nav a:hover {
+  color: var(--ink);
+}
+
+/* motion ---------------------------------------------------------------------- */
+.lp .mini,
+.lp .controls {
+  animation: rise 0.9s var(--ease) 0.3s backwards;
+}
+.lp .will-rise:not(.is-seen) > * {
+  opacity: 0;
+}
+.lp .will-rise.is-seen > * {
+  animation: rise 0.9s var(--ease) backwards;
+}
+.lp .will-rise.is-seen > :nth-child(2) {
+  animation-delay: 0.07s;
+}
+.lp .will-rise.is-seen > :nth-child(3) {
+  animation-delay: 0.14s;
+}
+.lp .will-rise.is-seen > :nth-child(4) {
+  animation-delay: 0.21s;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (max-width: 720px) {
+  .lp {
+    --fs: clamp(26px, 7.2vw, 40px);
+    --o: 0.62;
+  }
+  .lp .mini,
+  .lp .controls {
+    top: 11px;
+  }
+  .lp .controls > .link {
+    display: none;
+  }
+  .lp .tally {
+    left: 50%;
+    top: 13%;
+    translate: -50% 0;
+    justify-items: center;
+    gap: 6px;
+  }
+  .lp .hello,
+  .lp .fin {
+    align-self: start;
+    width: 100%;
+    margin: 6svh 0 0;
+    gap: 16px;
+  }
+  .lp .head {
+    --fs: clamp(34px, 10vw, 44px);
+  }
+  .lp .hello .ctas,
+  .lp .fin .ctas {
+    justify-items: stretch;
+    width: 100%;
+  }
+  .lp .orb {
+    translate: -50% calc(-50% + var(--moy) + 14px);
+  }
+  .lp .orb.is-lit {
+    translate: -50% calc(-50% + var(--moy));
+  }
+  .lp .desk {
+    left: 50%;
+    top: auto;
+    bottom: 19svh;
+    translate: -50% 0;
+  }
+  .lp .get .get-more,
+  .lp .get .btn--soft {
+    display: none;
+  }
+  .lp .say {
+    font-size: clamp(27px, 7.6vw, 36px);
+    line-height: 1.1;
+  }
+  .lp .duo {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .lp .feedrow {
+    grid-template-columns: 1fr;
+  }
+  .lp .screen {
+    height: 460px;
+  }
+  .lp .colophon {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp *,
+  .lp *::before,
+  .lp *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

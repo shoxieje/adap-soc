@@ -19,7 +19,7 @@ import { requireApp } from "@/lib/role"
 export const Route = createFileRoute("/_layout/overview")({
   component: Overview,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Tổng quan · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Tổng quan · Adap SOC" }] }),
 })
 
 const TOP = 5

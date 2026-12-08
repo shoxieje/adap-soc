@@ -44,7 +44,7 @@ export const Route = createFileRoute("/_layout/dashboard/$caseId")({
   component: CaseView,
   beforeLoad: requireApp("staff"),
   head: ({ params }) => ({
-    meta: [{ title: `${params.caseId} · Agentic KYC/AML` }],
+    meta: [{ title: `${params.caseId} · Adap SOC` }],
   }),
 })
 

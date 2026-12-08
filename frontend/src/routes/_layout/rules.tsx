@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_layout/rules")({
   component: Rules,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Quy chuẩn AML · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Quy chuẩn AML · Adap SOC" }] }),
 })
 
 type CategoryKey = RuleDetail["category"]

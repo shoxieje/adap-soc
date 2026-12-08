@@ -55,7 +55,7 @@ export const Route = createFileRoute("/_layout/network")({
   component: Network,
   beforeLoad: requireApp("staff"),
   validateSearch: z.object({ group: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Rửa tiền · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Rửa tiền · Adap SOC" }] }),
 })
 
 const CLUSTER_FILTERS = ["Kiểu", "Cỡ"]

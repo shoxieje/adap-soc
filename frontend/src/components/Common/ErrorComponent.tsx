@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 
 import { Button } from "@/components/ui/button"
+import { HOME } from "@/lib/role"
 import { Wordmark } from "./Wordmark"
 
 // In development the error itself is shown under the text, so a crash can be reported as is.
@@ -26,7 +27,7 @@ const ErrorComponent = ({ error }: { error?: unknown }) => (
         </pre>
       )}
       <Button asChild className="w-fit">
-        <Link to="/">Về trang chủ</Link>
+        <Link to={HOME}>Về trang chủ</Link>
       </Button>
     </main>
   </div>

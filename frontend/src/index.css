@@ -7,14 +7,14 @@
  * primary action, focus, the active place and RED. The staff pages sit on a faintly grey
  * canvas so their white cards read as surfaces. Verdicts: green #006B4F, amber #F8A300,
  * crimson; always a dot with its word. Light only.
- * Be Vietnam Pro for the interface, JetBrains Mono for IDs, scores and hashes (self-hosted).
+ * Inter for the interface (variable, with optical sizes for large type), JetBrains Mono for IDs, scores and hashes (self-hosted).
  */
 /* Wide enough to draw the applicant app inside a phone (PhoneFrame). */
 @custom-variant phone-frame (@media (min-width: 640px) and (min-height: 600px));
 
 @theme inline {
   --font-sans:
-    "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono:
     "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;

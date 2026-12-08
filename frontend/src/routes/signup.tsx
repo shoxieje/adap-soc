@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
-import { APP } from "@/lib/role"
+import { APP, HOME } from "@/lib/role"
 
 const formSchema = z
   .object({
@@ -47,14 +47,14 @@ export const Route = createFileRoute("/signup")({
     if (APP === "staff") throw redirect({ to: "/login" })
     if (isLoggedIn()) {
       throw redirect({
-        to: "/",
+        to: HOME,
       })
     }
   },
   head: () => ({
     meta: [
       {
-        title: "Mở tài khoản · Agentic KYC/AML",
+        title: "Mở tài khoản · Adap SOC",
       },
     ],
   }),
@@ -91,7 +91,9 @@ function SignUp() {
           className="flex flex-col gap-6"
         >
           <div className="flex flex-col gap-1.5">
-            <h1 className="text-2xl font-semibold">Mở tài khoản</h1>
+            <h1 className="text-3xl font-semibold tracking-[-0.03em]">
+              Mở tài khoản
+            </h1>
             <p className="text-sm text-muted-foreground">
               Sau đó bạn chụp căn cước và quay khuôn mặt, khoảng hai phút.
             </p>

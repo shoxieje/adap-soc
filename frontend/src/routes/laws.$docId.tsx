@@ -33,7 +33,7 @@ export const Route = createFileRoute("/laws/$docId")({
       <LawReader />
     </main>
   ),
-  head: () => ({ meta: [{ title: "Văn bản pháp lý · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Văn bản pháp lý · Adap SOC" }] }),
 })
 
 function nodeTitle(node: LegalNode) {

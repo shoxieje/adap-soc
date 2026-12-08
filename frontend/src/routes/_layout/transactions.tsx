@@ -16,7 +16,7 @@ import { requireApp } from "@/lib/role"
 export const Route = createFileRoute("/_layout/transactions")({
   component: Transactions,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Giao dịch · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Giao dịch · Adap SOC" }] }),
 })
 
 type TxnRow = Transaction & {

@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_layout/ai-log")({
   component: AiLog,
   beforeLoad: requireApp("staff"),
   validateSearch: z.object({ prompt: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Nhật ký AI · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Nhật ký AI · Adap SOC" }] }),
 })
 
 const linkCls = "font-mono text-xs hover:text-primary hover:underline"

@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_layout/system")({
   component: Page,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Hệ thống · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Hệ thống · Adap SOC" }] }),
 })
 
 const HEALTH_EVERY_MS = 15_000

@@ -54,7 +54,7 @@ export const Route = createFileRoute("/_layout/network_/alerts/$alertId")({
   component: AlertView,
   beforeLoad: requireApp("staff"),
   head: ({ params }) => ({
-    meta: [{ title: `${params.alertId} · Agentic KYC/AML` }],
+    meta: [{ title: `${params.alertId} · Adap SOC` }],
   }),
 })
 

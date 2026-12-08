@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_layout/settings")({
   head: () => ({
     meta: [
       {
-        title: "Settings · Agentic eKYC",
+        title: "Settings · Adap SOC",
       },
     ],
   }),

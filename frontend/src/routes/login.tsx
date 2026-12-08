@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
-import { APP, type App, MOCK } from "@/lib/role"
+import { APP, type App, HOME, MOCK } from "@/lib/role"
 import { cn } from "@/lib/utils"
 import { extractErrorMessage } from "@/utils"
 
@@ -40,14 +40,14 @@ export const Route = createFileRoute("/login")({
   beforeLoad: async () => {
     if (isLoggedIn()) {
       throw redirect({
-        to: "/",
+        to: HOME,
       })
     }
   },
   head: () => ({
     meta: [
       {
-        title: "Đăng nhập · Agentic KYC/AML",
+        title: "Đăng nhập · Adap SOC",
       },
     ],
   }),
@@ -81,8 +81,8 @@ function Login() {
         >
           <AppSwitch />
 
-          <div className="flex flex-col gap-1.5 text-center">
-            <h1 className="text-xl font-semibold tracking-tight">
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-3xl font-semibold tracking-[-0.03em]">
               {APP === "staff" ? "Đăng nhập nhân viên" : "Đăng nhập"}
             </h1>
             <p className="text-[13px] text-muted-foreground">

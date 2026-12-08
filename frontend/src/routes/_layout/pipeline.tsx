@@ -41,7 +41,7 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_layout/pipeline")({
   component: PipelinePage,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Vận hành · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Vận hành · Adap SOC" }] }),
 })
 
 const INT = new Intl.NumberFormat("vi-VN")

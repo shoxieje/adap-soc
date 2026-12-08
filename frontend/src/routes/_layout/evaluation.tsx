@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_layout/evaluation")({
   component: Page,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Đánh giá · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Đánh giá · Adap SOC" }] }),
 })
 
 const STATUS: Record<Status, { label: string; dot: string; text: string }> = {

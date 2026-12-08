@@ -39,7 +39,7 @@ export const Route = createFileRoute("/_layout/log")({
   component: Log,
   beforeLoad: requireApp("staff"),
   validateSearch: z.object({ trace: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Nhật ký · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Nhật ký · Adap SOC" }] }),
 })
 
 const isOutcome = (v: string | null): v is Outcome =>

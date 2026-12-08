@@ -62,7 +62,7 @@ export const Route = createFileRoute("/_layout/assistant")({
     q: z.string().optional(),
     id: z.string().min(1).max(64).optional(),
   }),
-  head: () => ({ meta: [{ title: "Trợ lý AML · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Trợ lý AML · Adap SOC" }] }),
 })
 
 /** Within this many pixels of the end, the reviewer is reading the latest turn. */

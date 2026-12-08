@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_layout/registry")({
   component: Page,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Kho mô hình · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Kho mô hình · Adap SOC" }] }),
 })
 
 const SHORT = 12 // as the Triton model name (ekyc/checks/triton.py)

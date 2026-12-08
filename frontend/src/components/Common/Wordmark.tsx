@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router"
 
+import { HOME } from "@/lib/role"
 import { cn } from "@/lib/utils"
+import { Mark } from "./Mark"
 
-/** The product name, set in type after a small crimson square. */
+/** The product name after its mark. */
 export function Wordmark({
   asLink = true,
   className,
@@ -17,16 +19,13 @@ export function Wordmark({
         className,
       )}
     >
-      <span
-        aria-hidden
-        className="size-2.5 shrink-0 rounded-[3px] bg-primary"
-      />
-      Agentic KYC/AML
+      <Mark />
+      Adap SOC
     </span>
   )
   return asLink ? (
     <Link
-      to="/"
+      to={HOME}
       className="rounded-md focus-visible:outline-2 focus-visible:outline-ring"
     >
       {mark}

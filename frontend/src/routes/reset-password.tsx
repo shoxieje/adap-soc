@@ -23,6 +23,7 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import { isLoggedIn } from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { HOME } from "@/lib/role"
 import { handleError } from "@/utils"
 
 const searchSchema = z.object({
@@ -51,7 +52,7 @@ export const Route = createFileRoute("/reset-password")({
   validateSearch: searchSchema,
   beforeLoad: async ({ search }) => {
     if (isLoggedIn()) {
-      throw redirect({ to: "/" })
+      throw redirect({ to: HOME })
     }
     if (!search.token) {
       throw redirect({ to: "/login" })
@@ -60,7 +61,7 @@ export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
       {
-        title: "Reset password · Agentic eKYC",
+        title: "Reset password · Adap SOC",
       },
     ],
   }),
@@ -104,7 +105,9 @@ function ResetPassword() {
           className="flex flex-col gap-6"
         >
           <div className="flex flex-col gap-1.5">
-            <h1 className="text-2xl font-semibold">Set a new password</h1>
+            <h1 className="text-3xl font-semibold tracking-[-0.03em]">
+              Set a new password
+            </h1>
             <p className="text-sm text-muted-foreground">
               At least 8 characters.
             </p>

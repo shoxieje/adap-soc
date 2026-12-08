@@ -31,7 +31,7 @@ export const Route = createFileRoute("/_layout/accounts")({
   component: Accounts,
   beforeLoad: requireApp("staff"),
   validateSearch: z.object({ open: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Tài khoản · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Tài khoản · Adap SOC" }] }),
 })
 
 const STATUS_VALUES = [

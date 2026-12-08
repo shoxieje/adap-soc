@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_layout/model")({
   component: Model,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Mô hình AML · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Mô hình AML · Adap SOC" }] }),
 })
 
 const ci = ([a, b]: number[], digits = 1, sign = false) =>

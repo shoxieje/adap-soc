@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 
 import { Button } from "@/components/ui/button"
+import { HOME } from "@/lib/role"
 import { Wordmark } from "./Wordmark"
 
 const NotFound = () => (
@@ -18,7 +19,7 @@ const NotFound = () => (
         The link may be old, or the address mistyped.
       </p>
       <Button asChild className="w-fit">
-        <Link to="/">Go to your home page</Link>
+        <Link to={HOME}>Go to your home page</Link>
       </Button>
     </main>
   </div>

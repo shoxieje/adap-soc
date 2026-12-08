@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_layout/admin")({
   component: Admin,
   beforeLoad: requireApp("staff"),
   head: () => ({
-    meta: [{ title: "Nhân viên · Agentic KYC/AML" }],
+    meta: [{ title: "Nhân viên · Adap SOC" }],
   }),
 })
 

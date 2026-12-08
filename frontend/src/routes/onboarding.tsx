@@ -10,5 +10,5 @@ export const Route = createFileRoute("/onboarding")({
     await requireApp("applicant")()
     await requireAccount()
   },
-  head: () => ({ meta: [{ title: "Xác minh danh tính · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Xác minh danh tính · Adap SOC" }] }),
 })

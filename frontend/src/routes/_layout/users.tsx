@@ -24,7 +24,7 @@ import { requireApp } from "@/lib/role"
 export const Route = createFileRoute("/_layout/users")({
   component: Users,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Người dùng · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Người dùng · Adap SOC" }] }),
 })
 
 const isOutcome = (v: string | null): v is Outcome =>

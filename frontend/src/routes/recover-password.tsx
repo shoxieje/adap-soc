@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { isLoggedIn } from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { HOME } from "@/lib/role"
 import { handleError } from "@/utils"
 
 const formSchema = z.object({
@@ -35,14 +36,14 @@ export const Route = createFileRoute("/recover-password")({
   beforeLoad: async () => {
     if (isLoggedIn()) {
       throw redirect({
-        to: "/",
+        to: HOME,
       })
     }
   },
   head: () => ({
     meta: [
       {
-        title: "Recover password · Agentic eKYC",
+        title: "Recover password · Adap SOC",
       },
     ],
   }),
@@ -85,7 +86,9 @@ function RecoverPassword() {
           className="flex flex-col gap-6"
         >
           <div className="flex flex-col gap-1.5">
-            <h1 className="text-2xl font-semibold">Recover your password</h1>
+            <h1 className="text-3xl font-semibold tracking-[-0.03em]">
+              Recover your password
+            </h1>
             <p className="text-sm text-muted-foreground">
               We will email you a link to set a new one.
             </p>

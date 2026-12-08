@@ -27,7 +27,7 @@ export const Route = createFileRoute("/_layout/home")({
   validateSearch: z.object({
     tab: z.enum(["history", "support"]).optional().catch(undefined),
   }),
-  head: () => ({ meta: [{ title: "Tài khoản · Agentic KYC/AML" }] }),
+  head: () => ({ meta: [{ title: "Tài khoản · Adap SOC" }] }),
 })
 
 function Home() {

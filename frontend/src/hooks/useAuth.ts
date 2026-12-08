@@ -9,7 +9,7 @@ import {
   UsersService,
 } from "@/client"
 import { forgetAutoplay } from "@/components/Onboarding/autoplay"
-import { belongsHere, TOKEN, WRONG_APP_MESSAGE } from "@/lib/role"
+import { belongsHere, HOME, TOKEN, WRONG_APP_MESSAGE } from "@/lib/role"
 import { handleError } from "@/utils"
 import useCustomToast from "./useCustomToast"
 
@@ -62,7 +62,7 @@ const useAuth = () => {
     mutationFn: login,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["currentUser"] })
-      navigate({ to: "/" })
+      navigate({ to: HOME })
     },
   })
 

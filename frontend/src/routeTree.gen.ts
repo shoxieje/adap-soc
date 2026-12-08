@@ -9,13 +9,13 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as LayoutRouteImport } from './routes/_layout'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as RecoverPasswordRouteImport } from './routes/recover-password'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
-import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAccountsRouteImport } from './routes/_layout/accounts'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutAiLogRouteImport } from './routes/_layout/ai-log'
@@ -40,6 +40,11 @@ import { Route as LayoutDashboardIndexRouteImport } from './routes/_layout/dashb
 import { Route as LayoutDashboardCaseIdRouteImport } from './routes/_layout/dashboard/$caseId'
 import { Route as LayoutNetworkAlertsAlertIdRouteImport } from './routes/_layout/network_.alerts.$alertId'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
   getParentRoute: () => rootRouteImport,
@@ -68,11 +73,6 @@ const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
   getParentRoute: () => rootRouteImport,
-} as any)
-const LayoutIndexRoute = LayoutIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutAccountsRoute = LayoutAccountsRouteImport.update({
   id: '/accounts',
@@ -192,7 +192,7 @@ const LayoutNetworkAlertsAlertIdRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof LayoutIndexRoute
+  '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/recover-password': typeof RecoverPasswordRoute
@@ -223,6 +223,7 @@ export interface FileRoutesByFullPath {
   '/network/alerts/$alertId': typeof LayoutNetworkAlertsAlertIdRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/recover-password': typeof RecoverPasswordRoute
@@ -247,13 +248,13 @@ export interface FileRoutesByTo {
   '/transactions': typeof LayoutTransactionsRoute
   '/users': typeof LayoutUsersRoute
   '/laws/$docId': typeof LawsDocIdRoute
-  '/': typeof LayoutIndexRoute
   '/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/dashboard': typeof LayoutDashboardIndexRoute
   '/network/alerts/$alertId': typeof LayoutNetworkAlertsAlertIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_layout': typeof LayoutRouteWithChildren
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
@@ -280,7 +281,6 @@ export interface FileRoutesById {
   '/_layout/transactions': typeof LayoutTransactionsRoute
   '/_layout/users': typeof LayoutUsersRoute
   '/laws/$docId': typeof LawsDocIdRoute
-  '/_layout/': typeof LayoutIndexRoute
   '/_layout/dashboard/$caseId': typeof LayoutDashboardCaseIdRoute
   '/_layout/dashboard/': typeof LayoutDashboardIndexRoute
   '/_layout/network_/alerts/$alertId': typeof LayoutNetworkAlertsAlertIdRoute
@@ -319,6 +319,7 @@ export interface FileRouteTypes {
     | '/network/alerts/$alertId'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
     | '/login'
     | '/onboarding'
     | '/recover-password'
@@ -343,12 +344,12 @@ export interface FileRouteTypes {
     | '/transactions'
     | '/users'
     | '/laws/$docId'
-    | '/'
     | '/dashboard/$caseId'
     | '/dashboard'
     | '/network/alerts/$alertId'
   id:
     | '__root__'
+    | '/'
     | '/_layout'
     | '/login'
     | '/onboarding'
@@ -375,13 +376,13 @@ export interface FileRouteTypes {
     | '/_layout/transactions'
     | '/_layout/users'
     | '/laws/$docId'
-    | '/_layout/'
     | '/_layout/dashboard/$caseId'
     | '/_layout/dashboard/'
     | '/_layout/network_/alerts/$alertId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   LayoutRoute: typeof LayoutRouteWithChildren
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
@@ -393,6 +394,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_layout': {
       id: '/_layout'
       path: ''
@@ -434,13 +442,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_layout/': {
-      id: '/_layout/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof LayoutIndexRouteImport
-      parentRoute: typeof LayoutRoute
     }
     '/_layout/accounts': {
       id: '/_layout/accounts'
@@ -640,7 +641,6 @@ interface LayoutRouteChildren {
   LayoutSystemRoute: typeof LayoutSystemRoute
   LayoutTransactionsRoute: typeof LayoutTransactionsRoute
   LayoutUsersRoute: typeof LayoutUsersRoute
-  LayoutIndexRoute: typeof LayoutIndexRoute
   LayoutNetworkAlertsAlertIdRoute: typeof LayoutNetworkAlertsAlertIdRoute
 }
 
@@ -664,7 +664,6 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutSystemRoute: LayoutSystemRoute,
   LayoutTransactionsRoute: LayoutTransactionsRoute,
   LayoutUsersRoute: LayoutUsersRoute,
-  LayoutIndexRoute: LayoutIndexRoute,
   LayoutNetworkAlertsAlertIdRoute: LayoutNetworkAlertsAlertIdRoute,
 }
 
@@ -672,6 +671,7 @@ const LayoutRouteWithChildren =
   LayoutRoute._addFileChildren(LayoutRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   LayoutRoute: LayoutRouteWithChildren,
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,

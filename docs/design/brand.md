@@ -1,5 +1,5 @@
 ---
-wordmark: Agentic KYC/AML
+wordmark: Adap SOC
 language: vi
 tokens: frontend/src/index.css
 requirements: docs/product/prd.md
@@ -14,8 +14,12 @@ nằm trong [wireframes/](wireframes/).
 
 ## Tên
 
-- Tên hiển thị là dòng chữ **Agentic KYC/AML**, đi kèm ô vuông nhỏ màu đỏ thẫm (Crimson), dùng
-  phông chữ của giao diện, độ đậm vừa. Không có ảnh logo. **kiểm tra tự động**
+- Tên hiển thị là dòng chữ **Adap SOC**, đứng sau biểu tượng của sản phẩm, dùng phông chữ của giao
+  diện, độ đậm vừa. **kiểm tra tự động**
+- Biểu tượng là ô vuông bo góc nền xám nhạt chứa chín chấm xếp 3×3: tám chấm xám, một chấm san hô
+  (`#FF5A5F`). Ý nghĩa: trong rất nhiều hồ sơ và giao dịch, chỉ một trường hợp cần người xem. Hình
+  vẽ nằm ở `frontend/src/components/Common/Mark.tsx`, cùng hình với biểu tượng tab
+  `frontend/public/favicon.svg`.
 - Sản phẩm gồm hai luồng, luôn theo thứ tự này và quan trọng ngang nhau: **KYC** (người đăng ký
   mở tài khoản) rồi **AML** (giao dịch của họ được giám sát). Thanh điều hướng, bộ wireframe và
   buổi demo đều theo thứ tự đó.
@@ -46,8 +50,8 @@ nằm trong [wireframes/](wireframes/).
 
 ## Chữ và hình khối
 
-- Dùng hai họ phông chữ tự lưu trữ nội bộ (không tải từ CDN): **Be Vietnam Pro** (`--font-sans`,
-  độ đậm 400, 500, 600, hỗ trợ đầy đủ tiếng Việt) cho giao diện và **JetBrains Mono**
+- Dùng hai họ phông chữ tự lưu trữ nội bộ (không tải từ CDN): **Inter** (`--font-sans`, bản biến
+  thiên có trục cỡ quang học cho chữ tiêu đề lớn, hỗ trợ đầy đủ tiếng Việt) cho giao diện và **JetBrains Mono**
   (`--font-mono`, độ đậm 400, 500) chỉ cho mã định danh, số tài khoản, điểm số, mã băm và mã nguồn.
   Bật chữ số đều cột (`tabular-nums`) trên toàn thân trang; số tiền và số đếm dùng phông sans.
   Không dùng họ phông nào khác. **kiểm tra tự động**
@@ -74,6 +78,14 @@ nằm trong [wireframes/](wireframes/).
 
 ## Bố cục
 
+- Trang giới thiệu (`/`) là trang công khai, chung cho cả hai ứng dụng. Nền trắng, chữ đen; màu
+  sắc đến từ những thứ chuyển động: quả cầu chấm với các đường tiền bay, vòng tiền, các nhãn kiểm
+  tra và khung màu mờ phía sau danh sách cảnh báo. Câu chuyện kể theo cuộn trang: mở tài khoản,
+  hồ sơ được duyệt khắp Việt Nam, tiền bắt đầu chảy, một vòng tiền bị đánh dấu, AI tóm tắt và nhân
+  viên quyết định. Quả cầu luôn vẽ quần đảo Hoàng Sa và Trường Sa là một phần của Việt Nam.
+- Trang đăng nhập, đăng ký và đặt lại mật khẩu chiếm toàn cửa sổ ở cả hai ứng dụng, không nằm trong
+  khung điện thoại: biểu mẫu bên trái, quả cầu xoay trong một ô màu bên phải (từ màn hình rộng trở
+  lên).
 - Màn hình của người đăng ký là một ứng dụng ngân hàng trên điện thoại (rộng 390px), mỗi màn một
   việc, nút chính ở dưới cùng, thanh thẻ Trang chủ / Lịch sử / Hỗ trợ ở đáy. Trên máy tính, ứng
   dụng nằm trong khung điện thoại vẽ giữa màn hình, nút điều khiển demo đặt bên cạnh; các bước
@@ -107,7 +119,9 @@ nằm trong [wireframes/](wireframes/).
 ## Không bao giờ
 
 - Thêm một màu nhấn thứ hai ngoài Crimson, dải màu chuyển sắc (ngoại trừ thang rủi ro mạng lưới từ
-  Crimson-50 đến Crimson-700, thẻ số dư và nền sau khung điện thoại của ứng dụng người đăng ký),
+  Crimson-50 đến Crimson-700, thẻ số dư, nền sau khung điện thoại của ứng dụng người đăng ký, và
+  trang giới thiệu cùng ô quả cầu của trang đăng nhập, nơi bảng màu riêng nằm trong
+  `frontend/src/components/Landing/landing.css`),
   hay đổ bóng trên thẻ và nút tĩnh để làm nổi bật.
 - Viết màu, phông chữ hay độ bo góc bằng giá trị cụ thể thay vì dùng biến đã định nghĩa.
 - Câu chữ đổ lỗi cho người đăng ký hoặc để lộ vì sao một bước kiểm tra rủi ro bị trượt.
