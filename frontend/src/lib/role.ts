@@ -3,69 +3,59 @@ import { redirect } from "@tanstack/react-router"
 import { type UserPublic, UsersService } from "@/client"
 
 /**
- * One frontend, two apps, told apart by the host (D-037). The staff app (review queue, users)
- * is served on a host whose first label starts with "admin" (`admin.localhost` in dev,
- * `admin-<name>` when deployed); every other host is the applicant app. The backend checks the
- * role on every staff endpoint; the host only decides which screens load.
+ * One host, two apps (D-037): the applicant app (sign-up, onboarding) and the staff app (review
+ * queue, users). The tab picks the app: the login page's switch links to `?app=staff` or
+ * `?app=applicant`, kept for the tab in sessionStorage; a fresh tab opens the app last chosen.
+ * Each app keeps its own login, so a staff tab and an applicant tab stay logged in side by side.
+ * The choice grants nothing: a login from the other app is refused, and the backend checks the
+ * role on every staff endpoint.
  */
 export type App = "applicant" | "staff"
 
-/** In mock mode one origin serves both apps, so the two tabs share the mock data: the app is
- * picked per tab (`?app=staff`, kept in sessionStorage) instead of by host. */
 export const MOCK = import.meta.env.VITE_MOCK_API === "1"
-const MOCK_TOKEN_PREFIX = "access_token:"
+const TAB_APP = "ekyc_app"
+const LAST_APP = "ekyc_last_app"
+
+function isApp(value: string | null): value is App {
+  return value === "applicant" || value === "staff"
+}
 
 function pickApp(): App {
-  if (window.location.hostname.split(".")[0].startsWith("admin")) return "staff"
-  if (!MOCK) return "applicant"
   const asked = new URLSearchParams(window.location.search).get("app")
-  if (asked === "staff" || asked === "applicant")
-    sessionStorage.setItem("mock-app", asked)
-
-  const remembered = sessionStorage.getItem("mock-app")
-  // Rule and law citations open fresh tabs without the originating app selection.
-  if (
-    !remembered &&
-    (/^\/laws\/[A-Z0-9_]+$/.test(window.location.pathname) ||
-      window.location.pathname === "/rules") &&
-    window.location.hash &&
-    localStorage.getItem(`${MOCK_TOKEN_PREFIX}staff`)
-  ) {
-    sessionStorage.setItem("mock-app", "staff")
-    return "staff"
-  }
-  return remembered === "staff" ? "staff" : "applicant"
+  if (isApp(asked)) localStorage.setItem(LAST_APP, asked)
+  const tab = sessionStorage.getItem(TAB_APP)
+  const last = localStorage.getItem(LAST_APP)
+  const app = isApp(asked)
+    ? asked
+    : isApp(tab)
+      ? tab
+      : isApp(last)
+        ? last
+        : "applicant"
+  sessionStorage.setItem(TAB_APP, app)
+  return app
 }
 
 export const APP: App = pickApp()
 
-/** Where the login is kept. In mock mode each app keeps its own, so a staff tab and a customer
- * tab side by side stay logged in as two people. */
-export const TOKEN = MOCK ? `${MOCK_TOKEN_PREFIX}${APP}` : "access_token"
+/** Where this app keeps its login. */
+export const tokenKey = (app: App) => `ekyc_token_${app}`
+export const TOKEN = tokenKey(APP)
 
 export const HOME = APP === "staff" ? "/overview" : "/home"
 
-/** Whether this account may use the app on this host. */
+/** Whether this account may use this app. */
 export function belongsHere(user: UserPublic): boolean {
   return APP === "staff"
     ? user.role === "reviewer"
     : (user.role ?? "applicant") === "applicant"
 }
 
-/** The staff app's host for this applicant host: `admin.localhost` in dev, `admin-<name>.<domain>`
- * when deployed (one level deep, so the domain's certificate covers it). */
-function staffHost(): string {
-  const [first, ...rest] = window.location.host.split(".")
-  return rest.length === 0
-    ? `admin.${first}`
-    : [`admin-${first}`, ...rest].join(".")
-}
-
-/** What a login on the wrong host is told. */
+/** What a login from the other app is told. */
 export const WRONG_APP_MESSAGE =
   APP === "staff"
-    ? "Đây không phải tài khoản nhân viên."
-    : `Đây là tài khoản nhân viên. Đăng nhập ở ${window.location.protocol}//${staffHost()}`
+    ? "Đây là tài khoản khách hàng. Chọn Khách hàng ở trên."
+    : "Đây là tài khoản nhân viên. Chọn Nhân viên ở trên."
 
 // The signed-in user, asked once per token and page load: route guards run on every
 // navigation, and waiting for /users/me each time held every page blank for a round trip.

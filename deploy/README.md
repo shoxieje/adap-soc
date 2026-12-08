@@ -2,12 +2,8 @@
 
 **Owner:** Lead. **Decision:** D-059. One Ubuntu ARM64 host runs the built React frontend,
 FastAPI, PostgreSQL 18 + pgvector, the checks and AML workers, and CPU Triton. LLMs use an
-external API. Public HTTPS comes from the named Cloudflare Tunnel `ekyc-demo`:
-
-| Host | App |
-|---|---|
-| https://ekyc-test.adap.vn | Applicant |
-| https://admin-ekyc-test.adap.vn | Staff |
+external API. Public HTTPS comes from the named Cloudflare Tunnel `ekyc-demo` on one host,
+https://c5-app-163.adap.vn. The login page's switch picks the applicant or staff app (D-037).
 
 `deploy/compose.sh` uses `compose.yml` + `compose.deploy.yml`, the Triton profile and
 `deploy/.env` explicitly. It excludes the development override. The tunnel has a separate
@@ -110,8 +106,7 @@ Graviton2; the services share guest CPUs 0–1. No ports or tunnel connectors ar
 
 ## Public cutover
 
-The named tunnel and DNS already exist. `deploy/cloudflared.yml` must match `DOMAIN` and
-`admin-${DOMAIN}`. Copy its credential JSON privately to `CLOUDFLARED_CREDENTIALS` on EC2.
+The named tunnel and DNS already exist. `deploy/cloudflared.yml` must match `DOMAIN`. Copy its credential JSON privately to `CLOUDFLARED_CREDENTIALS` on EC2.
 Keep the parent directory operator-only and the file readable by the container's non-root
 cloudflared user; never commit it.
 
@@ -123,8 +118,8 @@ stopping it; preparation never does this automatically.
 ```bash
 make deploy-check
 make deploy-publish
-curl -fsS https://ekyc-test.adap.vn/api/v1/utils/health-check/
-curl -fsSI https://admin-ekyc-test.adap.vn
+curl -fsS https://c5-app-163.adap.vn/api/v1/utils/health-check/
+curl -fsSI https://c5-app-163.adap.vn
 ```
 
 Test staff login and one synthetic onboarding publicly. Then configure the chosen LLM

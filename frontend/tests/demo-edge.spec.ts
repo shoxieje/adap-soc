@@ -4,7 +4,7 @@
  * write had exactly one effect.
  *
  *   RED / not-GREEN paths (face, forged, duplicate samples), card retake, reviewer reject,
- *   cross-host logins, idempotent replays and double clicks, Clean Slate twice, all 4 replay
+ *   logins from the other app, idempotent replays and double clicks, Clean Slate twice, all 4 replay
  *   days, alert case → investigator notes → reviewer action, accounts page, mobile applicant
  *   flow, trace / overview numbers against the DB.
  *
@@ -32,8 +32,7 @@ import {
 } from "@playwright/test"
 import { firstSuperuser, firstSuperuserPassword } from "./config.ts"
 
-const APPLICANT = "http://localhost:5173"
-const STAFF = "http://admin.localhost:5173"
+const BASE = "http://localhost:5173"
 const API = process.env.VITE_API_URL ?? "http://localhost:8000"
 const LABEL = process.env.E2E_LABEL ?? "edge"
 const OUT = path.resolve(process.env.E2E_OUT ?? "test-results/demo-edge", LABEL)
@@ -279,7 +278,7 @@ async function applySampleByUi(page: Page, sample: string, prefix: string) {
 
 async function newApplicantPage(browser: Browser, mobile = false) {
   const ctx = await browser.newContext({
-    baseURL: APPLICANT,
+    baseURL: BASE,
     ...(mobile
       ? { ...devices["Pixel 7"] }
       : { viewport: { width: 420, height: 900 } }),
@@ -302,7 +301,7 @@ test.beforeAll(async ({ browser }) => {
   fs.mkdirSync(OUT, { recursive: true })
   admin = await apiAs(firstSuperuser, firstSuperuserPassword)
   staffCtx = await browser.newContext({
-    baseURL: STAFF,
+    baseURL: BASE,
     viewport: { width: 1440, height: 900 },
   })
   staff = await staffCtx.newPage()
@@ -362,32 +361,30 @@ test("Clean Slate twice, and a replayed key", async () => {
   })
 })
 
-test("cross-host logins are refused", async ({ browser }) => {
+test("logins from the other app are refused", async ({ browser }) => {
   const email = await signup("crosshost", "Tran Thi Lan")
-  await step("applicant on the staff host", async () => {
-    await staff.goto("/login")
+  await step("applicant on the staff app", async () => {
+    await staff.goto("/login?app=staff")
     await loginUi(staff, email, PASSWORD)
     await expect(
-      staff.getByText("Đây không phải tài khoản nhân viên."),
+      staff.getByText("Đây là tài khoản khách hàng. Chọn Khách hàng ở trên."),
     ).toBeVisible({
       timeout: 15_000,
     })
     expect(staff.url()).toContain("/login")
-    await shot(staff, "01-applicant-on-staff-host")
+    await shot(staff, "01-applicant-on-staff-app")
   })
-  await step("staff on the applicant host", async () => {
+  await step("staff on the applicant app", async () => {
     const { ctx, page } = await newApplicantPage(browser)
     await loginUi(page, firstSuperuser, firstSuperuserPassword)
     await expect(
-      page.getByText(
-        "Đây là tài khoản nhân viên. Đăng nhập ở http://admin.localhost:5173",
-      ),
+      page.getByText("Đây là tài khoản nhân viên. Chọn Nhân viên ở trên."),
     ).toBeVisible({ timeout: 15_000 })
     expect(page.url()).toContain("/login")
-    await shot(page, "02-staff-on-applicant-host")
+    await shot(page, "02-staff-on-applicant-app")
     await ctx.close()
   })
-  await step("staff login on the staff host", async () => {
+  await step("staff login on the staff app", async () => {
     await loginUi(staff, firstSuperuser, firstSuperuserPassword)
     await staff.waitForURL(/\/overview/, { timeout: 30_000 })
   })

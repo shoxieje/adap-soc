@@ -123,7 +123,7 @@ export const PROMOTION: Step[] = [
   },
   {
     title: "Production",
-    code: "ekyc-test.adap.vn",
-    lines: ["admin-ekyc-test.adap.vn cho nhân viên, qua Cloudflare Tunnel"],
+    code: "c5-app-163.adap.vn",
+    lines: ["Khách hàng và nhân viên chung một địa chỉ, qua Cloudflare Tunnel"],
   },
 ]
