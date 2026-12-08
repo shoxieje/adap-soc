@@ -69,6 +69,7 @@ export const ACTOR: Record<LogEntry["actor"], string> = {
   system: "Hệ thống",
 }
 
+/** The sentence the onboarding explainer appends to its text; the UI strips it (`withoutAiLabel`). */
 export const AI_LABEL = "Do AI viết, không có giá trị quyết định"
 
 /** A check's reason code, in the reviewer's words. An unknown code is not shown. */

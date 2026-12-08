@@ -19,14 +19,13 @@ import {
   withPresets,
 } from "@/components/Staff/DecisionForm"
 import {
-  AI_LABEL,
   CHECK_LABEL,
   FLAG_LABEL,
   REASON_LABEL,
   REVIEW_ACTION,
 } from "@/components/Staff/labels"
 import { ScoreBar } from "@/components/Staff/ScoreBar"
-import { AI_BLOCK, withoutAiLabel } from "@/components/Staff/Section"
+import { withoutAiLabel } from "@/components/Staff/Section"
 import { AgentLoop, duration, Trace, traceEnd } from "@/components/Staff/Trace"
 import { Button } from "@/components/ui/button"
 import {
@@ -416,14 +415,9 @@ function Summary({ c }: { c: ReviewCase }) {
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
       {c.explanation ? (
-        <div className={cn("flex min-w-0 flex-col gap-1 px-4 py-3", AI_BLOCK)}>
-          <p className="text-xs font-medium text-muted-foreground">
-            {AI_LABEL}
-          </p>
-          <p className="max-w-[80ch] text-sm leading-relaxed whitespace-pre-line">
-            {withoutAiLabel(c.explanation)}
-          </p>
-        </div>
+        <p className="max-w-[80ch] min-w-0 text-sm leading-relaxed whitespace-pre-line">
+          {withoutAiLabel(c.explanation)}
+        </p>
       ) : (
         <p className="text-sm text-muted-foreground">{c.decision.label}</p>
       )}
@@ -519,12 +513,7 @@ function CaseSkeleton({ caseId }: { caseId: string }) {
       <Header caseId={caseId} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div
-          className={cn("flex min-w-0 flex-col gap-1.5 px-4 py-3", AI_BLOCK)}
-        >
-          <p className="text-xs font-medium text-muted-foreground">
-            {AI_LABEL}
-          </p>
+        <div className="flex min-w-0 flex-col gap-1.5">
           <Skeleton className="h-4 w-4/5 max-w-[60ch]" />
           <Skeleton className="h-4 w-3/5 max-w-[44ch]" />
         </div>

@@ -68,8 +68,9 @@ nằm trong [wireframes/](wireframes/).
 - Hướng dẫn phải cụ thể: "Ảnh bị loá, hãy nghiêng thẻ", không viết "Ảnh không hợp lệ".
 - Lỗi về rủi ro dùng câu chữ chung chung. Không bao giờ cho người đăng ký thấy điểm, ngưỡng hay
   tên bước kiểm tra bị trượt (FR-6, S-9).
-- Mọi nội dung do LLM viết đều ghi "Do AI viết, không có giá trị quyết định" (FR-11), đặt trên nền
-  xám rất nhạt với một đường kẻ mảnh bên trái.
+- Nội dung do LLM viết hiển thị như văn bản thường, không nhãn và không nền riêng (FR-11). Người
+  đọc tự hiểu đó là phần giải thích; chỉ trang mở đầu của Trợ lý AML có một dòng nhỏ: "Trợ lý có
+  thể sai. Mọi quyết định do thẩm định viên đưa ra."
 
 ## Bố cục
 

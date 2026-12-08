@@ -134,7 +134,7 @@ flowchart TD
   AL --> INV["Agent điều tra<br/>chọn công cụ, viết ghi chú<br/>chỉ trích con số từ kết quả công cụ"]
   INV <-- "gọi công cụ chỉ đọc" --> TOOLS["Công cụ xác định<br/>tóm tắt tài khoản, số liệu tổng hợp (Decimal)<br/>tài khoản liên quan trong đồ thị"]
   AL --> Q["Hàng đợi thẩm định"]
-  INV -. "ghi chú: do AI viết,<br/>không có giá trị quyết định" .-> Q
+  INV -. "ghi chú giải thích,<br/>không quyết định" .-> Q
   Q --> RV["Thẩm định viên quyết định"]
   RV --> R1["Bỏ qua"]
   RV --> R2["Theo dõi"]

@@ -460,6 +460,10 @@ function AssistantWorkbench() {
                   </li>
                 ))}
               </ul>
+
+              <p className="text-xs text-muted-foreground">
+                Trợ lý có thể sai. Mọi quyết định do thẩm định viên đưa ra.
+              </p>
             </div>
           </div>
         ) : (

@@ -7,7 +7,6 @@ import type { ChatResponse } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import type { ChatFeedbackRating } from "./assistantState"
-import { AI_LABEL } from "./labels"
 
 /** Per-answer actions: copy, and feedback thumbs + note (rolled back on save error). */
 export function AssistantTurnActions({
@@ -150,10 +149,6 @@ export function AssistantTurnActions({
             Không sao chép được
           </span>
         )}
-
-        <span className="ml-auto pl-3 text-xs text-muted-foreground/80">
-          {AI_LABEL}
-        </span>
       </div>
 
       {showNote && savedRating && (

@@ -30,10 +30,10 @@ import {
 } from "@/components/Staff/DecisionForm"
 import { EgoGraph } from "@/components/Staff/EgoGraph"
 import { InvestigationNotePanel } from "@/components/Staff/InvestigationNotePanel"
-import { AI_LABEL, ALERT_ACTION, CHANNEL } from "@/components/Staff/labels"
+import { ALERT_ACTION, CHANNEL } from "@/components/Staff/labels"
 import { MoneyTrail } from "@/components/Staff/MoneyTrail"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
-import { AI_BLOCK, Section } from "@/components/Staff/Section"
+import { Section } from "@/components/Staff/Section"
 import { AgentLoop, duration, Trace, traceEnd } from "@/components/Staff/Trace"
 import { Button } from "@/components/ui/button"
 import { LoadingButton } from "@/components/ui/loading-button"
@@ -338,10 +338,7 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
 
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-6">
-          <div className={cn("flex flex-col gap-2 px-4 py-3", AI_BLOCK)}>
-            <p className="text-xs font-medium text-muted-foreground">
-              {AI_LABEL}
-            </p>
+          <div className="flex flex-col gap-2">
             <Skeleton className="h-4 w-4/5 max-w-2xl" />
             <Skeleton className="h-4 w-3/5 max-w-xl" />
           </div>
