@@ -465,7 +465,7 @@ function PipelinePage() {
 
   if (query.isError && !data) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-12">
+      <div className="flex flex-col gap-6 pb-12">
         {header}
         <div className="flex items-center gap-3 rounded-lg border bg-card px-5 py-4 text-sm text-muted-foreground">
           <span>Không tải được trạng thái vận hành.</span>
@@ -483,7 +483,7 @@ function PipelinePage() {
 
   if (query.isPending || !data) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-12">
+      <div className="flex flex-col gap-6 pb-12">
         {header}
         <PipelineSkeleton />
       </div>
@@ -505,7 +505,7 @@ function PipelinePage() {
     onboarding.total === 0 ? 1 : bank.transactions_count === 0 ? 2 : 3
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-12">
+    <div className="flex flex-col gap-6 pb-12">
       {header}
 
       <div

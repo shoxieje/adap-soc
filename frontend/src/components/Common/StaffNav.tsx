@@ -185,14 +185,14 @@ export function SectionTabs() {
   return (
     <nav
       aria-label={section.label}
-      className="mb-6 flex items-center gap-5 overflow-x-auto border-b"
+      className="mb-5 flex items-center gap-4 overflow-x-auto border-b"
     >
       {section.pages.map((p) => (
         <Link
           key={p.to}
           to={p.to}
           className={cn(
-            "-mb-px border-b-2 border-transparent py-2.5 text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+            "-mb-px border-b-2 border-transparent pb-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
             isHere(p.to) && "border-primary font-medium text-foreground",
           )}
         >

@@ -266,7 +266,7 @@ function Rules() {
   }, [allRules])
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col pb-8">
+    <div className="flex flex-col pb-8">
       <PageHeader
         title="Quy chuẩn AML"
         description="Danh mục quy tắc, ngưỡng mô hình và chỉ số giám sát."
