@@ -2,16 +2,20 @@ import { score as format } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /** An AML score: red dot above the alert threshold, amber near it, the mono number beside.
- * The default is the served model's C1 threshold (aml-1/r04, D-052); an alert passes its own. */
+ * The default is the served model's C1 threshold (aml-1/r04, D-052); an alert passes its own.
+ * A list that knows whether the account has an open alert passes `alerted` instead: red then
+ * means an alert to work, never only a score over a threshold the page cannot see. */
 export function ScoreDot({
   score,
   threshold = 0.0529,
+  alerted,
 }: {
   score: number
   threshold?: number
+  alerted?: boolean
 }) {
-  const high = score >= threshold
-  const near = !high && score >= threshold * 0.75
+  const high = alerted ?? score >= threshold
+  const near = alerted === undefined && !high && score >= threshold * 0.75
   const dot = high
     ? "bg-outcome-red"
     : near

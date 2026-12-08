@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-query"
 import { createRouter, RouterProvider } from "@tanstack/react-router"
 import { AxiosError } from "axios"
-import { type ReactNode, StrictMode } from "react"
+import { StrictMode } from "react"
 import ReactDOM from "react-dom/client"
 import { client } from "./client/client.gen"
 import { Toaster } from "./components/ui/sonner"
@@ -57,17 +57,14 @@ declare module "@tanstack/react-router" {
 }
 
 async function start() {
-  let MockBar: (() => ReactNode) | null = null
   if (MOCK) {
     const mock = await import("./mock")
     mock.installMock(client, queryClient)
-    MockBar = (await import("./mock/MockBar")).MockBar
   }
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
-        {MockBar && <MockBar />}
         <Toaster closeButton position="top-center" />
       </QueryClientProvider>
     </StrictMode>,

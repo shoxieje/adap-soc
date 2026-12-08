@@ -104,7 +104,6 @@ Every API call is answered in the browser by `src/mock` (an axios adapter instal
 
 - The camera is real; the uploads land in the mock. Customer: sign up, or log in as `khach@example.com` (an existing account). Staff: open `/login?app=staff` in a second tab and log in as `reviewer@example.com`. Any password of 8+ characters works.
 - Both tabs share the same mock data (browser storage), so a decision on the staff side shows up on the customer's page.
-- The "Dữ liệu mẫu" button (bottom left) switches app, sets the next application's outcome, moves transactions forward 1/6/24 hours, plants random money-laundering accounts and resets the data.
 - All people, cards and numbers are synthetic; seeded card images carry the MẪU / SPECIMEN – SYNTHETIC watermark.
 
 ## Code Structure

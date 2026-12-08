@@ -1,10 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 
 import { getCase, getQueue } from "@/api/ekyc"
 import type { Outcome, QueueItem } from "@/api/types"
+import { Bars } from "@/components/Common/Bars"
+import type { DonutSegment } from "@/components/Common/Donut"
 import { PageHeader } from "@/components/Common/PageHeader"
+import { ShareBar } from "@/components/Common/ShareBar"
 import { TableToolbar } from "@/components/Common/TableToolbar"
 import { OutcomeBadge } from "@/components/Dashboard/badges"
 import { Button } from "@/components/ui/button"
@@ -89,10 +92,7 @@ function Queue() {
 
   if (queue.isSuccess && kyc.length === 0)
     return (
-      <div
-        data-tour="kyc-queue"
-        className="flex min-h-[60svh] flex-col items-center justify-center gap-4 text-center"
-      >
+      <div className="flex min-h-[60svh] flex-col items-center justify-center gap-4 text-center">
         <h1 className="text-xl font-medium">Chưa có hồ sơ nào</h1>
         <Button asChild>
           <Link to="/pipeline">Mở trang Vận hành</Link>
@@ -127,12 +127,15 @@ function Queue() {
           </button>
         ))}
       </div>
+      {queue.isSuccess && items.length > 0 && (
+        <Strip items={items} open={open} />
+      )}
       <TableToolbar
         {...toolbar}
         count={queue.isPending ? null : rows.length}
         className="py-3"
       />
-      <ul data-tour="kyc-queue" className="flex flex-col divide-y border-t">
+      <ul className="flex flex-col divide-y border-t">
         {queue.isPending &&
           SKELETON_ROWS.map((row) => (
             <li key={row.id}>
@@ -207,7 +210,7 @@ function Row({ q }: { q: QueueItem }) {
             className="shrink-0 font-mono text-xs text-muted-foreground"
             title={q.id}
           >
-            …{q.id.slice(-6)}
+            {q.id.length > 10 ? `…${q.id.slice(-6)}` : q.id}
           </span>
         </span>
         <span className="truncate text-[13px] text-muted-foreground">
@@ -238,5 +241,117 @@ function Row({ q }: { q: QueueItem }) {
         </span>
       </span>
     </Link>
+  )
+}
+
+const OUTCOME_COLOR: Record<Outcome, string> = {
+  RED: "var(--outcome-red)",
+  AMBER: "var(--outcome-amber)",
+  GREEN: "var(--outcome-green)",
+}
+const DATA = [
+  "var(--data-1)",
+  "var(--data-2)",
+  "var(--data-3)",
+  "var(--data-4)",
+]
+
+/** Hours since opening, as the waiting-time buckets. */
+const WAIT = [
+  { key: "1h", label: "< 1 giờ", max: 1 },
+  { key: "8h", label: "1–8 giờ", max: 8 },
+  { key: "24h", label: "8–24 giờ", max: 24 },
+  { key: "3d", label: "1–3 ngày", max: 72 },
+  { key: "more", label: "> 3 ngày", max: Number.POSITIVE_INFINITY },
+]
+
+/** The tab's cases at a glance: by outcome, by reason, and how long the open ones have waited
+ * (or who decided the closed ones). */
+function Strip({ items, open }: { items: QueueItem[]; open: boolean }) {
+  const outcomes: DonutSegment[] = [
+    ...(["RED", "AMBER", "GREEN"] as const).map((o) => ({
+      id: o,
+      name: OUTCOME_LABEL[o],
+      value: items.filter((q) => q.outcome === o).length,
+      color: OUTCOME_COLOR[o],
+    })),
+    {
+      id: "none",
+      name: "Chưa có",
+      value: items.filter((q) => !q.outcome).length,
+      color: "var(--data-other)",
+    },
+  ].filter((s) => s.value > 0)
+
+  const by = new Map<string, number>()
+  for (const q of items) by.set(q.subtitle, (by.get(q.subtitle) ?? 0) + 1)
+  const ranked = [...by].sort((a, b) => b[1] - a[1])
+  const reasons: DonutSegment[] = ranked
+    .slice(0, DATA.length)
+    .map(([name, value], i) => ({ id: name, name, value, color: DATA[i] }))
+  const rest = ranked.slice(DATA.length).reduce((a, [, n]) => a + n, 0)
+  if (rest > 0)
+    reasons.push({
+      id: "other",
+      name: "Khác",
+      value: rest,
+      color: "var(--data-other)",
+    })
+
+  const now = Date.now()
+  const hours = items.map((q) => (now - Date.parse(q.opened_at)) / 3600_000)
+  const waits = WAIT.map((b, i) => {
+    const n = hours.filter(
+      (h) => h < b.max && (i === 0 || h >= WAIT[i - 1].max),
+    ).length
+    return { key: b.key, label: b.label, value: n, shown: `${n} hồ sơ` }
+  })
+
+  const deciders: DonutSegment[] = (["reviewer", "policy"] as const).map(
+    (d, i) => ({
+      id: d,
+      name: DECIDER[d],
+      value: items.filter((q) => q.decided_by === d).length,
+      color: i === 0 ? "var(--data-1)" : "var(--data-other)",
+    }),
+  )
+
+  return (
+    <div className="mt-4 grid gap-6 rounded-lg border bg-card p-5 md:grid-cols-3 md:gap-0 md:divide-x">
+      <StripCell title="Kết quả">
+        <ShareBar label="Hồ sơ theo kết quả" segments={outcomes} />
+      </StripCell>
+      <StripCell title="Lý do">
+        <ShareBar label="Hồ sơ theo lý do" segments={reasons} />
+      </StripCell>
+      {open ? (
+        <StripCell title="Thời gian chờ">
+          <Bars
+            label="Hồ sơ theo thời gian chờ"
+            bars={waits}
+            className="h-16"
+          />
+        </StripCell>
+      ) : (
+        <StripCell title="Quyết định">
+          <ShareBar label="Hồ sơ theo người quyết định" segments={deciders} />
+        </StripCell>
+      )}
+    </div>
+  )
+}
+
+function StripCell({
+  title,
+  children,
+}: {
+  title: string
+  children: ReactNode
+}) {
+  return (
+    <section className="flex min-w-0 flex-col gap-3 md:px-6 md:first:pl-0 md:last:pr-0">
+      <h2 className="text-xs text-muted-foreground">{title}</h2>
+      {children}
+    </section>
   )
 }

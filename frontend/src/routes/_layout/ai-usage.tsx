@@ -3,11 +3,11 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 
 import { getOverview } from "@/api/ekyc"
-import type { Outcome, Overview as OverviewData } from "@/api/types"
+import type { Overview as OverviewData } from "@/api/types"
+import { Donut, type DonutSegment } from "@/components/Common/Donut"
 import { PageHeader } from "@/components/Common/PageHeader"
 import { Panel } from "@/components/Common/Panel"
 import { StatTile } from "@/components/Common/StatTile"
-import { OutcomeBadge } from "@/components/Dashboard/badges"
 import {
   AgentTable,
   aiHealth,
@@ -83,11 +83,15 @@ function RangeControl({
 
 const DAY_MS = 86_400_000
 
-/** Every calendar day from the first to the last, a day with no run as zero runs and $0. */
-function fillDays(data: OverviewData["by_day"]): OverviewData["by_day"] {
+/** Every calendar day of the chosen range up to the last day with data, a day with no run as
+ * zero runs and $0. The days before the range are dropped: `by_day` always spans 14 days. */
+function fillDays(
+  data: OverviewData["by_day"],
+  from: string,
+): OverviewData["by_day"] {
   if (data.length === 0) return data
   const byDay = new Map(data.map((d) => [d.day, d]))
-  const first = Date.parse(`${data[0].day}T00:00:00Z`)
+  const first = Date.parse(`${from.slice(0, 10)}T00:00:00Z`)
   const last = Date.parse(`${data[data.length - 1].day}T00:00:00Z`)
   const days: OverviewData["by_day"] = []
   for (let t = first; t <= last; t += DAY_MS) {
@@ -107,10 +111,16 @@ function niceCeil(v: number) {
 const usdTick = (n: number) =>
   `$${n.toLocaleString("vi-VN", { maximumSignificantDigits: 2 })}`
 
-/** Runs per day as quiet bars, cost per day as the one crimson line. */
-function DailyChart({ data: raw }: { data: OverviewData["by_day"] }) {
+/** Runs per day as sky bars, cost per day as the blue line. */
+function DailyChart({
+  data: raw,
+  from,
+}: {
+  data: OverviewData["by_day"]
+  from: string
+}) {
   if (raw.length === 0) return <Empty />
-  const data = fillDays(raw)
+  const data = fillDays(raw, from)
   const W = 900
   const H = 220
   const pad = { top: 16, right: 44, bottom: 28, left: 80 }
@@ -181,7 +191,7 @@ function DailyChart({ data: raw }: { data: OverviewData["by_day"] }) {
             width={bw}
             height={h}
             rx="2"
-            className="fill-chart-3"
+            className="fill-data-2"
           >
             <title>{`${shortDay(d.day)}: ${count(d.traces)} lượt chạy`}</title>
           </rect>
@@ -193,7 +203,7 @@ function DailyChart({ data: raw }: { data: OverviewData["by_day"] }) {
           <polyline
             key={s[0]}
             fill="none"
-            className="stroke-chart-4"
+            className="stroke-data-1"
             strokeWidth="2"
             strokeLinejoin="round"
             points={s.join(" ")}
@@ -206,7 +216,7 @@ function DailyChart({ data: raw }: { data: OverviewData["by_day"] }) {
             cx={x(i)}
             cy={y(d.cost_usd)}
             r="3"
-            className="fill-background stroke-chart-4"
+            className="fill-background stroke-data-1"
             strokeWidth="2"
           >
             <title>{`${shortDay(d.day)}: ${usd(d.cost_usd)}`}</title>
@@ -294,9 +304,9 @@ function LatencySplit({
     : 0
   const other = Math.max(0, 100 - llm - tool)
   const parts = [
-    { label: "AI", pct: llm, cls: "bg-chart-1" },
-    { label: "Công cụ", pct: tool, cls: "bg-chart-2" },
-    { label: "Khác", pct: other, cls: "bg-chart-3" },
+    { label: "AI", pct: llm, cls: "bg-data-1" },
+    { label: "Công cụ", pct: tool, cls: "bg-data-2" },
+    { label: "Khác", pct: other, cls: "bg-data-other" },
   ]
   return (
     <div className="flex flex-col gap-3">
@@ -335,50 +345,26 @@ function LatencySplit({
   )
 }
 
-const isVerdict = (v: string): v is Outcome =>
-  v === "GREEN" || v === "AMBER" || v === "RED"
-
-const OUTCOME_SKELETON_W = ["w-20", "w-24", "w-16"]
-
-function OutcomeGroup({
-  title,
-  data,
-}: {
-  title: string
-  data: OverviewData["outcomes"]
-}) {
-  const total = data.reduce((a, x) => a + x.count, 0)
-  return (
-    <div className="flex flex-col gap-2">
-      <h3 className="flex items-baseline justify-between text-xs font-medium text-muted-foreground">
-        {title}
-        <span className="tabular-nums">{count(total)}</span>
-      </h3>
-      <ul className="flex flex-col gap-2">
-        {data.map((d) => (
-          <li key={d.outcome} className="flex items-center gap-3 text-[13px]">
-            <span className="flex-1">
-              {isVerdict(d.outcome) ? (
-                <OutcomeBadge outcome={d.outcome} />
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                  <span className="size-1.5 rounded-full bg-muted-foreground" />
-                  {OUTCOME_LABEL[d.outcome] ?? d.outcome}
-                </span>
-              )}
-            </span>
-            <span className="tabular-nums">{count(d.count)}</span>
-            <span className="w-12 text-right tabular-nums text-muted-foreground">
-              {percent(d.count, total)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
+const OUTCOME_COLOR: Record<string, string> = {
+  GREEN: "var(--outcome-green)",
+  AMBER: "var(--outcome-amber)",
+  RED: "var(--outcome-red)",
+  retake: "var(--data-other)",
+  ok: "var(--outcome-green)",
+  fallback: "var(--outcome-amber)",
+  error: "var(--outcome-red)",
+  blocked: "var(--data-other)",
 }
 
-/** Onboarding verdicts and AI run statuses, each its own share: they count different runs. */
+const segments = (data: OverviewData["outcomes"]): DonutSegment[] =>
+  data.map((d) => ({
+    id: d.outcome,
+    name: OUTCOME_LABEL[d.outcome] ?? d.outcome,
+    value: d.count,
+    color: OUTCOME_COLOR[d.outcome] ?? "var(--data-other)",
+  }))
+
+/** Onboarding verdicts and AI run statuses, each its own ring: they count different runs. */
 function Outcomes({
   data,
   loading,
@@ -386,28 +372,28 @@ function Outcomes({
   data: OverviewData["outcomes"]
   loading?: boolean
 }) {
-  if (loading) {
-    return (
-      <ul className="flex flex-col gap-2">
-        {OUTCOME_SKELETON_W.map((w, i) => (
-          <li key={i} className="flex items-center gap-3 text-[13px]">
-            <span className="flex-1">
-              <Skeleton className={cn("h-5 rounded-full", w)} />
-            </span>
-            <Skeleton className="h-4 w-8" />
-            <Skeleton className="h-4 w-10" />
-          </li>
-        ))}
-      </ul>
-    )
-  }
+  if (loading) return <Skeleton className="h-38 w-full" />
   const kyc = data.filter((d) => isOnboardingOutcome(d.outcome))
   const ai = data.filter((d) => !isOnboardingOutcome(d.outcome))
   if (kyc.length === 0 && ai.length === 0) return <Empty />
   return (
-    <div className="flex flex-col gap-4">
-      {kyc.length > 0 && <OutcomeGroup title="Hồ sơ mở tài khoản" data={kyc} />}
-      {ai.length > 0 && <OutcomeGroup title="Lượt chạy tác tử AI" data={ai} />}
+    <div className="flex flex-col gap-6">
+      {kyc.length > 0 && (
+        <Donut
+          label="Kết quả hồ sơ mở tài khoản"
+          segments={segments(kyc)}
+          totalLabel="hồ sơ"
+          empty={<Empty />}
+        />
+      )}
+      {ai.length > 0 && (
+        <Donut
+          label="Kết quả lượt chạy tác tử AI"
+          segments={segments(ai)}
+          totalLabel="lượt tác tử"
+          empty={<Empty />}
+        />
+      )}
     </div>
   )
 }
@@ -465,7 +451,7 @@ function TopUsers({
               <span className="h-1.5 overflow-hidden rounded-full bg-muted">
                 {pct > 0 && (
                   <span
-                    className="block h-full rounded-full bg-chart-2"
+                    className="block h-full origin-left animate-grow-x rounded-full bg-data-1"
                     style={{ width: `${pct}%` }}
                   />
                 )}
@@ -526,7 +512,12 @@ function AiUsage() {
           </Button>
         </div>
       ) : (
-        <Body d={d} loading={loading} refetching={query.isPlaceholderData} />
+        <Body
+          d={d}
+          from={from}
+          loading={loading}
+          refetching={query.isPlaceholderData}
+        />
       )}
     </div>
   )
@@ -534,10 +525,12 @@ function AiUsage() {
 
 function Body({
   d,
+  from,
   loading,
   refetching,
 }: {
   d?: OverviewData
+  from: string
   loading: boolean
   refetching: boolean
 }) {
@@ -657,27 +650,23 @@ function Body({
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-3">
-        <Panel
-          title="Chi phí theo ngày"
-          actions={
-            <Legend
-              items={[
-                { label: "Chi phí", cls: "bg-chart-4" },
-                { label: "Lượt chạy", cls: "bg-chart-3" },
-              ]}
-            />
-          }
-          className="lg:col-span-2"
-        >
-          {loading || !d ? (
-            <DailyChartSkeleton />
-          ) : (
-            <DailyChart data={d.by_day} />
-          )}
-        </Panel>
-        <div className="flex flex-col gap-4">
-          <Panel title="Kết quả">
-            <Outcomes data={d?.outcomes ?? []} loading={loading} />
+        <div className="flex flex-col gap-4 lg:col-span-2">
+          <Panel
+            title="Chi phí theo ngày"
+            actions={
+              <Legend
+                items={[
+                  { label: "Chi phí", cls: "bg-data-1" },
+                  { label: "Lượt chạy", cls: "bg-data-2" },
+                ]}
+              />
+            }
+          >
+            {loading || !d ? (
+              <DailyChartSkeleton />
+            ) : (
+              <DailyChart data={d.by_day} from={from} />
+            )}
           </Panel>
           <Panel
             title="Thời gian chạy"
@@ -692,6 +681,9 @@ function Body({
             <LatencySplit latency={d?.latency} loading={loading} />
           </Panel>
         </div>
+        <Panel title="Kết quả">
+          <Outcomes data={d?.outcomes ?? []} loading={loading} />
+        </Panel>
       </div>
 
       <AgentTable agents={d?.agents ?? []} loading={loading} />

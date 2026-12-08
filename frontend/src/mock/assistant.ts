@@ -95,13 +95,19 @@ function refused(messageId: string, answer: string): ChatResponse {
   }
 }
 
-export function mockAssistantContext(): AssistantContext {
+/** The assistant's scope as the rest of the mock shows it: the days the alerts were opened
+ * and the rules the rules page lists. */
+export function mockAssistantContext(
+  alertDays: string[],
+  ruleCount: number,
+): AssistantContext {
+  const days = [...alertDays].sort()
   return {
-    has_data: true,
+    has_data: days.length > 0,
     run_id: "run_20220910_demo",
-    business_start: "2026-11-26",
-    business_end: "2026-11-29",
-    rule_count: 33,
+    business_start: days[0] ?? null,
+    business_end: days[days.length - 1] ?? null,
+    rule_count: ruleCount,
     legal_doc_count: 3,
   }
 }

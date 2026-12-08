@@ -189,17 +189,17 @@ export function AgentLoop({
 }
 
 const KIND_BAR: Record<SpanKind, string> = {
-  llm: "h-2.5 bg-chart-4",
-  tool: "h-2.5 bg-chart-1",
-  check: "h-2.5 bg-chart-2",
-  step: "h-1 bg-chart-3",
+  llm: "h-2.5 bg-data-1",
+  tool: "h-2.5 bg-data-2",
+  check: "h-2.5 bg-data-3",
+  step: "h-1 bg-data-other",
 }
 
 function barClass(s: AnySpan, depth: number) {
   if (s.status === "error") return "h-2.5 bg-outcome-red"
   if (s.status === "flag") return "h-2.5 bg-outcome-amber"
-  if (s.status === "running") return "h-2.5 bg-chart-4/60 animate-pulse"
-  if (depth === 0) return "h-1 bg-chart-3"
+  if (s.status === "running") return "h-2.5 bg-data-1/60 animate-pulse"
+  if (depth === 0) return "h-1 bg-data-other"
   const k = spanKind(s)
   return KIND_BAR[k === "llm" && !isAiCall(s) ? "step" : k]
 }

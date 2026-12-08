@@ -9,18 +9,21 @@ const TONE = {
   red: "text-outcome-red-fg",
 } as const
 
-/** Reusable KPI tile: 12px muted label, 28px semibold tabular figure, optional 12px sub-line. */
+/** Reusable KPI tile: 12px muted label, 28px semibold tabular figure, optional 12px sub-line,
+ * and an optional small chart under them (a StatusStrip). */
 export function StatTile({
   label,
   value,
   sub,
   tone = "default",
+  chart,
   className,
 }: {
   label: ReactNode
   value: ReactNode
   sub?: ReactNode
   tone?: keyof typeof TONE
+  chart?: ReactNode
   className?: string
 }) {
   return (
@@ -44,6 +47,7 @@ export function StatTile({
           {sub}
         </span>
       )}
+      {chart && <div className="mt-2">{chart}</div>}
     </div>
   )
 }

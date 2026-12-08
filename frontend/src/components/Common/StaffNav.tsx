@@ -340,10 +340,7 @@ export function StaffNav() {
   }, [])
 
   return (
-    <header
-      data-tour="nav"
-      className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur-md"
-    >
+    <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur-md [--mark-tile:var(--card)]">
       <div className="mx-auto flex h-13 w-full max-w-[1440px] items-center gap-1 px-4 md:px-6">
         <Button
           variant="ghost"
@@ -359,30 +356,46 @@ export function StaffNav() {
           aria-label="Điều hướng nhân viên"
           className="hidden items-center gap-0.5 md:flex"
         >
-          {sections.map((s, i) => (
-            <span key={s.label} className="flex items-center gap-0.5">
-              {i === 4 && (
-                <span aria-hidden className="mx-2 h-4 w-px bg-border" />
-              )}
+          <div data-tour="nav-work" className="flex items-center gap-0.5">
+            {sections.slice(0, 4).map((s) => (
               <Link
+                key={s.label}
                 to={s.pages[0].to}
                 className={cn(tab, "h-13", here(s) && tabHere)}
               >
                 {s.label}
                 <Count n={s.count} here={here(s)} />
               </Link>
-            </span>
-          ))}
+            ))}
+          </div>
+          <span aria-hidden className="mx-2 h-4 w-px bg-border" />
+          <div data-tour="nav-ops" className="flex items-center gap-0.5">
+            {sections.slice(4).map((s) => (
+              <Link
+                key={s.label}
+                to={s.pages[0].to}
+                className={cn(tab, "h-13", here(s) && tabHere)}
+              >
+                {s.label}
+                <Count n={s.count} here={here(s)} />
+              </Link>
+            ))}
+          </div>
         </nav>
         <div className="ml-auto flex items-center gap-1">
+          {/* An icon and ⌘K until xl, where the full box fits beside the sections. */}
           <button
             type="button"
+            data-tour="command-k"
+            aria-label="Đi tới trang"
             onClick={() => setPalette(true)}
-            className="hidden h-8 w-52 items-center gap-2 rounded-md border bg-card px-2.5 text-[13px] text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground lg:flex"
+            className="flex h-8 items-center gap-2 rounded-md border bg-card px-2 text-[13px] text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground xl:w-52 xl:px-2.5"
           >
             <Search className="size-3.5" strokeWidth={1.75} />
-            Đi tới trang
-            <kbd className="ml-auto font-mono text-[11px]">⌘K</kbd>
+            <span className="hidden xl:inline">Đi tới trang</span>
+            <kbd className="hidden font-mono text-[11px] md:inline xl:ml-auto">
+              ⌘K
+            </kbd>
           </button>
           <UserMenu />
         </div>
@@ -391,7 +404,10 @@ export function StaffNav() {
       <CommandMenu open={palette} onOpenChange={setPalette} items={all} />
 
       <Sheet open={sheet} onOpenChange={setSheet}>
-        <SheetContent side="left" className="flex w-64 flex-col gap-4 p-4">
+        <SheetContent
+          side="left"
+          className="flex w-64 flex-col gap-4 overflow-y-auto p-4"
+        >
           <SheetTitle className="font-normal">
             <Wordmark asLink={false} className="text-sm" />
           </SheetTitle>

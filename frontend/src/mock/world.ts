@@ -92,7 +92,7 @@ type Pattern = "fan_in" | "fan_out" | "burst" | "pass_through"
 type Pending = Omit<MockTxn, "id">
 
 export interface MockState {
-  v: 4
+  v: 5
   clock: number
   lastEval: number
   users: MockUser[]
@@ -103,7 +103,6 @@ export interface MockState {
   alerts: MockAlert[]
   log: MockLog[]
   sessions: Record<string, string> // liveness nonce -> user id
-  settings: { nextOutcome: "auto" | Outcome }
   seq: number
 }
 
@@ -126,7 +125,7 @@ function load(): MockState | null {
   try {
     const raw = localStorage.getItem(KEY)
     const s = raw ? (JSON.parse(raw) as MockState) : null
-    if (s?.v !== 4) return null
+    if (s?.v !== 5) return null
     // A world saved after "+24 giờ" may be ahead of now: bring it back.
     if (s.clock > Date.now()) shift(s, Date.now() - s.clock)
     return s
@@ -171,14 +170,6 @@ window.addEventListener("storage", (e) => {
     for (const l of listeners) l()
   }
 })
-
-export function reset() {
-  for (const k of Object.keys(localStorage))
-    if (k.startsWith(IMG)) localStorage.removeItem(k)
-  state = seed()
-  save(state)
-  for (const l of listeners) l()
-}
 
 export function putImage(key: string, dataUrl: string) {
   try {
@@ -501,17 +492,11 @@ const SCENARIOS: Scenario[] = [
 ]
 
 function runPolicy(
-  forced: "auto" | Outcome,
+  forced?: Outcome,
   check?: string,
 ): Pick<MockApp, "results" | "decision" | "explanation"> {
   const outcome: Outcome =
-    forced !== "auto"
-      ? forced
-      : R() < 0.55
-        ? "GREEN"
-        : R() < 0.65
-          ? "AMBER"
-          : "RED"
+    forced ?? (R() < 0.55 ? "GREEN" : R() < 0.65 ? "AMBER" : "RED")
   const sc =
     outcome === "GREEN"
       ? null
@@ -641,9 +626,7 @@ export function submit(
 ) {
   Object.assign(
     app,
-    sample
-      ? runPolicy(sample.outcome, sample.check)
-      : runPolicy(s.settings.nextOutcome),
+    sample ? runPolicy(sample.outcome, sample.check) : runPolicy(),
   )
   app.submitted_at = tick(s)
   app.status = "checking"
@@ -1296,7 +1279,7 @@ export function decideAlert(
 function seed(): MockState {
   const now = Date.now()
   const s: MockState = {
-    v: 4,
+    v: 5,
     clock: now - 32 * HOUR,
     lastEval: now - 30 * HOUR,
     users: [],
@@ -1307,7 +1290,6 @@ function seed(): MockState {
     alerts: [],
     log: [],
     sessions: {},
-    settings: { nextOutcome: "auto" },
     seq: 0,
   }
   const iso = (t: number) => new Date(t).toISOString()
@@ -1350,6 +1332,53 @@ function seed(): MockState {
     app.submitted_at = s.clock
     app.status = "verified"
     openAccount(s, app)
+  }
+  // a week of decided applications before today, so the 7-day charts show a trend
+  const week: [number, Outcome, "approve" | "reject" | null][] = [
+    [6, "GREEN", null],
+    [6, "AMBER", "approve"],
+    [5, "GREEN", null],
+    [5, "GREEN", null],
+    [5, "RED", "reject"],
+    [4, "GREEN", null],
+    [3, "AMBER", "approve"],
+    [3, "GREEN", null],
+    [2, "GREEN", null],
+    [2, "RED", "reject"],
+    [2, "GREEN", null],
+    [1, "AMBER", "approve"],
+  ]
+  for (const [daysAgo, outcome, action] of week) {
+    const full_name = randomName()
+    const u: MockUser = {
+      id: nextId(s, "u-", 3),
+      email: `mau${s.seq}@example.com`,
+      full_name,
+      role: "applicant",
+      created_at: iso(s.clock - daysAgo * 24 * HOUR),
+    }
+    s.users.push(u)
+    const app = startApp(s, u)
+    app.opened_at = s.clock - daysAgo * 24 * HOUR - ri(0, 600) * MIN
+    app.fields = readFields(full_name, app.id_number)
+    Object.assign(app, runPolicy(outcome))
+    app.submitted_at = app.opened_at + 3 * MIN
+    app.status = action === "reject" ? "rejected" : "verified"
+    if (app.status === "verified") openAccount(s, app)
+    if (action)
+      app.reviewer = {
+        action,
+        reason: null,
+        by: "reviewer@example.com",
+        at: iso(app.submitted_at + ri(20, 300) * MIN),
+      }
+    log(
+      s,
+      "policy",
+      `Hồ sơ ${app.id} (${full_name}): ${outcome}.`,
+      { kind: "kyc", id: app.id },
+      app.submitted_at,
+    )
   }
   // three applicants waiting for a reviewer
   for (const outcome of ["AMBER", "RED", "AMBER"] as Outcome[]) {

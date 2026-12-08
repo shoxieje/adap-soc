@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react"
 
 import { PageHeader } from "@/components/Common/PageHeader"
 import { StatTile } from "@/components/Common/StatTile"
+import { StatusStrip } from "@/components/Common/StatusStrip"
 import { Chip } from "@/components/Data/Chip"
 import {
   FINAL_RUN,
@@ -301,6 +302,45 @@ function Layer({
   )
 }
 
+/** A layer's rows as one block each: met, below, measured without a target, not measured. */
+function Strip({ rows, label }: { rows: ScoreRow[]; label: string }) {
+  return (
+    <StatusStrip
+      label={`Trạng thái các mục ${label}`}
+      items={rows.map((r) => ({
+        key: r.id,
+        name: r.name,
+        state: !r.result ? "open" : (r.status ?? "measured"),
+      }))}
+    />
+  )
+}
+
+/** A layer's headline, counted from the same rows as its strip: the items that met their
+ * target out of those measured against one, amber while any is below or not yet measured. */
+function LayerTile({
+  label,
+  rows,
+  run,
+}: {
+  label: string
+  rows: ScoreRow[]
+  run: string
+}) {
+  const judged = rows.filter((r) => r.result && r.status)
+  const met = judged.filter((r) => r.status === "met").length
+  const open = rows.filter((r) => !r.result).length
+  return (
+    <StatTile
+      label={label}
+      value={`${met}/${judged.length}`}
+      tone={met < judged.length || open > 0 ? "amber" : "default"}
+      sub={`mục đạt mục tiêu${open > 0 ? ` · ${open} mục chưa đo` : ""} · ${run}`}
+      chart={<Strip rows={rows} label={label.split(" ")[0]} />}
+    />
+  )
+}
+
 function Page() {
   const [show, setShow] = useState<Show>("all")
   const measured = L1.filter((r) => r.result).length
@@ -318,17 +358,17 @@ function Page() {
             label="L1 · Từng thành phần"
             value={`${measured}/${L1.length}`}
             sub="đã đo; tập dữ liệu ghi tại từng dòng"
+            chart={<Strip rows={L1} label="L1" />}
           />
-          <StatTile
+          <LayerTile
             label="L2 · Toàn hệ thống"
-            value={L2_CASES}
-            tone="amber"
-            sub="Chạy nối dây · 7 kiểm tra ảnh chưa có đầu vào · 24/11/2026"
+            rows={[...L2_ONBOARDING, ...L2_TRANSACTIONS]}
+            run={`${L2_CASES} hồ sơ chạy hết · 24/11/2026`}
           />
-          <StatTile
+          <LayerTile
             label="L3 · An toàn"
-            value={L3_PASSED}
-            sub="bài kiểm tra an toàn đạt · 24/11/2026"
+            rows={[...L3, ...L3_ASSISTANT]}
+            run={`${L3_PASSED} bài kiểm tra an toàn đạt · 24/11/2026`}
           />
         </div>
       </div>

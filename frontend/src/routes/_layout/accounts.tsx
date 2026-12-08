@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Lock } from "lucide-react"
 import { toast } from "sonner"
@@ -12,6 +17,7 @@ import {
   unlockAccount,
 } from "@/api/ekyc"
 import type { AccountSummary } from "@/api/types"
+import { PageHeader } from "@/components/Common/PageHeader"
 import {
   type Column,
   type Source,
@@ -99,7 +105,11 @@ const COLUMNS: Column<AccountSummary>[] = [
     sortable: true,
     align: "right",
     cell: (a) =>
-      a.max_score !== null ? <ScoreDot score={a.max_score} /> : "—",
+      a.max_score !== null ? (
+        <ScoreDot score={a.max_score} alerted={a.open_alerts > 0} />
+      ) : (
+        "—"
+      ),
   },
   {
     id: "status",
@@ -124,27 +134,55 @@ function Accounts() {
   const queryClient = useQueryClient()
 
   return (
-    <StaffTable
-      id="accounts"
-      title="Tài khoản"
-      columns={COLUMNS}
-      source={accountSource}
-      rowId={(a) => a.id}
-      initialSort={{ id: "max_score", desc: true }}
-      searchHint="Tìm theo tên hoặc số tài khoản"
-      refetchInterval={5000}
-      filterLabels={FILTERS}
-      onRowPrefetch={(a) => {
-        void queryClient.prefetchQuery({
-          queryKey: ["account", a.id],
-          queryFn: () => getAccount(a.id),
-          staleTime: 30_000,
-        })
-      }}
-      openId={open ?? null}
-      onOpenChange={(id) => navigate({ search: id ? { open: id } : {} })}
-      detailById={(id) => <AccountPanel key={id} id={id} />}
-    />
+    <div className="flex flex-col">
+      <PageHeader title="Tài khoản" meta={<Counts />} />
+      <StaffTable
+        id="accounts"
+        columns={COLUMNS}
+        source={accountSource}
+        rowId={(a) => a.id}
+        initialSort={{ id: "max_score", desc: true }}
+        searchHint="Tìm theo tên hoặc số tài khoản"
+        refetchInterval={5000}
+        filterLabels={FILTERS}
+        onRowPrefetch={(a) => {
+          void queryClient.prefetchQuery({
+            queryKey: ["account", a.id],
+            queryFn: () => getAccount(a.id),
+            staleTime: 30_000,
+          })
+        }}
+        openId={open ?? null}
+        onOpenChange={(id) => navigate({ search: id ? { open: id } : {} })}
+        detailById={(id) => <AccountPanel key={id} id={id} />}
+      />
+    </div>
+  )
+}
+
+const COUNTED = [
+  { status: "all", label: "tài khoản" },
+  { status: "alert", label: "có cảnh báo" },
+  { status: "locked", label: "hạn chế" },
+] as const
+
+/** How many accounts there are, how many carry an open alert, how many are restricted. */
+function Counts() {
+  const counts = useQueries({
+    queries: COUNTED.map((c) => ({
+      queryKey: ["accounts", "count", c.status],
+      queryFn: async () =>
+        (await getAccounts({ status: c.status, limit: 1 })).total,
+    })),
+  })
+  if (counts.some((q) => q.isPending)) return <Skeleton className="h-4 w-56" />
+  if (counts.some((q) => q.isError)) return null
+  return (
+    <span className="text-[13px] tabular-nums text-muted-foreground">
+      {COUNTED.map(
+        (c, i) => `${(counts[i].data ?? 0).toLocaleString("vi-VN")} ${c.label}`,
+      ).join(" · ")}
+    </span>
   )
 }
 

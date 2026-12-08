@@ -1,4 +1,5 @@
 import type { SystemInfo } from "@/client"
+import { MOCK_LLM_MODEL } from "./trace"
 
 // The pinned models as backend/ekyc/models.yaml lists them; the real API reads the file.
 const pin = (model_id: string, name: string, sha256: string) => ({
@@ -11,8 +12,9 @@ export function mockSystem(): SystemInfo {
   return {
     environment: "development",
     policy_version: "v3+mock00000000",
-    llm_provider: "disabled",
-    llm_model: null,
+    // the mock's traces bill their AI calls to this model, so the page says it is on
+    llm_provider: "gemini",
+    llm_model: MOCK_LLM_MODEL,
     inference_backend: "local",
     models: [
       {

@@ -1,7 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { isAxiosError } from "axios"
-import { ArrowDown, ArrowUpRight, History, SquarePen } from "lucide-react"
+import {
+  Activity,
+  ArrowDown,
+  ArrowUpRight,
+  BookOpen,
+  History,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Scale,
+  ShieldAlert,
+  Sparkles,
+  SquarePen,
+  TrendingUp,
+} from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod"
 
@@ -107,6 +120,7 @@ function AssistantWorkbench() {
   const { sessionId, loading, turns, draft, pendingSince, announcement } =
     conversation
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
   const [showJump, setShowJump] = useState(false)
   const handledQuery = useRef<string | null>(null)
   const viewportRef = useRef<HTMLElement | null>(null)
@@ -333,104 +347,202 @@ function AssistantWorkbench() {
   const history = (
     <AssistantHistory activeId={id} onOpen={() => setHistoryOpen(false)} />
   )
+  const conversationCount = listed.data?.conversations.length ?? 0
   const startNew = () => {
     navigate({ search: {} })
     requestAnimationFrame(() => composerRef.current?.focus())
   }
-  const newChat = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className="text-muted-foreground hover:text-foreground"
-      aria-label="Cuộc trò chuyện mới"
-      title="Cuộc trò chuyện mới"
-      onClick={startNew}
-    >
-      <SquarePen aria-hidden="true" />
-    </Button>
-  )
+  const starterIcon = (index: number) => {
+    const icons = [Activity, TrendingUp, ShieldAlert, Scale]
+    const Icon = icons[index % icons.length]
+    return (
+      <Icon
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+      />
+    )
+  }
 
   return (
-    <div className="-mx-4 -my-5 flex h-[calc(100svh-3.25rem-1px)] min-h-0 md:-mx-6">
-      <aside className="hidden w-64 shrink-0 flex-col border-r lg:flex">
-        <div className="flex h-12 shrink-0 items-center justify-between px-4">
-          <span className="text-sm font-medium text-foreground">Lịch sử</span>
-          {newChat}
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-          {history}
-        </div>
-      </aside>
+    <div className="flex h-[calc(100svh-5.75rem)] min-h-[34rem] overflow-hidden rounded-xl border bg-card shadow-xs">
+      {sidebarOpen && (
+        <aside className="hidden w-64 shrink-0 flex-col border-r bg-muted/35 md:flex">
+          <div className="flex h-12 shrink-0 items-center justify-between border-b border-border-subtle px-3.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[13px] font-medium text-foreground">
+                Lịch sử
+              </span>
+              {conversationCount > 0 && (
+                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+                  {conversationCount}
+                </span>
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-foreground"
+              aria-label="Thu gọn lịch sử"
+              title="Thu gọn lịch sử"
+              onClick={() => setSidebarOpen(false)}
+            >
+              <PanelLeftClose aria-hidden="true" className="size-4" />
+            </Button>
+          </div>
+          <div className="p-2.5 pb-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full justify-start gap-2 bg-card text-[13px] font-normal shadow-2xs"
+              onClick={startNew}
+            >
+              <SquarePen
+                aria-hidden="true"
+                className="size-3.5 text-muted-foreground"
+              />
+              Cuộc trò chuyện mới
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+            {history}
+          </div>
+        </aside>
+      )}
 
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
         <SheetContent side="left" className="w-72 gap-0 p-0">
           <SheetHeader className="h-12 justify-center border-b px-4 py-0">
-            <SheetTitle className="text-sm font-normal">Lịch sử</SheetTitle>
+            <SheetTitle className="text-sm font-medium">Lịch sử</SheetTitle>
             <SheetDescription className="sr-only">
               Các cuộc trò chuyện của bạn với Trợ lý AML
             </SheetDescription>
           </SheetHeader>
+          <div className="p-2.5 pb-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full justify-start gap-2 text-[13px] font-normal"
+              onClick={() => {
+                setHistoryOpen(false)
+                startNew()
+              }}
+            >
+              <SquarePen
+                aria-hidden="true"
+                className="size-3.5 text-muted-foreground"
+              />
+              Cuộc trò chuyện mới
+            </Button>
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">{history}</div>
         </SheetContent>
       </Sheet>
 
-      <section className="flex min-w-0 flex-1 flex-col">
+      <section className="flex min-w-0 flex-1 flex-col bg-card">
         <div className="sr-only" aria-live="polite" aria-atomic="true">
           {announcement && (
             <span key={announcement.id}>{announcement.text}</span>
           )}
         </div>
-        <header
-          className={cn(
-            "h-12 shrink-0 border-b",
-            empty && id === undefined && "border-b-0 lg:hidden",
-          )}
-        >
-          <div className="mx-auto flex h-full w-full max-w-4xl items-center justify-between gap-3 px-4 sm:px-6">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="-ml-1.5 shrink-0 text-muted-foreground md:hidden"
+              aria-label="Lịch sử"
+              onClick={() => setHistoryOpen(true)}
+            >
+              <History aria-hidden="true" className="size-4" />
+            </Button>
+            {!sidebarOpen && (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="-ml-2 shrink-0 text-muted-foreground lg:hidden"
-                aria-label="Lịch sử"
-                onClick={() => setHistoryOpen(true)}
+                className="-ml-1.5 hidden shrink-0 text-muted-foreground hover:text-foreground md:inline-flex"
+                aria-label="Mở lịch sử"
+                title="Mở lịch sử"
+                onClick={() => setSidebarOpen(true)}
               >
-                <History aria-hidden="true" />
+                <PanelLeftOpen aria-hidden="true" className="size-4" />
               </Button>
-              {!empty &&
-                (titlePending ? (
-                  <Skeleton className="h-4 w-48" />
-                ) : (
-                  <h1 className="min-w-0 truncate text-sm font-medium text-foreground">
-                    {firstUserTitle}
-                  </h1>
-                ))}
-              {lastScope && (
-                <span className="hidden shrink-0 text-xs tabular-nums text-muted-foreground xl:inline">
-                  {lastScope}
-                </span>
-              )}
-            </div>
-            <div className="lg:hidden">{newChat}</div>
+            )}
+            {empty ? (
+              <span className="truncate text-[13px] font-medium text-muted-foreground">
+                Cuộc trò chuyện mới
+              </span>
+            ) : titlePending ? (
+              <Skeleton className="h-4 w-48" />
+            ) : (
+              <h1 className="min-w-0 truncate text-sm font-medium text-foreground">
+                {firstUserTitle}
+              </h1>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {lastScope && (
+              <span className="hidden rounded-full bg-muted px-2.5 py-0.5 text-[11px] tabular-nums text-muted-foreground lg:inline-flex">
+                {lastScope}
+              </span>
+            )}
+            {(!empty || !sidebarOpen) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                onClick={startNew}
+              >
+                <SquarePen aria-hidden="true" className="size-3.5" />
+                <span className="hidden sm:inline">Mới</span>
+              </Button>
+            )}
           </div>
         </header>
 
         {empty ? (
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 sm:px-6">
-            <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 py-8 pb-[14vh]">
-              <div className="flex flex-col gap-1.5">
-                <h1 className="text-2xl font-semibold tracking-tight">
-                  Trợ lý AML
-                </h1>
-                {contextLine ? (
-                  <p className="text-sm text-muted-foreground tabular-nums">
-                    {contextLine}
-                  </p>
-                ) : contextQuery.isPending ? (
-                  <Skeleton className="my-[3px] h-4 w-72" />
-                ) : null}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 sm:px-8">
+            <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 py-8">
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-9 items-center justify-center rounded-lg border border-primary/20 bg-crimson-50 text-primary"
+                  >
+                    <Sparkles className="size-4" />
+                  </span>
+                  <div className="flex flex-col">
+                    <h1 className="text-xl font-semibold tracking-tight text-foreground">
+                      Trợ lý AML
+                    </h1>
+                    {contextLine ? (
+                      <p className="text-[13px] text-muted-foreground tabular-nums">
+                        {contextLine}
+                      </p>
+                    ) : contextQuery.isPending ? (
+                      <Skeleton className="mt-1 h-4 w-72" />
+                    ) : null}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-muted/50 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                    <Activity aria-hidden="true" className="size-3" />
+                    Cảnh báo &amp; cụm mạng lưới
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-muted/50 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                    <ShieldAlert aria-hidden="true" className="size-3" />
+                    33 quy chuẩn AML
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-muted/50 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                    <BookOpen aria-hidden="true" className="size-3" />
+                    Văn bản pháp lý PCRT
+                  </span>
+                </div>
               </div>
 
               <AssistantComposer
@@ -443,26 +555,35 @@ function AssistantWorkbench() {
                 busy={pending}
               />
 
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {suggestions.map((s) => (
-                  <li key={s.query}>
-                    <button
-                      type="button"
-                      onClick={() => sendQuery(s.query)}
-                      className="group flex h-full w-full items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-left text-[13px] text-foreground transition-colors hover:border-foreground/20 hover:bg-accent/60"
-                    >
-                      {s.label}
-                      <ArrowUpRight
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
-                      />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Gợi ý tra cứu nhanh
+                </span>
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {suggestions.map((s, idx) => (
+                    <li key={s.query}>
+                      <button
+                        type="button"
+                        onClick={() => sendQuery(s.query)}
+                        className="group flex h-full w-full items-center gap-3 rounded-xl border border-border bg-muted/25 px-3.5 py-3 text-left text-[13px] text-foreground transition-all hover:border-foreground/20 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        {starterIcon(idx)}
+                        <span className="min-w-0 flex-1 leading-snug">
+                          {s.label}
+                        </span>
+                        <ArrowUpRight
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-muted-foreground/70 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                        />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
               <p className="text-xs text-muted-foreground">
-                Trợ lý có thể sai. Mọi quyết định do thẩm định viên đưa ra.
+                Trợ lý chỉ tổng hợp số liệu và trích dẫn nguồn; mọi quyết định
+                thẩm định do nhân viên thực hiện.
               </p>
             </div>
           </div>
@@ -522,14 +643,17 @@ function AssistantWorkbench() {
                       </ol>
                     )
                   ) : (
-                    <ol className="flex flex-1 flex-col gap-10 pb-10">
+                    <ol className="flex flex-1 flex-col gap-8 pb-20">
                       {turns.map((turn, index) => {
                         if (turn.role === "user") {
                           return (
                             <li
                               key={turn.id}
                               data-question
-                              className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-sm leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground sm:max-w-[75%]"
+                              className={cn(
+                                "max-w-[85%] self-end rounded-2xl rounded-br-sm border border-border-subtle bg-muted/70 px-4 py-2.5 text-sm leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground sm:max-w-[75%]",
+                                index > 0 && "mt-2",
+                              )}
                             >
                               {turn.content}
                             </li>
@@ -670,25 +794,22 @@ function AssistantWorkbench() {
                 <Button
                   type="button"
                   variant="outline"
-                  size="icon-sm"
+                  size="sm"
                   aria-label="Xuống tin nhắn mới nhất"
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-card shadow-sm"
+                  className="absolute bottom-4 left-1/2 z-10 h-8 -translate-x-1/2 gap-1.5 rounded-full bg-card/95 px-3 text-xs shadow-sm backdrop-blur-xs"
                   onClick={() => {
                     pinned.current = false
                     scrollToEnd("smooth")
                   }}
                 >
-                  <ArrowDown aria-hidden="true" />
+                  <ArrowDown aria-hidden="true" className="size-3.5" />
+                  Mới nhất
                 </Button>
               )}
             </div>
 
-            <div className="relative shrink-0 bg-background pb-4">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-linear-to-t from-background"
-              />
-              <div className="mx-auto w-full max-w-4xl px-4 sm:px-6">
+            <div className="shrink-0 border-t border-border-subtle bg-card px-4 py-3 sm:px-6">
+              <div className="mx-auto w-full max-w-4xl">
                 <AssistantComposer
                   autoFocus
                   inputRef={composerRef}

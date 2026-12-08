@@ -1,20 +1,34 @@
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import type { ReactNode } from "react"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 
 import { getNetwork, getOverview, getQueue } from "@/api/ekyc"
-import type { Cluster, Outcome, QueueItem } from "@/api/types"
+import type {
+  Cluster,
+  Outcome,
+  Overview as OverviewData,
+  QueueItem,
+} from "@/api/types"
+import { Donut, type DonutSegment } from "@/components/Common/Donut"
 import { PageHeader } from "@/components/Common/PageHeader"
 import { Panel } from "@/components/Common/Panel"
-import { StatTile } from "@/components/Common/StatTile"
+import { SparkArea } from "@/components/Common/SparkArea"
 import { OutcomeBadge } from "@/components/Dashboard/badges"
-import { aiHealth, count, percent } from "@/components/Observability/Metrics"
-import { OUTCOME_LABEL } from "@/components/Staff/labels"
+import {
+  aiHealth,
+  count,
+  percent,
+  StackBar,
+} from "@/components/Observability/Metrics"
+import { CHECK_LABEL, OUTCOME_LABEL } from "@/components/Staff/labels"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
+import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Skeleton } from "@/components/ui/skeleton"
-import { moneyShort, score, usd } from "@/lib/format"
+import { moneyShort, usd } from "@/lib/format"
 import { requireApp } from "@/lib/role"
+import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/overview")({
   component: Overview,
@@ -59,35 +73,87 @@ function Overview() {
     [network.data],
   )
 
+  const [windowDays, setWindowDays] = useState<7 | 30>(30)
+  const windowLabel = windowDays === 7 ? "7 ngày qua" : "30 ngày qua"
+
+  // Runs over the selected window: onboarding outcomes, AI activity, automated checks.
+  const from = useMemo(
+    () => new Date(Date.now() - windowDays * 24 * 3600_000).toISOString(),
+    [windowDays],
+  )
+  const week = useQuery({
+    queryKey: ["overview", `${windowDays}d`, from],
+    queryFn: () => getOverview({ from }),
+  })
+
   return (
     <div className="flex flex-col">
-      <PageHeader title="Tổng quan" />
+      <PageHeader
+        title="Tổng quan"
+        actions={
+          <ButtonGroup aria-label="Khoảng thời gian">
+            {([7, 30] as const).map((days) => (
+              <Button
+                key={days}
+                variant="outline"
+                size="sm"
+                aria-pressed={windowDays === days}
+                onClick={() => setWindowDays(days)}
+                className={cn(
+                  windowDays === days && "bg-accent hover:bg-accent",
+                )}
+              >
+                {days} ngày
+              </Button>
+            ))}
+          </ButtonGroup>
+        }
+      />
       <div className="flex flex-col gap-8">
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Link
+        <div className="grid gap-4 lg:grid-cols-3">
+          <ChartPanel
+            title="Mở tài khoản"
+            note={windowLabel}
             to="/dashboard"
-            className="group rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
+            failed={week.isError}
+            retry={() => void week.refetch()}
           >
-            <StatTile
-              className="h-full transition-colors group-hover:border-foreground/20"
-              label="Hồ sơ mở tài khoản chờ duyệt"
-              value={open ? count(open.length) : <FigureSkeleton />}
-              sub={open ? kycSummary(open) : <SubSkeleton />}
-            />
-          </Link>
-          <Link
+            {week.data && (
+              <Donut
+                compact
+                label={`Kết quả mở tài khoản trong ${windowLabel}`}
+                segments={outcomeSegments(week.data)}
+                totalLabel="lượt mở"
+                empty="Chưa có lượt mở tài khoản"
+              />
+            )}
+          </ChartPanel>
+          <ChartPanel
+            title="Cảnh báo rửa tiền"
+            note="theo kiểu rửa tiền"
             to="/network"
-            className="group rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
+            failed={network.isError}
+            retry={() => void network.refetch()}
           >
-            <StatTile
-              className="h-full transition-colors group-hover:border-foreground/20"
-              label="Cảnh báo rửa tiền đang mở"
-              value={
-                network.data ? count(network.data.alerts) : <FigureSkeleton />
-              }
-              sub={clusters ? amlSummary(clusters) : <SubSkeleton />}
-            />
-          </Link>
+            {clusters && network.data && (
+              <Donut
+                compact
+                label="Cảnh báo rửa tiền đang mở theo kiểu rửa tiền"
+                segments={typologySegments(clusters)}
+                totalLabel="cảnh báo mở"
+                empty="Không có cảnh báo đang mở"
+              />
+            )}
+          </ChartPanel>
+          <ChartPanel
+            title="Hoạt động AI"
+            note={windowLabel}
+            to="/ai-usage"
+            failed={week.isError}
+            retry={() => void week.refetch()}
+          >
+            {week.data && <AiWeek d={week.data} />}
+          </ChartPanel>
         </div>
 
         <section className="flex flex-col gap-3.5">
@@ -155,7 +221,7 @@ function Overview() {
                     </span>
                     <span className="shrink-0 text-right text-[13px] tabular-nums text-muted-foreground">
                       {count(new Set(c.alerts.map((a) => a.account_id)).size)}{" "}
-                      TK · {moneyShort(c.amount_usd, "USD")}
+                      TK · {moneyShort(c.amount_usd, c.currency ?? "USD")}
                     </span>
                   </Link>
                 </li>
@@ -164,7 +230,12 @@ function Overview() {
           </div>
         </section>
 
-        <AiHealth />
+        <ChecksPanel
+          checks={week.data?.checks}
+          windowLabel={windowLabel}
+          failed={week.isError}
+          retry={() => void week.refetch()}
+        />
       </div>
     </div>
   )
@@ -172,26 +243,6 @@ function Overview() {
 
 const ROW =
   "-mx-2 flex items-center gap-4 rounded-md px-2 py-2.5 transition-colors hover:bg-accent"
-
-/** "2 Đỏ · 1 Vàng · chờ lâu nhất 3 ngày" */
-function kycSummary(open: QueueItem[]) {
-  if (open.length === 0) return "Không có hồ sơ chờ"
-  const parts = (["RED", "AMBER", "GREEN"] as const).flatMap((o) => {
-    const n = open.filter((q) => q.outcome === o).length
-    return n > 0 ? [`${count(n)} ${OUTCOME_LABEL[o]}`] : []
-  })
-  const oldest = Math.min(...open.map((q) => Date.parse(q.opened_at)))
-  return [...parts, `chờ lâu nhất ${waited(oldest)}`].join(" · ")
-}
-
-/** "1.037 cụm tài khoản · điểm cao nhất 0,998" */
-function amlSummary(clusters: Cluster[]) {
-  const top = clusters[0]?.score
-  return [
-    `${count(clusters.length)} cụm tài khoản`,
-    ...(top != null ? [`điểm cao nhất ${score(top, 3)}`] : []),
-  ].join(" · ")
-}
 
 /** The holder of the cluster's strongest account. */
 function lead(c: Cluster) {
@@ -267,91 +318,217 @@ function WorkList({
   )
 }
 
-/** The last 7 days of AI in four figures; the detail is on Hoạt động AI. */
-function AiHealth() {
-  const from = useMemo(
-    () => new Date(Date.now() - 7 * 24 * 3600_000).toISOString(),
-    [],
+/** A chart's card: its title, the page it summarises, and the chart or the error in place. */
+function ChartPanel({
+  title,
+  note,
+  to,
+  failed,
+  retry,
+  children,
+}: {
+  title: string
+  note: string
+  to: "/dashboard" | "/network" | "/ai-usage"
+  failed: boolean
+  retry: () => void
+  children: ReactNode
+}) {
+  return (
+    <Panel
+      title={title}
+      note={note}
+      actions={
+        <Link
+          to={to}
+          className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+        >
+          Xem →
+        </Link>
+      }
+    >
+      {failed ? (
+        <Failed retry={retry} />
+      ) : (
+        (children ?? <Skeleton className="h-38 w-full" />)
+      )}
+    </Panel>
   )
-  const query = useQuery({
-    queryKey: ["overview", "7d", from],
-    queryFn: () => getOverview({ from }),
-  })
-  const d = query.data
-  const h = d && aiHealth(d)
-  const figures: { label: string; value?: string; title?: string }[] = [
-    { label: "Lượt chạy", value: d && count(d.traces) },
+}
+
+function Failed({ retry }: { retry: () => void }) {
+  return (
+    <p className="py-6 text-center text-sm text-muted-foreground">
+      Không tải được dữ liệu.{" "}
+      <button
+        type="button"
+        onClick={retry}
+        className="text-primary underline underline-offset-4 hover:text-primary-hover"
+      >
+        Thử lại
+      </button>
+    </p>
+  )
+}
+
+const OUTCOME_COLOR: Record<string, string> = {
+  GREEN: "var(--outcome-green)",
+  AMBER: "var(--outcome-amber)",
+  RED: "var(--outcome-red)",
+  retake: "var(--data-other)",
+}
+
+/** Every onboarding run's end: approved, held for a reviewer, rejected, or asked to retake. */
+function outcomeSegments(d: OverviewData): DonutSegment[] {
+  return (["GREEN", "AMBER", "RED", "retake"] as const).map((o) => ({
+    id: o,
+    name: OUTCOME_LABEL[o],
+    value: d.outcomes.find((x) => x.outcome === o)?.count ?? 0,
+    color: OUTCOME_COLOR[o],
+  }))
+}
+
+const DATA = [
+  "var(--data-1)",
+  "var(--data-2)",
+  "var(--data-3)",
+  "var(--data-4)",
+]
+
+/** Open alerts by their cluster's main typology, each alert once, so the ring adds up to the
+ * open alerts; the four largest and the rest as "Khác". */
+function typologySegments(clusters: Cluster[]): DonutSegment[] {
+  const by = new Map<string, number>()
+  for (const c of clusters) {
+    const label = c.reasons[0]?.label ?? "Điểm mô hình cao"
+    by.set(label, (by.get(label) ?? 0) + c.alerts.length)
+  }
+  const ranked = [...by].sort((a, b) => b[1] - a[1])
+  const top = ranked.slice(0, DATA.length).map(([name, value], i) => ({
+    id: name,
+    name,
+    value,
+    color: DATA[i],
+  }))
+  const rest = ranked.slice(DATA.length).reduce((a, [, n]) => a + n, 0)
+  return rest > 0
+    ? [
+        ...top,
+        { id: "other", name: "Khác", value: rest, color: "var(--data-other)" },
+      ]
+    : top
+}
+
+/** "8/12" */
+const dayMonth = (day: string) => {
+  const [, m, d] = day.split("-").map(Number)
+  return `${d}/${m}`
+}
+
+/** Runs per day as bars, and the four figures that say whether the AI is healthy. */
+function AiWeek({ d }: { d: OverviewData }) {
+  const h = aiHealth(d)
+  const figures = [
+    { label: "Lượt chạy", value: count(d.traces) },
     {
-      label: "Lượt gọi AI có trả lời",
-      value: h && percent(h.answered, h.calls),
-      title: h && `${count(h.answered)} / ${count(h.calls)} lượt gọi`,
+      label: "Có trả lời",
+      value: percent(h.answered, h.calls),
+      title: `${count(h.answered)} / ${count(h.calls)} lượt gọi AI`,
     },
     {
-      label: "Lượt chạy dùng bản soạn sẵn",
-      value: h && percent(h.fallback, h.runs),
-      title: h && `${count(h.fallback)} / ${count(h.runs)} lượt chạy tác tử AI`,
+      label: "Bản soạn sẵn",
+      value: percent(h.fallback, h.runs),
+      title: `${count(h.fallback)} / ${count(h.runs)} lượt chạy tác tử AI dùng bản soạn sẵn`,
     },
     {
       label: "Chi phí",
-      value: d && (d.cost_usd === null ? "—" : usdShort(d.cost_usd)),
-      title: d ? usd(d.cost_usd) : undefined,
+      value: d.cost_usd === null ? "—" : usdShort(d.cost_usd),
+      title: usd(d.cost_usd),
     },
   ]
   return (
-    <section className="flex flex-wrap items-center gap-x-10 gap-y-3 rounded-lg border border-border-subtle bg-card px-5 py-4">
-      <h2 className="flex flex-col text-sm font-medium">
-        Hoạt động AI
-        <span className="text-xs font-normal text-muted-foreground">
-          7 ngày qua
-        </span>
-      </h2>
-      {query.isError ? (
-        <p className="text-sm text-muted-foreground">
-          Không tải được số liệu AI.{" "}
-          <button
-            type="button"
-            onClick={() => void query.refetch()}
-            className="text-primary underline underline-offset-4 hover:text-primary-hover"
-          >
-            Thử lại
-          </button>
+    <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-4 gap-2">
+        {figures.map((f) => (
+          <div key={f.label} className="flex min-w-0 flex-col" title={f.title}>
+            <span className="truncate text-xs text-muted-foreground">
+              {f.label}
+            </span>
+            <span className="text-base font-medium tabular-nums">
+              {f.value}
+            </span>
+          </div>
+        ))}
+      </div>
+      <SparkArea
+        label="Lượt chạy AI theo ngày"
+        points={d.by_day.slice(-14).map((x) => ({
+          key: x.day,
+          label: dayMonth(x.day),
+          value: x.traces,
+          shown: `${count(x.traces)} lượt`,
+          sub: x.cost_usd !== null ? usdShort(x.cost_usd) : undefined,
+        }))}
+      />
+    </div>
+  )
+}
+
+/** Each onboarding check over the week: passed, flagged, could not run. */
+function ChecksPanel({
+  checks,
+  windowLabel,
+  failed,
+  retry,
+}: {
+  checks?: OverviewData["checks"]
+  windowLabel: string
+  failed: boolean
+  retry: () => void
+}) {
+  return (
+    <Panel
+      title="Kiểm tra tự động"
+      note={`${windowLabel} · đạt, cảnh báo, lỗi`}
+      actions={
+        <Link
+          to="/ai-usage"
+          className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+        >
+          Xem →
+        </Link>
+      }
+    >
+      {failed ? (
+        <Failed retry={retry} />
+      ) : !checks ? (
+        <Skeleton className="h-32 w-full" />
+      ) : checks.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          Chưa có lượt kiểm tra
         </p>
       ) : (
-        figures.map((f) => (
-          <div key={f.label} className="flex flex-col" title={f.title}>
-            <span className="text-xs text-muted-foreground">{f.label}</span>
-            {f.value === undefined ? (
-              <Skeleton className="my-0.5 h-5 w-14" />
-            ) : (
-              <span className="text-base font-medium tabular-nums">
-                {f.value}
+        <ul className="grid grid-cols-1 gap-x-10 gap-y-2.5 md:grid-cols-2">
+          {checks.map((c) => (
+            <li key={c.check} className="flex items-center gap-4 text-[13px]">
+              <span className="min-w-0 flex-1 truncate">
+                {CHECK_LABEL[c.check] ?? c.check}
               </span>
-            )}
-          </div>
-        ))
+              <span className="hidden w-16 text-right tabular-nums text-muted-foreground sm:block">
+                {count(c.runs)} lượt
+              </span>
+              <StackBar
+                total={c.runs}
+                parts={[
+                  { value: c.ok, cls: "bg-outcome-green", label: "Đạt" },
+                  { value: c.flag, cls: "bg-outcome-amber", label: "Cảnh báo" },
+                  { value: c.error, cls: "bg-outcome-red", label: "Lỗi" },
+                ]}
+              />
+            </li>
+          ))}
+        </ul>
       )}
-      <Link
-        to="/ai-usage"
-        className="ml-auto text-[13px] text-muted-foreground transition-colors hover:text-foreground"
-      >
-        Xem chi tiết →
-      </Link>
-    </section>
-  )
-}
-
-function FigureSkeleton() {
-  return (
-    <span className="flex h-[35px] items-center">
-      <Skeleton className="h-7 w-12" />
-    </span>
-  )
-}
-
-function SubSkeleton() {
-  return (
-    <span className="flex h-4 items-center">
-      <Skeleton className="h-3.5 w-40" />
-    </span>
+    </Panel>
   )
 }

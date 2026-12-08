@@ -26,7 +26,8 @@ export function Wordmark({
   return asLink ? (
     <Link
       to={HOME}
-      className="rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+      // flex, not inline: an inline link adds a text line box and sets the mark 3px high.
+      className="flex rounded-md focus-visible:outline-2 focus-visible:outline-ring"
     >
       {mark}
     </Link>

@@ -52,7 +52,7 @@ export function UserMenu({ className }: { className?: string }) {
         </DropdownMenuItem>
         {APP === "staff" && (
           <DropdownMenuItem onClick={startTour}>
-            Hướng dẫn trang này
+            Hướng dẫn sử dụng
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={logout}>Đăng xuất</DropdownMenuItem>

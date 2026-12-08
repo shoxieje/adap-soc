@@ -10,9 +10,10 @@ import {
   ArrowRight,
   ArrowUpRight,
   ChevronRight,
+  ChevronUp,
   Sparkles,
 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
@@ -24,7 +25,10 @@ import {
   investigateAlert,
 } from "@/api/ekyc"
 import type { AlertAction, Cluster } from "@/api/types"
+import { type Bar, Bars } from "@/components/Common/Bars"
+import { Donut, type DonutSegment } from "@/components/Common/Donut"
 import { PageHeader } from "@/components/Common/PageHeader"
+import { Panel } from "@/components/Common/Panel"
 import {
   type Column,
   localSource,
@@ -160,19 +164,23 @@ const size = (c: Cluster) =>
 const oldest = (c: Cluster) => c.alerts.map((x) => x.opened_at).sort()[0] ?? ""
 
 const DAY_MS = 86_400_000
+type Clock = { day: string; business_date: string } | null
+/** Whole days an alert has waited: against the last data day the replay played, else today. */
+const waitDays = (openedAt: string, clock: Clock) =>
+  Math.max(
+    0,
+    Math.round(
+      ((clock ? Date.parse(clock.day) : Date.now()) -
+        Date.parse(clock ? openedAt.slice(0, 10) : openedAt)) /
+        DAY_MS,
+    ),
+  )
 /** An alert's age in replay days. Its time is the data file's (2022): it is set against the last
  * data day the replay played, not against today, and shown with that day's business date. */
-function replayAge(
-  openedAt: string,
-  clock: { day: string; business_date: string } | null,
-) {
+function replayAge(openedAt: string, clock: Clock) {
   if (!openedAt) return { label: "–", title: undefined }
   if (!clock) return { label: ago(openedAt), title: undefined }
-  const opened = openedAt.slice(0, 10)
-  const days = Math.max(
-    0,
-    Math.round((Date.parse(clock.day) - Date.parse(opened)) / DAY_MS),
-  )
+  const days = waitDays(openedAt, clock)
   const business = new Date(
     Date.parse(clock.business_date) - days * DAY_MS,
   ).toISOString()
@@ -302,7 +310,7 @@ function Network() {
       label: "Số tiền",
       sortable: true,
       align: "right",
-      cell: (c) => moneyShort(c.amount_usd, "USD"),
+      cell: (c) => moneyShort(c.amount_usd, c.currency ?? "USD"),
     },
     {
       id: "waited",
@@ -328,7 +336,7 @@ function Network() {
           ) : net.data ? (
             <span className="text-[13px] tabular-nums text-muted-foreground">
               {n(net.data.alerts)} cảnh báo · {n(all.length)} nhóm ·{" "}
-              {moneyShort(total, "USD")} qua lại
+              {moneyShort(total, all[0]?.currency ?? "USD")} qua lại
             </span>
           ) : null
         }
@@ -368,10 +376,7 @@ function Network() {
       />
 
       {net.isError ? (
-        <div
-          data-tour="aml-panel"
-          className="flex flex-col items-center justify-center rounded-lg border bg-card py-24 text-center text-sm text-muted-foreground"
-        >
+        <div className="flex flex-col items-center justify-center rounded-lg border bg-card py-24 text-center text-sm text-muted-foreground">
           <p>
             <span>Không tải được dữ liệu. </span>
             <button
@@ -384,85 +389,256 @@ function Network() {
           </p>
         </div>
       ) : net.isSuccess && all.length === 0 && !done ? (
-        <p
-          data-tour="aml-panel"
-          className="py-24 text-center text-lg font-medium"
-        >
+        <p className="py-24 text-center text-lg font-medium">
           Không còn cảnh báo nào
         </p>
       ) : (
-        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="min-w-0">
-            {view === "map" && (
-              <div className="relative overflow-hidden rounded-lg border bg-card">
-                {net.isPending ? (
-                  <div
-                    className="relative w-full"
-                    style={{ aspectRatio: "1 / 0.45" }}
-                  >
-                    {MAP_SKELETON_DOTS.map((d) => (
-                      <Skeleton
-                        key={d.id}
-                        className={cn("absolute rounded-full", d.cls)}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <NetworkMap
-                    clusters={all}
-                    selected={selected?.id ?? null}
-                    onSelect={(id) => id && select(id)}
-                  />
-                )}
-                <Legend />
+        <div className="flex flex-col gap-5">
+          <QueueSummary clusters={net.data?.clusters} clock={played} />
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
+            <div className="flex min-w-0 flex-col gap-5">
+              {view === "map" && (
+                <div className="relative overflow-hidden rounded-lg border bg-card">
+                  {net.isPending ? (
+                    <div
+                      className="relative w-full"
+                      style={{ aspectRatio: "1 / 0.45" }}
+                    >
+                      {MAP_SKELETON_DOTS.map((d) => (
+                        <Skeleton
+                          key={d.id}
+                          className={cn("absolute rounded-full", d.cls)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <NetworkMap
+                      clusters={all}
+                      selected={selected?.id ?? null}
+                      onSelect={(id) => id && select(id)}
+                    />
+                  )}
+                  <Legend />
+                </div>
+              )}
+              <div className={cn(view === "map" && "hidden")}>
+                <StaffTable
+                  id="aml-clusters"
+                  columns={columns}
+                  source={source}
+                  rowId={(c) => c.id}
+                  searchHint="Tìm chủ tài khoản hoặc số tài khoản"
+                  initialSort={{ id: "score", desc: true }}
+                  filterLabels={CLUSTER_FILTERS}
+                  openId={done ? done.cluster.id : (selected?.id ?? null)}
+                  onOpenChange={(id) => id && select(id)}
+                  // The cluster opens in the panel beside the table, not in the table's drawer.
+                  detailById={() => null}
+                />
               </div>
-            )}
-            <div className={cn(view === "map" && "hidden")}>
-              <StaffTable
-                id="aml-clusters"
-                columns={columns}
-                source={source}
-                rowId={(c) => c.id}
-                searchHint="Tìm chủ tài khoản hoặc số tài khoản"
-                initialSort={{ id: "score", desc: true }}
-                filterLabels={CLUSTER_FILTERS}
-                openId={done ? done.cluster.id : (selected?.id ?? null)}
-                onOpenChange={(id) => id && select(id)}
-                // The cluster opens in the panel beside the table, not in the table's drawer.
-                detailById={() => null}
-              />
             </div>
+            <aside className="flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card lg:sticky lg:top-[4.75rem] lg:h-[calc(100svh-6rem)] lg:min-h-[30rem]">
+              {net.isPending ? (
+                <ClusterPanelSkeleton />
+              ) : done ? (
+                <DecidedPanel
+                  decided={done}
+                  hasNext={next !== null}
+                  onNext={() => {
+                    setDecided(null)
+                    if (next) select(next.id)
+                  }}
+                />
+              ) : selected ? (
+                <ClusterPanel
+                  key={selected.id}
+                  cluster={selected}
+                  strength={rank(selected.score)}
+                  onDecided={(d) => {
+                    setDecided({ ...d, cluster: selected })
+                    select(selected.id)
+                  }}
+                />
+              ) : null}
+            </aside>
           </div>
-          <aside
-            data-tour="aml-panel"
-            className="flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card xl:sticky xl:top-[4.75rem] xl:h-[calc(100svh-13.75rem)] xl:min-h-[30rem]"
-          >
-            {net.isPending ? (
-              <ClusterPanelSkeleton />
-            ) : done ? (
-              <DecidedPanel
-                decided={done}
-                hasNext={next !== null}
-                onNext={() => {
-                  setDecided(null)
-                  if (next) select(next.id)
-                }}
-              />
-            ) : selected ? (
-              <ClusterPanel
-                key={selected.id}
-                cluster={selected}
-                strength={rank(selected.score)}
-                onDecided={(d) => {
-                  setDecided({ ...d, cluster: selected })
-                  select(selected.id)
-                }}
-              />
-            ) : null}
-          </aside>
         </div>
       )}
     </div>
+  )
+}
+
+const DATA = [
+  "var(--data-1)",
+  "var(--data-2)",
+  "var(--data-3)",
+  "var(--data-4)",
+]
+
+/** Open alerts by their cluster's kind, each alert once: the four largest and the rest. */
+function kindSegments(clusters: Cluster[]): DonutSegment[] {
+  const by = new Map<string, number>()
+  for (const c of clusters)
+    by.set(kind(c), (by.get(kind(c)) ?? 0) + c.alerts.length)
+  const ranked = [...by].sort((a, b) => b[1] - a[1])
+  const top = ranked.slice(0, DATA.length).map(([name, value], i) => ({
+    id: name,
+    name,
+    value,
+    color: DATA[i],
+  }))
+  const rest = ranked.slice(DATA.length).reduce((a, [, k]) => a + k, 0)
+  return rest > 0
+    ? [
+        ...top,
+        { id: "other", name: "Khác", value: rest, color: "var(--data-other)" },
+      ]
+    : top
+}
+
+/** Alerts per tenth of the score scale. */
+function scoreBars(clusters: Cluster[]): Bar[] {
+  const bins = Array.from({ length: 10 }, () => 0)
+  for (const c of clusters)
+    for (const a of c.alerts)
+      if (a.score !== null) bins[Math.min(9, Math.floor(a.score * 10))]++
+  return bins.map((k, i) => ({
+    key: String(i),
+    label: score(i / 10, 1),
+    value: k,
+    shown: `${n(k)} cảnh báo · ${score(i / 10, 1)}–${score((i + 1) / 10, 1)}`,
+  }))
+}
+
+const WAIT = [
+  { label: "<1", max: 0 },
+  { label: "1", max: 1 },
+  { label: "2", max: 2 },
+  { label: "3", max: 3 },
+  { label: "4–6", max: 6 },
+  { label: "7+", max: Infinity },
+]
+/** Clusters by how many days their oldest alert has waited. */
+function waitBars(clusters: Cluster[], clock: Clock): Bar[] {
+  const bins = WAIT.map(() => 0)
+  for (const c of clusters) {
+    const at = oldest(c)
+    if (at) bins[WAIT.findIndex((w) => waitDays(at, clock) <= w.max)]++
+  }
+  return WAIT.map((w, i) => ({
+    key: w.label,
+    label: w.label,
+    value: bins[i],
+    shown: `${n(bins[i])} nhóm`,
+  }))
+}
+
+/** The open queue at a glance: what kinds, how strong, how long waiting. */
+function QueueSummary({
+  clusters,
+  clock,
+}: {
+  clusters?: Cluster[]
+  clock: Clock
+}) {
+  const highRisk = clusters
+    ? clusters.reduce(
+        (sum, c) =>
+          sum +
+          c.alerts.filter((a) => a.score !== null && a.score >= 0.9).length,
+        0,
+      )
+    : null
+  const multiAccount = clusters
+    ? clusters.filter((c) => accountsOf(c).length > 1).length
+    : null
+
+  return (
+    <Panel className="p-4 sm:p-5">
+      <div className="grid gap-y-6 md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_minmax(0,0.9fr)] md:divide-x md:divide-border-subtle">
+        <SummaryPart
+          title="Kiểu cảnh báo"
+          meta={
+            multiAccount !== null
+              ? `${n(multiAccount)} cụm nhiều TK`
+              : undefined
+          }
+          className="md:pr-6"
+        >
+          {clusters ? (
+            <Donut
+              compact
+              label="Cảnh báo đang mở theo kiểu"
+              segments={kindSegments(clusters)}
+              totalLabel="cảnh báo"
+              empty="Không có cảnh báo đang mở"
+            />
+          ) : (
+            <Skeleton className="h-32 w-full" />
+          )}
+        </SummaryPart>
+        <SummaryPart
+          title="Phân bố điểm rủi ro"
+          meta={highRisk !== null ? `≥ 0,9: ${n(highRisk)}` : undefined}
+          className="md:px-6"
+        >
+          {clusters ? (
+            <Bars
+              label="Cảnh báo theo điểm rủi ro"
+              bars={scoreBars(clusters)}
+              maxBarWidth={26}
+              className="h-32"
+            />
+          ) : (
+            <Skeleton className="h-32 w-full" />
+          )}
+        </SummaryPart>
+        <SummaryPart
+          title="Thời gian chờ · ngày"
+          meta={clock ? formatIsoDay(clock.business_date) : undefined}
+          className="md:pl-6"
+        >
+          {clusters ? (
+            <Bars
+              label="Nhóm theo số ngày chờ"
+              bars={waitBars(clusters, clock)}
+              maxBarWidth={30}
+              className="h-32"
+            />
+          ) : (
+            <Skeleton className="h-32 w-full" />
+          )}
+        </SummaryPart>
+      </div>
+    </Panel>
+  )
+}
+
+function SummaryPart({
+  title,
+  meta,
+  className,
+  children,
+}: {
+  title: string
+  meta?: string
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <section
+      className={cn("flex min-w-0 flex-col justify-between gap-3", className)}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
+        {meta && (
+          <span className="truncate text-[11px] tabular-nums text-muted-foreground">
+            {meta}
+          </span>
+        )}
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -564,6 +740,14 @@ function ClusterPanel({
   const only = c.alerts[0]
   const one = useMemo(() => [c], [c])
   const [allReasons, setAllReasons] = useState(false)
+  // The evidence gets the height; the decision opens on request.
+  const [deciding, setDeciding] = useState(false)
+  const prefetch = (id: string) =>
+    void queryClient.prefetchQuery({
+      queryKey: ["alert", id],
+      queryFn: () => getAlert(id),
+      staleTime: 30_000,
+    })
   const traces = [
     ...new Map(
       c.alerts
@@ -610,14 +794,24 @@ function ClusterPanel({
   )
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
-        <div className="flex min-w-0 flex-col">
+      <Evidence>
+        <div className="flex min-w-0 flex-col gap-1">
           <h2 className="truncate text-base font-semibold">{title(c)}</h2>
           {single && (
             <span className="truncate text-xs text-muted-foreground">
               {only.account_id}
             </span>
           )}
+          <Link
+            to="/network/alerts/$alertId"
+            params={{ alertId: only.case_id }}
+            onMouseEnter={() => prefetch(only.case_id)}
+            onFocus={() => prefetch(only.case_id)}
+            className="inline-flex w-fit items-center gap-1 text-sm text-primary underline-offset-4 hover:text-primary-hover hover:underline"
+          >
+            Mở điều tra đầy đủ
+            <ArrowRight className="size-3.5" />
+          </Link>
         </div>
 
         <dl className="grid grid-cols-3 gap-3 border-y py-3">
@@ -637,7 +831,7 @@ function ClusterPanel({
             <Figure label="Cảnh báo">{n(c.alerts.length)}</Figure>
           )}
           <Figure label="Tiền qua lại">
-            {moneyShort(c.amount_usd, "USD")}
+            {moneyShort(c.amount_usd, c.currency ?? "USD")}
           </Figure>
         </dl>
 
@@ -689,58 +883,46 @@ function ClusterPanel({
 
         <Flows cluster={c} holder={holder} single={single} />
 
-        <section className="flex flex-col gap-1">
-          <h3 className="text-xs text-muted-foreground">
-            {single ? "Cảnh báo" : "Tài khoản"}
-          </h3>
-          <ul className="-mx-2 flex flex-col">
-            {c.alerts.map((a) => (
-              <li key={a.case_id}>
-                <Link
-                  to="/network/alerts/$alertId"
-                  params={{ alertId: a.case_id }}
-                  onMouseEnter={() => {
-                    void queryClient.prefetchQuery({
-                      queryKey: ["alert", a.case_id],
-                      queryFn: () => getAlert(a.case_id),
-                      staleTime: 30_000,
-                    })
-                  }}
-                  onFocus={() => {
-                    void queryClient.prefetchQuery({
-                      queryKey: ["alert", a.case_id],
-                      queryFn: () => getAlert(a.case_id),
-                      staleTime: 30_000,
-                    })
-                  }}
-                  className="flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/60"
-                >
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm">
-                      {c.alerts.length === 1
-                        ? "Mở cảnh báo đầy đủ"
-                        : single
+        {c.alerts.length > 1 && (
+          <section className="flex flex-col gap-1">
+            <h3 className="text-xs text-muted-foreground">
+              {single ? "Cảnh báo" : "Tài khoản"}
+            </h3>
+            <ul className="-mx-2 flex flex-col">
+              {c.alerts.map((a) => (
+                <li key={a.case_id}>
+                  <Link
+                    to="/network/alerts/$alertId"
+                    params={{ alertId: a.case_id }}
+                    onMouseEnter={() => prefetch(a.case_id)}
+                    onFocus={() => prefetch(a.case_id)}
+                    className="flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/60"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-sm">
+                        {single
                           ? `Cảnh báo ${day(a.opened_at)}`
                           : holder(a.account_id)}
-                    </span>
-                    {!single && holder(a.account_id) !== a.account_id && (
-                      <span className="truncate text-xs text-muted-foreground">
-                        {a.account_id}
                       </span>
+                      {!single && holder(a.account_id) !== a.account_id && (
+                        <span className="truncate text-xs text-muted-foreground">
+                          {a.account_id}
+                        </span>
+                      )}
+                    </span>
+                    {a.score !== null && (
+                      <ScoreDot
+                        score={a.score}
+                        threshold={a.threshold ?? undefined}
+                      />
                     )}
-                  </span>
-                  {a.score !== null && (
-                    <ScoreDot
-                      score={a.score}
-                      threshold={a.threshold ?? undefined}
-                    />
-                  )}
-                  <ChevronRight className="size-4 text-muted-foreground" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+                    <ChevronRight className="size-4 text-muted-foreground" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {traces.length > 0 && (
           <section className="flex flex-col gap-1">
@@ -761,37 +943,97 @@ function ClusterPanel({
             </ul>
           </section>
         )}
-      </div>
+      </Evidence>
 
-      {/* The decision stays in view; the evidence above it scrolls. */}
-      <section className="flex shrink-0 flex-col gap-2 border-t p-4">
-        <h3 className="text-xs text-muted-foreground">
-          {c.alerts.length > 1
-            ? `Quyết định cho cả ${n(c.alerts.length)} cảnh báo`
-            : "Quyết định"}
-        </h3>
-        <DecisionForm
-          options={options}
-          pending={decide.isPending}
-          onSubmit={(action, note) => decide.mutate({ action, note })}
-          confirmDetail={
-            <ul className="flex max-h-60 flex-col divide-y overflow-y-auto border-y text-sm">
-              {accounts.map((id) => (
-                <li
-                  key={id}
-                  className="flex items-baseline justify-between gap-3 py-1.5"
-                >
-                  <span className="min-w-0 truncate">{holder(id)}</span>
-                  <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                    {id}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          }
-        />
+      {/* The decision is one line under the evidence until it is opened; closed, the form keeps
+          what was picked. */}
+      <section className="flex max-h-[75%] shrink-0 flex-col gap-2 overflow-y-auto border-t p-4">
+        <button
+          type="button"
+          aria-expanded={deciding}
+          onClick={() => setDeciding((x) => !x || decide.isPending)}
+          className={cn(
+            "flex items-center justify-between gap-2 text-left",
+            deciding
+              ? "text-xs text-muted-foreground hover:text-foreground"
+              : "h-9 rounded-md border px-3 text-sm font-medium hover:bg-accent",
+          )}
+        >
+          {deciding
+            ? c.alerts.length > 1
+              ? `Quyết định cho cả ${n(c.alerts.length)} cảnh báo`
+              : "Quyết định"
+            : c.alerts.length > 1
+              ? `Ghi quyết định · ${n(c.alerts.length)} cảnh báo`
+              : "Ghi quyết định"}
+          <ChevronUp
+            className={cn(
+              "size-4 shrink-0 transition-transform",
+              deciding && "rotate-180",
+            )}
+          />
+        </button>
+        <div className={cn("flex flex-col gap-2", !deciding && "hidden")}>
+          <DecisionForm
+            options={options}
+            pending={decide.isPending}
+            onSubmit={(action, note) => decide.mutate({ action, note })}
+            confirmDetail={
+              <ul className="flex max-h-60 flex-col divide-y overflow-y-auto border-y text-sm">
+                {accounts.map((id) => (
+                  <li
+                    key={id}
+                    className="flex items-baseline justify-between gap-3 py-1.5"
+                  >
+                    <span className="min-w-0 truncate">{holder(id)}</span>
+                    <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                      {id}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            }
+          />
+        </div>
       </section>
     </>
+  )
+}
+
+/** The panel's scrolling evidence, faded at the bottom while more of it is below. */
+function Evidence({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  const measure = () => {
+    const el = ref.current
+    if (el) setMore(el.scrollTop + el.clientHeight < el.scrollHeight - 4)
+  }
+  // Content grows after the first paint (the agent's note, the reasons): watch its size.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    for (const child of el.children) watch.observe(child)
+    return () => watch.disconnect()
+  })
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={ref}
+        onScroll={measure}
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5"
+      >
+        {children}
+      </div>
+      <div
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-card to-transparent transition-opacity duration-200",
+          more ? "opacity-100" : "opacity-0",
+        )}
+      />
+    </div>
   )
 }
 
@@ -961,7 +1203,7 @@ function Flows({
                 </span>
               )}
               <span className="shrink-0 text-sm tabular-nums">
-                {moneyShort(e.amount_usd, "USD")}
+                {moneyShort(e.amount_usd, c.currency ?? "USD")}
               </span>
             </li>
           )

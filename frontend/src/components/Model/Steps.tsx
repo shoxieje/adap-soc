@@ -409,7 +409,7 @@ export function Steps() {
   const Body = STEPS[open].body
   return (
     <div className="flex flex-col gap-6">
-      <ol className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+      <ol className="flex flex-wrap gap-1">
         {STEPS.map((s, k) => (
           <li key={s.title}>
             <button

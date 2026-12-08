@@ -22,6 +22,7 @@ import type {
   TraceQuery,
   Transaction,
 } from "@/api/types"
+import type { PipelineStatus } from "@/client"
 import {
   mockAssistantContext,
   mockChatAnswer,
@@ -315,6 +316,7 @@ function network(s: MockState): AmlNetwork {
       id: root,
       score: members[0].score,
       amount_usd: [...edges.values()].reduce((n, e) => n + e.amount_usd, 0),
+      currency: "VND",
       alerts: members.map((a) => ({
         case_id: a.id,
         account_id: a.account,
@@ -338,6 +340,133 @@ function network(s: MockState): AmlNetwork {
       (b.score ?? 0) - (a.score ?? 0) || b.alerts.length - a.alerts.length,
   )
   return { alerts: open.length, clusters }
+}
+
+/** The four IBM AML file days the pipeline page lays the replay out on. */
+const REPLAY_FILE_DAYS = [
+  "2022-09-07",
+  "2022-09-08",
+  "2022-09-09",
+  "2022-09-10",
+]
+
+/** The pipeline page's figures, read off the mock world: the world's last four calendar days
+ * stand in for the four replay days (anything older counts on day 1), so the page's counts are
+ * the same people, accounts, transactions and alerts every other page shows. */
+function pipelineStatus(s: MockState): PipelineStatus {
+  const count = (status: MockApp["status"]) =>
+    s.apps.filter((a) => a.status === status).length
+  // As on the real API, a case the policy sends to a reviewer stays "in review" once decided.
+  const reviewed = s.apps.filter(
+    (a) =>
+      a.status === "in_review" ||
+      a.status === "rejected" ||
+      (a.status === "verified" && a.reviewer),
+  ).length
+  const onboarded = s.accounts.filter((a) => a.user_id)
+  const day = (t: number) => new Date(t).toLocaleDateString("sv-SE")
+  const last = new Date(s.clock)
+  const dates = REPLAY_FILE_DAYS.map((_, i) =>
+    day(new Date(last).setDate(last.getDate() - 3 + i)),
+  )
+  const slot = (t: number) => Math.max(dates.indexOf(day(t)), 0)
+  const txns = [0, 0, 0, 0]
+  const alerts = [0, 0, 0, 0]
+  for (const t of s.txns) txns[slot(t.at)] += 1
+  for (const a of s.alerts) alerts[slot(a.opened_at)] += 1
+  const currencies = new Set(s.txns.map((t) => t.currency ?? "VND"))
+  const flagged = onboarded.flatMap((acc) => {
+    const mine = s.alerts.filter((x) => x.account === acc.id)
+    if (mine.length === 0) return []
+    const u = s.users.find((x) => x.id === acc.user_id)
+    const open = mine.filter((x) => x.status === "open")
+    return [
+      {
+        account_id: acc.id,
+        holder: acc.holder,
+        email: u?.email ?? null,
+        status: acc.status,
+        max_score: Math.max(...mine.map((x) => x.score)),
+        open_alerts: open.length,
+        case_ids: [...open, ...mine.filter((x) => x.status !== "open")].map(
+          (x) => x.id,
+        ),
+      },
+    ]
+  })
+  flagged.sort((a, b) => b.max_score - a.max_score)
+  return {
+    onboarding: {
+      total: s.apps.length,
+      submitted: count("checking"),
+      approved: s.apps.filter((a) => a.status === "verified" && !a.reviewer)
+        .length,
+      in_review: reviewed,
+      retake: 0,
+      open_cases: count("in_review"),
+      decided_cases: s.apps.filter((a) => a.reviewer).length,
+      cohort_available: 0,
+      checks_jobs_active: count("checking"),
+    },
+    bank: {
+      total_accounts: s.accounts.length,
+      onboarded_accounts: onboarded.length,
+      background_accounts: s.accounts.length - onboarded.length,
+      spare_slots: 0,
+      transactions_count: s.txns.length,
+      ingest_job: null,
+      latest_ingest: {
+        run_id: "mock",
+        status: "done",
+        stage: "done",
+        source_name: "mock",
+        raw_rows: s.txns.length,
+        ingested_rows: s.txns.length,
+        tail_dropped: 0,
+        total_accounts: s.accounts.length,
+        onboarded_bound: onboarded.length,
+        background_accounts: s.accounts.length - onboarded.length,
+        spare_slots: 0,
+        currencies: currencies.size,
+        fx_version: "fx_v1",
+        fx_base: "USD",
+        day_stats: dates.map((d, i) => ({
+          day: d,
+          rows: txns[i],
+          part: i < 2 ? "validation" : "test",
+        })),
+        duration_ms: null,
+        error: null,
+        started_at: iso(s.clock),
+        finished_at: iso(s.clock),
+      },
+    },
+    replay: {
+      run_id: "mock",
+      business_date: dates[3],
+      next_business_date: null,
+      next_kind: null,
+      job: null,
+      days: REPLAY_FILE_DAYS.map((d, i) => ({
+        day: d,
+        business_date: dates[i],
+        kind: i < 2 ? ("validation" as const) : ("test" as const),
+        alerts: alerts[i],
+        check_error_alerts: 0,
+        txn_count: txns[i],
+        score_psi: null,
+        drift_flagged: false,
+      })),
+    },
+    flagged_onboarded: flagged,
+    // The mock has no exchange-rate table: the page leaves the rates out.
+    fx: {
+      version: "fx_v1",
+      base: "USD",
+      currency_count: currencies.size,
+      rates: [],
+    },
+  }
 }
 
 /** A photo from the camera, shrunk so the reviewer's tab (another tab, same storage) can show it. */
@@ -1036,6 +1165,14 @@ const routes: [string, string, Handler][] = [
       return mockSystem()
     },
   ],
+  [
+    "GET",
+    "/api/v1/admin/pipeline",
+    (r) => {
+      needStaff(r)
+      return pipelineStatus(world())
+    },
+  ],
   ["GET", "/api/v1/utils/health-check/", () => true],
   [
     "GET",
@@ -1073,7 +1210,10 @@ const routes: [string, string, Handler][] = [
     "/api/v1/assistant/context",
     (r) => {
       needStaff(r)
-      return mockAssistantContext()
+      return mockAssistantContext(
+        world().alerts.map((a) => iso(a.opened_at).slice(0, 10)),
+        mockRules().rules.length,
+      )
     },
   ],
   [

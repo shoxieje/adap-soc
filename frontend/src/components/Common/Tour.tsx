@@ -6,68 +6,61 @@ import { useCallback, useEffect } from "react"
 
 import useAuth from "@/hooks/useAuth"
 
-/** What the tour can point at, in the order it shows them. Each is a `data-tour` element;
- * a tour shows only those on the current page. */
-const STOPS: { target: string; title: string; body: string }[] = [
+interface TourStop {
+  target?: string
+  title: string
+  body: string
+}
+
+/** One standard orientation tour for the Adap SOC staff workspace. Every stop either
+ * presents a centered intro card or spotlights a persistent header control, so the tour
+ * works identically from any page without changing routes. */
+const STOPS: TourStop[] = [
   {
-    target: "nav",
-    title: "Các mục chính",
-    body: "Mỗi mục là một phần việc. ⌘K để tìm nhanh một trang.",
+    title: "Chào mừng đến Adap SOC",
+    body: "Kiểm tra tự động và quy tắc giúp sàng lọc rủi ro; AI hỗ trợ giải thích và tra cứu; mọi quyết định cuối cùng thuộc về thẩm định viên.",
   },
   {
-    target: "table-toolbar",
-    title: "Tìm, lọc, sắp xếp",
-    body: "Thu hẹp danh sách. Xoá lọc để xem lại tất cả.",
+    target: "nav-work",
+    title: "Khu vực thẩm định",
+    body: "Theo dõi tổng quan, duyệt hồ sơ mở tài khoản eKYC, xử lý cảnh báo rửa tiền và trao đổi với Trợ lý AML.",
   },
   {
-    target: "kyc-queue",
-    title: "Hồ sơ chờ duyệt",
-    body: "Mỗi dòng: lý do, số kiểm tra đạt, mức rủi ro.",
+    target: "nav-ops",
+    title: "MLOps, giám sát & quản trị",
+    body: "Kiểm tra hiệu năng mô hình AML, theo dõi chi phí và nhật ký AI, hoặc vận hành lại dữ liệu mô phỏng.",
   },
   {
-    target: "case-decision",
-    title: "Quyết định hồ sơ",
-    body: "Xem kết quả kiểm tra, rồi quyết định tại đây.",
-  },
-  {
-    target: "aml-panel",
-    title: "Cảnh báo rửa tiền",
-    body: "Chọn một nhóm tài khoản; xử lý cảnh báo ở khung này.",
-  },
-  {
-    target: "assistant",
-    title: "Trợ lý AML",
-    body: "Hỏi về cảnh báo, tài khoản hay quy định.",
-  },
-  {
-    target: "pipeline",
-    title: "Vận hành",
-    body: "Số hồ sơ, tài khoản, giao dịch và cảnh báo của lần chạy.",
+    target: "command-k",
+    title: "Đi tới trang nhanh với ⌘K",
+    body: "Nhấn ⌘K (hoặc Ctrl+K) ở bất kỳ đâu để tìm và chuyển nhanh tới mọi trang nghiệp vụ.",
   },
   {
     target: "user-menu",
-    title: "Xem lại hướng dẫn",
-    body: "Mở lại hướng dẫn của trang này tại đây.",
+    title: "Xem lại hướng dẫn bất cứ lúc nào",
+    body: "Bạn có thể mở lại hướng dẫn sử dụng này hoặc cập nhật cài đặt tài khoản ngay trong menu này.",
   },
 ]
 
-const seenKey = (userId: string) => `tour-seen:staff:${userId}`
+const seenKey = (userId: string) => `tour-seen:staff:v2:${userId}`
 
-/** The first element of `target` that is on screen, if any. */
+/** The first visible element matching `data-tour="<target>"`, if any. */
 function shown(target: string): Element | undefined {
   return [...document.querySelectorAll(`[data-tour="${target}"]`)].find(
     (el) => el.getClientRects().length > 0,
   )
 }
 
-/** The tour of the page the person is on: a spotlight and a small popover per element it
- * finds there. It never changes page, so it never points at something still loading. */
+/** Runs the single standard Adap SOC workspace tour. */
 export function useStaffTour() {
   const { user } = useAuth()
 
   return useCallback(() => {
     if (document.querySelector(".driver-popover")) return
     const steps: DriveStep[] = STOPS.flatMap((s) => {
+      if (!s.target) {
+        return [{ popover: { title: s.title, description: s.body } }]
+      }
       const element = shown(s.target)
       return element
         ? [{ element, popover: { title: s.title, description: s.body } }]
@@ -75,30 +68,54 @@ export function useStaffTour() {
     })
     if (steps.length === 0) return
 
+    const total = steps.length
+
     const tour = driver({
       steps,
       animate: true,
       smoothScroll: true,
-      overlayColor: "#000",
-      overlayOpacity: 0.45,
+      overlayColor: "#09090b",
+      overlayOpacity: 0.34,
       stagePadding: 6,
-      stageRadius: 8,
+      stageRadius: 10,
       popoverOffset: 12,
       popoverClass: "tour-popover",
-      showProgress: steps.length > 1,
+      showProgress: total > 1,
       progressText: "{{current}} / {{total}}",
       showButtons: ["previous", "next", "close"],
       prevBtnText: "Quay lại",
       nextBtnText: "Tiếp",
-      doneBtnText: "Xong",
+      doneBtnText: "Bắt đầu làm việc",
       closeBtnLabel: "Bỏ qua hướng dẫn",
-      // Only Skip and Esc end the tour early; a stray click on the page does not.
       overlayClickBehavior: "none",
-      onPopoverRender: (popover) => {
+      onPopoverRender: (popover, { state }) => {
+        const idx = state.activeIndex ?? 0
         popover.closeButton.textContent = "Bỏ qua"
+        if (idx === 0 && total > 1) {
+          popover.nextButton.textContent = "Bắt đầu"
+        }
+        // Render subtle step dots alongside the numeric counter.
+        if (total > 1) {
+          const dots = document.createElement("div")
+          dots.className = "tour-dots"
+          dots.setAttribute("aria-hidden", "true")
+          for (let i = 0; i < total; i++) {
+            const dot = document.createElement("span")
+            dot.className =
+              i === idx
+                ? "tour-dot tour-dot-active"
+                : i < idx
+                  ? "tour-dot tour-dot-done"
+                  : "tour-dot"
+            dots.appendChild(dot)
+          }
+          popover.progress.replaceChildren(dots)
+          const label = document.createElement("span")
+          label.className = "tour-step-count"
+          label.textContent = `${idx + 1}/${total}`
+          popover.progress.appendChild(label)
+        }
       },
-      // A page may focus its own field (the assistant's composer); the keys belong to the
-      // tour while it runs.
       onHighlighted: (_el, _step, { state }) => {
         requestAnimationFrame(() => state.popover?.nextButton.focus())
       },
@@ -110,9 +127,8 @@ export function useStaffTour() {
   }, [user])
 }
 
-/** Shows a new person the tour of the page they land on, once, after the page has loaded
- * its data. Automated browsers (the e2e tests, the demo recorder) never get it, so it cannot
- * stand in front of their clicks. */
+/** Shows a new staff member the standard orientation tour once after initial data loads.
+ * Automated browsers (e2e tests, screenshot scripts) never trigger it. */
 export function useFirstVisitTour() {
   const start = useStaffTour()
   const { user } = useAuth()
@@ -120,7 +136,6 @@ export function useFirstVisitTour() {
   useEffect(() => {
     if (!user || loading || navigator.webdriver) return
     if (localStorage.getItem(seenKey(user.id))) return
-    // one frame for the loaded data to be drawn
     const frame = requestAnimationFrame(start)
     return () => cancelAnimationFrame(frame)
   }, [user, loading, start])

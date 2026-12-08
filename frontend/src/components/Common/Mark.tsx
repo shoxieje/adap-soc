@@ -1,7 +1,8 @@
 import { cn } from "@/lib/utils"
 
 /** Adap SOC's mark: nine dots, one of them coral, the one case out of many that needs a
- * person. The same drawing as public/favicon.svg. */
+ * person. The same drawing as public/favicon.svg. The tile is --mark-tile where the page is
+ * itself grey (the staff bar), so it never melts into it. */
 export function Mark({ className }: { className?: string }) {
   return (
     <svg
@@ -9,7 +10,7 @@ export function Mark({ className }: { className?: string }) {
       aria-hidden
       className={cn("size-6 shrink-0", className)}
     >
-      <rect width="64" height="64" rx="16" fill="#f3f3f1" />
+      <rect width="64" height="64" rx="16" fill="var(--mark-tile, #f3f3f1)" />
       <g fill="#b9b9b5">
         <circle cx="18" cy="18" r="4.2" />
         <circle cx="32" cy="18" r="4.2" />

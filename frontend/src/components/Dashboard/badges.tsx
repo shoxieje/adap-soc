@@ -81,11 +81,3 @@ export function StatusBadge({ status }: { status: CheckStatus }) {
     </span>
   )
 }
-
-export function MockDataBadge() {
-  return (
-    <span className="inline-flex items-center rounded-full border border-dashed border-border bg-card px-2.5 py-0.5 text-xs text-muted-foreground">
-      Dữ liệu mẫu
-    </span>
-  )
-}

@@ -58,11 +58,6 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-
   --color-outcome-green: var(--outcome-green);
   --color-outcome-green-bg: var(--outcome-green-bg);
   --color-outcome-green-fg: var(--outcome-green-fg);
@@ -72,6 +67,12 @@
   --color-outcome-red: var(--outcome-red);
   --color-outcome-red-bg: var(--outcome-red-bg);
   --color-outcome-red-fg: var(--outcome-red-fg);
+
+  --color-data-1: var(--data-1);
+  --color-data-2: var(--data-2);
+  --color-data-3: var(--data-3);
+  --color-data-4: var(--data-4);
+  --color-data-other: var(--data-other);
 }
 
 :root {
@@ -124,11 +125,6 @@
   --input: rgb(0 0 0 / 12%);
   --ring: #c23b3b;
 
-  --chart-1: rgb(0 0 0 / 82%);
-  --chart-2: rgb(0 0 0 / 42%);
-  --chart-3: rgb(0 0 0 / 16%);
-  --chart-4: #c23b3b;
-
   --outcome-green: #006b4f;
   --outcome-green-bg: rgb(0 107 79 / 9%);
   --outcome-green-fg: #00563f;
@@ -138,6 +134,14 @@
   --outcome-red: #c23b3b;
   --outcome-red-bg: rgb(194 59 59 / 9%);
   --outcome-red-fg: #912727;
+
+  /* Categories in a chart (typologies, days, series), in this order; the rest is "other".
+   * Never green, amber or red: those mean an outcome. The chrome around a chart stays grey. */
+  --data-1: #2563eb;
+  --data-2: #38bdf8;
+  --data-3: #0d9488;
+  --data-4: #ec4899;
+  --data-other: #a3a3a3;
 }
 
 @layer base {
@@ -194,6 +198,36 @@
   }
 }
 
+/* A chart's first appearance: a ring turns in from a quarter back, a bar grows from its
+ * start. Once, on mount; reduced motion skips both (the rule above). */
+@utility animate-ring-in {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: ring-in 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes ring-in {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.88);
+  }
+}
+@utility animate-grow-x {
+  animation: grow-x 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@utility animate-grow-y {
+  animation: grow-y 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
 /* The assistant's "thinking" words: a light sweeping across them while it works. */
 @utility animate-shimmer {
   animation: shimmer 2s linear infinite;
@@ -207,71 +241,128 @@
   }
 }
 
-/* The staff tour (Tour.tsx, driver.js): its popover drawn as our own popover. Two classes, so
- * these win over driver.css whichever loads first. */
+/* The staff tour (Tour.tsx, driver.js): crisp Adap SOC card with step dots and crimson CTA.
+ * Two classes so these win over driver.css regardless of load order. */
 .driver-popover.tour-popover {
   --driver-popover-font-family: var(--font-sans);
-  width: 20rem;
+  width: 22rem;
   max-width: calc(100vw - 2rem);
-  padding: 1rem;
+  padding: 1.125rem 1.25rem 1rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 0.75rem;
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow:
-    0 12px 32px -12px rgb(0 0 0 / 28%),
-    0 2px 6px rgb(0 0 0 / 6%);
+    0 20px 44px -16px rgb(0 0 0 / 24%),
+    0 2px 8px rgb(0 0 0 / 6%);
+}
+.tour-popover .driver-popover-arrow-side-left {
+  border-left-color: var(--popover);
+}
+.tour-popover .driver-popover-arrow-side-right {
+  border-right-color: var(--popover);
+}
+.tour-popover .driver-popover-arrow-side-top {
+  border-top-color: var(--popover);
+}
+.tour-popover .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--popover);
 }
 .tour-popover .driver-popover-title {
   padding-right: 4rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-  line-height: 1.4;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  color: var(--foreground);
 }
 .tour-popover .driver-popover-description {
+  margin-top: 0.45rem;
   font-size: 0.8125rem;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--muted-foreground);
 }
 .tour-popover .driver-popover-close-btn {
-  top: 0.75rem;
-  right: 0.75rem;
+  top: 0.95rem;
+  right: 1rem;
   width: auto;
   height: auto;
-  padding: 0.125rem 0.25rem;
-  border-radius: calc(var(--radius) - 2px);
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.375rem;
   font-size: 0.75rem;
-  font-weight: 400;
+  font-weight: 500;
   line-height: 1.4;
   color: var(--muted-foreground);
+  transition:
+    color 150ms,
+    background-color 150ms;
 }
 .tour-popover .driver-popover-close-btn:hover,
 .tour-popover .driver-popover-close-btn:focus-visible {
+  background: var(--accent);
   color: var(--foreground);
 }
 .tour-popover .driver-popover-footer {
-  margin-top: 1rem;
+  margin-top: 1.125rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--border-subtle);
+  align-items: center;
 }
 .tour-popover .driver-popover-progress-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   font-size: 0.75rem;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
+}
+.tour-popover .tour-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.tour-popover .tour-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--border);
+  transition:
+    width 200ms ease-out,
+    background-color 200ms ease-out;
+}
+.tour-popover .tour-dot-done {
+  background: rgb(194 59 59 / 35%);
+}
+.tour-popover .tour-dot-active {
+  width: 1rem;
+  background: var(--primary);
+}
+.tour-popover .tour-step-count {
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
 }
 .tour-popover .driver-popover-footer-btn {
   height: 2rem;
   padding: 0 0.75rem;
   border: 1px solid var(--input);
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: 0.5rem;
   background: var(--card);
   font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 2rem;
+  line-height: 1.9rem;
+  text-shadow: none;
   color: var(--foreground);
-  transition: background-color 150ms;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    transform 120ms;
 }
 .tour-popover .driver-popover-footer-btn:hover,
 .tour-popover .driver-popover-footer-btn:focus-visible {
   background: var(--accent);
+}
+.tour-popover .driver-popover-footer-btn:active {
+  transform: scale(0.98);
 }
 .tour-popover .driver-popover-footer .driver-popover-next-btn {
   border-color: var(--primary);
@@ -288,10 +379,10 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-/* The first stop has no way back: no greyed-out Back button either. */
+/* The first stop has no way back: hide the disabled Back button. */
 .tour-popover .driver-popover-footer .driver-popover-btn-disabled {
   display: none;
 }
 .tour-popover .driver-popover-navigation-btns button + button {
-  margin-inline-start: 0.5rem;
+  margin-inline-start: 0.4rem;
 }

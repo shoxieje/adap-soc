@@ -38,7 +38,7 @@ export function AssistantComposer({
   }
 
   return (
-    <form data-tour="assistant" onSubmit={handleSubmit} className="w-full">
+    <form onSubmit={handleSubmit} className="w-full">
       <div className="rounded-2xl border bg-card p-2 pl-4 shadow-xs transition-[border-color,box-shadow] focus-within:border-foreground/20 focus-within:shadow-sm">
         <label htmlFor={inputId} className="sr-only">
           Câu hỏi cho Trợ lý AML

@@ -11,6 +11,7 @@ import type {
   ReviewAction,
   ReviewCase,
 } from "@/api/types"
+import { ShareBar } from "@/components/Common/ShareBar"
 import { OutcomeBadge, StatusBadge } from "@/components/Dashboard/badges"
 import {
   DecisionForm,
@@ -78,6 +79,23 @@ const OPTIONS: DecisionOption<ReviewAction>[] = [
   },
 ]
 
+/** A RED case: the policy's refusal comes first, and approving overrides it, so it needs a
+ * written reason and a confirmation, as a refusal does. */
+const RED_OPTIONS: DecisionOption<ReviewAction>[] = [
+  OPTIONS[2],
+  OPTIONS[1],
+  {
+    ...OPTIONS[0],
+    label: "Duyệt, bỏ qua kết quả Đỏ",
+    presets: [],
+    destructive: {
+      question: "Duyệt hồ sơ chính sách đã chặn?",
+      consequence:
+        "Chính sách xếp hồ sơ này Đỏ. Khách sẽ được mở tài khoản và lý do của bạn được ghi vào nhật ký kiểm toán.",
+    },
+  },
+]
+
 function CaseView() {
   const { caseId } = Route.useParams()
   const queryClient = useQueryClient()
@@ -129,12 +147,15 @@ function CaseView() {
 
   const [front, back, face] = c.images
   // The case's own reasons first: its flags for a refusal, an edited field for a retake.
-  const options = withPresets(OPTIONS, {
-    reject: c.decision.flags.map((f) => FLAG_LABEL[f]),
-    request_documents: c.fields.some((f) => f.value !== f.read)
-      ? ["Thông tin khách sửa khác với thẻ"]
-      : [],
-  })
+  const options = withPresets(
+    c.decision.outcome === "RED" ? RED_OPTIONS : OPTIONS,
+    {
+      reject: c.decision.flags.map((f) => FLAG_LABEL[f]),
+      request_documents: c.fields.some((f) => f.value !== f.read)
+        ? ["Thông tin khách sửa khác với thẻ"]
+        : [],
+    },
+  )
   const faceMatch = c.results.find((r) => r.check === "face_match")
 
   return (
@@ -211,10 +232,7 @@ function CaseView() {
          * than the screen, so nothing on the page passes behind the decision. */}
         <aside className="flex flex-col gap-6 xl:sticky xl:top-19 xl:max-h-[calc(100dvh-5.5rem)] xl:overflow-y-auto xl:overscroll-contain">
           <div>
-            <div
-              data-tour="case-decision"
-              className="rounded-lg border bg-card p-5"
-            >
+            <div className="rounded-lg border bg-card p-5">
               <h2 className="pb-4 text-base font-medium">Quyết định</h2>
               {c.reviewer_decision ? (
                 <div className="flex flex-col gap-3">
@@ -405,7 +423,16 @@ function Photos({
 function Summary({ c }: { c: ReviewCase }) {
   const counts = STATUS_ORDER.flatMap((status) => {
     const n = c.results.filter((r) => r.status === status).length
-    return n > 0 ? [{ status, n }] : []
+    return n > 0
+      ? [
+          {
+            id: status,
+            name: STATUS_WORD[status],
+            value: n,
+            color: STATUS_COLOR[status],
+          },
+        ]
+      : []
   })
   const flagged = c.results
     .filter((r) => r.status !== "pass")
@@ -422,19 +449,7 @@ function Summary({ c }: { c: ReviewCase }) {
         <p className="text-sm text-muted-foreground">{c.decision.label}</p>
       )}
       <div className="flex flex-col gap-2 text-[13px]">
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {counts.map(({ status, n }) => (
-            <span key={status} className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className={cn("size-2 rounded-full", STATUS_DOT[status])}
-              />
-              <span className="tabular-nums">
-                {n} {STATUS_WORD[status]}
-              </span>
-            </span>
-          ))}
-        </p>
+        <ShareBar label="Kiểm tra theo kết quả" segments={counts} />
         {flagged.length > 0 && (
           <ul className="flex flex-col gap-0.5 text-muted-foreground">
             {flagged.map((r) => (
@@ -458,12 +473,12 @@ const STATUS_ORDER: CheckResult["status"][] = [
   "hard_fail",
 ]
 
-const STATUS_DOT: Record<CheckResult["status"], string> = {
-  pass: "bg-outcome-green",
-  grey: "bg-outcome-amber",
-  fail: "bg-outcome-red",
-  hard_fail: "bg-outcome-red",
-  error: "bg-foreground/40",
+const STATUS_COLOR: Record<CheckResult["status"], string> = {
+  pass: "var(--outcome-green)",
+  grey: "var(--outcome-amber)",
+  fail: "var(--outcome-red)",
+  hard_fail: "var(--outcome-red)",
+  error: "var(--data-other)",
 }
 const STATUS_WORD: Record<CheckResult["status"], string> = {
   pass: "đạt",
@@ -480,7 +495,7 @@ function CheckRow({ r }: { r: CheckResult }) {
   if (r.status === "pass")
     return (
       <li className="flex items-center gap-2.5 py-2 text-[13px]">
-        <span className={cn("size-1.5 rounded-full", STATUS_DOT.pass)} />
+        <span className={"size-1.5 rounded-full bg-outcome-green"} />
         <span className="flex-1 text-muted-foreground">{name}</span>
         <span className="font-mono text-xs tabular-nums text-muted-foreground">
           {score(r.score)}

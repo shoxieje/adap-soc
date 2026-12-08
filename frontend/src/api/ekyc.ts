@@ -9,6 +9,7 @@ import type {
   ChatFeedbackResponse,
   ChatRequest,
   ChatResponse,
+  ClockPublic,
   Conversation,
   ConversationDeleted,
   ConversationList,
@@ -247,46 +248,10 @@ export const getModel = async () =>
 
 // ------------------------------------------------------------------ admin pipeline & replay
 
-const EMPTY_PIPELINE: PipelineStatus = {
-  onboarding: {
-    total: 0,
-    submitted: 0,
-    approved: 0,
-    in_review: 0,
-    retake: 0,
-    open_cases: 0,
-    decided_cases: 0,
-    cohort_available: 0,
-    checks_jobs_active: 0,
-  },
-  bank: {
-    total_accounts: 0,
-    onboarded_accounts: 0,
-    background_accounts: 0,
-    spare_slots: 0,
-    transactions_count: 0,
-    ingest_job: null,
-    latest_ingest: null,
-  },
-  replay: {
-    run_id: null,
-    business_date: null,
-    next_business_date: null,
-    next_kind: null,
-    job: null,
-    days: [],
-  },
-  flagged_onboarded: [],
-  fx: {
-    version: "fx_v1",
-    base: "USD",
-    currency_count: 0,
-    rates: [],
-  },
-}
-
 export const getPipelineStatus = async (): Promise<PipelineStatus> =>
-  MOCK ? EMPTY_PIPELINE : real.getPipelineStatus()
+  MOCK
+    ? get<PipelineStatus>("/api/v1/admin/pipeline")
+    : real.getPipelineStatus()
 
 export const seedOnboarding = async (count?: number) =>
   MOCK
@@ -298,11 +263,21 @@ export const populateBank = async (replace = false) =>
     ? { run_id: "mock", job_id: 0, status: "done" }
     : real.populateBank(replace)
 
+// The mock world runs on today's clock, not the replay's: it has no replay run.
+const NO_REPLAY: ClockPublic = {
+  run_id: null,
+  business_date: null,
+  next_business_date: null,
+  next_kind: null,
+  job: null,
+  days: [],
+}
+
 export const getReplayClock = async () =>
-  MOCK ? EMPTY_PIPELINE.replay : real.getReplayClock()
+  MOCK ? NO_REPLAY : real.getReplayClock()
 
 export const resetReplayClock = async (businessStart: string) =>
-  MOCK ? EMPTY_PIPELINE.replay : real.resetReplayClock(businessStart)
+  MOCK ? NO_REPLAY : real.resetReplayClock(businessStart)
 
 export const advanceReplayClock = async () =>
   MOCK

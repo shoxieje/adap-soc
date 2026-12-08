@@ -455,6 +455,8 @@ export interface Cluster {
   id: string
   score: number | null
   amount_usd: number
+  /** Currency of the cluster's amounts: absent means USD (IBM AML); the mock world is in VND. */
+  currency?: string
   alerts: {
     case_id: string
     account_id: string

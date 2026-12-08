@@ -47,7 +47,7 @@ function Headline() {
 function Ladder() {
   return (
     <ul className="flex flex-col gap-3">
-      {aml.models.map((m) => {
+      {aml.models.map((m, i) => {
         const best = m.id === "r04"
         const rules = m.id === "rules"
         return (
@@ -63,10 +63,10 @@ function Ladder() {
             <span className="relative h-2 rounded-full bg-muted">
               <span
                 className={cn(
-                  "absolute inset-y-0 left-0 rounded-full",
-                  best ? "bg-chart-4" : "bg-chart-3",
+                  "absolute inset-y-0 left-0 origin-left animate-grow-x rounded-full",
+                  best ? "bg-data-1" : rules ? "bg-data-other" : "bg-data-2",
                 )}
-                style={{ width: `${m.recall}%` }}
+                style={{ width: `${m.recall}%`, animationDelay: `${i * 80}ms` }}
               />
             </span>
             <span className="flex items-baseline justify-end gap-2 tabular-nums">

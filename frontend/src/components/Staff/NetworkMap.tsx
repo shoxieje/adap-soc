@@ -15,6 +15,7 @@ import type { Cluster } from "@/api/types"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
 import { Button } from "@/components/ui/button"
 import { moneyShort } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
 const ASPECT = 0.45 // the frame's height over its width
 
@@ -43,6 +44,7 @@ interface Node extends SimulationNodeDatum {
   score: number | null
   threshold: number | null
   cluster: string
+  currency: string
   // money with the cluster's other accounts, for the hover card
   inUsd: number
   inN: number
@@ -83,6 +85,7 @@ function layout(clusters: Cluster[]) {
       threshold:
         c.alerts.find((a) => a.account_id === node.id)?.threshold ?? null,
       cluster: c.id,
+      currency: c.currency ?? "USD",
       inUsd: 0,
       inN: 0,
       outUsd: 0,
@@ -295,6 +298,8 @@ export function NetworkMap({
   }, [])
   const h = view.w * ASPECT
   const unit = view.w / width
+  // A small frame (the panel's one-cluster map) keeps its controls in a column of their own.
+  const compact = width < 440
   // Dots keep about their screen size as the camera zooms, growing a little when close.
   const dot = Math.max(unit, 0.35) ** 0.85
 
@@ -347,12 +352,31 @@ export function NetworkMap({
       ? l.source.key === hover?.key || l.target.key === hover?.key
       : !!(members?.has(l.source.key) && members.has(l.target.key))
   const radius = (n: Node) => (n.alert ? 3.5 + 2.5 * rank(n.score) : 2) * dot
-  // Labels only where they can be read: the chosen cluster, or the strongest when zoomed in.
+  // Each cluster's three strongest alert accounts: named whenever their cluster is chosen.
+  const named = useMemo(
+    () =>
+      new Set(
+        clusters.flatMap((c) =>
+          [...new Set(c.alerts.map((a) => a.account_id))]
+            .slice(0, 3)
+            .map((id) => nodeKey(c.id, id)),
+        ),
+      ),
+    [clusters],
+  )
+  // Labels only where they can be read: the hovered account; in the chosen cluster its
+  // strongest accounts; the strongest alerts once zoomed in; every account once close.
+  const close = unit < 0.12
   const labelled = (n: Node) =>
-    members ? members.has(n.key) : n.alert && unit < 0.35 && rank(n.score) > 0.5
+    hover?.key === n.key ||
+    (members
+      ? members.has(n.key) && (named.has(n.key) || close)
+      : n.alert
+        ? unit < 0.35 && rank(n.score) > 0.5
+        : close)
 
   return (
-    <div ref={wrap} className="relative">
+    <div ref={wrap} className={cn("relative", compact && "pr-10")}>
       <svg
         ref={svg}
         viewBox={`${view.x} ${view.y} ${view.w} ${h}`}
@@ -535,7 +559,12 @@ export function NetworkMap({
           height={wrap.current?.clientHeight ?? 0}
         />
       )}
-      <div className="absolute right-2 bottom-2 flex gap-1">
+      <div
+        className={cn(
+          "absolute flex gap-1",
+          compact ? "top-1 right-1 flex-col" : "right-2 bottom-2",
+        )}
+      >
         <Button
           variant="outline"
           size="icon-sm"
@@ -588,7 +617,7 @@ function NodeCard({
       ? { bottom: Math.max(8, height - y - 12) }
       : { top: Math.max(8, y - 12) }
   const money = (usd: number, count: number) =>
-    count > 0 ? `${moneyShort(usd, "USD")} · ${count} giao dịch` : "–"
+    count > 0 ? `${moneyShort(usd, n.currency)} · ${count} giao dịch` : "–"
   return (
     <div
       className="pointer-events-none absolute z-10 flex flex-col gap-2 rounded-md border bg-popover px-3 py-2.5 text-popover-foreground shadow-md"
