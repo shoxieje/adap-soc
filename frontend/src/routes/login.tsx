@@ -21,7 +21,8 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
-import { APP, MOCK } from "@/lib/role"
+import { APP, type App, MOCK } from "@/lib/role"
+import { cn } from "@/lib/utils"
 import { extractErrorMessage } from "@/utils"
 
 const formSchema = z.object({
@@ -78,13 +79,15 @@ function Login() {
           onChange={() => loginMutation.error && loginMutation.reset()}
           className="flex flex-col gap-6"
         >
+          <AppSwitch />
+
           <div className="flex flex-col gap-1.5 text-center">
             <h1 className="text-xl font-semibold tracking-tight">
               {APP === "staff" ? "Đăng nhập nhân viên" : "Đăng nhập"}
             </h1>
             <p className="text-[13px] text-muted-foreground">
               {APP === "staff"
-                ? "Dành cho thẩm định viên. Tài khoản do quản trị viên tạo."
+                ? "Dành cho thẩm định viên. Tài khoản do nhân viên tạo."
                 : "Dùng email và mật khẩu bạn đã đăng ký."}
             </p>
           </div>
@@ -177,5 +180,36 @@ function Login() {
         </form>
       </Form>
     </AuthLayout>
+  )
+}
+
+const APPS: [App, string][] = [
+  ["applicant", "Khách hàng"],
+  ["staff", "Nhân viên"],
+]
+
+/** Which app this tab logs in to. A full page load: the app is fixed per load (lib/role). */
+function AppSwitch() {
+  return (
+    <nav
+      aria-label="Đăng nhập với tư cách"
+      className="grid grid-cols-2 rounded-md bg-muted p-1 text-[13px]"
+    >
+      {APPS.map(([app, label]) => (
+        <a
+          key={app}
+          href={`/login?app=${app}`}
+          aria-current={app === APP ? "page" : undefined}
+          className={cn(
+            "rounded px-3 py-1.5 text-center font-medium",
+            app === APP
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
   )
 }

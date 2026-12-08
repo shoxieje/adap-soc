@@ -38,7 +38,6 @@ const args = process.argv.slice(2)
 const LIVE = args.includes("--live")
 const OUT = args.find((a) => !a.startsWith("--")) ?? "demo-recording"
 const APP = "http://localhost:8000"
-const STAFF = "http://admin.localhost:8000"
 const { STAFF_EMAIL, STAFF_PASSWORD } = process.env
 if (!STAFF_EMAIL || !STAFF_PASSWORD)
   throw new Error(
@@ -181,7 +180,7 @@ const tokens: string[] = await page.evaluate(
 const approved = outcomes.findIndex((o) => o.startsWith("Chào mừng"))
 
 // ---------------------------------------------------------------- 2. staff: review (short)
-await page.goto(`${STAFF}/login`)
+await page.goto(`${APP}/login?app=staff`)
 await page.getByPlaceholder("ban@example.com").fill(STAFF_EMAIL)
 await page.getByPlaceholder("Mật khẩu").fill(STAFF_PASSWORD)
 await page.getByRole("button", { name: "Đăng nhập" }).click()
@@ -205,7 +204,7 @@ await pause(1500)
 await scene("case-decided")
 
 // ---------------------------------------------------------------- 3. AML: the day's run
-await visit(`${STAFF}/pipeline`, 2500)
+await visit(`${APP}/pipeline`, 2500)
 await scene("pipeline")
 await page
   .getByRole("button", { name: "Nạp & chuẩn hoá dữ liệu giao dịch" })
@@ -239,7 +238,7 @@ await show(/^Chạy toàn bộ giao dịch qua Mô hình/, 4000)
 await scene("days")
 
 // ---------------------------------------------------------------- 4. AML: the network
-await visit(`${STAFF}/network`, 3500)
+await visit(`${APP}/network`, 3500)
 await scene("network")
 // the eKYC customer's own node: found in the queue, opened on the map, hovered
 await page
@@ -308,9 +307,9 @@ if ((await lock.count()) > 0) {
 }
 
 // ---------------------------------------------------------------- 6. the rest of the console
-await visit(`${STAFF}/accounts`, 2500)
+await visit(`${APP}/accounts`, 2500)
 await scene("accounts")
-await visit(`${STAFF}/model`, 3500)
+await visit(`${APP}/model`, 3500)
 await scene("model")
 await show("Cách mô hình được dạy", 1000)
 for (const step of ["Cửa sổ 3 ngày", "Lý do", "Phát lại"]) {
@@ -322,16 +321,16 @@ for (const step of ["Cửa sổ 3 ngày", "Lý do", "Phát lại"]) {
   await pause(1800)
 }
 await scene("model-steps")
-await visit(`${STAFF}/log`, 2500)
+await visit(`${APP}/log`, 2500)
 await scene("log")
-await visit(`${STAFF}/overview`, 2500)
+await visit(`${APP}/overview`, 2500)
 await scene("overview")
 
 // ---------------------------------------------------------------- 7. customer again
 if (approved >= 0 && tokens[approved]) {
-  await page.goto(`${APP}/login`)
+  await page.goto(`${APP}/login?app=applicant`)
   await page.evaluate((t) => {
-    localStorage.setItem("access_token", t)
+    localStorage.setItem("ekyc_token_applicant", t)
     sessionStorage.removeItem("demo-autoplay") // the run is over: no bar on the last scene
   }, tokens[approved])
   await visit(`${APP}/home`, 4000)

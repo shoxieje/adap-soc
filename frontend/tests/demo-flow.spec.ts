@@ -1,8 +1,8 @@
 /**
- * End-to-end walk of the demo flow on both hosts (D-037), against the running Docker stack:
+ * End-to-end walk of the demo flow in both apps (D-037), against the running Docker stack:
  *
- *   staff:     login on admin.localhost → pipeline Clean Slate
- *   applicant: sign up on localhost → pick the "Hồ sơ hợp lệ" sample → front, back, fields,
+ *   staff:     login as Nhân viên → pipeline Clean Slate
+ *   applicant: sign up → pick the "Hồ sơ hợp lệ" sample → front, back, fields,
  *              selfie → outcome on /home
  *   staff:     seed the synthetic cohort → wait for checks →
  *              queue / case review (trace, decision) → populate the bank (N − K) → replay
@@ -28,8 +28,7 @@ import {
 } from "@playwright/test"
 import { firstSuperuser, firstSuperuserPassword } from "./config.ts"
 
-const APPLICANT = "http://localhost:5173"
-const STAFF = "http://admin.localhost:5173"
+const BASE = "http://localhost:5173"
 const API = process.env.VITE_API_URL ?? "http://localhost:8000"
 const LABEL = process.env.E2E_LABEL ?? "run"
 const OUT = path.resolve(process.env.E2E_OUT ?? "test-results/demo-flow", LABEL)
@@ -143,11 +142,11 @@ test.beforeAll(async ({ browser }) => {
     },
   })
   staffCtx = await browser.newContext({
-    baseURL: STAFF,
+    baseURL: BASE,
     viewport: { width: 1440, height: 900 },
   })
   applicantCtx = await browser.newContext({
-    baseURL: APPLICANT,
+    baseURL: BASE,
     viewport: { width: 420, height: 900 },
   })
   staff = await staffCtx.newPage()
@@ -168,7 +167,7 @@ test.afterAll(async () => {
 
 test("staff: login and Clean Slate", async () => {
   await step("staff login", async () => {
-    await staff.goto("/login")
+    await staff.goto("/login?app=staff")
     await staff.getByTestId("email-input").fill(firstSuperuser)
     await staff.getByTestId("password-input").fill(firstSuperuserPassword)
     await staff.getByRole("button", { name: "Đăng nhập" }).click()

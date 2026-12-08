@@ -50,10 +50,8 @@ services:
       <<: *threads
       EKYC_INFERENCE_BACKEND: triton
       TRITON_GRPC_URL: triton:8001
-      # The applicant app on DOMAIN, the staff app on admin-DOMAIN (D-037); the frontend calls
-      # its own origin, so both hosts use this one backend.
+      # Both apps on DOMAIN (D-037); the frontend calls its own origin.
       FRONTEND_HOST: https://${DOMAIN:?Variable not set}
-      STAFF_FRONTEND_HOST: https://admin-${DOMAIN:?Variable not set}
 
   worker-monitor:
     <<: *app

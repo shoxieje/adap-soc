@@ -15,7 +15,7 @@
 **Vì sao cần agent, và vì sao agent không được quyết định.** Luồng có nhiều bước, và bước tiếp theo tuỳ vào việc gì vừa hỏng (ảnh thẻ bị mờ, thiếu mặt sau, điểm khớp khuôn mặt nằm sát ngưỡng). LLM làm tốt việc sắp xếp các bước, nói chuyện với người đăng ký và giải thích bằng chứng cho thẩm định viên. Nhưng không thể tin LLM với con số hay quyết định. Brief đặt điều đó thành ràng buộc bắt buộc.
 
 ## 2. Người dùng và vai trò
-Brief yêu cầu đăng nhập và hai vai trò: người dùng (người đăng ký) và nhân viên thẩm định. Nhân viên chỉ có một vai trò: mọi thẩm định viên đều xem và làm được mọi việc của nhân viên, kể cả quản lý tài khoản và vận hành (D-037). Người đăng ký dùng trang chính; nhân viên dùng một trang riêng có địa chỉ bắt đầu bằng `admin`.
+Brief yêu cầu đăng nhập và hai vai trò: người dùng (người đăng ký) và nhân viên thẩm định. Nhân viên chỉ có một vai trò: mọi thẩm định viên đều xem và làm được mọi việc của nhân viên, kể cả quản lý tài khoản và vận hành (D-037). Người đăng ký và nhân viên dùng chung một địa chỉ; trang đăng nhập có nút chọn Khách hàng hoặc Nhân viên, và chỉ khách hàng tự đăng ký được.
 
 | Vai trò | Cần làm gì | Thấy gì |
 |---|---|---|

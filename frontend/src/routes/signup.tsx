@@ -43,7 +43,7 @@ type FormData = z.infer<typeof formSchema>
 export const Route = createFileRoute("/signup")({
   component: SignUp,
   beforeLoad: async () => {
-    // Staff accounts are created by an admin, never by sign-up (D-037).
+    // Staff accounts are created by staff, never by sign-up (D-037).
     if (APP === "staff") throw redirect({ to: "/login" })
     if (isLoggedIn()) {
       throw redirect({

@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 60
     environment:
       name: production
-      url: https://ekyc-test.adap.vn
+      url: https://c5-app-163.adap.vn
     env:
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
       - name: Ship to EC2 (fast-forward, rebuild, verify; roll back on failure)
         run: bash deploy/ship.sh "$SHA"
-      - name: Public hosts answer
+      - name: Public host answers
         run: |
-          curl -fsS --retry 6 --retry-delay 10 --retry-all-errors https://ekyc-test.adap.vn/api/v1/utils/health-check/
-          curl -fsS --retry 6 --retry-delay 10 --retry-all-errors -o /dev/null https://admin-ekyc-test.adap.vn/
+          curl -fsS --retry 6 --retry-delay 10 --retry-all-errors https://c5-app-163.adap.vn/api/v1/utils/health-check/
+          curl -fsS --retry 6 --retry-delay 10 --retry-all-errors -o /dev/null https://c5-app-163.adap.vn/

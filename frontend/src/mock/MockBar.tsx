@@ -3,7 +3,7 @@ import { useState } from "react"
 
 import type { Outcome } from "@/api/types"
 import { Button } from "@/components/ui/button"
-import { APP } from "@/lib/role"
+import { APP, tokenKey } from "@/lib/role"
 import { cn } from "@/lib/utils"
 import { mutate, plantLaunderers, reset, simulate, world } from "./world"
 
@@ -20,11 +20,10 @@ export function MockBar() {
     bump((n) => n + 1)
   }
   const switchTo = (app: "applicant" | "staff") => {
-    sessionStorage.setItem("mock-app", app)
     if (app === "staff")
-      localStorage.setItem("access_token:staff", "mock:u-reviewer")
-    else localStorage.removeItem("access_token:applicant")
-    window.location.href = "/"
+      localStorage.setItem(tokenKey("staff"), "mock:u-reviewer")
+    else localStorage.removeItem(tokenKey("applicant"))
+    window.location.href = `/?app=${app}`
   }
 
   if (!open)
