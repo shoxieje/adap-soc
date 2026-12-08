@@ -6,13 +6,13 @@ import pytest
 
 from app.chatbot.legal_corpus import load_corpus
 from app.chatbot.tools_knowledge import glossary, list_aml_rules
-from ekyc.agent.copilot.catalog import CopilotCatalog, LegalSource
-from ekyc.agent.copilot.fallback import (
+from ekyc.agent.assistant.catalog import AssistantCatalog, LegalSource
+from ekyc.agent.assistant.fallback import (
     CAPABILITY_LINE,
     plan_fallback,
     render_fallback_answer,
 )
-from ekyc.agent.copilot.memory import ConversationMemory
+from ekyc.agent.assistant.memory import ConversationMemory
 from ekyc.agent.guardrails.numbers import ungrounded_numbers
 from ekyc.agent.guardrails.pii import contains_pii
 from ekyc.contracts.chatbot import CalendarMode, ToolResponse
@@ -25,7 +25,7 @@ LAST_DAYS: dict[CalendarMode, date] = {
 FIRST_FILE_DAY = date(2022, 9, 7)
 
 
-def _catalog() -> CopilotCatalog:
+def _catalog() -> AssistantCatalog:
     terms = glossary()
     glossary_names = {
         alias: term.term_vi
@@ -38,7 +38,7 @@ def _catalog() -> CopilotCatalog:
         "TT27_2025": ("Thông tư 27", "TT 27"),
         "QD11_2023": ("Quyết định 11", "QĐ 11"),
     }
-    return CopilotCatalog(
+    return AssistantCatalog(
         rule_ids=tuple(row["rule_id"] for row in list_aml_rules()["data"]["rules"]),
         glossary_aliases=tuple(sorted(glossary_names, key=lambda a: (-len(a), a))),
         glossary_names=glossary_names,

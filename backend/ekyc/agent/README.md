@@ -10,7 +10,7 @@ and never approves, rejects or locks anything.
 | `llm.py` | The provider-neutral `LLMClient` interface (`structured` and tool-calling `step` with `ToolSpec`, `ToolRequest`, `Message`, `Step`), `ObservedLLM` (input firewall and `llm.call` spans) and `DisabledLLM`. Models (D-009): Claude Opus for the demo and the final checkpoint, Gemini for the nightly runs, each member's own choice in development; one adapter module per provider (e.g. `gemini.py`), picked by `LLM_PROVIDER` and `LLM_MODEL` |
 | `onboarding/` | LangGraph onboarding graph, planner (outputs only a `PlannerPlan` of `PlannerAction`s), explainer |
 | `investigator/` | Alert investigation with registered read-only tools |
-| `copilot/` | The reviewer copilot: deterministic hard blocks, model-driven tool loop (`step()`), `decline` tool, shared output guardrails, typed UI blocks, bounded memory, and keyword fallback |
+| `assistant/` | The reviewer assistant: deterministic hard blocks, model-driven tool loop (`step()`), `decline` tool, shared output guardrails, typed UI blocks, bounded memory, and keyword fallback |
 | `guardrails/` | Claim-vs-status check, number provenance, output schema, tool allow-list |
 | `prompts/` | Versioned prompt texts: `prompts/<name>/vN.md`. Never edit an active version |
 
@@ -21,16 +21,16 @@ fails `make check` (import-linter contract S-13 in `backend/pyproject.toml`).
 Every LLM call has a deterministic fallback, so the system gives the same outcomes with the LLM
 off (eval-plan S-6).
 
-## Reviewer copilot (`copilot/`)
+## Reviewer assistant (`assistant/`)
 
 Owner: M1. The tool and HTTP contracts are `ekyc/contracts/chatbot.py` and `chatbot_api.py`; the
-service wires the tools and `ObservedLLM` in (`ekyc/service/copilot.py`); the route is
+service wires the tools and `ObservedLLM` in (`ekyc/service/assistant.py`); the route is
 `app/api/routes/chat.py` (D-054–D-056).
 
 - `guardrails.check_input(query)` runs before the model and blocks explicit instruction
   overrides or role markers, PII values or ground-truth labels, clear commands to act, and
   unambiguously unrelated creative commands.
-- `orchestrator.converse()` uses `copilot_system/v1` via `llm.step()`. The turn allows up to six
+- `orchestrator.converse()` uses `assistant_system/v1` via `llm.step()`. The turn allows up to six
   steps including a correction step, with no tools on the closing step. At most six calls
   are processed per step. Tool specs come from `TOOL_MODELS` and the `decline(reason)`
   control tool. Unknown, invalid, or excess calls return tool errors. A model decline
@@ -38,7 +38,7 @@ service wires the tools and `ObservedLLM` in (`ekyc/service/copilot.py`); the ro
   `future_data` decline on an explicitly resolved historical analytics period uses the fallback
   planner to query that period and report availability.
   The context supplies an English language cue when the latest reviewer message is clearly in English.
-  Each `copilot.turn` span contains its `llm.call` and `tool.call` spans. Tool results
+  Each `assistant.turn` span contains its `llm.call` and `tool.call` spans. Tool results
   sent to the model retain verified official PDF page links and omit sensitive keys, other
   URLs, and unmasked account IDs.
 - `guardrails.check_output(draft, tool_outputs)` checks model and deterministic fallback
@@ -50,8 +50,8 @@ service wires the tools and `ObservedLLM` in (`ekyc/service/copilot.py`); the ro
   six recent successful or empty turns with up to 500 question characters and 1,200 answer
   characters each. Entries remain until displaced by newer accepted turns or the reviewer
   conversation is deleted. Blocked, declined, error and PII-flagged turns are excluded.
-- `title.py` titles a conversation from its first question with `copilot_title/v1` via
-  `llm.structured()`, the question as typed data. `service.copilot.conversation_title()` checks
+- `title.py` titles a conversation from its first question with `assistant_title/v1` via
+  `llm.structured()`, the question as typed data. `service.assistant.conversation_title()` checks
   the title with `check_output` and falls back to the question cut to 80 characters.
 - `fallback.py` handles `DisabledLLM` and provider outages with catalog lookups and replay
   keywords. It screens the whole request before using evidence, resolves the day before or after

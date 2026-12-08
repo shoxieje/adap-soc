@@ -7,4 +7,4 @@
 - `admission.py`: `assess_card` — upload-time generic capture quality (#14), document type/side (#13), then supported-card quality (#1). Unsupported and uncertain types skip detailed card quality. Returns only usability/support feedback. The onboarding service enforces the same prerequisites independently.
 - `monitoring.py`: `AlertStore`, `c1_thresholds`, `replay_aml_windows` — replays AML windows through the pinned #12 model, applies T1, and opens alerts idempotently through the injected `AlertStore`.
 - `review.py`: `record_reviewer_decision` — validates case state, writes the append-only reviewer `Decision`, and moves the `Case` to `decided`.
-- `copilot.py`: `run_chat` — supplies the reviewer copilot with read-only tools, an observed LLM client and the stored conversation context.
+- `assistant.py`: `run_chat` — supplies the reviewer assistant with read-only tools, an observed LLM client and the stored conversation context.

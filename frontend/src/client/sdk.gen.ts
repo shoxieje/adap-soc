@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { bankReadAccountData, bankReadAccountErrors, bankReadAccountResponses, bankReadAccountsData, bankReadAccountsErrors, bankReadAccountsResponses, bankReadMyAccountData, bankReadMyAccountResponses, bankReadMyTransactionsData, bankReadMyTransactionsResponses, bankReadNetworkData, bankReadNetworkResponses, capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, casesClaimData, casesClaimErrors, casesClaimResponses, casesDecideData, casesDecideErrors, casesDecideResponses, casesInvestigateCaseData, casesInvestigateCaseErrors, casesInvestigateCaseResponses, casesReadCaseData, casesReadCaseErrors, casesReadCaseImagesData, casesReadCaseImagesErrors, casesReadCaseImagesResponses, casesReadCaseResponses, casesReadQueueData, casesReadQueueErrors, casesReadQueueResponses, copilotAmlRulesData, copilotAmlRulesResponses, copilotChatData, copilotChatErrors, copilotChatResponses, copilotConversationData, copilotConversationErrors, copilotConversationResponses, copilotConversationsData, copilotConversationsResponses, copilotCopilotContextData, copilotCopilotContextResponses, copilotDeleteData, copilotDeleteErrors, copilotDeleteResponses, copilotFeedbackData, copilotFeedbackErrors, copilotFeedbackResponses, copilotReadLawData, copilotReadLawErrors, copilotReadLawResponses, copilotRenameData, copilotRenameErrors, copilotRenameResponses, demoListSamplesData, demoListSamplesResponses, demoReadCardData, demoReadCardErrors, demoReadCardResponses, demoReadFaceData, demoReadFaceErrors, demoReadFaceFrameData, demoReadFaceFrameErrors, demoReadFaceFrameResponses, demoReadFaceResponses, demoTakeCardData, demoTakeCardErrors, demoTakeCardResponses, demoTakeFaceData, demoTakeFaceErrors, demoTakeFaceResponses, imagesReadImageData, imagesReadImageErrors, imagesReadImageResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, onboardingReadSessionData, onboardingReadSessionErrors, onboardingReadSessionResponses, onboardingRetakeCardData, onboardingRetakeCardErrors, onboardingRetakeCardResponses, onboardingSubmitData, onboardingSubmitErrors, onboardingSubmitResponses, pipelinePopulateBankData, pipelinePopulateBankErrors, pipelinePopulateBankResponses, pipelineReadPipelineData, pipelineReadPipelineResponses, pipelineResetPipelineData, pipelineResetPipelineErrors, pipelineResetPipelineResponses, pipelineSeedOnboardingData, pipelineSeedOnboardingErrors, pipelineSeedOnboardingResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, reviewCreateLiveTokenData, reviewCreateLiveTokenResponses, reviewReadLiveReviewData, reviewReadLiveReviewResponses, reviewStreamLiveReviewData, reviewStreamLiveReviewErrors, reviewStreamLiveReviewResponses, systemReadSystemData, systemReadSystemResponses, tracesGetOverviewData, tracesGetOverviewErrors, tracesGetOverviewResponses, tracesGetTraceData, tracesGetTraceErrors, tracesGetTraceResponses, tracesListAiCallsData, tracesListAiCallsErrors, tracesListAiCallsResponses, tracesListTracesData, tracesListTracesErrors, tracesListTracesResponses, tracesListTraceUsersData, tracesListTraceUsersErrors, tracesListTraceUsersResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersEraseMeData, usersEraseMeErrors, usersEraseMeResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { assistantAmlRulesData, assistantAmlRulesResponses, assistantAssistantContextData, assistantAssistantContextResponses, assistantChatData, assistantChatErrors, assistantChatResponses, assistantConversationData, assistantConversationErrors, assistantConversationResponses, assistantConversationsData, assistantConversationsResponses, assistantDeleteData, assistantDeleteErrors, assistantDeleteResponses, assistantFeedbackData, assistantFeedbackErrors, assistantFeedbackResponses, assistantReadLawData, assistantReadLawErrors, assistantReadLawResponses, assistantRenameData, assistantRenameErrors, assistantRenameResponses, bankReadAccountData, bankReadAccountErrors, bankReadAccountResponses, bankReadAccountsData, bankReadAccountsErrors, bankReadAccountsResponses, bankReadMyAccountData, bankReadMyAccountResponses, bankReadMyTransactionsData, bankReadMyTransactionsResponses, bankReadNetworkData, bankReadNetworkResponses, capturesOpenLivenessSessionData, capturesOpenLivenessSessionErrors, capturesOpenLivenessSessionResponses, capturesUploadCardData, capturesUploadCardErrors, capturesUploadCardResponses, capturesUploadLivenessData, capturesUploadLivenessErrors, capturesUploadLivenessResponses, casesClaimData, casesClaimErrors, casesClaimResponses, casesDecideData, casesDecideErrors, casesDecideResponses, casesInvestigateCaseData, casesInvestigateCaseErrors, casesInvestigateCaseResponses, casesReadCaseData, casesReadCaseErrors, casesReadCaseImagesData, casesReadCaseImagesErrors, casesReadCaseImagesResponses, casesReadCaseResponses, casesReadQueueData, casesReadQueueErrors, casesReadQueueResponses, demoListSamplesData, demoListSamplesResponses, demoReadCardData, demoReadCardErrors, demoReadCardResponses, demoReadFaceData, demoReadFaceErrors, demoReadFaceFrameData, demoReadFaceFrameErrors, demoReadFaceFrameResponses, demoReadFaceResponses, demoTakeCardData, demoTakeCardErrors, demoTakeCardResponses, demoTakeFaceData, demoTakeFaceErrors, demoTakeFaceResponses, imagesReadImageData, imagesReadImageErrors, imagesReadImageResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, onboardingReadSessionData, onboardingReadSessionErrors, onboardingReadSessionResponses, onboardingRetakeCardData, onboardingRetakeCardErrors, onboardingRetakeCardResponses, onboardingSubmitData, onboardingSubmitErrors, onboardingSubmitResponses, pipelinePopulateBankData, pipelinePopulateBankErrors, pipelinePopulateBankResponses, pipelineReadPipelineData, pipelineReadPipelineResponses, pipelineResetPipelineData, pipelineResetPipelineErrors, pipelineResetPipelineResponses, pipelineSeedOnboardingData, pipelineSeedOnboardingErrors, pipelineSeedOnboardingResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, replayAdvanceData, replayAdvanceErrors, replayAdvanceResponses, replayReadClockData, replayReadClockResponses, replayResetData, replayResetErrors, replayResetResponses, reviewCreateLiveTokenData, reviewCreateLiveTokenResponses, reviewReadLiveReviewData, reviewReadLiveReviewResponses, reviewStreamLiveReviewData, reviewStreamLiveReviewErrors, reviewStreamLiveReviewResponses, systemReadSystemData, systemReadSystemResponses, tracesGetOverviewData, tracesGetOverviewErrors, tracesGetOverviewResponses, tracesGetTraceData, tracesGetTraceErrors, tracesGetTraceResponses, tracesListAiCallsData, tracesListAiCallsErrors, tracesListAiCallsResponses, tracesListTracesData, tracesListTracesErrors, tracesListTracesResponses, tracesListTraceUsersData, tracesListTraceUsersErrors, tracesListTraceUsersResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersEraseMeData, usersEraseMeErrors, usersEraseMeResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersRegisterUserData, usersRegisterUserErrors, usersRegisterUserResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -575,12 +575,12 @@ export class CasesService {
     }
 }
 
-export class CopilotService {
+export class AssistantService {
     /**
      * Read Law
      */
-    public static readLaw<ThrowOnError extends boolean = true>(options: Options<copilotReadLawData, ThrowOnError>) {
-        return (options.client ?? client).get<copilotReadLawResponses, copilotReadLawErrors, ThrowOnError>({
+    public static readLaw<ThrowOnError extends boolean = true>(options: Options<assistantReadLawData, ThrowOnError>) {
+        return (options.client ?? client).get<assistantReadLawResponses, assistantReadLawErrors, ThrowOnError>({
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/laws/{doc_id}',
@@ -591,8 +591,8 @@ export class CopilotService {
     /**
      * Chat
      */
-    public static chat<ThrowOnError extends boolean = true>(options: Options<copilotChatData, ThrowOnError>) {
-        return (options.client ?? client).post<copilotChatResponses, copilotChatErrors, ThrowOnError>({
+    public static chat<ThrowOnError extends boolean = true>(options: Options<assistantChatData, ThrowOnError>) {
+        return (options.client ?? client).post<assistantChatResponses, assistantChatErrors, ThrowOnError>({
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/chat',
@@ -607,8 +607,8 @@ export class CopilotService {
     /**
      * Feedback
      */
-    public static feedback<ThrowOnError extends boolean = true>(options: Options<copilotFeedbackData, ThrowOnError>) {
-        return (options.client ?? client).post<copilotFeedbackResponses, copilotFeedbackErrors, ThrowOnError>({
+    public static feedback<ThrowOnError extends boolean = true>(options: Options<assistantFeedbackData, ThrowOnError>) {
+        return (options.client ?? client).post<assistantFeedbackResponses, assistantFeedbackErrors, ThrowOnError>({
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/feedback',
@@ -623,10 +623,10 @@ export class CopilotService {
     /**
      * Aml Rules
      *
-     * Every rule code as the copilot explains it; a rule citation links to its section.
+     * Every rule code as the assistant explains it; a rule citation links to its section.
      */
-    public static amlRules<ThrowOnError extends boolean = true>(options?: Options<copilotAmlRulesData, ThrowOnError>) {
-        return (options?.client ?? client).get<copilotAmlRulesResponses, unknown, ThrowOnError>({
+    public static amlRules<ThrowOnError extends boolean = true>(options?: Options<assistantAmlRulesData, ThrowOnError>) {
+        return (options?.client ?? client).get<assistantAmlRulesResponses, unknown, ThrowOnError>({
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/aml-rules',
@@ -635,15 +635,15 @@ export class CopilotService {
     }
     
     /**
-     * Copilot Context
+     * Assistant Context
      *
-     * Loaded replay window and catalog counts for the reviewer copilot.
+     * Loaded replay window and catalog counts for the reviewer assistant.
      */
-    public static copilotContext<ThrowOnError extends boolean = true>(options?: Options<copilotCopilotContextData, ThrowOnError>) {
-        return (options?.client ?? client).get<copilotCopilotContextResponses, unknown, ThrowOnError>({
+    public static assistantContext<ThrowOnError extends boolean = true>(options?: Options<assistantAssistantContextData, ThrowOnError>) {
+        return (options?.client ?? client).get<assistantAssistantContextResponses, unknown, ThrowOnError>({
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/copilot/context',
+            url: '/api/v1/assistant/context',
             ...options
         });
     }
@@ -653,11 +653,11 @@ export class CopilotService {
      *
      * The reviewer's own conversations, newest first.
      */
-    public static conversations<ThrowOnError extends boolean = true>(options?: Options<copilotConversationsData, ThrowOnError>) {
-        return (options?.client ?? client).get<copilotConversationsResponses, unknown, ThrowOnError>({
+    public static conversations<ThrowOnError extends boolean = true>(options?: Options<assistantConversationsData, ThrowOnError>) {
+        return (options?.client ?? client).get<assistantConversationsResponses, unknown, ThrowOnError>({
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/copilot/conversations',
+            url: '/api/v1/assistant/conversations',
             ...options
         });
     }
@@ -665,11 +665,11 @@ export class CopilotService {
     /**
      * Delete
      */
-    public static delete<ThrowOnError extends boolean = true>(options: Options<copilotDeleteData, ThrowOnError>) {
-        return (options.client ?? client).delete<copilotDeleteResponses, copilotDeleteErrors, ThrowOnError>({
+    public static delete<ThrowOnError extends boolean = true>(options: Options<assistantDeleteData, ThrowOnError>) {
+        return (options.client ?? client).delete<assistantDeleteResponses, assistantDeleteErrors, ThrowOnError>({
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/copilot/conversations/{conversation_id}',
+            url: '/api/v1/assistant/conversations/{conversation_id}',
             ...options
         });
     }
@@ -679,11 +679,11 @@ export class CopilotService {
      *
      * One of the reviewer's conversations with its turns in order.
      */
-    public static conversation<ThrowOnError extends boolean = true>(options: Options<copilotConversationData, ThrowOnError>) {
-        return (options.client ?? client).get<copilotConversationResponses, copilotConversationErrors, ThrowOnError>({
+    public static conversation<ThrowOnError extends boolean = true>(options: Options<assistantConversationData, ThrowOnError>) {
+        return (options.client ?? client).get<assistantConversationResponses, assistantConversationErrors, ThrowOnError>({
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/copilot/conversations/{conversation_id}',
+            url: '/api/v1/assistant/conversations/{conversation_id}',
             ...options
         });
     }
@@ -691,11 +691,11 @@ export class CopilotService {
     /**
      * Rename
      */
-    public static rename<ThrowOnError extends boolean = true>(options: Options<copilotRenameData, ThrowOnError>) {
-        return (options.client ?? client).patch<copilotRenameResponses, copilotRenameErrors, ThrowOnError>({
+    public static rename<ThrowOnError extends boolean = true>(options: Options<assistantRenameData, ThrowOnError>) {
+        return (options.client ?? client).patch<assistantRenameResponses, assistantRenameErrors, ThrowOnError>({
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/copilot/conversations/{conversation_id}',
+            url: '/api/v1/assistant/conversations/{conversation_id}',
             ...options,
             headers: {
                 'Content-Type': 'application/json',

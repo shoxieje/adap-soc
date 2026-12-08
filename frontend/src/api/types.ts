@@ -314,7 +314,7 @@ export interface TraceRow {
 export interface AiCall {
   span_id: string
   trace_id: string
-  where: string // the run: "onboarding.run" | "agent.explainer" | "investigator.run" | "copilot.chat" | "replay.day"
+  where: string // the run: "onboarding.run" | "agent.explainer" | "investigator.run" | "assistant.chat" | "replay.day"
   subject_id: string | null // the case, alert case, conversation or replay day
   user_name: string | null
   at: string

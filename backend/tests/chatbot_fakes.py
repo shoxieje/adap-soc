@@ -1,4 +1,4 @@
-"""Offline fakes of the copilot's tools, for unit tests and the copilot eval.
+"""Offline fakes of the assistant's tools, for unit tests and the assistant eval.
 
 Each returns a fixed replay (IBM AML days 2022-09-07..10, shown as business days 2026-11-26..29)
 through the same contract models as the real tools (`ekyc/contracts/chatbot.py`), so a test of

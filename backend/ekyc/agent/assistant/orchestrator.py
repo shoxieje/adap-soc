@@ -1,4 +1,4 @@
-"""Model-driven tool-calling loop for the AML reviewer copilot."""
+"""Model-driven tool-calling loop for the AML reviewer assistant."""
 
 import inspect
 import json
@@ -12,15 +12,15 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from ekyc.agent.copilot.catalog import CopilotCatalog
-from ekyc.agent.copilot.dates import available_replay_dates, mentions_replay_period
-from ekyc.agent.copilot.fallback import (
+from ekyc.agent.assistant.catalog import AssistantCatalog
+from ekyc.agent.assistant.dates import available_replay_dates, mentions_replay_period
+from ekyc.agent.assistant.fallback import (
     fallback_refusal,
     is_english_query,
     plan_fallback,
     render_fallback_answer,
 )
-from ekyc.agent.copilot.guardrails import (
+from ekyc.agent.assistant.guardrails import (
     REFUSAL_TEXTS,
     DeclineParams,
     DeclineReason,
@@ -29,8 +29,8 @@ from ekyc.agent.copilot.guardrails import (
     check_output,
     retry_feedback,
 )
-from ekyc.agent.copilot.memory import ConversationMemory
-from ekyc.agent.copilot.presentation import (
+from ekyc.agent.assistant.memory import ConversationMemory
+from ekyc.agent.assistant.presentation import (
     ExecutedCall,
     build_presentation,
     build_scope,
@@ -55,7 +55,7 @@ from ekyc.contracts.chatbot_api import (
 )
 from ekyc.observe import observe
 
-SYSTEM_PROMPT_ID: Final = "copilot_system/v1"
+SYSTEM_PROMPT_ID: Final = "assistant_system/v1"
 DECLINE_TOOL_NAME: Final = "decline"
 MAX_STEPS: Final = 6
 MAX_TOOL_CALLS: Final = 6
@@ -107,7 +107,7 @@ def build_tool_specs() -> tuple[ToolSpec, ...]:
 def _build_context_message(
     last_days: Mapping[CalendarMode, date],
     first_file_day: date | None,
-    catalog: CopilotCatalog,
+    catalog: AssistantCatalog,
     *,
     english: bool,
 ) -> Message:
@@ -186,7 +186,7 @@ def _tool_unavailable() -> ToolResponse:
     return ToolResponse(
         status="error",
         data={"error": "TOOL_UNAVAILABLE"},
-        meta=ToolMeta(source="copilot", latency_ms=0),
+        meta=ToolMeta(source="assistant", latency_ms=0),
     )
 
 
@@ -194,7 +194,7 @@ def _execute_tool(
     name: str,
     raw_arguments: Mapping[str, Any],
     tools: ToolRegistry,
-    catalog: CopilotCatalog,
+    catalog: AssistantCatalog,
 ) -> tuple[ExecutedCall | None, ChatToolCall | None, dict[str, Any]]:
     """Validate and dispatch one data tool call inside a single `tool.call` span."""
     with observe("tool.call", tool=name) as tool_obs:
@@ -265,15 +265,15 @@ def converse(
     tools: ToolRegistry,
     last_days: Mapping[CalendarMode, date],
     memory: ConversationMemory | None = None,
-    catalog: CopilotCatalog,
+    catalog: AssistantCatalog,
     first_file_day: date | None = None,
 ) -> tuple[ChatResponse, ConversationMemory, TurnAudit]:
-    """Run one guarded, model-driven copilot turn with deterministic fallback."""
+    """Run one guarded, model-driven assistant turn with deterministic fallback."""
     started = perf_counter()
     message_id = str(uuid4())
     previous = memory or ConversationMemory()
 
-    with observe("copilot.turn") as turn_obs:
+    with observe("assistant.turn") as turn_obs:
         if block := check_input(request.query):
             turn_obs.note(
                 steps=0,

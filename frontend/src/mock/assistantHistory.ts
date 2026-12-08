@@ -1,5 +1,5 @@
-// The copilot's stored conversations in mock mode, in the shapes of
-// `/api/v1/copilot/conversations`. Kept in localStorage so a reload, back and a pasted link
+// The assistant's stored conversations in mock mode, in the shapes of
+// `/api/v1/assistant/conversations`. Kept in localStorage so a reload, back and a pasted link
 // work as with the real API; each reviewer sees only their own.
 
 import type {
@@ -10,14 +10,14 @@ import type {
   ConversationList,
   ConversationSummary,
 } from "@/client"
-import { mockChatAnswer } from "./copilot"
+import { mockChatAnswer } from "./assistant"
 
 interface StoredConversation extends Conversation {
   owner: string
   updated_at: string
 }
 
-const KEY = "mock-copilot-conversations"
+const KEY = "mock-assistant-conversations"
 const TITLE_MAX = 80
 const DAY_MS = 24 * 60 * 60 * 1000
 

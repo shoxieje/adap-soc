@@ -724,7 +724,7 @@ class BankIngestRun(SQLModel, table=True):
 
 
 class ChatConversation(SQLModel, table=True):
-    """A reviewer's copilot conversation: its title, the safe context from its last accepted
+    """A reviewer's assistant conversation: its title, the safe context from its last accepted
     turns for the model (D-055), and its turn count. Its turns are `chat_turn` rows."""
 
     __tablename__ = "chat_conversation"
@@ -755,11 +755,11 @@ class ChatConversation(SQLModel, table=True):
     )
 
 
-# ---- Copilot turns (`app.chatbot.turns`) --------------------------------------------------
+# ---- Assistant turns (`app.chatbot.turns`) --------------------------------------------------
 
 
 class ChatTurn(SQLModel, table=True):
-    """One copilot turn and its feedback, and what the UI needs to redraw it (D-055): the
+    """One assistant turn and its feedback, and what the UI needs to redraw it (D-055): the
     question and answer as redacted text, the blocks, citations, follow-ups and scope.
     `trace_id` identifies the turn's trace and `pii_redacted` marks redaction."""
 

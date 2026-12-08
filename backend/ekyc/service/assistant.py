@@ -1,15 +1,15 @@
-"""Wire the reviewer copilot to its read-only tools and stored context, and title its
+"""Wire the reviewer assistant to its read-only tools and stored context, and title its
 conversations."""
 
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
-from ekyc.agent.copilot.catalog import CopilotCatalog
-from ekyc.agent.copilot.guardrails import check_output
-from ekyc.agent.copilot.memory import ConversationMemory
-from ekyc.agent.copilot.orchestrator import ToolRegistry, TurnAudit, converse
-from ekyc.agent.copilot.title import draft_title, fallback_title
+from ekyc.agent.assistant.catalog import AssistantCatalog
+from ekyc.agent.assistant.guardrails import check_output
+from ekyc.agent.assistant.memory import ConversationMemory
+from ekyc.agent.assistant.orchestrator import ToolRegistry, TurnAudit, converse
+from ekyc.agent.assistant.title import draft_title, fallback_title
 from ekyc.agent.llm import LLMClient, ObservedLLM
 from ekyc.contracts.chatbot import CalendarMode
 from ekyc.contracts.chatbot_api import ChatRequest, ChatResponse
@@ -22,7 +22,7 @@ def run_chat(
     tools: ToolRegistry,
     last_days: Mapping[CalendarMode, date],
     context: dict[str, Any],
-    catalog: CopilotCatalog,
+    catalog: AssistantCatalog,
     first_file_day: date | None = None,
 ) -> tuple[ChatResponse, dict[str, Any], TurnAudit]:
     reply, memory, audit = converse(

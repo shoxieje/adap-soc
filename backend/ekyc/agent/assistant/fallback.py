@@ -6,10 +6,14 @@ from datetime import date
 from functools import cache
 from typing import Any, Literal, NamedTuple, get_args
 
-from ekyc.agent.copilot.catalog import LEGAL_REF, CopilotCatalog
-from ekyc.agent.copilot.dates import CONTEXT_DAY, available_replay_dates, replay_period
-from ekyc.agent.copilot.guardrails import DeclineReason
-from ekyc.agent.copilot.memory import ConversationMemory
+from ekyc.agent.assistant.catalog import LEGAL_REF, AssistantCatalog
+from ekyc.agent.assistant.dates import (
+    CONTEXT_DAY,
+    available_replay_dates,
+    replay_period,
+)
+from ekyc.agent.assistant.guardrails import DeclineReason
+from ekyc.agent.assistant.memory import ConversationMemory
 from ekyc.agent.guardrails.wording import strip_accents
 from ekyc.contracts.chatbot import (
     CalendarMode,
@@ -198,7 +202,7 @@ def _asks_for_action(text: str) -> bool:
 
 
 def _legal_calls(
-    text: str, catalog: CopilotCatalog, alias: str, prior_ref: str
+    text: str, catalog: AssistantCatalog, alias: str, prior_ref: str
 ) -> list[PlannedCall]:
     ref = LEGAL_REF.search(text)
     if ref and ref[0].split("/")[0].upper() in {
@@ -311,7 +315,7 @@ def plan_fallback(
     query: str,
     last_days: Mapping[CalendarMode, date],
     first_file_day: date | None,
-    catalog: CopilotCatalog,
+    catalog: AssistantCatalog,
     *,
     memory: ConversationMemory | None = None,
 ) -> list[PlannedCall] | DeclineReason | Literal["unresolved_period"]:

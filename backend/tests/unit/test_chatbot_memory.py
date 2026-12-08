@@ -1,6 +1,6 @@
-"""Unit tests for bounded copilot conversation memory."""
+"""Unit tests for bounded assistant conversation memory."""
 
-from ekyc.agent.copilot.memory import (
+from ekyc.agent.assistant.memory import (
     MAX_ASSISTANT_CHARS,
     MAX_TURNS,
     MAX_USER_CHARS,

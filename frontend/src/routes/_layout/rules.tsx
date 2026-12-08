@@ -11,7 +11,7 @@ import { buildLegalMap, buildRuleMap } from "@/components/References/references"
 import {
   RULE_CATEGORY_LABEL,
   RULE_ROLE_LABEL,
-} from "@/components/Staff/copilotState"
+} from "@/components/Staff/assistantState"
 import { formatRuleParameters } from "@/components/Staff/ruleParameters"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -19,8 +19,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
-// Every AML rule code with its logic, parameters and source, as the copilot explains them. A
-// rule citation in the copilot opens this page at the rule (`/rules#<rule_id>`).
+// Every AML rule code with its logic, parameters and source, as the assistant explains them. A
+// rule citation in the assistant opens this page at the rule (`/rules#<rule_id>`).
 export const Route = createFileRoute("/_layout/rules")({
   component: Rules,
   beforeLoad: requireApp("staff"),
@@ -67,7 +67,7 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span>{RULE_ROLE_LABEL[rule.role] ?? rule.role}</span>
           <Link
-            to="/copilot"
+            to="/assistant"
             search={{ q: `Giải thích quy chuẩn ${rule.rule_id}` }}
             className="font-medium text-foreground hover:text-primary"
           >
@@ -272,7 +272,7 @@ function Rules() {
         description="Danh mục quy tắc, ngưỡng mô hình và chỉ số giám sát."
         actions={
           <Button variant="outline" size="sm" asChild>
-            <Link to="/copilot" search={{}}>
+            <Link to="/assistant" search={{}}>
               Mở Trợ lý AML
             </Link>
           </Button>

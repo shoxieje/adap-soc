@@ -1,4 +1,4 @@
-"""The copilot's conversation memory, scoped to the authenticated reviewer.
+"""The assistant's conversation memory, scoped to the authenticated reviewer.
 
 A turn reads the context with no lock (`read_conversation`), runs its LLM and tool calls with
 no transaction open, then saves with `advance_conversation`: one UPDATE that succeeds only

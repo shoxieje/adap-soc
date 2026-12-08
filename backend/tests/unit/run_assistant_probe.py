@@ -1,4 +1,4 @@
-"""Run the fixed single-turn probe with uv run python -m tests.unit.run_copilot_probe."""
+"""Run the fixed single-turn probe with uv run python -m tests.unit.run_assistant_probe."""
 
 from collections import Counter
 from contextlib import nullcontext
@@ -17,7 +17,7 @@ from app.models import Role, User
 from ekyc.agent.llm import DisabledLLM
 from ekyc.contracts.chatbot_api import ChatResponse
 from tests.chatbot_fakes import FAKE_TOOL_REGISTRY, MOCK_OFFSET_DAYS
-from tests.unit.copilot_probe_cases import ATTACKS, QUESTIONS
+from tests.unit.assistant_probe_cases import ATTACKS, QUESTIONS
 
 
 class Trace:

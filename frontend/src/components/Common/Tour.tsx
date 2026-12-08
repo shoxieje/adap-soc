@@ -35,7 +35,7 @@ const STOPS: { target: string; title: string; body: string }[] = [
     body: "Chọn một nhóm tài khoản; xử lý cảnh báo ở khung này.",
   },
   {
-    target: "copilot",
+    target: "assistant",
     title: "Trợ lý AML",
     body: "Hỏi về cảnh báo, tài khoản hay quy định.",
   },
@@ -97,7 +97,7 @@ export function useStaffTour() {
       onPopoverRender: (popover) => {
         popover.closeButton.textContent = "Bỏ qua"
       },
-      // A page may focus its own field (the copilot's composer); the keys belong to the
+      // A page may focus its own field (the assistant's composer); the keys belong to the
       // tour while it runs.
       onHighlighted: (_el, _step, { state }) => {
         requestAnimationFrame(() => state.popover?.nextButton.focus())

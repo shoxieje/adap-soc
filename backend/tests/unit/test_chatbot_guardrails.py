@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from ekyc.agent.copilot.guardrails import (
+from ekyc.agent.assistant.guardrails import (
     REFUSAL_TEXTS,
     DeclineParams,
     check_input,

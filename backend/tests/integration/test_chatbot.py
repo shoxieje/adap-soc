@@ -1,4 +1,4 @@
-"""The copilot's routes on Postgres: a turn runs with no transaction open and is recorded in
+"""The assistant's routes on Postgres: a turn runs with no transaction open and is recorded in
 one, a retry replays it without running it again, a turn overtaken in its conversation saves
 nothing, feedback is the reviewer's own, stored conversations are the reviewer's own to list,
 read, rename and delete, and the rules page is for reviewers only."""
@@ -17,11 +17,11 @@ from app.chatbot import memory
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.models import AuditEventRow, ChatConversation, ChatTurn, Role, User
-from ekyc.service.copilot import run_chat
+from ekyc.service.assistant import run_chat
 
 CHAT = f"{settings.API_V1_STR}/chat"
 FEEDBACK = f"{settings.API_V1_STR}/feedback"
-CONVERSATIONS = f"{settings.API_V1_STR}/copilot/conversations"
+CONVERSATIONS = f"{settings.API_V1_STR}/assistant/conversations"
 
 
 def _key(headers: dict[str, str]) -> dict[str, str]:
@@ -30,7 +30,7 @@ def _key(headers: dict[str, str]) -> dict[str, str]:
 
 def _headers(db: Session, role: Role = Role.reviewer) -> dict[str, str]:
     user = User(
-        email=f"copilot-{uuid4().hex}@example.invalid",
+        email=f"assistant-{uuid4().hex}@example.invalid",
         role=role,
         hashed_password="unused",
     )
@@ -74,7 +74,8 @@ def test_a_turn_keeps_context_and_a_retry_replays_it_without_running_again(
     assert len(stored.context["turns"]) == 1 and stored.turns == 1
     assert "RAPID_FAN_OUT" in stored.context["turns"][0]["user"]
     audit = select(AuditEventRow).where(
-        AuditEventRow.actor == f"user:{owner_id}", AuditEventRow.type == "copilot.chat"
+        AuditEventRow.actor == f"user:{owner_id}",
+        AuditEventRow.type == "assistant.chat",
     )
     assert len(db.exec(audit).all()) == 1
 
@@ -194,7 +195,7 @@ def test_feedback_is_the_reviewers_own_and_hides_personal_data(
     events = db.exec(
         select(AuditEventRow).where(
             AuditEventRow.actor == f"user:{row.reviewer_id}",
-            AuditEventRow.type == "copilot.feedback",
+            AuditEventRow.type == "assistant.feedback",
         )
     ).all()
     assert len(events) == 1

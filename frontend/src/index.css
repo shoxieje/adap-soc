@@ -194,6 +194,19 @@
   }
 }
 
+/* The assistant's "thinking" words: a light sweeping across them while it works. */
+@utility animate-shimmer {
+  animation: shimmer 2s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
 /* The staff tour (Tour.tsx, driver.js): its popover drawn as our own popover. Two classes, so
  * these win over driver.css whichever loads first. */
 .driver-popover.tour-popover {

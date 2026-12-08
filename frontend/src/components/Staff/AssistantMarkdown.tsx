@@ -7,7 +7,7 @@ import {
   type InlineNode,
   parseInlineNodes,
   parseMarkdownBlocks,
-} from "./copilotState"
+} from "./assistantState"
 
 function currentOrigin(): string | undefined {
   return typeof window !== "undefined" ? window.location.origin : undefined
@@ -98,7 +98,7 @@ function InlineNodes({
 }
 
 /** Safe in-house Markdown renderer: no raw HTML, links restricted to `https:` and same-origin, cited rule ids linked via `RuleRef`. */
-export function CopilotMarkdown({
+export function AssistantMarkdown({
   content,
   refs,
   className,

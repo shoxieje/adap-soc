@@ -45,7 +45,7 @@ type StaffRoute =
   | "/accounts"
   | "/transactions"
   | "/network"
-  | "/copilot"
+  | "/assistant"
   | "/model"
   | "/registry"
   | "/evaluation"
@@ -117,7 +117,7 @@ export function useSections(): Section[] {
     {
       label: "Trợ lý AML",
       icon: MessageSquare,
-      pages: [page("/copilot", "Trợ lý AML", MessageSquare)],
+      pages: [page("/assistant", "Trợ lý AML", MessageSquare)],
     },
     {
       label: "MLOps",

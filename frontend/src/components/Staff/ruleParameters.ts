@@ -1,5 +1,5 @@
 /** A rule's parameters as a reviewer reads them: a Vietnamese label and a value with its unit.
- * The catalog sends code constants (`PASS_THROUGH_TENTHS: [9, 11]`); the copilot sends the same
+ * The catalog sends code constants (`PASS_THROUGH_TENTHS: [9, 11]`); the assistant sends the same
  * values as strings. Internal fields (hashes, groups, feature lists, source paths) are not shown. */
 
 export type RuleParameter = { key: string; label: string; value: string }

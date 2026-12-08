@@ -11,19 +11,19 @@ import {
 import { formatIsoDay } from "@/lib/format"
 import { sendOnce } from "@/lib/idempotent"
 import {
+  assistantReducer,
   buildLegalQuery,
   buildSuggestions,
   chatFailureText,
-  copilotReducer,
-  createInitialCopilotState,
-  dedupeSources,
+  createInitialAssistantState,
   describeToolStatus,
   describeToolStep,
+  formatAssistantFollowup,
   formatCellValue,
   formatContextLine,
-  formatCopilotFollowup,
   formatScopeSummary,
-  formatSourceDisplay,
+  groupReasons,
+  groupSources,
   isConversationBusy,
   parseInlineNodes,
   parseMarkdownBlocks,
@@ -33,7 +33,7 @@ import {
   retryOnConversationBusy,
   sanitizeMarkdownHref,
   stripMarkdownForSpeech,
-} from "./copilotState"
+} from "./assistantState"
 
 describe("URL sanitization for safe Markdown and citations", () => {
   test("allows https and same-origin paths while blocking unsafe schemes and bypasses", () => {
@@ -371,122 +371,116 @@ describe("tool steps and citations", () => {
     ).toBe("Tra cứu dữ liệu")
   })
 
-  test("formats and deduplicates internal and external sources safely", () => {
-    expect(
-      formatSourceDisplay({
-        source_type: "db_analytics",
-        source_id: "get_aml_summary[0]",
-        label: "Tổng hợp cảnh báo AML",
-        reference: "postgres:alert,review_case",
-      }),
-    ).toEqual({
-      title: "Tổng hợp cảnh báo AML",
-      subtitle: "Rửa tiền",
-      href: "/network",
-      external: false,
-      siteHost: null,
-      internalTo: "/network",
-      internalHash: undefined,
+  test("groups sources by the place they lead to, each once", () => {
+    const law = (ref: string, label: string) => ({
+      source_type: "legal_document" as const,
+      source_id: ref,
+      label,
+      reference: `/laws/LPCRT_2022#${ref}`,
+      source_url: "https://datafiles.chinhphu.vn/cpp/files/vbpq/x.pdf#page=18",
     })
-
     expect(
-      formatSourceDisplay({
-        source_type: "aml_rule",
-        source_id: "PASS_THROUGH",
-        label: "Chi tiết quy chuẩn AML",
-        reference: "code:ekyc.risk.aml.rules",
-      }),
-    ).toEqual({
-      title: "Chi tiết quy chuẩn AML",
-      subtitle: "Quy chuẩn AML · PASS_THROUGH",
-      href: "/rules#PASS_THROUGH",
-      external: false,
-      siteHost: null,
-      internalTo: "/rules",
-      internalHash: "PASS_THROUGH",
-    })
-
-    expect(
-      formatSourceDisplay({
-        source_type: "legal_document",
-        source_id: "LPCRT_2022/D28",
-        label: "Luật PCRT › Điều 28",
-        reference: "/laws/LPCRT_2022#LPCRT_2022/D28",
-        source_url:
-          "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/10/159-vbhn-vpqh.signed.pdf#page=18",
-      }),
-    ).toEqual({
-      title: "Luật PCRT › Điều 28",
-      subtitle: "Văn bản pháp lý",
-      href: "/laws/LPCRT_2022#LPCRT_2022/D28",
-      external: false,
-      siteHost: null,
-      legal: {
-        ref: "LPCRT_2022/D28",
+      groupSources([
+        {
+          source_type: "db_analytics",
+          source_id: "get_aml_summary[0]",
+          label: "Tổng hợp cảnh báo AML",
+          reference: "postgres:alert",
+        },
+        {
+          source_type: "db_analytics",
+          source_id: "get_aml_drift_and_network_overview[0]",
+          label: "Độ trôi và mạng lưới",
+          reference: "postgres:drift_report",
+        },
+        law("LPCRT_2022/D28", "Luật PCRT › Điều 28"),
+        law("LPCRT_2022/D29", "Luật PCRT › Điều 29"),
+        law("LPCRT_2022/D28", "Luật PCRT › Điều 28"),
+        {
+          source_type: "aml_rule",
+          source_id: "PASS_THROUGH",
+          label: "Chuyển tiếp",
+          reference: "code:rules",
+        },
+        {
+          source_type: "banking_glossary",
+          source_id: "structuring",
+          label: "Chia nhỏ giao dịch",
+          reference: "",
+        },
+        {
+          source_type: "external_reference",
+          source_id: "fatf",
+          label: "FATF Recommendations",
+          reference: "https://www.fatf-gafi.org/en/recommendations.html",
+        },
+      ]),
+    ).toEqual([
+      {
+        key: "data:/network",
+        kind: "data",
+        title: "Cảnh báo rửa tiền",
+        href: "/network",
+        items: ["Tổng hợp cảnh báo AML"],
+      },
+      {
+        key: "data:/model",
+        kind: "data",
+        title: "Mô hình AML · độ trôi",
+        href: "/model",
+        items: ["Độ trôi và mạng lưới"],
+      },
+      {
+        key: "law:LPCRT_2022",
+        kind: "law",
+        title: "Luật PCRT 2022",
         href: "/laws/LPCRT_2022#LPCRT_2022/D28",
-        sourceUrl:
-          "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/10/159-vbhn-vpqh.signed.pdf#page=18",
-        path: "Luật PCRT › Điều 28",
-      },
-    })
-
-    // URL-less glossary and legal sources stay plain text (never fall back to /network)
-    const plainGlossary = formatSourceDisplay({
-      source_type: "banking_glossary",
-      source_id: "structuring",
-      label: "Chia nhỏ giao dịch (Structuring)",
-      reference: "code:ekyc.risk.aml.glossary",
-    })
-    expect(plainGlossary).toEqual({
-      title: "Chia nhỏ giao dịch (Structuring)",
-      subtitle: "Từ điển nghiệp vụ",
-      href: null,
-      external: false,
-      siteHost: null,
-    })
-    expect(plainGlossary.internalTo).toBeUndefined()
-
-    const plainLegal = formatSourceDisplay({
-      source_type: "legal_document",
-      source_id: "LPCRT_2022/D28",
-      label: "Luật PCRT 2022, Điều 28",
-      reference: "LPCRT_2022/D28",
-    })
-    expect(plainLegal).toEqual({
-      title: "Luật PCRT 2022, Điều 28",
-      subtitle: "Văn bản pháp lý",
-      href: null,
-      external: false,
-      siteHost: null,
-    })
-    expect(plainLegal.internalTo).toBeUndefined()
-
-    // Unsafe external citation URL is not exposed as an external href or /network link
-    const unsafe = formatSourceDisplay({
-      source_type: "external_reference",
-      source_id: "bad",
-      label: "Link lỗi",
-      reference: "javascript:alert(1)",
-    })
-    expect(unsafe.external).toBe(false)
-    expect(unsafe.href).toBeNull()
-    expect(unsafe.internalTo).toBeUndefined()
-
-    const deduped = dedupeSources([
-      {
-        source_type: "aml_rule",
-        source_id: "PASS_THROUGH",
-        label: "PASS_THROUGH",
-        reference: "code:rules",
+        items: ["Điều 28", "Điều 29"],
       },
       {
-        source_type: "aml_rule",
-        source_id: "PASS_THROUGH",
-        label: "PASS_THROUGH",
-        reference: "code:rules",
+        key: "rule",
+        kind: "rule",
+        title: "Quy chuẩn AML",
+        href: "/rules#PASS_THROUGH",
+        items: ["PASS_THROUGH · Chuyển tiếp"],
+      },
+      {
+        key: "glossary",
+        kind: "glossary",
+        title: "Từ điển nghiệp vụ",
+        href: null,
+        items: ["Chia nhỏ giao dịch"],
+      },
+      {
+        key: "web:fatf-gafi.org",
+        kind: "web",
+        title: "fatf-gafi.org",
+        href: "https://www.fatf-gafi.org/en/recommendations.html",
+        host: "fatf-gafi.org",
+        items: ["FATF Recommendations"],
       },
     ])
-    expect(deduped).toHaveLength(1)
+  })
+
+  test("a source with no safe page to open is kept, unlinked", () => {
+    const [unsafe, unread] = groupSources([
+      {
+        source_type: "external_reference",
+        source_id: "bad",
+        label: "Link lỗi",
+        reference: "javascript:alert(1)",
+      },
+      {
+        source_type: "legal_document",
+        source_id: "LPCRT_2022/D28",
+        label: "Luật PCRT 2022, Điều 28",
+        reference: "LPCRT_2022/D28",
+      },
+    ])
+    expect(unsafe.href).toBeNull()
+    expect(unsafe.host).toBeUndefined()
+    expect(unread.href).toBeNull()
+    expect(unread.items).toEqual(["Điều 28"])
   })
 
   test("humanizes internal legal refs and builds Vietnamese queries", () => {
@@ -508,7 +502,7 @@ describe("tool steps and citations", () => {
       "Luật PCRT 2022, Điều 28 quy định gì?",
     )
     expect(
-      formatCopilotFollowup({ label: "Xem K1", query: "LPCRT_2022/D28/K1" }),
+      formatAssistantFollowup({ label: "Xem K1", query: "LPCRT_2022/D28/K1" }),
     ).toEqual({
       label: "Đọc Luật PCRT 2022, Điều 28, Khoản 1",
       query: "Luật PCRT 2022, Điều 28, Khoản 1 quy định gì?",
@@ -612,7 +606,7 @@ describe("cited rule refs in Markdown", () => {
   })
 })
 
-describe("copilot conversation reducer", () => {
+describe("assistant conversation reducer", () => {
   const okResponse: ChatResponse = {
     message_id: "msg-1",
     status: "ok",
@@ -626,13 +620,13 @@ describe("copilot conversation reducer", () => {
   }
 
   test("handles send, answer, feedback, and live-region announcement", () => {
-    let state = createInitialCopilotState("sess-1")
-    state = copilotReducer(state, { type: "set_draft", draft: "  Tóm tắt  " })
+    let state = createInitialAssistantState("sess-1")
+    state = assistantReducer(state, { type: "set_draft", draft: "  Tóm tắt  " })
     expect(state.draft).toBe("  Tóm tắt  ")
 
     // Blank send is ignored
     expect(
-      copilotReducer(state, {
+      assistantReducer(state, {
         type: "send",
         query: "   ",
         userTurnId: "u-0",
@@ -640,7 +634,7 @@ describe("copilot conversation reducer", () => {
       }),
     ).toBe(state)
 
-    state = copilotReducer(state, {
+    state = assistantReducer(state, {
       type: "send",
       query: state.draft,
       userTurnId: "u-1",
@@ -654,7 +648,7 @@ describe("copilot conversation reducer", () => {
 
     // Double send while pending is ignored
     expect(
-      copilotReducer(state, {
+      assistantReducer(state, {
         type: "send",
         query: "Câu khác",
         userTurnId: "u-2",
@@ -662,7 +656,7 @@ describe("copilot conversation reducer", () => {
       }),
     ).toBe(state)
 
-    state = copilotReducer(state, {
+    state = assistantReducer(state, {
       type: "receive_answer",
       sessionId: "sess-1",
       response: okResponse,
@@ -676,7 +670,7 @@ describe("copilot conversation reducer", () => {
     })
 
     // Saving feedback updates only the matching turn
-    state = copilotReducer(state, {
+    state = assistantReducer(state, {
       type: "save_feedback",
       sessionId: "sess-1",
       messageId: "msg-1",
@@ -691,7 +685,7 @@ describe("copilot conversation reducer", () => {
 
     // Retrying a successful answer is a no-op (never drops recorded answers)
     expect(
-      copilotReducer(state, {
+      assistantReducer(state, {
         type: "retry_error",
         errorTurnId: "msg-1",
         now: 2000,
@@ -700,8 +694,8 @@ describe("copilot conversation reducer", () => {
   })
 
   test("handles error turns, retry on error only, opening a conversation, and stale-session guard", () => {
-    let state = createInitialCopilotState("sess-1")
-    state = copilotReducer(state, {
+    let state = createInitialAssistantState("sess-1")
+    state = assistantReducer(state, {
       type: "send",
       query: "Kiểm tra",
       userTurnId: "u-1",
@@ -710,14 +704,14 @@ describe("copilot conversation reducer", () => {
 
     // Stale answer/error from another session is ignored
     expect(
-      copilotReducer(state, {
+      assistantReducer(state, {
         type: "receive_answer",
         sessionId: "sess-old",
         response: okResponse,
       }),
     ).toBe(state)
     expect(
-      copilotReducer(state, {
+      assistantReducer(state, {
         type: "receive_error",
         sessionId: "sess-old",
         errorId: "err-old",
@@ -725,7 +719,7 @@ describe("copilot conversation reducer", () => {
       }),
     ).toBe(state)
 
-    state = copilotReducer(state, {
+    state = assistantReducer(state, {
       type: "receive_error",
       sessionId: "sess-1",
       errorId: "err-1",
@@ -740,26 +734,26 @@ describe("copilot conversation reducer", () => {
       text: "Chưa trả lời được yêu cầu này.",
     })
 
-    const sendingNext = copilotReducer(state, {
+    const sendingNext = assistantReducer(state, {
       type: "send",
       query: "Câu tiếp theo",
       userTurnId: "u-2",
       now: 1600,
     })
-    const answered = copilotReducer(sendingNext, {
+    const answered = assistantReducer(sendingNext, {
       type: "receive_answer",
       sessionId: "sess-1",
       response: okResponse,
     })
     expect(
-      copilotReducer(answered, {
+      assistantReducer(answered, {
         type: "retry_error",
         errorTurnId: "err-1",
         now: 2000,
       }),
     ).toBe(answered)
     expect(
-      copilotReducer(answered, {
+      assistantReducer(answered, {
         type: "receive_answer",
         sessionId: "sess-1",
         response: okResponse,
@@ -767,7 +761,7 @@ describe("copilot conversation reducer", () => {
     ).toBe(answered)
 
     // Retry removes the error turn and marks pending again
-    state = copilotReducer(state, {
+    state = assistantReducer(state, {
       type: "retry_error",
       errorTurnId: "err-1",
       now: 2000,
@@ -776,7 +770,7 @@ describe("copilot conversation reducer", () => {
     expect(state.turns).toHaveLength(1)
 
     // Opening another conversation resets turns and swaps sessionId; old responses are ignored
-    const reset = copilotReducer(state, {
+    const reset = assistantReducer(state, {
       type: "open_conversation",
       sessionId: "sess-2",
       stored: false,
@@ -785,7 +779,7 @@ describe("copilot conversation reducer", () => {
     expect(reset.turns).toEqual([])
     expect(reset.pendingSince).toBeNull()
     expect(
-      copilotReducer(reset, {
+      assistantReducer(reset, {
         type: "receive_answer",
         sessionId: "sess-1",
         response: okResponse,
@@ -821,14 +815,14 @@ describe("stored conversations", () => {
   }
 
   test("a stored conversation loads its turns once, and only into its own id", () => {
-    const opened = copilotReducer(createInitialCopilotState("sess-1"), {
+    const opened = assistantReducer(createInitialAssistantState("sess-1"), {
       type: "open_conversation",
       sessionId: "sess-9",
       stored: true,
     })
     expect(opened.loading).toBe(true)
     expect(
-      copilotReducer(opened, {
+      assistantReducer(opened, {
         type: "send",
         query: "Câu hỏi",
         userTurnId: "u-1",
@@ -836,13 +830,13 @@ describe("stored conversations", () => {
       }),
     ).toBe(opened)
     expect(
-      copilotReducer(opened, {
+      assistantReducer(opened, {
         type: "load_conversation",
         conversation: { ...stored, id: "sess-other" },
       }),
     ).toBe(opened)
 
-    const loaded = copilotReducer(opened, {
+    const loaded = assistantReducer(opened, {
       type: "load_conversation",
       conversation: stored,
     })
@@ -858,7 +852,7 @@ describe("stored conversations", () => {
       },
     ])
     expect(
-      copilotReducer(loaded, {
+      assistantReducer(loaded, {
         type: "load_conversation",
         conversation: stored,
       }),
@@ -866,7 +860,7 @@ describe("stored conversations", () => {
   })
 
   test("a new conversation is not loading", () => {
-    expect(createInitialCopilotState("sess-1").loading).toBe(false)
+    expect(createInitialAssistantState("sess-1").loading).toBe(false)
   })
 })
 
@@ -1017,5 +1011,35 @@ describe("CONVERSATION_BUSY retry and failure text", () => {
       }),
     ).rejects.toBeInstanceOf(AxiosError)
     expect(calls).toBe(1)
+  })
+})
+
+describe("groupReasons", () => {
+  test("merges a family repeated across reasons, keeping first-seen order", () => {
+    expect(
+      groupReasons(
+        "Hình thức thanh toán: ACH; Hình thức thanh toán: Bitcoin · Số tiền của giao dịch · Hình thức thanh toán: ACH",
+      ),
+    ).toEqual([
+      { label: "Hình thức thanh toán", values: ["ACH", "Bitcoin"] },
+      { label: "Số tiền của giao dịch", values: [] },
+    ])
+  })
+
+  test("a value holding parentheses or commas stays whole", () => {
+    expect(
+      groupReasons(
+        "Hình thức thanh toán: chuyển khoản ngân hàng (wire, SWIFT)",
+      ),
+    ).toEqual([
+      {
+        label: "Hình thức thanh toán",
+        values: ["chuyển khoản ngân hàng (wire, SWIFT)"],
+      },
+    ])
+  })
+
+  test("empty text has no reasons", () => {
+    expect(groupReasons("  ")).toEqual([])
   })
 })

@@ -1,4 +1,4 @@
-"""Read visible answer content and check it with the shared copilot guardrails."""
+"""Read visible answer content and check it with the shared assistant guardrails."""
 
 import json
 from collections.abc import Mapping, Sequence
@@ -63,7 +63,7 @@ def missing_facts(text: str, facts: Sequence[Fact]) -> list[str]:
 def unsupported_numbers(
     text: str, tool_outputs: Sequence[object], user_turns: Sequence[str]
 ) -> list[str]:
-    # As in the copilot's output guardrail, a date the reviewer wrote may be repeated.
+    # As in the assistant's output guardrail, a date the reviewer wrote may be repeated.
     unsupported = ungrounded_numbers(
         text, tool_outputs, user_text="\n".join(user_turns)
     )

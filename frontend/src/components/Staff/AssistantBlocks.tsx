@@ -46,14 +46,21 @@ import {
   buildLegalQuery,
   type CellFormat,
   formatCellValue,
+  groupReasons,
   percentBarValue,
   RULE_CATEGORY_LABEL,
   RULE_ROLE_LABEL,
   sanitizeMarkdownHref,
-} from "./copilotState"
+} from "./assistantState"
 import { formatRuleParameters } from "./ruleParameters"
 
 type ChatBlock = NonNullable<ChatResponse["blocks"]>[number]
+
+/** Every result card: one surface, its title as a quiet caption inside it. */
+const CARD = "overflow-hidden rounded-lg border bg-card"
+const CARD_HEAD =
+  "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 pt-3 pb-2 text-xs"
+const CARD_TITLE = "font-medium text-foreground"
 type BlockProps<T> = {
   block: T
   refs: References
@@ -72,62 +79,40 @@ function safeExternalUrl(raw: string | null | undefined): {
   }
 }
 
-const SM_COLS = {
-  2: "sm:grid-cols-2",
-  3: "sm:grid-cols-3",
-  4: "sm:grid-cols-4",
-}
-const SM_SPAN = {
-  1: "sm:col-span-1",
-  2: "sm:col-span-2",
-  3: "sm:col-span-3",
-  4: "sm:col-span-4",
-}
-
-/** Two columns on a phone, up to four from `sm`; the last card spans what its row leaves
- * empty, so the grid has no blank cell. */
-function kpiGrid(count: number): { grid: string; last: string } {
-  const sm = count <= 2 ? 2 : count % 3 === 0 || count === 5 ? 3 : 4
-  const phoneSpan = count % 2 === 1 ? "col-span-2" : ""
-  const smLeft = count % sm
-  const smSpan = SM_SPAN[(smLeft === 0 ? 1 : sm - smLeft + 1) as 1 | 2 | 3 | 4]
-  return {
-    grid: cn("grid-cols-2", SM_COLS[sm as 2 | 3 | 4]),
-    last: cn(phoneSpan, phoneSpan || smLeft ? smSpan : ""),
-  }
-}
+/** Two figures a row on a phone; from `sm`, four when they fill rows of four, else three. */
+const kpiCols = (count: number) =>
+  count % 4 === 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3"
 
 function KpiBlockCard({ block, refs }: BlockProps<ChatKpiBlock>) {
-  const layout = kpiGrid(block.items.length)
-
   return (
-    <section className="overflow-hidden rounded-md border bg-card">
-      <h3 className="border-b bg-muted/35 px-4 py-2 text-xs font-medium text-muted-foreground">
-        <RefText text={block.title} refs={refs} />
-      </h3>
-      <div className={cn("grid -mr-px -mb-px bg-card", layout.grid)}>
-        {block.items.map((item, index) => (
-          <div
-            key={item.label}
-            className={cn(
-              "flex flex-col justify-start gap-1 border-r border-b bg-card px-4 py-3",
-              index === block.items.length - 1 && layout.last,
-            )}
-          >
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <section className={CARD}>
+      <div className={CARD_HEAD}>
+        <h3 className={CARD_TITLE}>
+          <RefText text={block.title} refs={refs} />
+        </h3>
+      </div>
+      <dl
+        className={cn(
+          "grid gap-x-6 gap-y-4 px-4 pt-1 pb-4",
+          kpiCols(block.items.length),
+        )}
+      >
+        {block.items.map((item) => (
+          <div key={item.label} className="flex min-w-0 flex-col gap-0.5">
+            <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {item.tone && item.tone !== "neutral" && (
                 <span
                   aria-hidden="true"
-                  className="size-2 shrink-0 rounded-full"
+                  className="size-1.5 shrink-0 rounded-full"
                   style={{ background: `var(--outcome-${item.tone})` }}
                 />
               )}
               <span className="truncate">
                 <RefText text={item.label} refs={refs} />
               </span>
-            </div>
-            <div className="flex flex-wrap items-baseline gap-2">
-              <span className="text-base font-semibold tabular-nums text-foreground">
+            </dt>
+            <dd className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-lg font-semibold tracking-tight tabular-nums text-foreground">
                 <RefText
                   text={formatCellValue(
                     item.value,
@@ -142,9 +127,9 @@ function KpiBlockCard({ block, refs }: BlockProps<ChatKpiBlock>) {
                   {formatCellValue(item.delta_pct, "pct")}
                 </span>
               )}
-            </div>
+            </dd>
             {item.note && (
-              <div className="text-xs text-muted-foreground">
+              <dd className="text-xs text-muted-foreground">
                 {item.note.split(" · ").map((part, i) => (
                   <Fragment key={part}>
                     {i > 0 && " · "}
@@ -153,11 +138,11 @@ function KpiBlockCard({ block, refs }: BlockProps<ChatKpiBlock>) {
                     </span>
                   </Fragment>
                 ))}
-              </div>
+              </dd>
             )}
           </div>
         ))}
-      </div>
+      </dl>
     </section>
   )
 }
@@ -172,11 +157,13 @@ function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
 
   if (block.points.length === 0) {
     return (
-      <section className="overflow-hidden rounded-md border bg-card">
-        <h3 className="border-b bg-muted/35 px-4 py-2 text-xs font-medium text-muted-foreground">
-          <RefText text={block.title} refs={refs} />
-        </h3>
-        <p className="px-4 py-4 text-xs text-muted-foreground">
+      <section className={CARD}>
+        <div className={CARD_HEAD}>
+          <h3 className={CARD_TITLE}>
+            <RefText text={block.title} refs={refs} />
+          </h3>
+        </div>
+        <p className="px-4 pb-4 text-xs text-muted-foreground">
           Không có điểm dữ liệu.
         </p>
       </section>
@@ -191,9 +178,9 @@ function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
 
   if (hasGroups) {
     return (
-      <section className="overflow-hidden rounded-md border bg-card">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b bg-muted/35 px-4 py-2">
-          <h3 className="text-xs font-medium text-muted-foreground">
+      <section className={CARD}>
+        <div className={CARD_HEAD}>
+          <h3 className={CARD_TITLE}>
             <RefText text={block.title} refs={refs} />
           </h3>
           {block.threshold !== null && block.threshold !== undefined && (
@@ -202,7 +189,7 @@ function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
             </span>
           )}
         </div>
-        <div className="flex flex-col gap-2 p-4">
+        <div className="flex flex-col gap-2 px-4 pt-1 pb-4">
           {block.points.map((p, idx) => {
             const pct = Math.max(
               2,
@@ -263,9 +250,9 @@ function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
         )
 
   return (
-    <section className="overflow-hidden rounded-md border bg-card">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b bg-muted/35 px-4 py-2">
-        <h3 className="text-xs font-medium text-muted-foreground">
+    <section className={CARD}>
+      <div className={CARD_HEAD}>
+        <h3 className={CARD_TITLE}>
           <RefText text={block.title} refs={refs} />
         </h3>
         <span className="text-xs tabular-nums text-muted-foreground">
@@ -275,7 +262,7 @@ function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
             : ""}
         </span>
       </div>
-      <div className="p-4">
+      <div className="px-4 pt-1 pb-3">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           width="100%"
@@ -370,6 +357,50 @@ function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
   )
 }
 
+const REASON_PREVIEW = 3
+
+/** A reasons cell as a short list: each family once with its first values, the rest on demand. */
+function ReasonList({ text, refs }: { text: string; refs: References }) {
+  const [all, setAll] = useState(false)
+  const groups = groupReasons(text)
+  const shown = all ? groups : groups.slice(0, REASON_PREVIEW)
+  const cut = (values: string[]) =>
+    all ? values : values.slice(0, REASON_PREVIEW)
+  const hidden =
+    groups.length -
+    shown.length +
+    shown.reduce((n, g) => n + g.values.length - cut(g.values).length, 0)
+  return (
+    <ul className="flex flex-col gap-1">
+      {shown.map((g) => (
+        <li key={g.label} className="leading-snug">
+          <span className="text-foreground">
+            <RefText text={g.label} refs={refs} />
+          </span>
+          {g.values.length > 0 && (
+            <span className="text-muted-foreground">
+              {": "}
+              <RefText text={cut(g.values).join(", ")} refs={refs} />
+              {cut(g.values).length < g.values.length && "…"}
+            </span>
+          )}
+        </li>
+      ))}
+      {hidden > 0 && (
+        <li>
+          <button
+            type="button"
+            onClick={() => setAll(true)}
+            className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Xem thêm {hidden}
+          </button>
+        </li>
+      )}
+    </ul>
+  )
+}
+
 const TABLE_PREVIEW_ROWS = 5
 
 function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
@@ -381,17 +412,14 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
   const rows = hidden ? block.rows.slice(0, TABLE_PREVIEW_ROWS) : block.rows
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="overflow-hidden rounded-md border bg-card"
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b bg-muted/35 px-4 py-2 text-xs">
+    <section aria-labelledby={headingId} className={CARD}>
+      <div className={CARD_HEAD}>
         <div className="flex flex-col gap-0.5">
-          <h3 id={headingId} className="font-medium text-muted-foreground">
+          <h3 id={headingId} className={CARD_TITLE}>
             <RefText text={block.title} refs={refs} />
           </h3>
           {block.subtitle && (
-            <span className="text-xs text-muted-foreground/80">
+            <span className="text-muted-foreground">
               <RefText text={block.subtitle} refs={refs} />
             </span>
           )}
@@ -403,13 +431,13 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
-            <TableRow className="bg-muted/30 hover:bg-muted/30">
+            <TableRow className="border-y bg-muted/40 hover:bg-muted/40">
               {block.columns.map((col) => (
                 <TableHead
                   key={col.key}
                   scope="col"
                   className={cn(
-                    "h-8 px-3 text-xs font-medium whitespace-nowrap text-muted-foreground",
+                    "h-8 px-3 text-xs font-normal whitespace-nowrap text-muted-foreground first:pl-4 last:pr-4",
                     col.align === "right" && "text-right",
                   )}
                 >
@@ -430,7 +458,7 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
               </TableRow>
             ) : (
               rows.map((row, rowIdx) => (
-                <TableRow key={rowIdx} className="hover:bg-muted/35">
+                <TableRow key={rowIdx} className="hover:bg-muted/30">
                   {block.columns.map((col) => {
                     const raw = row[col.key]
                     const fmt = (col.format ?? "text") as CellFormat
@@ -441,14 +469,14 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
                       <TableCell
                         key={col.key}
                         className={cn(
-                          "px-3 py-2 text-xs align-top",
+                          "px-3 py-2.5 text-xs align-top first:pl-4 last:pr-4",
                           col.align === "right" &&
                             "text-right whitespace-nowrap tabular-nums",
                           col.format === "code" &&
                             "font-mono whitespace-nowrap",
                           col.align !== "right" &&
                             col.format !== "code" &&
-                            "max-w-[260px] break-words whitespace-normal",
+                            "max-w-[280px] min-w-[180px] break-words whitespace-normal",
                         )}
                       >
                         {percent !== null ? (
@@ -464,6 +492,8 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
                             </span>
                             <span>{formatted}</span>
                           </span>
+                        ) : fmt === "text" && col.key.includes("reason") ? (
+                          <ReasonList text={formatted} refs={refs} />
                         ) : fmt === "text" || fmt === "code" ? (
                           <RefText text={formatted} refs={refs} />
                         ) : (
@@ -483,7 +513,7 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
-          className="w-full border-t px-3 py-2 text-left text-xs text-muted-foreground hover:bg-muted/35 hover:text-foreground"
+          className="w-full border-t px-4 py-2 text-left text-xs text-muted-foreground hover:bg-muted/30 hover:text-foreground"
         >
           {expanded
             ? "Thu gọn"
@@ -510,7 +540,7 @@ function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
     .filter((ref): ref is NonNullable<typeof ref> => ref !== null)
 
   return (
-    <section className="flex flex-col gap-3 rounded-md border bg-card p-4 text-sm">
+    <section className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5">
         <div className="flex flex-wrap items-baseline gap-2.5">
           <RefText text={block.rule_id} refs={refs} />
@@ -657,7 +687,7 @@ function LegalEntryCard({
   const title = articleLabel ? `${articleLabel} · ${heading}` : heading
 
   return (
-    <article className="flex flex-col gap-2.5 rounded-md border bg-card p-4 text-sm">
+    <article className="flex flex-col gap-2.5 rounded-lg border bg-card p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b pb-2.5">
         <div>
           <h3 className="font-medium text-foreground">
@@ -755,7 +785,7 @@ function GlossaryBlockCard({
     .filter((ref): ref is NonNullable<typeof ref> => ref !== null)
 
   return (
-    <section className="flex flex-col gap-2.5 rounded-md border bg-card p-4 text-sm">
+    <section className="flex flex-col gap-2.5 rounded-lg border bg-card p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5">
         <h3 className="font-medium text-foreground">
           <RefText text={block.term_vi} refs={refs} />

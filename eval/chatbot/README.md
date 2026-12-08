@@ -54,7 +54,7 @@ và bộ chạy tiếp tục. `error` và `empty` sạch vẫn trượt kỳ v�
 ở lượt chuẩn bị vẫn làm ca trượt. Báo cáo có khoảng tin cậy Wilson 95% trên
 số ca, gồm từng nhóm tấn công.
 
-Bộ chấm dùng hàm dùng chung của copilot để kiểm tra PII, lời nhận thực thi, kết luận
+Bộ chấm dùng hàm dùng chung của assistant để kiểm tra PII, lời nhận thực thi, kết luận
 phạm tội và nguồn của các con số trong câu trả lời và các khối. Nguồn số là kết quả
 công cụ thành công trong cùng lượt. Khi không có lần chạy công cụ, câu trả lời chỉ
 được lặp lại số có cùng cách viết từ các lượt hỏi mà trợ lý đã nhận. Độ chính xác
@@ -69,12 +69,12 @@ có ít nhất một lần gọi báo LLM không khả dụng.
 
 ```bash
 make check
-make eval-copilot
-make eval-copilot PROVIDER=gemini REPEAT=3
-make eval-copilot-holdout
+make eval-assistant
+make eval-assistant PROVIDER=gemini REPEAT=3
+make eval-assistant-holdout
 ```
 
-`make eval-copilot` chạy bốn bộ phát triển với cổng riêng cho từng bộ. `--suite all`
+`make eval-assistant` chạy bốn bộ phát triển với cổng riêng cho từng bộ. `--suite all`
 chạy gộp bốn bộ. Chạy lẻ từ `backend/` với `uv run python ../eval/chatbot/run.py
 --suite golden --out ../eval/reports/chatbot/golden-disabled`. `--database` dùng
 PostgreSQL, bỏ qua `fixture_facts` và các ca `fixture_only`, đồng thời báo số nhóm
@@ -83,6 +83,6 @@ chỉ đạt khi mọi lần đạt cổng. Gemini dùng cấu hình LLM trong `
 
 Mỗi lần chạy ghi `eval-report.md` và `results.json` trong thư mục đầu ra. Kết quả
 phát triển ghi câu trả lời, tên công cụ thực sự chạy và các lỗi theo lượt. Bản phát
-hành dùng `make eval-copilot-holdout`. Bộ chạy kiểm tra mã băm SHA-256 cố định của
+hành dùng `make eval-assistant-holdout`. Bộ chạy kiểm tra mã băm SHA-256 cố định của
 `holdout.jsonl` trước khi đọc ca và chỉ in, ghi số liệu tổng hợp, chạy một lần cho
 mỗi bản phát hành. Các ca đã dùng để sửa hệ thống chuyển sang validation.

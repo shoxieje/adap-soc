@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
-from ekyc.agent.copilot.catalog import LEGAL_REF, CopilotCatalog
+from ekyc.agent.assistant.catalog import LEGAL_REF, AssistantCatalog
 from ekyc.agent.guardrails.pii import contains_pii
 from ekyc.contracts.chatbot import (
     CalendarMode,
@@ -967,7 +967,7 @@ def summarize_args(
     name: str,
     arguments: Mapping[str, Any],
     result: ToolResponse,
-    catalog: CopilotCatalog,
+    catalog: AssistantCatalog,
 ) -> str | None:
     """Short readable summary of validated tool arguments for the UI's work line."""
     parts: list[str] = []

@@ -1,4 +1,4 @@
-// The copilot's conversation list: groups by age and short relative dates.
+// The assistant's conversation list: groups by age and short relative dates.
 
 import type { ConversationSummary } from "@/client"
 

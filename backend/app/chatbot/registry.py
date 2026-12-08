@@ -1,14 +1,14 @@
-"""The copilot's tools as the chat route injects them.
+"""The assistant's tools as the chat route injects them.
 
 `build_tool_registry(open_session)` gives every tool of the contract (`TOOL_MODELS`) under its
 contract name. The five analytics tools read the database, each call in its own short session from
 `open_session` that is closed when the call returns: a turn's LLM calls run between tool calls
 with no connection or transaction held (architecture system rule 3). The knowledge and legal tools read
 checked-in files and need none. The orchestrator calls a tool with its params model's fields
-only (`ekyc/agent/copilot/orchestrator.py`, `_dispatch`).
+only (`ekyc/agent/assistant/orchestrator.py`, `_dispatch`).
 
 Any exception of any tool is logged and becomes the answer `_dispatch` gives for a tool it
-cannot use: `status = error`, `data.error = TOOL_UNAVAILABLE`, `meta.source = copilot`, with
+cannot use: `status = error`, `data.error = TOOL_UNAVAILABLE`, `meta.source = assistant`, with
 the call's latency.
 """
 
@@ -76,7 +76,7 @@ def _guarded(name: str, call: Tool) -> Tool:
                 ToolResponse(
                     status="error",
                     data={"error": TOOL_UNAVAILABLE},
-                    meta=ToolMeta(source="copilot"),
+                    meta=ToolMeta(source="assistant"),
                 )
                 .with_latency(elapsed_ms(started))
                 .as_dict()

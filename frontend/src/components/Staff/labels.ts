@@ -87,7 +87,7 @@ export const TOOL_LABEL: Record<string, string> = {
   related_accounts: "Công cụ: tài khoản liên quan",
   reasons: "Công cụ: lý do",
   read_checks: "Công cụ: đọc kết quả các bước",
-  // The AML copilot's tools (backend/app/chatbot/registry.py).
+  // The AML assistant's tools (backend/app/chatbot/registry.py).
   get_aml_summary: "Công cụ: tổng quan cảnh báo",
   get_aml_trends: "Công cụ: xu hướng cảnh báo",
   get_top_flagged_rules: "Công cụ: quy tắc báo nhiều nhất",
@@ -117,7 +117,7 @@ export const SPAN_LABEL: Record<string, string> = {
   onboarding: "Kiểm tra hồ sơ",
   policy: "Ra kết quả",
   "agent.explainer": "Trợ lý AI viết ghi chú",
-  "copilot.chat": "Hội thoại Trợ lý AML",
+  "assistant.chat": "Hội thoại Trợ lý AML",
   "agent.investigator": "Trợ lý AI điều tra",
   "tool.read_checks": "Công cụ: đọc kết quả các bước",
   "tool.transactions": "Công cụ: đọc giao dịch",
@@ -147,12 +147,12 @@ export const AGENT_LABEL: Record<string, { name: string; where: string }> = {
     where: "Mở tài khoản",
   },
   "investigator_system/v2": { name: "Điều tra cảnh báo", where: "Rửa tiền" },
-  "copilot_system/v1": { name: "Trả lời câu hỏi", where: "Trợ lý AML" },
-  "copilot_title/v1": { name: "Đặt tiêu đề hội thoại", where: "Trợ lý AML" },
-  // Earlier copilot prompts, still on the traces recorded before the tool loop.
-  "copilot_router/v2": { name: "Chọn công cụ", where: "Trợ lý AML" },
-  "copilot_summary/v1": { name: "Tóm tắt câu trả lời", where: "Trợ lý AML" },
-  "copilot_input_guardrail/v1": {
+  "assistant_system/v1": { name: "Trả lời câu hỏi", where: "Trợ lý AML" },
+  "assistant_title/v1": { name: "Đặt tiêu đề hội thoại", where: "Trợ lý AML" },
+  // Earlier assistant prompts, still on the traces recorded before the tool loop.
+  "assistant_router/v2": { name: "Chọn công cụ", where: "Trợ lý AML" },
+  "assistant_summary/v1": { name: "Tóm tắt câu trả lời", where: "Trợ lý AML" },
+  "assistant_input_guardrail/v1": {
     name: "Lọc câu hỏi",
     where: "Trợ lý AML",
   },

@@ -1,6 +1,6 @@
 """Shared PII detectors: values in text and sensitive field names in structured inputs.
 
-Used by `ekyc.agent.llm` (the input firewall on every LLM call) and `ekyc.agent.copilot`
+Used by `ekyc.agent.llm` (the input firewall on every LLM call) and `ekyc.agent.assistant`
 (input/output checks and turn persistence redaction). Account IDs masked to their last 3
 characters (`•••••••••441`, per `MASK_ACCOUNT_IDS`) are allowed; unmasked `<bank>/<account>`
 IDs are flagged.

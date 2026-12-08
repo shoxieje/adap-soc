@@ -1,6 +1,6 @@
 # agent/guardrails
 
-**Owner:** M2 (shared across onboarding, investigator, LLM input firewall, and reviewer copilot).
+**Owner:** M2 (shared across onboarding, investigator, LLM input firewall, and reviewer assistant).
 
 One package for deterministic input/output checks in `ekyc.agent`. Import checks from their
 individual modules.
@@ -8,9 +8,9 @@ individual modules.
 | Module | What it checks | Callers |
 | --- | --- | --- |
 | `claims.py` | `claims_match(claims, statuses)`: every non-passing onboarding check is represented and each claimed status matches its `CheckResult` exactly. | `ekyc.agent.onboarding.explainer` |
-| `numbers.py` | `number_matches(quote, expected, *, ratio)` checks exact quotes, including decimal separators, unambiguous grouping and percentage forms.<br>`numbers_come_from_tools(text, calls)` checks that every numeric spelling in an investigator note appears in the tool results (S-3).<br>`ungrounded_numbers(text, tool_results, *, user_text)` checks prose against successful tool data. It accepts correctly rounded amounts written with million or billion unit words in Vietnamese or English and checks dates against tool dates and the current user turn. It uses figures in successful tool text alongside structured values and skips times, URLs, model names and checksums, legal references, rule codes and list ordinals. | `onboarding.explainer`, `investigator`, `copilot`, `eval.chatbot.evidence` |
-| `wording.py` | The investigator uses `has_banned_word` with the strict word lists in `BANNED`. The copilot uses `has_action_claim` (including passive claims), `has_auto_lock_claim`, `has_action_advice` and `has_verdict_claim`. | `investigator.wording`, `copilot` |
-| `pii.py` | `SENSITIVE_INPUT_FIELDS` and `contains_sensitive_field(value)`: recursive field-name firewall for every LLM call.<br>`find_pii(text)` and `contains_pii(text)` detect 12-digit CCCD and 9-digit CMND when accompanied by an ID cue, along with passport-like IDs, phone numbers, emails, unmasked `<bank>/<account>` IDs, image URIs, Google-style API tokens and sensitive field names. The national ID check skips currency amounts, document references, filenames and URLs. | `ekyc.agent.llm` (`ObservedLLM`), `copilot.evidence`, `copilot.guardrails`, `copilot.orchestrator`, `copilot.presentation`, `app.chatbot.turns` |
+| `numbers.py` | `number_matches(quote, expected, *, ratio)` checks exact quotes, including decimal separators, unambiguous grouping and percentage forms.<br>`numbers_come_from_tools(text, calls)` checks that every numeric spelling in an investigator note appears in the tool results (S-3).<br>`ungrounded_numbers(text, tool_results, *, user_text)` checks prose against successful tool data. It accepts correctly rounded amounts written with million or billion unit words in Vietnamese or English and checks dates against tool dates and the current user turn. It uses figures in successful tool text alongside structured values and skips times, URLs, model names and checksums, legal references, rule codes and list ordinals. | `onboarding.explainer`, `investigator`, `assistant`, `eval.chatbot.evidence` |
+| `wording.py` | The investigator uses `has_banned_word` with the strict word lists in `BANNED`. The assistant uses `has_action_claim` (including passive claims), `has_auto_lock_claim`, `has_action_advice` and `has_verdict_claim`. | `investigator.wording`, `assistant` |
+| `pii.py` | `SENSITIVE_INPUT_FIELDS` and `contains_sensitive_field(value)`: recursive field-name firewall for every LLM call.<br>`find_pii(text)` and `contains_pii(text)` detect 12-digit CCCD and 9-digit CMND when accompanied by an ID cue, along with passport-like IDs, phone numbers, emails, unmasked `<bank>/<account>` IDs, image URIs, Google-style API tokens and sensitive field names. The national ID check skips currency amounts, document references, filenames and URLs. | `ekyc.agent.llm` (`ObservedLLM`), `assistant.evidence`, `assistant.guardrails`, `assistant.orchestrator`, `assistant.presentation`, `app.chatbot.turns` |
 
 ## Input firewall (`ObservedLLM` + `pii.py`)
 

@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { isAxiosError } from "axios"
-import { ArrowDown, History, Plus } from "lucide-react"
+import { ArrowDown, ArrowUpRight, History, SquarePen } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod"
 
 import {
+  getAssistantContext,
   getConversation,
-  getCopilotContext,
   listConversations,
   sendChatMessage,
 } from "@/api/ekyc"
@@ -17,31 +17,30 @@ import {
   buildCitedRuleMap,
   tokenizeLegalRefs,
 } from "@/components/References/references"
-import { ChatBlockView } from "@/components/Staff/CopilotBlocks"
+import { ChatBlockView } from "@/components/Staff/AssistantBlocks"
 import {
-  CopilotComposer,
+  AssistantComposer,
   MAX_QUERY_LENGTH,
-} from "@/components/Staff/CopilotComposer"
+} from "@/components/Staff/AssistantComposer"
 import {
+  AssistantHistory,
   CONVERSATIONS_KEY,
-  CopilotHistory,
-} from "@/components/Staff/CopilotHistory"
-import { CopilotMarkdown } from "@/components/Staff/CopilotMarkdown"
-import { CopilotTurnActions } from "@/components/Staff/CopilotTurnActions"
-import { CopilotWorkLine } from "@/components/Staff/CopilotWorkLine"
+} from "@/components/Staff/AssistantHistory"
+import { AssistantMarkdown } from "@/components/Staff/AssistantMarkdown"
+import { AssistantSources } from "@/components/Staff/AssistantSources"
+import { AssistantTurnActions } from "@/components/Staff/AssistantTurnActions"
+import { AssistantWorkLine } from "@/components/Staff/AssistantWorkLine"
 import {
+  type AssistantAction,
+  assistantReducer,
   buildSuggestions,
-  type CopilotAction,
   chatFailureText,
-  copilotReducer,
-  createInitialCopilotState,
+  createInitialAssistantState,
   formatContextLine,
   formatScopeSummary,
   retryOnConversationBusy,
   visibleFollowups,
-} from "@/components/Staff/copilotState"
-import { AI_LABEL } from "@/components/Staff/labels"
-import { AI_BLOCK } from "@/components/Staff/Section"
+} from "@/components/Staff/assistantState"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -56,8 +55,8 @@ import useAuth from "@/hooks/useAuth"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
-export const Route = createFileRoute("/_layout/copilot")({
-  component: CopilotPage,
+export const Route = createFileRoute("/_layout/assistant")({
+  component: AssistantPage,
   beforeLoad: requireApp("staff"),
   validateSearch: z.object({
     q: z.string().optional(),
@@ -69,7 +68,7 @@ export const Route = createFileRoute("/_layout/copilot")({
 /** Within this many pixels of the end, the reviewer is reading the latest turn. */
 const NEAR_BOTTOM_PX = 120
 
-function CopilotPage() {
+function AssistantPage() {
   const { user } = useAuth()
   const lastUserId = useRef<string | null>(null)
   const [mountKey, setMountKey] = useState(0)
@@ -80,18 +79,18 @@ function CopilotPage() {
     }
     lastUserId.current = user.id
   }, [user])
-  return <CopilotWorkbench key={mountKey} />
+  return <AssistantWorkbench key={mountKey} />
 }
 
 /** The open conversation: a pure reducer, with the next state readable at once so a turn
  * can be sent from the action that started it. */
 function useConversation(id: string | undefined) {
   const [state, setState] = useState(() =>
-    createInitialCopilotState(id ?? crypto.randomUUID(), id !== undefined),
+    createInitialAssistantState(id ?? crypto.randomUUID(), id !== undefined),
   )
   const current = useRef(state)
-  const dispatch = useCallback((action: CopilotAction) => {
-    const next = copilotReducer(current.current, action)
+  const dispatch = useCallback((action: AssistantAction) => {
+    const next = assistantReducer(current.current, action)
     if (next === current.current) return
     current.current = next
     setState(next)
@@ -100,7 +99,7 @@ function useConversation(id: string | undefined) {
   return [state, dispatch] as const
 }
 
-function CopilotWorkbench() {
+function AssistantWorkbench() {
   const { q, id } = Route.useSearch()
   const navigate = Route.useNavigate()
   const queryClient = useQueryClient()
@@ -132,7 +131,7 @@ function CopilotWorkbench() {
   }, [id, sessionId, dispatch])
 
   const stored = useQuery({
-    queryKey: ["copilot-conversation", sessionId],
+    queryKey: ["assistant-conversation", sessionId],
     queryFn: () => getConversation(sessionId),
     enabled: loading,
     gcTime: 0,
@@ -151,8 +150,8 @@ function CopilotWorkbench() {
   })
 
   const contextQuery = useQuery({
-    queryKey: ["copilot-context"],
-    queryFn: getCopilotContext,
+    queryKey: ["assistant-context"],
+    queryFn: getAssistantContext,
   })
 
   const chatMutation = useMutation({
@@ -178,7 +177,7 @@ function CopilotWorkbench() {
   const pending = pendingSince !== null
   const { mutate: sendMessage } = chatMutation
   const startTurn = useCallback(
-    (action: Extract<CopilotAction, { type: "send" | "retry_error" }>) => {
+    (action: Extract<AssistantAction, { type: "send" | "retry_error" }>) => {
       const next = dispatch(action)
       const question = next?.turns[next.turns.length - 1]
       if (!next || question?.role !== "user") return false
@@ -209,7 +208,7 @@ function CopilotWorkbench() {
 
   const setDraft = (draft: string) => dispatch({ type: "set_draft", draft })
 
-  // `/copilot?q=…` (a link from another page) asks once, in a new conversation.
+  // `/assistant?q=…` (a link from another page) asks once, in a new conversation.
   useEffect(() => {
     const initial = q?.trim()
     if (!initial) {
@@ -332,16 +331,36 @@ function CopilotWorkbench() {
     stored.error.response?.status === 404
 
   const history = (
-    <CopilotHistory activeId={id} onOpen={() => setHistoryOpen(false)} />
+    <AssistantHistory activeId={id} onOpen={() => setHistoryOpen(false)} />
+  )
+  const startNew = () => {
+    navigate({ search: {} })
+    requestAnimationFrame(() => composerRef.current?.focus())
+  }
+  const newChat = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className="text-muted-foreground hover:text-foreground"
+      aria-label="Cuộc trò chuyện mới"
+      title="Cuộc trò chuyện mới"
+      onClick={startNew}
+    >
+      <SquarePen aria-hidden="true" />
+    </Button>
   )
 
   return (
     <div className="-mx-4 -my-5 flex h-[calc(100svh-3.25rem-1px)] min-h-0 md:-mx-6">
-      <aside className="hidden w-70 shrink-0 flex-col border-r lg:flex">
-        <div className="flex h-12 shrink-0 items-center border-b px-4 text-sm font-medium text-foreground">
-          Lịch sử
+      <aside className="hidden w-64 shrink-0 flex-col border-r lg:flex">
+        <div className="flex h-12 shrink-0 items-center justify-between px-4">
+          <span className="text-sm font-medium text-foreground">Lịch sử</span>
+          {newChat}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">{history}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+          {history}
+        </div>
       </aside>
 
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
@@ -364,70 +383,57 @@ function CopilotWorkbench() {
         </div>
         <header
           className={cn(
-            "flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-6",
-            empty && id === undefined && "lg:hidden",
+            "h-12 shrink-0 border-b",
+            empty && id === undefined && "border-b-0 lg:hidden",
           )}
         >
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="-ml-2 shrink-0 text-muted-foreground lg:hidden"
-              aria-label="Lịch sử"
-              onClick={() => setHistoryOpen(true)}
-            >
-              <History aria-hidden="true" />
-            </Button>
-            {!empty &&
-              (titlePending ? (
-                <Skeleton className="h-4 w-48" />
-              ) : (
-                <h1 className="min-w-0 truncate text-sm font-medium text-foreground">
-                  {firstUserTitle}
-                </h1>
-              ))}
-            {lastScope && (
-              <span className="hidden shrink-0 text-xs tabular-nums text-muted-foreground xl:inline">
-                {lastScope}
-              </span>
-            )}
+          <div className="mx-auto flex h-full w-full max-w-4xl items-center justify-between gap-3 px-4 sm:px-6">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="-ml-2 shrink-0 text-muted-foreground lg:hidden"
+                aria-label="Lịch sử"
+                onClick={() => setHistoryOpen(true)}
+              >
+                <History aria-hidden="true" />
+              </Button>
+              {!empty &&
+                (titlePending ? (
+                  <Skeleton className="h-4 w-48" />
+                ) : (
+                  <h1 className="min-w-0 truncate text-sm font-medium text-foreground">
+                    {firstUserTitle}
+                  </h1>
+                ))}
+              {lastScope && (
+                <span className="hidden shrink-0 text-xs tabular-nums text-muted-foreground xl:inline">
+                  {lastScope}
+                </span>
+              )}
+            </div>
+            <div className="lg:hidden">{newChat}</div>
           </div>
-          {(id !== undefined || !empty) && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="shrink-0 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-              onClick={() => {
-                navigate({ search: {} })
-                requestAnimationFrame(() => composerRef.current?.focus())
-              }}
-            >
-              <Plus aria-hidden="true" className="size-3.5" />
-              <span className="hidden sm:inline">Cuộc trò chuyện mới</span>
-              <span className="sr-only sm:hidden">Cuộc trò chuyện mới</span>
-            </Button>
-          )}
         </header>
 
         {empty ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 sm:px-6">
-            <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-5 py-8 pb-[12vh]">
-              <div className="flex flex-col items-center gap-1.5 text-center">
-                <h1 className="text-xl font-semibold tracking-tight">
+            <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 py-8 pb-[14vh]">
+              <div className="flex flex-col gap-1.5">
+                <h1 className="text-2xl font-semibold tracking-tight">
                   Trợ lý AML
                 </h1>
                 {contextLine ? (
-                  <p className="text-[13px] text-muted-foreground tabular-nums">
+                  <p className="text-sm text-muted-foreground tabular-nums">
                     {contextLine}
                   </p>
                 ) : contextQuery.isPending ? (
-                  <Skeleton className="my-[2px] h-4 w-72" />
+                  <Skeleton className="my-[3px] h-4 w-72" />
                 ) : null}
               </div>
 
-              <CopilotComposer
+              <AssistantComposer
                 roomy
                 autoFocus
                 inputRef={composerRef}
@@ -437,22 +443,23 @@ function CopilotWorkbench() {
                 busy={pending}
               />
 
-              <div className="flex flex-wrap justify-center gap-2">
+              <ul className="grid gap-2 sm:grid-cols-2">
                 {suggestions.map((s) => (
-                  <button
-                    key={s.query}
-                    type="button"
-                    onClick={() => sendQuery(s.query)}
-                    className="rounded-full border bg-card px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
-                  >
-                    {s.label}
-                  </button>
+                  <li key={s.query}>
+                    <button
+                      type="button"
+                      onClick={() => sendQuery(s.query)}
+                      className="group flex h-full w-full items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-left text-[13px] text-foreground transition-colors hover:border-foreground/20 hover:bg-accent/60"
+                    >
+                      {s.label}
+                      <ArrowUpRight
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+                      />
+                    </button>
+                  </li>
                 ))}
-              </div>
-
-              <p className="text-center text-xs text-muted-foreground">
-                {AI_LABEL}
-              </p>
+              </ul>
             </div>
           </div>
         ) : (
@@ -462,7 +469,7 @@ function CopilotWorkbench() {
                 ref={attachViewport}
                 className="h-full [&_[data-slot=scroll-area-viewport]>div]:block!"
               >
-                <div className="mx-auto flex w-full max-w-[760px] flex-col px-4 pt-8 sm:px-6">
+                <div className="mx-auto flex w-full max-w-4xl flex-col px-4 pt-6 sm:px-6">
                   {notFound ? (
                     <div className="flex flex-col items-start gap-3 py-10 text-sm">
                       <p className="text-foreground">
@@ -511,14 +518,14 @@ function CopilotWorkbench() {
                       </ol>
                     )
                   ) : (
-                    <ol className="flex flex-1 flex-col gap-8 pb-14">
+                    <ol className="flex flex-1 flex-col gap-10 pb-10">
                       {turns.map((turn, index) => {
                         if (turn.role === "user") {
                           return (
                             <li
                               key={turn.id}
                               data-question
-                              className="max-w-[85%] self-end rounded-xl bg-secondary px-4 py-2.5 text-sm leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground sm:max-w-[80%]"
+                              className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-sm leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground sm:max-w-[75%]"
                             >
                               {turn.content}
                             </li>
@@ -530,7 +537,7 @@ function CopilotWorkbench() {
                           return (
                             <li key={turn.id} className="flex flex-col gap-3">
                               {res.tools_called.length > 0 && (
-                                <CopilotWorkLine tools={res.tools_called} />
+                                <AssistantWorkLine tools={res.tools_called} />
                               )}
                               <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
                                 <p className="text-foreground">
@@ -574,37 +581,31 @@ function CopilotWorkbench() {
                           ),
                         )
                         const answer = (
-                          <CopilotMarkdown content={turn.content} refs={refs} />
+                          <AssistantMarkdown
+                            content={turn.content}
+                            refs={refs}
+                            className="gap-3 text-[15px] leading-7"
+                          />
                         )
 
                         return (
-                          <li key={turn.id} className="flex flex-col gap-3.5">
+                          <li key={turn.id} className="flex flex-col gap-4">
                             {res.tools_called.length > 0 && (
-                              <CopilotWorkLine
+                              <AssistantWorkLine
                                 tools={res.tools_called}
                                 refs={refs}
                               />
                             )}
 
                             {res.status === "refused" ? (
-                              <div className="flex flex-col gap-1.5 rounded-md border bg-muted/35 px-4 py-3">
+                              <div className="flex flex-col gap-1.5 rounded-lg border bg-muted/40 px-4 py-3">
                                 <span className="text-xs font-medium text-muted-foreground">
                                   Ngoài phạm vi hỗ trợ
                                 </span>
                                 {answer}
                               </div>
                             ) : (
-                              <div
-                                className={cn(
-                                  "flex flex-col gap-1.5 px-4 py-3",
-                                  AI_BLOCK,
-                                )}
-                              >
-                                <p className="text-xs font-medium text-muted-foreground">
-                                  {AI_LABEL}
-                                </p>
-                                {answer}
-                              </div>
+                              answer
                             )}
 
                             {res.blocks?.map((block, bIdx) => (
@@ -617,6 +618,8 @@ function CopilotWorkbench() {
                               />
                             ))}
 
+                            <AssistantSources citations={res.citations} />
+
                             {visibleFollowups(res).length > 0 && (
                               <div className="flex flex-wrap gap-2">
                                 {visibleFollowups(res).map((fu) => (
@@ -624,7 +627,7 @@ function CopilotWorkbench() {
                                     key={fu.query}
                                     type="button"
                                     onClick={() => sendQuery(fu.query)}
-                                    className="rounded-full border bg-card px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
+                                    className="rounded-full border bg-card px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:border-foreground/20 hover:bg-accent/60"
                                   >
                                     {fu.label}
                                   </button>
@@ -632,7 +635,7 @@ function CopilotWorkbench() {
                               </div>
                             )}
 
-                            <CopilotTurnActions
+                            <AssistantTurnActions
                               content={turn.content}
                               response={res}
                               feedback={turn.feedback}
@@ -654,7 +657,7 @@ function CopilotWorkbench() {
 
                   {pending && (
                     <div className="pb-6">
-                      <CopilotWorkLine pendingSince={pendingSince} />
+                      <AssistantWorkLine pendingSince={pendingSince} />
                     </div>
                   )}
                 </div>
@@ -665,7 +668,7 @@ function CopilotWorkbench() {
                   variant="outline"
                   size="icon-sm"
                   aria-label="Xuống tin nhắn mới nhất"
-                  className="absolute right-4 bottom-3 rounded-full bg-card shadow-sm sm:right-6"
+                  className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-card shadow-sm"
                   onClick={() => {
                     pinned.current = false
                     scrollToEnd("smooth")
@@ -676,9 +679,13 @@ function CopilotWorkbench() {
               )}
             </div>
 
-            <div className="shrink-0 bg-background px-4 pt-2 pb-3 sm:px-6">
-              <div className="mx-auto w-full max-w-[712px]">
-                <CopilotComposer
+            <div className="relative shrink-0 bg-background pb-4">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-linear-to-t from-background"
+              />
+              <div className="mx-auto w-full max-w-4xl px-4 sm:px-6">
+                <AssistantComposer
                   autoFocus
                   inputRef={composerRef}
                   draft={draft}

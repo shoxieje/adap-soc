@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { formatRuleParameters } from "./ruleParameters"
 
-test("uses the same units for catalog values and copilot values", () => {
+test("uses the same units for catalog values and assistant values", () => {
   const expected = [
     { key: "PASS_THROUGH_TENTHS", label: "Khoảng tỷ lệ", value: "90%–110%" },
     { key: "window_hours", label: "Khung thời gian", value: "1 giờ" },

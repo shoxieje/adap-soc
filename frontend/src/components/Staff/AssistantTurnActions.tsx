@@ -6,11 +6,11 @@ import { sendChatFeedback } from "@/api/ekyc"
 import type { ChatResponse } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { CopilotSources } from "./CopilotSources"
-import type { ChatFeedbackRating } from "./copilotState"
+import type { ChatFeedbackRating } from "./assistantState"
+import { AI_LABEL } from "./labels"
 
-/** Per-answer actions: copy, feedback thumbs + note (rolled back on save error), and citation sources. */
-export function CopilotTurnActions({
+/** Per-answer actions: copy, and feedback thumbs + note (rolled back on save error). */
+export function AssistantTurnActions({
   content,
   response,
   feedback,
@@ -126,8 +126,6 @@ export function CopilotTurnActions({
           <ThumbsDown aria-hidden="true" className="size-3.5" />
         </Button>
 
-        <CopilotSources citations={response.citations} />
-
         {feedback && (
           <span className="ml-1.5 inline-flex items-center gap-2 text-xs text-muted-foreground">
             {!saveError && !feedbackMutation.isPending && <span>Đã lưu</span>}
@@ -152,6 +150,10 @@ export function CopilotTurnActions({
             Không sao chép được
           </span>
         )}
+
+        <span className="ml-auto pl-3 text-xs text-muted-foreground/80">
+          {AI_LABEL}
+        </span>
       </div>
 
       {showNote && savedRating && (

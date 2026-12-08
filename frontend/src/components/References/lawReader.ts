@@ -1,12 +1,12 @@
 import { queryOptions } from "@tanstack/react-query"
 
-import { CopilotService, type LegalNode } from "@/client"
+import { AssistantService, type LegalNode } from "@/client"
 
 export function lawDocumentQuery(docId: string) {
   return queryOptions({
     queryKey: ["legal-document", docId],
     queryFn: async () =>
-      (await CopilotService.readLaw({ path: { doc_id: docId } })).data,
+      (await AssistantService.readLaw({ path: { doc_id: docId } })).data,
     retry: false,
   })
 }

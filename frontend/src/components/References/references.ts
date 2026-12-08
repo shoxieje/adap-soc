@@ -1,7 +1,7 @@
 import type { ChatCitation, ChatResponse, LegalRefOut } from "@/client"
 
 /**
- * Link only references vouched for by this object's server data: the copilot's
+ * Link only references vouched for by this object's server data: the assistant's
  * response citations, the alert's hits and their legal_refs, a rule's own
  * legal_refs, or the rules and glossary terms that cite a law-reader node.
  * Structured reason codes come from their own evidence rows. Link destinations
@@ -20,7 +20,7 @@ export type RuleTextSegment =
   | { kind: "rule"; rule: CitedRuleInfo }
 
 /**
- * Build the lookup map of linkable AML rule ids for ONE copilot response.
+ * Build the lookup map of linkable AML rule ids for ONE assistant response.
  * Only `citations` with `source_type === "aml_rule"` and a valid rule id `source_id` are
  * included; `href` is always derived from `citation.source_id`, never from answer text.
  */

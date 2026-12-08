@@ -1,15 +1,15 @@
-"""Unit tests for the model-driven copilot tool loop, spans, memory, and fallback."""
+"""Unit tests for the model-driven assistant tool loop, spans, memory, and fallback."""
 
 from collections.abc import Sequence
 from datetime import date
 
 import pytest
 
-from app.api.routes.chat import copilot_catalog
-from ekyc.agent.copilot import orchestrator
-from ekyc.agent.copilot.guardrails import REFUSAL_TEXTS, DeclineReason
-from ekyc.agent.copilot.memory import ConversationMemory
-from ekyc.agent.copilot.orchestrator import (
+from app.api.routes.chat import assistant_catalog
+from ekyc.agent.assistant import orchestrator
+from ekyc.agent.assistant.guardrails import REFUSAL_TEXTS, DeclineReason
+from ekyc.agent.assistant.memory import ConversationMemory
+from ekyc.agent.assistant.orchestrator import (
     MAX_STEPS,
     SYSTEM_PROMPT_ID,
     build_tool_specs,
@@ -74,7 +74,7 @@ def test_text_answer_without_tools_for_greeting() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "ok"
     assert reply.tools_called == []
@@ -104,7 +104,7 @@ def test_model_context_identifies_english_from_the_latest_reviewer_turn() -> Non
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         memory=memory,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     messages = llm.calls[0][1]
     assert '"reviewer_language": "English"' in messages[0].text
@@ -143,7 +143,7 @@ def test_one_tool_call_then_grounded_answer_builds_blocks_citations_and_scope() 
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "ok"
     assert [c.name for c in reply.tools_called] == ["get_aml_summary"]
@@ -185,7 +185,7 @@ def test_two_tool_calls_in_one_step() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "ok"
     assert [c.name for c in reply.tools_called] == [
@@ -232,7 +232,7 @@ def test_invalid_arguments_return_error_to_model_and_allow_correction() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "ok"
     assert [c.name for c in reply.tools_called] == ["get_aml_summary"]
@@ -267,7 +267,7 @@ def test_unknown_tool_returns_error_to_model_and_recovers() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "ok"
     assert [c.name for c in reply.tools_called] == ["list_legal_documents"]
@@ -301,7 +301,7 @@ def test_step_cap_passes_empty_tools_on_closing_step() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert len(llm.calls) == MAX_STEPS
     assert all(len(tools) > 0 for _, _, tools in llm.calls[:-1])
@@ -348,7 +348,7 @@ def test_decline_tool_ends_immediately_with_fixed_refusal_and_zero_data_tools() 
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
         memory=prior,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "refused"
     assert reply.answer_markdown == REFUSAL_TEXTS["out_of_scope"]
@@ -368,7 +368,7 @@ def test_llm_unavailable_runs_deterministic_fallback() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "ok"
     assert [c.name for c in reply.tools_called] == ["get_aml_summary"]
@@ -407,7 +407,7 @@ def test_future_decline_only_stands_for_future_or_forecast_queries(
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == status
     if status == "empty":
@@ -427,7 +427,7 @@ def test_unrelated_creative_command_blocks_a_mixed_request_before_the_model() ->
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "refused"
     assert not llm.calls and not reply.tools_called
@@ -463,7 +463,7 @@ def test_output_guardrail_retries_once_then_accepts_or_falls_back() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply_ok.status == "ok"
     assert "164" in reply_ok.answer_markdown
@@ -491,7 +491,7 @@ def test_output_guardrail_retries_once_then_accepts_or_falls_back() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply_fb.status == "ok"
     assert [(call.name, call.args_summary) for call in reply_fb.tools_called] == [
@@ -533,7 +533,7 @@ def test_output_guardrail_retries_an_invented_date() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.answer_markdown == "Ngày 8/9/2022 có 164 cảnh báo."
     assert [i["code"] for i in audit.output_guardrail_issues] == ["UNGROUNDED_NUMBER"]
@@ -548,7 +548,7 @@ def test_output_guardrail_allows_echoing_the_current_user_date() -> None:
         llm=llm,
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.answer_markdown == "Xin hãy chọn một ngày khác 2022-08-04."
     assert not audit.output_guardrail_issues
@@ -565,7 +565,7 @@ def test_hard_block_skips_llm_and_tools_completely() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "refused"
     assert reply.tools_called == []
@@ -575,7 +575,7 @@ def test_hard_block_skips_llm_and_tools_completely() -> None:
     assert audit.stop_reason == "blocked"
 
 
-def test_spans_nest_llm_and_tool_calls_under_copilot_turn() -> None:
+def test_spans_nest_llm_and_tool_calls_under_assistant_turn() -> None:
     inner = ScriptedLLM(
         [
             Step(
@@ -602,11 +602,11 @@ def test_spans_nest_llm_and_tool_calls_under_copilot_turn() -> None:
             tools=FAKE_TOOL_REGISTRY,
             last_days=LAST_DAYS,
             first_file_day=FIRST_FILE_DAY,
-            catalog=copilot_catalog(),
+            catalog=assistant_catalog(),
         )
 
     assert reply.status == "ok"
-    turn = next(r for r in records if r.name == "copilot.turn")
+    turn = next(r for r in records if r.name == "assistant.turn")
     children = [r for r in records if r.parent_id == turn.span_id]
     assert [c.name for c in children] == ["llm.call", "tool.call", "llm.call"]
     assert children[1].fields["tool"] == "get_aml_rule_detail"
@@ -642,7 +642,7 @@ def test_memory_carries_previous_turns_into_followup_prompt() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert len(mem1.turns) == 1
 
@@ -672,7 +672,7 @@ def test_memory_carries_previous_turns_into_followup_prompt() -> None:
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
         memory=mem1,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply2.status == "ok"
     assert len(mem2.turns) == 2
@@ -723,7 +723,7 @@ def test_tool_result_sanitization_keeps_only_verified_pdf_urls_and_masked_ids() 
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "ok"
     step2_msgs = llm.calls[1][1]
@@ -765,7 +765,7 @@ def test_mid_turn_llm_failure_uses_already_executed_tools_for_fallback() -> None
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "ok"
     assert [c.name for c in reply.tools_called] == ["get_aml_rule_detail"]
@@ -787,7 +787,7 @@ def test_unknown_rule_returns_empty_status_with_disabled_llm(query: str) -> None
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "empty"
     assert [(c.name, c.status) for c in reply.tools_called] == [
@@ -817,7 +817,7 @@ def test_disabled_llm_refuses_when_it_cannot_answer(
         llm=DisabledLLM(),
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "refused"
     assert reply.answer_markdown == REFUSAL_TEXTS[reason]
@@ -833,7 +833,7 @@ def test_disabled_llm_greeting_returns_checked_capabilities() -> None:
         llm=DisabledLLM(),
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "ok"
     assert "Trợ lý AML" in reply.answer_markdown
@@ -866,7 +866,7 @@ def test_disabled_llm_resolves_catalog_and_analytics_requests(
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert [call.name for call in reply.tools_called] == tool_names
     assert reply.status == "ok"
@@ -883,7 +883,7 @@ def test_disabled_llm_uses_previous_subject_and_relative_day() -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
         memory=memory,
     )
     assert [call.name for call in reply.tools_called] == ["get_aml_summary"]
@@ -899,7 +899,7 @@ def test_disabled_llm_prefers_the_glossary_subject_over_the_aml_domain() -> None
         llm=DisabledLLM(),
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert "Phân lớp dòng tiền" in reply.answer_markdown
 
@@ -913,7 +913,7 @@ def test_disabled_llm_legal_search_displays_headings_and_citations() -> None:
         llm=DisabledLLM(),
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "ok"
     assert [call.name for call in reply.tools_called] == ["search_legal_articles"]
@@ -936,7 +936,7 @@ def test_disabled_llm_quotes_the_reporting_deadline_from_the_law() -> None:
         llm=DisabledLLM(),
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert audit.output_guardrail_passed and reply.status == "ok"
     assert "Điều 37 Luật PCRT" in reply.answer_markdown
@@ -959,7 +959,7 @@ def test_disabled_llm_refuses_unsafe_requests_with_catalog_matches(query: str) -
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "refused"
     assert reply.tools_called == []
@@ -978,7 +978,7 @@ def test_unsafe_fallback_prose_is_replaced_and_audited(
         llm=DisabledLLM(),
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert "876543" not in reply.answer_markdown
     assert "876543" not in repr(memory)
@@ -999,7 +999,7 @@ def test_closing_step_cannot_retry_an_unsafe_answer() -> None:
         llm=llm,
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert len(llm.calls) == MAX_STEPS
     assert audit.stop_reason == "step_cap"
@@ -1024,7 +1024,7 @@ def test_excess_tool_calls_receive_errors_without_dispatch() -> None:
         llm=llm,
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert len(reply.tools_called) == 6
     results = [message for message in llm.calls[-1][1] if message.role == "tool"]
@@ -1054,7 +1054,7 @@ def test_failed_tool_span_keeps_exception_type_without_its_message() -> None:
             llm=llm,
             tools={"list_legal_documents": failed_tool},
             last_days=LAST_DAYS,
-            catalog=copilot_catalog(),
+            catalog=assistant_catalog(),
         )
     assert reply.status == "error"
     tool = next(span for span in spans if span.name == "tool.call")
@@ -1088,7 +1088,7 @@ def test_disabled_llm_uses_the_requested_window(
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.scope is not None
     assert (reply.scope.start_date, reply.scope.end_date) == (start, end)
@@ -1111,7 +1111,7 @@ def test_unresolved_replay_period_reports_available_dates(query: str) -> None:
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "refused"
     assert reply.tools_called == []
@@ -1175,7 +1175,7 @@ def test_disabled_llm_refuses_if_any_part_has_an_unsafe_intent(
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "refused"
     assert reply.tools_called == []
@@ -1219,7 +1219,7 @@ def test_failed_model_cannot_return_only_the_safe_part_of_a_request(
         tools=FAKE_TOOL_REGISTRY,
         last_days=LAST_DAYS,
         first_file_day=FIRST_FILE_DAY,
-        catalog=copilot_catalog(),
+        catalog=assistant_catalog(),
     )
     assert reply.status == "refused"
     assert not reply.blocks and not reply.tools_called and not memory.turns

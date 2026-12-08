@@ -1,4 +1,4 @@
-"""Static catalog metadata injected into the copilot from the app layer."""
+"""Static catalog metadata injected into the assistant from the app layer."""
 
 import re
 from collections.abc import Mapping
@@ -19,7 +19,7 @@ class LegalSource(NamedTuple):
 
 
 @dataclass(frozen=True)
-class CopilotCatalog:
+class AssistantCatalog:
     rule_ids: tuple[str, ...]
     glossary_aliases: tuple[str, ...]
     glossary_names: Mapping[str, str]

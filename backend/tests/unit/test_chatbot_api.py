@@ -17,8 +17,8 @@ from ekyc.agent.llm import DisabledLLM
 from tests.chatbot_fakes import FAKE_TOOL_REGISTRY
 
 
-def test_copilot_catalog_loads_rules_glossary_and_legal_docs() -> None:
-    catalog = chat.copilot_catalog()
+def test_assistant_catalog_loads_rules_glossary_and_legal_docs() -> None:
+    catalog = chat.assistant_catalog()
     assert len(catalog.rule_ids) == 33
     assert "PASS_THROUGH" in catalog.rule_ids
     assert len(catalog.glossary_aliases) >= 32
@@ -72,12 +72,12 @@ def test_replay_dates_follow_the_current_clock(
     assert first_file_day == file_day
 
 
-def test_copilot_context_reads_replay_window_and_catalog_counts(
+def test_assistant_context_reads_replay_window_and_catalog_counts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(chat, "snapshot_from_session", lambda _session: None)
     with Session() as session:
-        empty_ctx = chat.copilot_context(session, None)  # type: ignore[arg-type]
+        empty_ctx = chat.assistant_context(session, None)  # type: ignore[arg-type]
     assert empty_ctx.has_data is False
     assert empty_ctx.run_id is None
     assert empty_ctx.rule_count == 33
@@ -92,7 +92,7 @@ def test_copilot_context_reads_replay_window_and_catalog_counts(
     )
     monkeypatch.setattr(chat, "snapshot_from_session", lambda _session: clock)
     with Session() as session:
-        ctx = chat.copilot_context(session, None)  # type: ignore[arg-type]
+        ctx = chat.assistant_context(session, None)  # type: ignore[arg-type]
     assert ctx.has_data is True
     assert ctx.run_id == "run-123"
     assert (ctx.business_start, ctx.business_end) == ("2022-09-17", "2022-09-18")

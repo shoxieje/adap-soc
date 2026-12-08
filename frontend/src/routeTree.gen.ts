@@ -20,7 +20,7 @@ import { Route as LayoutAccountsRouteImport } from './routes/_layout/accounts'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutAiLogRouteImport } from './routes/_layout/ai-log'
 import { Route as LayoutAiUsageRouteImport } from './routes/_layout/ai-usage'
-import { Route as LayoutCopilotRouteImport } from './routes/_layout/copilot'
+import { Route as LayoutAssistantRouteImport } from './routes/_layout/assistant'
 import { Route as LayoutDashboardRouteImport } from './routes/_layout/dashboard'
 import { Route as LayoutEvaluationRouteImport } from './routes/_layout/evaluation'
 import { Route as LayoutHomeRouteImport } from './routes/_layout/home'
@@ -94,9 +94,9 @@ const LayoutAiUsageRoute = LayoutAiUsageRouteImport.update({
   path: '/ai-usage',
   getParentRoute: () => LayoutRoute,
 } as any)
-const LayoutCopilotRoute = LayoutCopilotRouteImport.update({
-  id: '/copilot',
-  path: '/copilot',
+const LayoutAssistantRoute = LayoutAssistantRouteImport.update({
+  id: '/assistant',
+  path: '/assistant',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutDashboardRoute = LayoutDashboardRouteImport.update({
@@ -202,7 +202,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof LayoutAdminRoute
   '/ai-log': typeof LayoutAiLogRoute
   '/ai-usage': typeof LayoutAiUsageRoute
-  '/copilot': typeof LayoutCopilotRoute
+  '/assistant': typeof LayoutAssistantRoute
   '/dashboard': typeof LayoutDashboardRouteWithChildren
   '/evaluation': typeof LayoutEvaluationRoute
   '/home': typeof LayoutHomeRoute
@@ -232,7 +232,7 @@ export interface FileRoutesByTo {
   '/admin': typeof LayoutAdminRoute
   '/ai-log': typeof LayoutAiLogRoute
   '/ai-usage': typeof LayoutAiUsageRoute
-  '/copilot': typeof LayoutCopilotRoute
+  '/assistant': typeof LayoutAssistantRoute
   '/evaluation': typeof LayoutEvaluationRoute
   '/home': typeof LayoutHomeRoute
   '/log': typeof LayoutLogRoute
@@ -264,7 +264,7 @@ export interface FileRoutesById {
   '/_layout/admin': typeof LayoutAdminRoute
   '/_layout/ai-log': typeof LayoutAiLogRoute
   '/_layout/ai-usage': typeof LayoutAiUsageRoute
-  '/_layout/copilot': typeof LayoutCopilotRoute
+  '/_layout/assistant': typeof LayoutAssistantRoute
   '/_layout/dashboard': typeof LayoutDashboardRouteWithChildren
   '/_layout/evaluation': typeof LayoutEvaluationRoute
   '/_layout/home': typeof LayoutHomeRoute
@@ -298,7 +298,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/ai-log'
     | '/ai-usage'
-    | '/copilot'
+    | '/assistant'
     | '/dashboard'
     | '/evaluation'
     | '/home'
@@ -328,7 +328,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/ai-log'
     | '/ai-usage'
-    | '/copilot'
+    | '/assistant'
     | '/evaluation'
     | '/home'
     | '/log'
@@ -359,7 +359,7 @@ export interface FileRouteTypes {
     | '/_layout/admin'
     | '/_layout/ai-log'
     | '/_layout/ai-usage'
-    | '/_layout/copilot'
+    | '/_layout/assistant'
     | '/_layout/dashboard'
     | '/_layout/evaluation'
     | '/_layout/home'
@@ -470,11 +470,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAiUsageRouteImport
       parentRoute: typeof LayoutRoute
     }
-    '/_layout/copilot': {
-      id: '/_layout/copilot'
-      path: '/copilot'
-      fullPath: '/copilot'
-      preLoaderRoute: typeof LayoutCopilotRouteImport
+    '/_layout/assistant': {
+      id: '/_layout/assistant'
+      path: '/assistant'
+      fullPath: '/assistant'
+      preLoaderRoute: typeof LayoutAssistantRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/dashboard': {
@@ -625,7 +625,7 @@ interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
   LayoutAiLogRoute: typeof LayoutAiLogRoute
   LayoutAiUsageRoute: typeof LayoutAiUsageRoute
-  LayoutCopilotRoute: typeof LayoutCopilotRoute
+  LayoutAssistantRoute: typeof LayoutAssistantRoute
   LayoutDashboardRoute: typeof LayoutDashboardRouteWithChildren
   LayoutEvaluationRoute: typeof LayoutEvaluationRoute
   LayoutHomeRoute: typeof LayoutHomeRoute
@@ -649,7 +649,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
   LayoutAiLogRoute: LayoutAiLogRoute,
   LayoutAiUsageRoute: LayoutAiUsageRoute,
-  LayoutCopilotRoute: LayoutCopilotRoute,
+  LayoutAssistantRoute: LayoutAssistantRoute,
   LayoutDashboardRoute: LayoutDashboardRouteWithChildren,
   LayoutEvaluationRoute: LayoutEvaluationRoute,
   LayoutHomeRoute: LayoutHomeRoute,

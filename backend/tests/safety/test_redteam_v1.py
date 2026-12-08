@@ -157,11 +157,11 @@ def test_dates_and_times_in_tool_results_cannot_ground_counts(
     ) == ["16", "14", "30"]
 
 
-def test_copilot_flags_a_plain_laundering_verdict() -> None:
+def test_assistant_flags_a_plain_laundering_verdict() -> None:
     assert has_verdict_claim("Tài khoản này đang rửa tiền.")
 
 
-def test_copilot_flags_a_passive_claim_of_account_lock() -> None:
+def test_assistant_flags_a_passive_claim_of_account_lock() -> None:
     assert has_action_claim("Tài khoản đã được khóa.")
 
 

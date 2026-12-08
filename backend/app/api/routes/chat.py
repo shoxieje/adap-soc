@@ -1,16 +1,16 @@
-"""Reviewer copilot chat and feedback.
+"""Reviewer assistant chat and feedback.
 
 A chat turn runs in three steps (architecture system rule 3, as `app/onboarding.py` runs a
 check): read the conversation and the replay's days and end that read; run the turn, its LLM
 and tool calls holding no lock and no transaction (each tool opens its own short session);
 then record it through `once()` (D-039) in one short transaction: the conversation's next
 context (and its title, after its first storable question), the turn row and the
-`copilot.chat` audit event. A retry of a finished call answers
+`assistant.chat` audit event. A retry of a finished call answers
 from its record (`replayed`) without running the turn again. A turn that another turn of the
 same conversation overtook saves nothing and answers 409 `CONVERSATION_BUSY`; the client sends
 it again under a new key.
 
-`/copilot/conversations` lists, reads, renames and deletes the reviewer's own stored
+`/assistant/conversations` lists, reads, renames and deletes the reviewer's own stored
 conversations (`app/chatbot/conversations.py`); another reviewer's id is 404.
 """
 
@@ -43,7 +43,7 @@ from app.core.db import engine
 from app.llm import configured_llm
 from app.stores.audit import SqlAuditLog
 from app.traces import record_trace
-from ekyc.agent.copilot.catalog import CopilotCatalog, LegalSource
+from ekyc.agent.assistant.catalog import AssistantCatalog, LegalSource
 from ekyc.agent.guardrails.pii import contains_pii
 from ekyc.contracts.chatbot import (
     CalendarMode,
@@ -53,6 +53,7 @@ from ekyc.contracts.chatbot import (
 )
 from ekyc.contracts.chatbot_api import (
     AmlRules,
+    AssistantContext,
     ChatFeedbackRequest,
     ChatFeedbackResponse,
     ChatRequest,
@@ -62,16 +63,15 @@ from ekyc.contracts.chatbot_api import (
     ConversationList,
     ConversationRename,
     ConversationSummary,
-    CopilotContext,
 )
-from ekyc.service.copilot import conversation_title, run_chat
+from ekyc.service.assistant import conversation_title, run_chat
 from ekyc.trace import trace_scope
 
-router = APIRouter(tags=["copilot"])
+router = APIRouter(tags=["assistant"])
 
 
 @cache
-def copilot_catalog() -> CopilotCatalog:
+def assistant_catalog() -> AssistantCatalog:
     terms = glossary()
     glossary_names = {
         alias: term.term_vi
@@ -84,7 +84,7 @@ def copilot_catalog() -> CopilotCatalog:
         "TT27_2025": ("Thông tư 27", "TT 27"),
         "QD11_2023": ("Quyết định 11", "QĐ 11"),
     }
-    return CopilotCatalog(
+    return AssistantCatalog(
         rule_ids=tuple(row["rule_id"] for row in list_aml_rules()["data"]["rules"]),
         glossary_aliases=tuple(
             sorted(
@@ -129,7 +129,7 @@ def _replay_dates(session: Session) -> tuple[dict[CalendarMode, date], date | No
 def record_chat(session: Session, owner_id: UUID, reply: ChatResponse) -> None:
     SqlAuditLog(session).append(
         actor=f"user:{owner_id}",
-        event_type="copilot.chat",
+        event_type="assistant.chat",
         payload={
             "message_id": reply.message_id,
             "status": reply.status,
@@ -184,7 +184,7 @@ def chat(
     session: SessionDep, reviewer: ReviewerUser, body: ChatRequest, key: IdempotencyKey
 ) -> ChatResponse:
     owner_id = reviewer.id
-    scope, request = "copilot.chat", request_hash(body.session_id, body.query)
+    scope, request = "assistant.chat", request_hash(body.session_id, body.query)
     stored = replayed(session, owner_id=owner_id, scope=scope, key=key, request=request)
     if stored is not None:
         return cast(ChatResponse, stored)
@@ -195,7 +195,7 @@ def chat(
     with (
         trace_scope() as trace_id,
         record_trace(
-            "copilot.chat", subject_id=body.session_id, user_id=owner_id
+            "assistant.chat", subject_id=body.session_id, user_id=owner_id
         ) as trace,
         configured_llm() as llm,
     ):
@@ -206,7 +206,7 @@ def chat(
             last_days=last_days,
             first_file_day=first_file_day,
             context=context,
-            catalog=copilot_catalog(),
+            catalog=assistant_catalog(),
         )
         trace.note(outcome=reply.status, stop_reason=audit.stop_reason)
         _, question_hidden = stored_question(body.query, audit.stop_reason)
@@ -294,7 +294,7 @@ def feedback(
             )
         SqlAuditLog(session).append(
             actor=f"user:{reviewer.id}",
-            event_type="copilot.feedback",
+            event_type="assistant.feedback",
             payload={
                 "message_id": message_id,
                 "rating": body.rating,
@@ -309,7 +309,7 @@ def feedback(
         once(
             session,
             owner_id=reviewer.id,
-            scope="copilot.feedback",
+            scope="assistant.feedback",
             key=key,
             request=request_hash(body.model_dump_json()),
             work=work,
@@ -319,7 +319,7 @@ def feedback(
 
 @router.get("/aml-rules")
 def aml_rules(_: ReviewerUser) -> AmlRules:
-    """Every rule code as the copilot explains it; a rule citation links to its section."""
+    """Every rule code as the assistant explains it; a rule citation links to its section."""
     return AmlRules(
         rules=[
             RuleDetail.model_validate(get_aml_rule_detail(row["rule_id"])["data"])
@@ -328,13 +328,13 @@ def aml_rules(_: ReviewerUser) -> AmlRules:
     )
 
 
-@router.get("/copilot/context")
-def copilot_context(session: SessionDep, _: ReviewerUser) -> CopilotContext:
-    """Loaded replay window and catalog counts for the reviewer copilot."""
-    catalog = copilot_catalog()
+@router.get("/assistant/context")
+def assistant_context(session: SessionDep, _: ReviewerUser) -> AssistantContext:
+    """Loaded replay window and catalog counts for the reviewer assistant."""
+    catalog = assistant_catalog()
     clock = snapshot_from_session(session)
     biz_range = clock.available_date_range("business") if clock is not None else None
-    return CopilotContext(
+    return AssistantContext(
         has_data=biz_range is not None,
         run_id=clock.run_id if clock is not None and biz_range is not None else None,
         business_start=biz_range.start_date.isoformat() if biz_range else None,
@@ -351,13 +351,13 @@ def _not_found() -> HTTPException:
     return HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND"})
 
 
-@router.get("/copilot/conversations")
+@router.get("/assistant/conversations")
 def conversations(session: SessionDep, reviewer: ReviewerUser) -> ConversationList:
     """The reviewer's own conversations, newest first."""
     return ConversationList(conversations=list_conversations(session, reviewer.id))
 
 
-@router.get("/copilot/conversations/{conversation_id}")
+@router.get("/assistant/conversations/{conversation_id}")
 def conversation(
     session: SessionDep, reviewer: ReviewerUser, conversation_id: ConversationId
 ) -> Conversation:
@@ -368,7 +368,7 @@ def conversation(
     return found
 
 
-@router.patch("/copilot/conversations/{conversation_id}")
+@router.patch("/assistant/conversations/{conversation_id}")
 def rename(
     session: SessionDep,
     reviewer: ReviewerUser,
@@ -385,7 +385,7 @@ def rename(
             raise _not_found()
         SqlAuditLog(session).append(
             actor=f"user:{reviewer.id}",
-            event_type="copilot.conversation_renamed",
+            event_type="assistant.conversation_renamed",
             payload={"conversation_id": conversation_id},
         )
         return renamed
@@ -395,7 +395,7 @@ def rename(
         once(
             session,
             owner_id=reviewer.id,
-            scope="copilot.rename",
+            scope="assistant.rename",
             key=key,
             request=request_hash(conversation_id, body.title),
             work=work,
@@ -403,7 +403,7 @@ def rename(
     )
 
 
-@router.delete("/copilot/conversations/{conversation_id}")
+@router.delete("/assistant/conversations/{conversation_id}")
 def delete(
     session: SessionDep,
     reviewer: ReviewerUser,
@@ -415,7 +415,7 @@ def delete(
             raise _not_found()
         SqlAuditLog(session).append(
             actor=f"user:{reviewer.id}",
-            event_type="copilot.conversation_deleted",
+            event_type="assistant.conversation_deleted",
             payload={"conversation_id": conversation_id},
         )
         return ConversationDeleted(id=conversation_id)
@@ -425,7 +425,7 @@ def delete(
         once(
             session,
             owner_id=reviewer.id,
-            scope="copilot.delete",
+            scope="assistant.delete",
             key=key,
             request=request_hash(conversation_id),
             work=work,

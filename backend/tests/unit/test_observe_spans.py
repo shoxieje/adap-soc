@@ -155,19 +155,19 @@ def test_observed_step_records_tools_tool_calls_and_flag_statuses() -> None:
     records: list[SpanRecord] = []
     with collecting_spans(records.append):
         ObservedLLM(FixedStepLLM()).step(
-            prompt_id="copilot_agent/v1",
+            prompt_id="assistant_agent/v1",
             messages=(Message(role="user", text="hi"),),
             tools=(tool,),
         )
         with pytest.raises(LLMUnavailable):
             ObservedLLM(DisabledLLM()).step(
-                prompt_id="copilot_agent/v1",
+                prompt_id="assistant_agent/v1",
                 messages=(Message(role="user", text="hi"),),
                 tools=(tool,),
             )
         with pytest.raises(LLMUnavailable, match="LLM input blocked"):
             ObservedLLM(FixedStepLLM()).step(
-                prompt_id="copilot_agent/v1",
+                prompt_id="assistant_agent/v1",
                 messages=(
                     Message(
                         role="tool",

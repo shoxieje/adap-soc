@@ -7,10 +7,10 @@ from typing import Any
 from app.aml_network import NetworkAlert
 from app.chatbot import tools_analytics as t
 from app.chatbot._common import ClockSnapshot, DayWindow
-from ekyc.agent.copilot.fallback import render_fallback_answer
-from ekyc.agent.copilot.guardrails import check_output
-from ekyc.agent.copilot.orchestrator import _sanitize_tool_result
-from ekyc.agent.copilot.presentation import ExecutedCall, build_presentation
+from ekyc.agent.assistant.fallback import render_fallback_answer
+from ekyc.agent.assistant.guardrails import check_output
+from ekyc.agent.assistant.orchestrator import _sanitize_tool_result
+from ekyc.agent.assistant.presentation import ExecutedCall, build_presentation
 from ekyc.contracts.chatbot import ToolResponse
 from ekyc.risk.replay.clock import REPLAY_DAYS
 

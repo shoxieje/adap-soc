@@ -268,6 +268,36 @@ export type AmlRules = {
 };
 
 /**
+ * AssistantContext
+ */
+export type AssistantContext = {
+    /**
+     * Has Data
+     */
+    has_data: boolean;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+    /**
+     * Business Start
+     */
+    business_start?: string | null;
+    /**
+     * Business End
+     */
+    business_end?: string | null;
+    /**
+     * Rule Count
+     */
+    rule_count: number;
+    /**
+     * Legal Doc Count
+     */
+    legal_doc_count: number;
+};
+
+/**
  * BankIngestDayStat
  */
 export type BankIngestDayStat = {
@@ -1545,7 +1575,7 @@ export type ConversationRename = {
 /**
  * ConversationSummary
  *
- * One of the reviewer's copilot conversations, as the conversation list shows it.
+ * One of the reviewer's assistant conversations, as the conversation list shows it.
  */
 export type ConversationSummary = {
     /**
@@ -1579,36 +1609,6 @@ export type ConversationTurn = {
     question: string;
     response: ChatResponse;
     feedback?: ChatTurnFeedback | null;
-};
-
-/**
- * CopilotContext
- */
-export type CopilotContext = {
-    /**
-     * Has Data
-     */
-    has_data: boolean;
-    /**
-     * Run Id
-     */
-    run_id?: string | null;
-    /**
-     * Business Start
-     */
-    business_start?: string | null;
-    /**
-     * Business End
-     */
-    business_end?: string | null;
-    /**
-     * Rule Count
-     */
-    rule_count: number;
-    /**
-     * Legal Doc Count
-     */
-    legal_doc_count: number;
 };
 
 /**
@@ -4638,7 +4638,7 @@ export type casesInvestigateCaseResponses = {
 
 export type casesInvestigateCaseResponse = casesInvestigateCaseResponses[keyof casesInvestigateCaseResponses];
 
-export type copilotReadLawData = {
+export type assistantReadLawData = {
     body?: never;
     path: {
         /**
@@ -4650,25 +4650,25 @@ export type copilotReadLawData = {
     url: '/api/v1/laws/{doc_id}';
 };
 
-export type copilotReadLawErrors = {
+export type assistantReadLawErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type copilotReadLawError = copilotReadLawErrors[keyof copilotReadLawErrors];
+export type assistantReadLawError = assistantReadLawErrors[keyof assistantReadLawErrors];
 
-export type copilotReadLawResponses = {
+export type assistantReadLawResponses = {
     /**
      * Successful Response
      */
     200: LegalDocumentTree;
 };
 
-export type copilotReadLawResponse = copilotReadLawResponses[keyof copilotReadLawResponses];
+export type assistantReadLawResponse = assistantReadLawResponses[keyof assistantReadLawResponses];
 
-export type copilotChatData = {
+export type assistantChatData = {
     body: ChatRequest;
     headers: {
         /**
@@ -4683,25 +4683,25 @@ export type copilotChatData = {
     url: '/api/v1/chat';
 };
 
-export type copilotChatErrors = {
+export type assistantChatErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type copilotChatError = copilotChatErrors[keyof copilotChatErrors];
+export type assistantChatError = assistantChatErrors[keyof assistantChatErrors];
 
-export type copilotChatResponses = {
+export type assistantChatResponses = {
     /**
      * Successful Response
      */
     200: ChatResponse;
 };
 
-export type copilotChatResponse = copilotChatResponses[keyof copilotChatResponses];
+export type assistantChatResponse = assistantChatResponses[keyof assistantChatResponses];
 
-export type copilotFeedbackData = {
+export type assistantFeedbackData = {
     body: ChatFeedbackRequest;
     headers: {
         /**
@@ -4716,73 +4716,73 @@ export type copilotFeedbackData = {
     url: '/api/v1/feedback';
 };
 
-export type copilotFeedbackErrors = {
+export type assistantFeedbackErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type copilotFeedbackError = copilotFeedbackErrors[keyof copilotFeedbackErrors];
+export type assistantFeedbackError = assistantFeedbackErrors[keyof assistantFeedbackErrors];
 
-export type copilotFeedbackResponses = {
+export type assistantFeedbackResponses = {
     /**
      * Successful Response
      */
     200: ChatFeedbackResponse;
 };
 
-export type copilotFeedbackResponse = copilotFeedbackResponses[keyof copilotFeedbackResponses];
+export type assistantFeedbackResponse = assistantFeedbackResponses[keyof assistantFeedbackResponses];
 
-export type copilotAmlRulesData = {
+export type assistantAmlRulesData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/aml-rules';
 };
 
-export type copilotAmlRulesResponses = {
+export type assistantAmlRulesResponses = {
     /**
      * Successful Response
      */
     200: AmlRules;
 };
 
-export type copilotAmlRulesResponse = copilotAmlRulesResponses[keyof copilotAmlRulesResponses];
+export type assistantAmlRulesResponse = assistantAmlRulesResponses[keyof assistantAmlRulesResponses];
 
-export type copilotCopilotContextData = {
+export type assistantAssistantContextData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/copilot/context';
+    url: '/api/v1/assistant/context';
 };
 
-export type copilotCopilotContextResponses = {
+export type assistantAssistantContextResponses = {
     /**
      * Successful Response
      */
-    200: CopilotContext;
+    200: AssistantContext;
 };
 
-export type copilotCopilotContextResponse = copilotCopilotContextResponses[keyof copilotCopilotContextResponses];
+export type assistantAssistantContextResponse = assistantAssistantContextResponses[keyof assistantAssistantContextResponses];
 
-export type copilotConversationsData = {
+export type assistantConversationsData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/copilot/conversations';
+    url: '/api/v1/assistant/conversations';
 };
 
-export type copilotConversationsResponses = {
+export type assistantConversationsResponses = {
     /**
      * Successful Response
      */
     200: ConversationList;
 };
 
-export type copilotConversationsResponse = copilotConversationsResponses[keyof copilotConversationsResponses];
+export type assistantConversationsResponse = assistantConversationsResponses[keyof assistantConversationsResponses];
 
-export type copilotDeleteData = {
+export type assistantDeleteData = {
     body?: never;
     headers: {
         /**
@@ -4799,28 +4799,28 @@ export type copilotDeleteData = {
         conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/copilot/conversations/{conversation_id}';
+    url: '/api/v1/assistant/conversations/{conversation_id}';
 };
 
-export type copilotDeleteErrors = {
+export type assistantDeleteErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type copilotDeleteError = copilotDeleteErrors[keyof copilotDeleteErrors];
+export type assistantDeleteError = assistantDeleteErrors[keyof assistantDeleteErrors];
 
-export type copilotDeleteResponses = {
+export type assistantDeleteResponses = {
     /**
      * Successful Response
      */
     200: ConversationDeleted;
 };
 
-export type copilotDeleteResponse = copilotDeleteResponses[keyof copilotDeleteResponses];
+export type assistantDeleteResponse = assistantDeleteResponses[keyof assistantDeleteResponses];
 
-export type copilotConversationData = {
+export type assistantConversationData = {
     body?: never;
     path: {
         /**
@@ -4829,28 +4829,28 @@ export type copilotConversationData = {
         conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/copilot/conversations/{conversation_id}';
+    url: '/api/v1/assistant/conversations/{conversation_id}';
 };
 
-export type copilotConversationErrors = {
+export type assistantConversationErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type copilotConversationError = copilotConversationErrors[keyof copilotConversationErrors];
+export type assistantConversationError = assistantConversationErrors[keyof assistantConversationErrors];
 
-export type copilotConversationResponses = {
+export type assistantConversationResponses = {
     /**
      * Successful Response
      */
     200: Conversation;
 };
 
-export type copilotConversationResponse = copilotConversationResponses[keyof copilotConversationResponses];
+export type assistantConversationResponse = assistantConversationResponses[keyof assistantConversationResponses];
 
-export type copilotRenameData = {
+export type assistantRenameData = {
     body: ConversationRename;
     headers: {
         /**
@@ -4867,26 +4867,26 @@ export type copilotRenameData = {
         conversation_id: string;
     };
     query?: never;
-    url: '/api/v1/copilot/conversations/{conversation_id}';
+    url: '/api/v1/assistant/conversations/{conversation_id}';
 };
 
-export type copilotRenameErrors = {
+export type assistantRenameErrors = {
     /**
      * Validation Error
      */
     422: HTTPValidationError;
 };
 
-export type copilotRenameError = copilotRenameErrors[keyof copilotRenameErrors];
+export type assistantRenameError = assistantRenameErrors[keyof assistantRenameErrors];
 
-export type copilotRenameResponses = {
+export type assistantRenameResponses = {
     /**
      * Successful Response
      */
     200: ConversationSummary;
 };
 
-export type copilotRenameResponse = copilotRenameResponses[keyof copilotRenameResponses];
+export type assistantRenameResponse = assistantRenameResponses[keyof assistantRenameResponses];
 
 export type demoListSamplesData = {
     body?: never;

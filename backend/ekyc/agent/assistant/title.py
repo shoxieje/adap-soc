@@ -1,6 +1,6 @@
 """A conversation's title: a short Vietnamese topic line from its first question.
 
-The LLM proposes one from the question, sent as typed data (`copilot_title/v1`); the caller
+The LLM proposes one from the question, sent as typed data (`assistant_title/v1`); the caller
 checks it with the output guardrail. With the LLM off, failed, or its title rejected, the
 title is the question cut short. The caller passes only a question with no personal data.
 """
@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ekyc.agent.llm import LLMClient, LLMUnavailable
 
-PROMPT_ID = "copilot_title/v1"
+PROMPT_ID = "assistant_title/v1"
 MAX_TITLE_CHARS = 80
 
 

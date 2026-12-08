@@ -1,12 +1,13 @@
 import { isAxiosError } from "axios"
 import { money } from "@/lib/format"
-// Pure helpers for the reviewer copilot: safe Markdown parsing and URL validation,
+// Pure helpers for the reviewer assistant: safe Markdown parsing and URL validation,
 // format-aware cell formatting, context & suggestion
 // builders, tool step formatting, scope summaries, rule labels (shared with /rules),
 // citation formatting, and the conversation state reducer (a stored conversation loads from
 // the API; the state holds the open one).
 
 import type {
+  AssistantContext,
   ChatCitation,
   ChatDataScope,
   ChatFeedbackRequest,
@@ -14,7 +15,6 @@ import type {
   ChatResponse,
   ChatToolCall,
   Conversation,
-  CopilotContext,
 } from "@/client"
 
 import {
@@ -39,7 +39,7 @@ interface SafeHref {
   external: boolean
 }
 
-const FALLBACK_ORIGIN = "https://copilot.internal.invalid"
+const FALLBACK_ORIGIN = "https://assistant.internal.invalid"
 
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
@@ -541,14 +541,38 @@ export function formatCellValue(
   return String(value)
 }
 
+export interface ReasonGroup {
+  /** The feature family, e.g. "Hình thức thanh toán"; empty for a reason with no family. */
+  label: string
+  values: string[]
+}
+
+/** A cluster's reasons as the model's explainer writes them ("Hình thức thanh toán: ACH;
+ * Hình thức thanh toán: Bitcoin · Số tiền của giao dịch"), one group per family with its
+ * values in first-seen order, so a family repeated across reasons reads once. */
+export function groupReasons(text: string): ReasonGroup[] {
+  const groups = new Map<string, ReasonGroup>()
+  for (const part of text.split(/\s·\s|;\s*/)) {
+    const reason = part.trim()
+    if (!reason) continue
+    const colon = reason.indexOf(": ")
+    const label = colon > 0 ? reason.slice(0, colon).trim() : reason
+    const value = colon > 0 ? reason.slice(colon + 2).trim() : ""
+    const group = groups.get(label) ?? { label, values: [] }
+    if (value && !group.values.includes(value)) group.values.push(value)
+    groups.set(label, group)
+  }
+  return [...groups.values()]
+}
+
 // ------------------------------------------------------------------ empty state & scope
 
-interface CopilotSuggestion {
+interface AssistantSuggestion {
   label: string
   query: string
 }
 
-const DATA_SUGGESTIONS: readonly CopilotSuggestion[] = [
+const DATA_SUGGESTIONS: readonly AssistantSuggestion[] = [
   {
     label: "Tóm tắt cảnh báo ngày gần nhất",
     query: "Tóm tắt cảnh báo rửa tiền và cơ cấu kênh ngày gần nhất",
@@ -568,7 +592,7 @@ const DATA_SUGGESTIONS: readonly CopilotSuggestion[] = [
   },
 ]
 
-const CATALOG_ONLY_SUGGESTIONS: readonly CopilotSuggestion[] = [
+const CATALOG_ONLY_SUGGESTIONS: readonly AssistantSuggestion[] = [
   {
     label: "Danh mục quy chuẩn AML",
     query: "Liệt kê các quy chuẩn AML đang áp dụng",
@@ -589,14 +613,14 @@ const CATALOG_ONLY_SUGGESTIONS: readonly CopilotSuggestion[] = [
 
 /** Suggestions for the empty state: no hardcoded dates; adapts when no replay data is loaded. */
 export function buildSuggestions(
-  ctx?: CopilotContext,
-): readonly CopilotSuggestion[] {
+  ctx?: AssistantContext,
+): readonly AssistantSuggestion[] {
   if (ctx && !ctx.has_data) return CATALOG_ONLY_SUGGESTIONS
   return DATA_SUGGESTIONS
 }
 
 /** One short line summarizing what data, rules, and legal documents are available. */
-export function formatContextLine(ctx?: CopilotContext): string | null {
+export function formatContextLine(ctx?: AssistantContext): string | null {
   if (!ctx) return null
   const catalog = `${ctx.rule_count.toLocaleString("vi-VN")} quy chuẩn AML và ${ctx.legal_doc_count.toLocaleString("vi-VN")} văn bản pháp lý PCRT`
   if (ctx.has_data && ctx.business_start && ctx.business_end) {
@@ -722,10 +746,10 @@ export function visibleFollowups(res: {
       (f) =>
         !shown.some((ref) => f.query === ref || f.query.startsWith(`${ref}/`)),
     )
-    .map(formatCopilotFollowup)
+    .map(formatAssistantFollowup)
 }
 
-export function formatCopilotFollowup(followup: ChatFollowup): ChatFollowup {
+export function formatAssistantFollowup(followup: ChatFollowup): ChatFollowup {
   const ref = humanizeLegalRef(followup.query)
   return ref === followup.query
     ? followup
@@ -791,123 +815,110 @@ export function describeToolStep(call: ChatToolCall): ToolStepView {
 
 // ------------------------------------------------------------------ sources / citations
 
-type InternalRoute = "/rules" | "/network" | "/model"
+export type SourceKind = "data" | "rule" | "law" | "glossary" | "web"
 
-interface SourceDisplay {
+/** One place an answer leaned on: a page of this app, a law, or a website, with what of it
+ * was read. Opened in a new tab; `href` is null for a source with no page to open. */
+export interface SourceGroup {
+  key: string
+  kind: SourceKind
   title: string
-  subtitle: string
+  /** What was read there, in first-cited order. */
+  items: string[]
   href: string | null
-  external: boolean
-  siteHost: string | null
-  internalTo?: InternalRoute
-  internalHash?: string
-  legal?: CitedLegalInfo
+  /** A website's host, for its mark. */
+  host?: string
 }
 
-const INTERNAL_SUBTITLE: Record<InternalRoute, string> = {
-  "/rules": "Quy chuẩn AML",
-  "/network": "Rửa tiền",
-  "/model": "Mô hình",
+/** The page that shows what each data tool read; a tool not named here reads alerts. */
+const DATA_PAGE: Record<string, { href: string; title: string }> = {
+  get_aml_drift_and_network_overview: {
+    href: "/model",
+    title: "Mô hình AML · độ trôi",
+  },
+  get_top_flagged_rules: { href: "/rules", title: "Quy chuẩn AML" },
 }
+const ALERTS_PAGE = { href: "/network", title: "Cảnh báo rửa tiền" }
 
-const PLAIN_SOURCE_SUBTITLE: Record<string, string> = {
-  banking_glossary: "Từ điển nghiệp vụ",
-  legal_document: "Văn bản pháp lý",
-  external_reference: "Tài liệu tham chiếu",
-}
-
-function resolveCitationHref(citation: ChatCitation): string | null {
-  if (citation.source_type === "aml_rule") {
-    return (
-      buildCitedRuleMap([citation]).get(citation.source_id)?.href ?? "/rules"
-    )
-  }
-  if (citation.source_type === "db_analytics") {
-    const sid = citation.source_id
-    if (sid.startsWith("get_top_flagged_rules")) return "/rules"
-    if (sid.startsWith("get_aml_drift")) return "/model"
-    return "/network"
-  }
-  if (citation.source_type === "legal_document") return null
-  const safe = sanitizeMarkdownHref(citation.reference)
-  return safe?.external ? safe.href : null
-}
-
-/**
- * User-facing source entry: resolves to an internal staff screen, a verified `https:`
- * external site, or plain non-linked text when no safe href exists.
- */
-export function formatSourceDisplay(citation: ChatCitation): SourceDisplay {
-  const title =
-    citation.source_type === "legal_document"
-      ? humanizeLegalRef(citation.label)
-      : citation.label
-  const legal = buildCitedLegalMap([citation]).get(
-    citation.source_id.toLowerCase(),
-  )
-  if (legal) {
+function sourceOf(c: ChatCitation): Omit<SourceGroup, "items"> & {
+  item: string
+} {
+  if (c.source_type === "db_analytics") {
+    const page = DATA_PAGE[c.source_id.replace(/\[\d+\]$/, "")] ?? ALERTS_PAGE
     return {
-      title,
-      subtitle: "Văn bản pháp lý",
-      href: legal.href,
-      external: false,
-      siteHost: null,
-      legal,
+      key: `data:${page.href}`,
+      kind: "data",
+      title: page.title,
+      href: page.href,
+      item: c.label,
     }
   }
-  const href = resolveCitationHref(citation)
-  if (href?.startsWith("https://")) {
-    const host = new URL(href).hostname
+  if (c.source_type === "aml_rule") {
+    const rule = buildCitedRuleMap([c]).get(c.source_id)
     return {
-      title,
-      subtitle: host,
-      href,
-      external: true,
-      siteHost: host,
+      key: "rule",
+      kind: "rule",
+      title: "Quy chuẩn AML",
+      href: rule?.href ?? null,
+      item: c.label === c.source_id ? c.label : `${c.source_id} · ${c.label}`,
     }
   }
-
-  if (!href) {
+  if (c.source_type === "legal_document") {
+    const legal = buildCitedLegalMap([c]).get(c.source_id.toLowerCase())
+    const [doc, provision] = humanizeLegalRef(c.source_id).split(/, (?=Điều )/)
     return {
-      title,
-      subtitle: PLAIN_SOURCE_SUBTITLE[citation.source_type] ?? "Nguồn nội bộ",
+      key: `law:${c.source_id.split("/")[0]}`,
+      kind: "law",
+      title: doc,
+      href: legal ? legal.href : null,
+      item: provision ?? doc,
+    }
+  }
+  if (c.source_type === "banking_glossary") {
+    return {
+      key: "glossary",
+      kind: "glossary",
+      title: "Từ điển nghiệp vụ",
       href: null,
-      external: false,
-      siteHost: null,
+      item: c.label,
     }
   }
-
-  const internalTo = href === "/model" || href === "/network" ? href : "/rules"
-  const internalHash = href.startsWith("/rules#")
-    ? href.slice("/rules#".length)
-    : undefined
-  const subtitle = internalHash
-    ? `${INTERNAL_SUBTITLE[internalTo]} · ${internalHash}`
-    : INTERNAL_SUBTITLE[internalTo]
-
+  const safe = sanitizeMarkdownHref(c.reference)
+  const href = safe?.external ? safe.href : null
+  let host = ""
+  try {
+    host = href ? new URL(href).hostname.replace(/^www\./, "") : ""
+  } catch {
+    host = ""
+  }
   return {
-    title,
-    subtitle,
+    key: host ? `web:${host}` : `web:${c.label}`,
+    kind: "web",
+    title: host || c.label,
     href,
-    external: false,
-    siteHost: null,
-    internalTo,
-    internalHash,
+    host: host || undefined,
+    item: c.label,
   }
 }
 
-/** Deduplicate formatted sources by destination and title while preserving order. */
-export function dedupeSources(citations: ChatCitation[]): SourceDisplay[] {
-  const seen = new Set<string>()
-  const out: SourceDisplay[] = []
-  for (const citation of citations) {
-    const item = formatSourceDisplay(citation)
-    const key = `${item.href ?? item.subtitle}::${item.title}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(item)
+/** An answer's citations as the places they came from, each once, in first-cited order: a
+ * law's articles under the law, the rules under the rules page, a site's pages under the
+ * site. A group links to the first thing cited in it. */
+export function groupSources(
+  citations: readonly ChatCitation[],
+): SourceGroup[] {
+  const groups = new Map<string, SourceGroup>()
+  for (const c of citations) {
+    const { item, ...place } = sourceOf(c)
+    const group = groups.get(place.key)
+    if (!group) {
+      groups.set(place.key, { ...place, items: [item] })
+    } else if (!group.items.includes(item)) {
+      group.items.push(item)
+      group.href ??= place.href
+    }
   }
-  return out
+  return [...groups.values()]
 }
 
 // ------------------------------------------------------------------ conversation state
@@ -929,7 +940,7 @@ type ChatTurn =
       feedback?: SavedFeedback
     }
 
-export interface CopilotConversationState {
+export interface AssistantConversationState {
   sessionId: string
   /** A stored conversation whose turns have not arrived yet. */
   loading: boolean
@@ -939,7 +950,7 @@ export interface CopilotConversationState {
   announcement: { id: string; text: string } | null
 }
 
-export type CopilotAction =
+export type AssistantAction =
   | { type: "set_draft"; draft: string }
   | { type: "send"; query: string; userTurnId: string; now: number }
   | { type: "receive_answer"; sessionId: string; response: ChatResponse }
@@ -987,10 +998,10 @@ export function stripMarkdownForSpeech(markdown: string): string {
     .trim()
 }
 
-export function createInitialCopilotState(
+export function createInitialAssistantState(
   sessionId: string,
   stored = false,
-): CopilotConversationState {
+): AssistantConversationState {
   return {
     sessionId,
     loading: stored,
@@ -1001,11 +1012,11 @@ export function createInitialCopilotState(
   }
 }
 
-/** Pure state machine for copilot turns, retries (error turns only), feedback, and stale-session guards. */
-export function copilotReducer(
-  state: CopilotConversationState,
-  action: CopilotAction,
-): CopilotConversationState {
+/** Pure state machine for assistant turns, retries (error turns only), feedback, and stale-session guards. */
+export function assistantReducer(
+  state: AssistantConversationState,
+  action: AssistantAction,
+): AssistantConversationState {
   switch (action.type) {
     case "set_draft":
       return action.draft === state.draft
@@ -1051,7 +1062,7 @@ export function copilotReducer(
     }
 
     case "receive_error": {
-      return copilotReducer(state, {
+      return assistantReducer(state, {
         type: "receive_answer",
         sessionId: action.sessionId,
         response: {
@@ -1084,7 +1095,7 @@ export function copilotReducer(
     }
 
     case "open_conversation":
-      return createInitialCopilotState(action.sessionId, action.stored)
+      return createInitialAssistantState(action.sessionId, action.stored)
 
     case "load_conversation": {
       const { conversation } = action

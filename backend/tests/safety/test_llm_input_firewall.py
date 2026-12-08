@@ -209,7 +209,7 @@ def test_sensitive_step_data_never_reaches_an_llm(
 
     with pytest.raises(LLMUnavailable, match="LLM input blocked"):
         ObservedLLM(inner).step(
-            prompt_id="copilot_agent/v1",
+            prompt_id="assistant_agent/v1",
             messages=messages,
             tools=(),
         )
@@ -221,7 +221,7 @@ def test_clean_step_messages_reach_the_llm() -> None:
     inner = RecordingLLM()
 
     step = ObservedLLM(inner).step(
-        prompt_id="copilot_agent/v1",
+        prompt_id="assistant_agent/v1",
         messages=(
             Message(role="user", text="Show alerts for 250 000 000 VND on 2026-11-29"),
             Message(

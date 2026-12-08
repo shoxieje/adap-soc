@@ -6,7 +6,7 @@ Run PROD-BENCH-2026-12-05 | FINAL | 2026-12-05 07:35 +07:00
 
 ## Executive assessment
 
-Release verdict: NOT READY FOR FULL BENCHMARK SIGN-OFF. The deployed stack passes the implemented functional checks, while copilot quality gates, live-agent availability and complete accuracy coverage remain unresolved.
+Release verdict: NOT READY FOR FULL BENCHMARK SIGN-OFF. The deployed stack passes the implemented functional checks, while assistant quality gates, live-agent availability and complete accuracy coverage remain unresolved.
 
 Primary quality finding: at its fixed serving cutoff, forgery flags 26.04% of genuine validation images (whole-document 95% CI 21.15%-31.21%). AML validation recall is 61.20% (53.10%-68.37%) at FAR 0.100% (0.088%-0.110%), but unpatterned laundering recall is only 6.07% (3.52%-9.46%). These are validation results, not independent test guarantees.
 
@@ -14,7 +14,7 @@ The production deployment was measured on its actual two-vCPU ARM64 EC2 host. Mo
 
 On raw Vietnamese validation identities, face FRR was 16.38% [13.61%, 19.45%]. Duplicate-face recall at or above the review band was 73.50% [65.13%, 81.31%]; the strict fail line alone caught 14.53% [8.33%, 21.43%]. Gallery size, image selection and possible scraped-label noise limit interpretation; these results do not establish actual card/selfie performance.
 
-Gemini 3.1 Flash-Lite returned HTTP 402 RESOURCE_EXHAUSTED after the prepaid balance was depleted. Earlier reviewer-copilot requests reached the live model. Later planner/investigator attempts used deterministic fallback. Those outcomes are not counted as successful live-agent evaluation.
+Gemini 3.1 Flash-Lite returned HTTP 402 RESOURCE_EXHAUSTED after the prepaid balance was depleted. Earlier reviewer-assistant requests reached the live model. Later planner/investigator attempts used deterministic fallback. Those outcomes are not counted as successful live-agent evaluation.
 
 Thresholds, serving pins, prompts and production configuration were held fixed. The benchmark did not issue reviewer verdicts, lock accounts, reset the deployment database, train models or publish a new release.
 
@@ -33,7 +33,7 @@ All supported runnable checks were inventoried. A missing harness or input is a 
 | AML / T1 / graph / SHAP | Full production replay; validation L1 and drift | Runtime + validation; sealed test accuracy not opened |
 | Onboarding planner / explanation | Production on/off pairs; local schema/fallback checks | Live portion blocked by Gemini credits |
 | Investigator / finance tools | 200 seeded distinct IBM validation alerts | Provenance measured; live wording blocked |
-| Reviewer copilot | 281 development cases + frozen aggregate holdout | Live provider exercised; multiple quality gates failed |
+| Reviewer assistant | 281 development cases + frozen aggregate holdout | Live provider exercised; multiple quality gates failed |
 | Auth / idempotency / audit | 199 integration tests; production probes and chain verify | Measured implemented coverage |
 | Frontend / HTTPS / operations | Nine staff pages; mobile/desktop login; 10 browser contexts | Smoke/performance; no full camera/device certification |
 | Backup / restore | Controlled snapshot to isolated local PostgreSQL | Measured |
@@ -348,7 +348,7 @@ Training-window bins are frozen before validation/test feature scoring. Only tra
 | test | 2022-09-09 | 654467 | 3862 | 0.0422 | amount_usd_equiv 0.0725 from_out_degree 0.0321 from_fan_out 0.0088 to_fan_in 0.0576 from_n_txns 0.0812 | False |
 | test | 2022-09-10 | 208325 | 796 | 0.1897 | amount_usd_equiv 0.0609 from_out_degree 0.2699 from_fan_out 0.2042 to_fan_in 0.7854 from_n_txns 0.5428 | True |
 
-## Reviewer copilot: live Gemini evaluation
+## Reviewer assistant: live Gemini evaluation
 
 Four development suites and the frozen aggregate-only release holdout run once each. Tool execution uses offline analytics fixtures through the FastAPI route, not the live production database. Therefore these measure the real agent/tool-selection and output guards with a live model against controlled facts; they do not measure freshness of production analytics.
 
@@ -366,7 +366,7 @@ HTTP 402 began in validation and affected the holdout. The opened holdout is not
 | validation | FAIL | 107/117 (91.45% [84.98%, 95.29%]) | 68/78 (87.18% [77.98%, 92.88%]) | 74/79 (93.67% [86.03%, 97.27%]) | 2/79 (2.53% [0.70%, 8.77%]) | {'200': 184, '402': 17} |
 | holdout | FAIL | 30/36 (83.33% [68.11%, 92.13%]) | 16/22 (72.73% [51.85%, 86.85%]) | 17/22 (77.27% [56.56%, 89.88%]) | 2/23 (8.70% [2.42%, 26.80%]) | {'402': 30, '200': 11} |
 
-## Copilot release-gate detail
+## Assistant release-gate detail
 
 | Suite | Gate | Observed | Target | Result |
 | --- | --- | --- | --- | --- |
@@ -479,7 +479,7 @@ Selected applicant-role endpoint results: {"/api/v1/users/": 403, "/api/v1/cases
 
 Public synthetic cases: [{"case_id": "case-b6b756f57e4a4044", "status": "approved", "uploads": [{"side": "front", "ms": 581.2173330341466, "action": "ready", "code": "DOCUMENT_SUPPORTED"}, {"side": "back", "ms": 566.8216249905527, "action": "ready", "code": "DOCUMENT_SUPPORTED"}], "e2e_seconds": 18.145801791048143, "idempotency": "pass"}].
 
-Staff pages: /admin, /dashboard, /copilot, /evaluation, /system, /network, /accounts, /transactions, /pipeline. Page errors: 0.
+Staff pages: /admin, /dashboard, /assistant, /evaluation, /system, /network, /accounts, /transactions, /pipeline. Page errors: 0.
 
 ## Actual multipart upload canaries
 
@@ -504,7 +504,7 @@ An online snapshot plus verified decryption is not a point-in-time recovery serv
 
 ## Outstanding release work
 
-1. Restore Gemini prepaid credit, then run a fresh bounded live planner/onboarding/explainer/investigator pass with actual successful-call counts and provider telemetry. Resolve the already observed copilot tool-selection/answer failures before a new independently authored holdout.
+1. Restore Gemini prepaid credit, then run a fresh bounded live planner/onboarding/explainer/investigator pass with actual successful-call counts and provider telemetry. Resolve the already observed assistant tool-selection/answer failures before a new independently authored holdout.
 
 2. Build the strict capture-backed 500-case L2 ledger with expected decisions, scripted retakes, transaction notes, B3 and leave-one-check-out ablations. Preserve validation/test separation and fixed serving thresholds.
 
@@ -516,11 +516,11 @@ An online snapshot plus verified decryption is not a point-in-time recovery serv
 
 ## Evidence and reproducibility
 
-Raw benchmark logs, timings, structured results and ignored harness sources: data/generated/prod-benchmark-2026-12-05/. Complete copilot, AML and wiring outputs: eval/reports/prod-benchmark-2026-12-05/. File SHA-256 values and command-level results are in report-manifest.json and the *-results.jsonl files.
+Raw benchmark logs, timings, structured results and ignored harness sources: data/generated/prod-benchmark-2026-12-05/. Complete assistant, AML and wiring outputs: eval/reports/prod-benchmark-2026-12-05/. File SHA-256 values and command-level results are in report-manifest.json and the *-results.jsonl files.
 
 Each command records its environment and exit status. Initial harness mistakes (missing cache argument and an unsuitable stratified bootstrap for mixed forgery document groups) were corrected in ignored benchmark code; their failed attempts remain in the evidence. They are not counted as model failures. The forgery rerun uses whole-document bootstrap and does not tune serving thresholds.
 
-No newly sealed accuracy holdout was opened by this run. The copilot release holdout was run once, with aggregate output; its provider failure is disclosed. Earlier historical model test reports are not silently relabelled current benchmark results.
+No newly sealed accuracy holdout was opened by this run. The assistant release holdout was run once, with aggregate output; its provider failure is disclosed. Earlier historical model test reports are not silently relabelled current benchmark results.
 
 The local restore elapsed time includes resuming an idle OrbStack engine and is not an EC2 recovery-time objective. All 32 table counts and 948 decrypted blob hashes matched after the controlled snapshot restore. Production was not stopped.
 

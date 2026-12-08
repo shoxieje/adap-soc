@@ -355,7 +355,7 @@ function Network() {
             </ButtonGroup>
             <Button variant="outline" size="sm" asChild>
               <Link
-                to="/copilot"
+                to="/assistant"
                 search={{
                   q: "Kiểm tra độ trôi mô hình (PSI > 0.2) và các cụm mạng lưới đang mở",
                 }}

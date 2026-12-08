@@ -1,4 +1,4 @@
-"""Run the reviewer copilot eval and red-team suites in-process through FastAPI.
+"""Run the reviewer assistant eval and red-team suites in-process through FastAPI.
 
 Drives `app.api.routes.chat` with offline tool fakes (`backend/tests/chatbot_fakes.py`)
 or live PostgreSQL tools (`--database`), with the LLM disabled (`--provider disabled`)

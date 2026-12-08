@@ -1,14 +1,14 @@
 """A conversation's title: the LLM's when it passes the output guardrail, else the first
-question cut short (`ekyc.agent.copilot.title`, `ekyc.service.copilot`)."""
+question cut short (`ekyc.agent.assistant.title`, `ekyc.service.assistant`)."""
 
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 import pytest
 
-from ekyc.agent.copilot.title import MAX_TITLE_CHARS, PROMPT_ID, fallback_title
+from ekyc.agent.assistant.title import MAX_TITLE_CHARS, PROMPT_ID, fallback_title
 from ekyc.agent.llm import DisabledLLM, LLMUnavailable, Message, Step, T, ToolSpec
-from ekyc.service.copilot import conversation_title
+from ekyc.service.assistant import conversation_title
 
 
 class TitleLLM:

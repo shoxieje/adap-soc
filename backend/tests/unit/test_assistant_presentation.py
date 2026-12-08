@@ -1,7 +1,7 @@
-"""The blocks the copilot shows: readable sub-lines, no mechanism labels, a rule's legal basis."""
+"""The blocks the assistant shows: readable sub-lines, no mechanism labels, a rule's legal basis."""
 
 from app.chatbot.tools_knowledge import get_aml_rule_detail
-from ekyc.agent.copilot.presentation import ExecutedCall, build_presentation
+from ekyc.agent.assistant.presentation import ExecutedCall, build_presentation
 from ekyc.contracts.chatbot import ToolMeta, ToolResponse
 from ekyc.contracts.chatbot_api import ChatKpiBlock, ChatRuleBlock
 

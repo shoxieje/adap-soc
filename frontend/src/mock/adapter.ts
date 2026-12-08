@@ -22,7 +22,11 @@ import type {
   TraceQuery,
   Transaction,
 } from "@/api/types"
-import { mockChatAnswer, mockChatFeedback, mockCopilotContext } from "./copilot"
+import {
+  mockAssistantContext,
+  mockChatAnswer,
+  mockChatFeedback,
+} from "./assistant"
 import {
   mockDeleteConversation,
   mockListConversations,
@@ -30,7 +34,7 @@ import {
   mockRecordFeedback,
   mockRecordTurn,
   mockRenameConversation,
-} from "./copilotHistory"
+} from "./assistantHistory"
 import {
   mockLawReader,
   mockRuleLegalRefs,
@@ -1066,10 +1070,10 @@ const routes: [string, string, Handler][] = [
   ],
   [
     "GET",
-    "/api/v1/copilot/context",
+    "/api/v1/assistant/context",
     (r) => {
       needStaff(r)
-      return mockCopilotContext()
+      return mockAssistantContext()
     },
   ],
   [
@@ -1116,19 +1120,19 @@ const routes: [string, string, Handler][] = [
   ],
   [
     "GET",
-    "/api/v1/copilot/conversations",
+    "/api/v1/assistant/conversations",
     (r) => mockListConversations(needStaff(r).id),
   ],
   [
     "GET",
-    "/api/v1/copilot/conversations/:id",
+    "/api/v1/assistant/conversations/:id",
     (r) =>
       mockReadConversation(needStaff(r).id, r.params.id) ??
       fail(404, { code: "CONVERSATION_NOT_FOUND" }),
   ],
   [
     "PATCH",
-    "/api/v1/copilot/conversations/:id",
+    "/api/v1/assistant/conversations/:id",
     (r) => {
       const title = String((r.body as { title?: unknown } | null)?.title ?? "")
       if (!title.trim()) return fail(422, { code: "INVALID_TITLE" })
@@ -1140,7 +1144,7 @@ const routes: [string, string, Handler][] = [
   ],
   [
     "DELETE",
-    "/api/v1/copilot/conversations/:id",
+    "/api/v1/assistant/conversations/:id",
     (r) =>
       mockDeleteConversation(needStaff(r).id, r.params.id)
         ? { id: r.params.id }

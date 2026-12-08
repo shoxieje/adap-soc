@@ -73,7 +73,7 @@ def test_has_banned_word_matches_investigator_strict_rule(
         ("Đã cập nhật ngưỡng T1.", True),
         ("Tôi đã đóng cảnh báo.", True),
         ("Chúng tôi đã phong tỏa tài khoản.", True),
-        ("Copilot đã chuyển hồ sơ sang trạng thái theo dõi.", True),
+        ("Assistant đã chuyển hồ sơ sang trạng thái theo dõi.", True),
         ("Tôi đã mở khóa tài khoản.", True),
         # Positive claims — English
         ("I locked", True),

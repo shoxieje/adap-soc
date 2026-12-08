@@ -1,4 +1,4 @@
-"""A reviewer's stored copilot conversations: list, read, rename and delete (D-055).
+"""A reviewer's stored assistant conversations: list, read, rename and delete (D-055).
 
 Every query names the owner: another reviewer's conversation is not found, so its existence
 is not confirmed. A conversation with no saved turn yet (its first turn still running, failed

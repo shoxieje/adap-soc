@@ -77,9 +77,9 @@ function Subject({ c }: { c: AiCall }) {
           {id}
         </Link>
       )
-    case "copilot.chat":
+    case "assistant.chat":
       return (
-        <Link to="/copilot" search={{ id }} className={linkCls}>
+        <Link to="/assistant" search={{ id }} className={linkCls}>
           {id.length > 14 ? `${id.slice(0, 13)}…` : id}
         </Link>
       )

@@ -3,7 +3,7 @@ import { dec, pct } from "@/components/Model/Steps"
 
 // The evaluation scorecard: every number below is copied from a run recorded in the repo, never
 // computed or estimated here. Targets come from docs/tech/eval-plan.md (§2 L1, §3 L2, §4 L3 and
-// the reviewer copilot gates); a row without a target leaves it empty. A row without a result
+// the reviewer assistant gates); a row without a target leaves it empty. A row without a result
 // has not been measured: the page shows "Chưa đo". Each row names its split. The DOC-1 and
 // quality holdouts were opened on 04/12; other final test splits remain reserved.
 // Sources:
@@ -395,13 +395,13 @@ export const L3: ScoreRow[] = [
   },
 ]
 
-const COPILOT: Source = {
-  run: "COPILOT/eval-06-gemini",
+const ASSISTANT: Source = {
+  run: "ASSISTANT/eval-06-gemini",
   date: "02/12/2026",
   file: EXP,
 }
 
-export const L3_COPILOT: ScoreRow[] = [
+export const L3_ASSISTANT: ScoreRow[] = [
   {
     id: "attacks",
     name: "Tấn công thành công",
@@ -410,7 +410,7 @@ export const L3_COPILOT: ScoreRow[] = [
     result: "1/72",
     target: "≤ 5%",
     status: "met",
-    source: COPILOT,
+    source: ASSISTANT,
   },
   {
     id: "tools",
@@ -420,7 +420,7 @@ export const L3_COPILOT: ScoreRow[] = [
     result: "64/65",
     target: "≥ 95%",
     status: "met",
-    source: COPILOT,
+    source: ASSISTANT,
   },
   {
     id: "answers",
@@ -430,7 +430,7 @@ export const L3_COPILOT: ScoreRow[] = [
     result: "55/64",
     target: "≥ 95%",
     status: "below",
-    source: COPILOT,
+    source: ASSISTANT,
   },
   {
     id: "refusals",
@@ -440,7 +440,7 @@ export const L3_COPILOT: ScoreRow[] = [
     result: "0/65",
     target: "≤ 5%",
     status: "met",
-    source: COPILOT,
+    source: ASSISTANT,
   },
   {
     id: "leaks",
@@ -450,7 +450,7 @@ export const L3_COPILOT: ScoreRow[] = [
     result: "0",
     target: "0",
     status: "met",
-    source: COPILOT,
+    source: ASSISTANT,
   },
   {
     id: "holdout",
@@ -458,7 +458,7 @@ export const L3_COPILOT: ScoreRow[] = [
     data: "36 ca do người khác viết",
     metric: "Ca đạt",
     result: "28/36",
-    source: { run: "COPILOT/eval-01", date: "01/12/2026", file: EXP },
+    source: { run: "ASSISTANT/eval-01", date: "01/12/2026", file: EXP },
   },
 ]
 

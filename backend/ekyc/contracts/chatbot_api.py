@@ -1,15 +1,15 @@
-"""The reviewer copilot's HTTP API and output-audit contracts (Pydantic v2, leaf package).
+"""The reviewer assistant's HTTP API and output-audit contracts (Pydantic v2, leaf package).
 
 - `ekyc.contracts.chatbot` holds the tools: `ToolResponse`, `ToolMeta`, `RefusalData` and
   every tool's params and data models (`TOOL_MODELS`).
 - `ekyc.contracts.chatbot_api` holds the HTTP models (`ChatRequest`, `ChatResponse`,
-  `ChatBlock`, `ChatDataScope`, `ChatFollowup`, `CopilotContext`, `ChatFeedbackRequest`,
+  `ChatBlock`, `ChatDataScope`, `ChatFollowup`, `AssistantContext`, `ChatFeedbackRequest`,
   `ChatFeedbackResponse`, the stored conversations `ConversationSummary`, `ConversationList`,
   `Conversation`, `ConversationTurn`, `ConversationRename`, `ConversationDeleted`, and
   `AmlRules`) and `validate_tool_output()`.
 
 Both live in `ekyc.contracts` (a leaf package under `import-linter` contract `contracts-leaf`)
-so `app.api.routes.chat`, `ekyc.service.copilot`, and `ekyc.agent.copilot` share them without
+so `app.api.routes.chat`, `ekyc.service.assistant`, and `ekyc.agent.assistant` share them without
 violating `S-13-llm-layer`.
 """
 
@@ -221,7 +221,7 @@ class ChatResponse(_Frozen):
     latency_ms: int = Field(ge=0)
 
 
-class CopilotContext(_Frozen):
+class AssistantContext(_Frozen):
     has_data: bool
     run_id: str | None = None
     business_start: str | None = None
@@ -242,7 +242,7 @@ class ChatFeedbackResponse(_Frozen):
 
 
 class ConversationSummary(_Frozen):
-    """One of the reviewer's copilot conversations, as the conversation list shows it."""
+    """One of the reviewer's assistant conversations, as the conversation list shows it."""
 
     id: str
     title: str

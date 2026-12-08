@@ -1,15 +1,15 @@
-// The reviewer copilot in mock mode (VITE_MOCK_API=1): answers in the exact shapes of the
-// generated client's ChatResponse, ChatFeedbackResponse, AmlRules, and CopilotContext.
+// The reviewer assistant in mock mode (VITE_MOCK_API=1): answers in the exact shapes of the
+// generated client's ChatResponse, ChatFeedbackResponse, AmlRules, and AssistantContext.
 
 import type {
   AmlRules,
+  AssistantContext,
   ChatCitation,
   ChatFeedbackRequest,
   ChatFeedbackResponse,
   ChatLegalRefItem,
   ChatRequest,
   ChatResponse,
-  CopilotContext,
   LegalDocumentTree,
   LegalNode,
 } from "@/client"
@@ -95,7 +95,7 @@ function refused(messageId: string, answer: string): ChatResponse {
   }
 }
 
-export function mockCopilotContext(): CopilotContext {
+export function mockAssistantContext(): AssistantContext {
   return {
     has_data: true,
     run_id: "run_20220910_demo",

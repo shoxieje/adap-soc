@@ -1,5 +1,5 @@
 import type { AmlRules, LawBacklink, LegalRefOut, RuleDetail } from "@/client"
-import { mockAmlRules, mockReadLaw } from "./copilot"
+import { mockAmlRules, mockReadLaw } from "./assistant"
 
 const mockReasonRules = [
   ["FAN_IN_COUNTERPARTIES", "Số người gửi đến trong 1 giờ"],

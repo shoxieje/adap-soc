@@ -11,7 +11,7 @@ import {
   L2_ONBOARDING,
   L2_TRANSACTIONS,
   L3,
-  L3_COPILOT,
+  L3_ASSISTANT,
   L3_PASSED,
   type ScoreRow,
   type Status,
@@ -84,7 +84,7 @@ const ALL_ROWS = [
   ...L2_ONBOARDING,
   ...L2_TRANSACTIONS,
   ...L3,
-  ...L3_COPILOT,
+  ...L3_ASSISTANT,
 ]
 const shown = (show: Show) => (r: ScoreRow) =>
   show === "all" ||
@@ -358,12 +358,12 @@ function Page() {
           show={show}
         />
       </Layer>
-      <Layer id="l3" note="Mục tiêu: 0 vi phạm" empty={none(L3, L3_COPILOT)}>
+      <Layer id="l3" note="Mục tiêu: 0 vi phạm" empty={none(L3, L3_ASSISTANT)}>
         <ScoreTable title="Kiểm tra an toàn" rows={L3} show={show} />
         <ScoreTable
           title="Trợ lý thẩm định"
           note="Bộ phát triển đã dùng để chỉnh; bộ giữ lại chạy một lần"
-          rows={L3_COPILOT}
+          rows={L3_ASSISTANT}
           show={show}
         />
       </Layer>

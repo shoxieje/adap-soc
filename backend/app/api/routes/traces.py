@@ -74,7 +74,7 @@ class AiCall(BaseModel):
 
     span_id: str
     trace_id: str
-    where: str  # the run it ran in: "onboarding.run", "copilot.chat", ...
+    where: str  # the run it ran in: "onboarding.run", "assistant.chat", ...
     subject_id: str | None  # the case, alert case, conversation or replay day
     user_name: str | None
     at: datetime

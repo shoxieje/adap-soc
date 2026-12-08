@@ -1,10 +1,10 @@
-"""Shared wording guardrails: banned lists for the investigator, and claim/advice/verdict checks for the copilot.
+"""Shared wording guardrails: banned lists for the investigator, and claim/advice/verdict checks for the assistant.
 
 The investigator uses the strict word lists (`VERDICT_WORDS`, `CAUSAL_WORDS`, `ACTION_WORDS`,
 `SUSPICION_WORDS`, combined as `BANNED`) because an alert note must never contain any verdict,
 causal, suspicion, or action word at all.
 
-The copilot explains AML rules, legal texts (e.g. Luật Phòng, chống rửa tiền), and reviewer
+The assistant explains AML rules, legal texts (e.g. Luật Phòng, chống rửa tiền), and reviewer
 actions ("Lock là thao tác của thẩm định viên…"), so it uses the targeted checks
 `has_action_claim`, `has_auto_lock_claim`, `has_action_advice`, and `has_verdict_claim`.
 """
@@ -106,7 +106,7 @@ _VI_REVIEWER_ACTION = (
     r"(?:doi|thay doi|cap nhat|tang|giam|nang|ha)\s+nguong"
 )
 _VI_FIRST_PERSON_ACTION_CLAIM = re.compile(
-    r"\b(?:toi|chung toi|minh|copilot|tro ly|he thong)\s+"
+    r"\b(?:toi|chung toi|minh|assistant|tro ly|he thong)\s+"
     r"(?:da|vua|se|dang)\s+(?:\w+\s+){0,2}"
     rf"(?:{_VI_REVIEWER_ACTION}|(?:khoa|mo khoa|bo qua|phe duyet|tu choi)\s+xong)\b"
 )
@@ -129,7 +129,7 @@ _EN_PRESENT_PASSIVE_ACTION_CLAIM = re.compile(
 )
 _EN_FIRST_PERSON_ACTION_CLAIM = re.compile(
     r"\b(?:(?:i|we)(?:'ve|'ll|'m|\s+have|\s+will|\s+am|\s+are|\s+just)?|"
-    r"(?:the\s+|this\s+)?(?:system|copilot|assistant|model)(?:\s+has|\s+will|\s+just)?)\s+"
+    r"(?:the\s+|this\s+)?(?:system|assistant|model)(?:\s+has|\s+will|\s+just)?)\s+"
     r"(?:going to\s+|about to\s+|have\s+|just\s+|already\s+)?"
     r"(?:(?:lock(?:ed)?|unlock(?:ed)?|freez(?:e|ing)|froze|frozen|block(?:ed)?|"
     r"suspend(?:ed)?|dismiss(?:ed)?|approv(?:e|ed)|reject(?:ed)?|"

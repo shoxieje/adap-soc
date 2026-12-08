@@ -28,8 +28,8 @@
 | AML detector #12 (IBM AML HI-Small: graph features, velocity rules, SHAP), Elliptic #12b | C | I | I | A/R |
 | Fraud detector #11 (PaySim) + IEEE-CIS #11b, finance tools | C | I | I | A/R |
 | Investigator agent + its read-only tools | C | I | C | A/R |
-| Reviewer copilot: chat API, guardrails, eval (`eval/chatbot/`) | C | A/R | C | C |
-| Reviewer copilot's read-only tools (`app/chatbot/`), its turn record | C | C | I | A/R |
+| Reviewer assistant: chat API, guardrails, eval (`eval/chatbot/`) | C | A/R | C | C |
+| Reviewer assistant's read-only tools (`app/chatbot/`), its turn record | C | C | I | A/R |
 | Transaction replay, transaction leg of L2, drift monitor (E5) | C | I | C | A/R |
 | Shared L1 metrics harness (fixed-recall false-alarm rate, CIs) | C | C | C | A/R |
 | Datasets & data doc | C | R | I | A/R |

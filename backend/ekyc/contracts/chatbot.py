@@ -1,9 +1,9 @@
-"""The reviewer copilot's tools: every tool's arguments, its `data`, and the
+"""The reviewer assistant's tools: every tool's arguments, its `data`, and the
 `{status, data, meta}` answer around it. These models are the contract; nothing else
 describes a tool's shape.
 
 Only the standard library and pydantic are imported: both `app.chatbot` (the tools) and
-`ekyc.agent` (the copilot) read this module (import-linter `contracts-leaf`). So the fixed
+`ekyc.agent` (the assistant) read this module (import-linter `contracts-leaf`). So the fixed
 lists the code owns (the velocity rules, the payment formats, the case statuses) are written
 here and a unit test holds them equal to the code's.
 

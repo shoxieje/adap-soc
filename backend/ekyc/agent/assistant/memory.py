@@ -1,4 +1,4 @@
-"""Bounded multi-turn conversation memory for the reviewer copilot."""
+"""Bounded multi-turn conversation memory for the reviewer assistant."""
 
 from collections.abc import Mapping
 from typing import Any, Final

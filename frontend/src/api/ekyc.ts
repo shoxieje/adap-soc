@@ -4,6 +4,7 @@
 
 import type {
   AmlRules,
+  AssistantContext,
   ChatFeedbackRequest,
   ChatFeedbackResponse,
   ChatRequest,
@@ -12,7 +13,6 @@ import type {
   ConversationDeleted,
   ConversationList,
   ConversationSummary,
-  CopilotContext,
   PipelineStatus,
   SystemInfo,
 } from "@/client"
@@ -314,40 +314,40 @@ export const advanceReplayClock = async () =>
       }
     : real.advanceReplayClock()
 
-// ------------------------------------------------------------------ reviewer copilot
+// ------------------------------------------------------------------ reviewer assistant
 
-/** Every AML rule code as the copilot explains it (the rules page a rule citation opens). */
+/** Every AML rule code as the assistant explains it (the rules page a rule citation opens). */
 export const getAmlRules = () => get<AmlRules>("/api/v1/aml-rules")
 
-/** Loaded replay window and catalog counts for the reviewer copilot. */
-export const getCopilotContext = () =>
-  get<CopilotContext>("/api/v1/copilot/context")
+/** Loaded replay window and catalog counts for the reviewer assistant. */
+export const getAssistantContext = () =>
+  get<AssistantContext>("/api/v1/assistant/context")
 
-/** Send a question to the reviewer copilot (idempotent write via sendOnce, D-039). */
+/** Send a question to the reviewer assistant (idempotent write via sendOnce, D-039). */
 export const sendChatMessage = (body: ChatRequest) =>
   write<ChatResponse>("post", "/api/v1/chat", body)
 
 /** The reviewer's own stored conversations, newest first. */
 export const listConversations = () =>
-  get<ConversationList>("/api/v1/copilot/conversations")
+  get<ConversationList>("/api/v1/assistant/conversations")
 
 /** One stored conversation with its turns in the shape `sendChatMessage` answers. */
 export const getConversation = (id: string) =>
-  get<Conversation>(`/api/v1/copilot/conversations/${encodeURIComponent(id)}`)
+  get<Conversation>(`/api/v1/assistant/conversations/${encodeURIComponent(id)}`)
 
 export const renameConversation = (id: string, title: string) =>
   write<ConversationSummary>(
     "patch",
-    `/api/v1/copilot/conversations/${encodeURIComponent(id)}`,
+    `/api/v1/assistant/conversations/${encodeURIComponent(id)}`,
     { title },
   )
 
 export const deleteConversation = (id: string) =>
   write<ConversationDeleted>(
     "delete",
-    `/api/v1/copilot/conversations/${encodeURIComponent(id)}`,
+    `/api/v1/assistant/conversations/${encodeURIComponent(id)}`,
   )
 
-/** Record thumbs-up / thumbs-down feedback on a copilot answer (D-039). */
+/** Record thumbs-up / thumbs-down feedback on a assistant answer (D-039). */
 export const sendChatFeedback = (body: ChatFeedbackRequest) =>
   write<ChatFeedbackResponse>("post", "/api/v1/feedback", body)

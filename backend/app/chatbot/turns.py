@@ -1,4 +1,4 @@
-"""The copilot's turn record (`chat_turn`) and the reviewer's feedback on it. The data layer
+"""The assistant's turn record (`chat_turn`) and the reviewer's feedback on it. The data layer
 only; the routes are `app/api/routes/chat.py`.
 
 Two records, two jobs. `chat_turn` is the reviewer-facing record a rating attaches to and the
@@ -6,7 +6,7 @@ conversation history redraws from: the question, the answer, the blocks, citatio
 follow-ups and scope the UI renders, the guardrail's verdict, the tools called (name,
 status, latency, argument summary; never their outputs), the latency and the trace. The
 audit is the hash-chained `audit_event` (`SqlAuditLog`), where the route appends
-`copilot.chat` and `copilot.feedback`; nothing here writes it.
+`assistant.chat` and `assistant.feedback`; nothing here writes it.
 
 What is stored (D-055): text flagged by the shared PII check is replaced with `REDACTED`, a
 blocked question with `BLOCKED`, and a list of blocks, citations or follow-ups that holds

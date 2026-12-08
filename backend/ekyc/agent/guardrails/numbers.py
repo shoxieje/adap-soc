@@ -1,9 +1,9 @@
-"""Shared number matching and number-provenance checks for onboarding, investigator, and copilot.
+"""Shared number matching and number-provenance checks for onboarding, investigator, and assistant.
 
 - `number_matches`: exact single-quote match against a known numeric field (onboarding explainer,
-  copilot evidence facts). Rejects ambiguous single-separator grouping (`1,200`, `1.000`).
+  assistant evidence facts). Rejects ambiguous single-separator grouping (`1,200`, `1.000`).
 - `numbers_come_from_tools`: strict spelling provenance used by the alert investigator (S-3).
-- `ungrounded_numbers`: prose provenance against JSON-able tool results for the reviewer copilot.
+- `ungrounded_numbers`: prose provenance against JSON-able tool results for the reviewer assistant.
   Accepts Vietnamese and English grouping (`1.234.567` / `1,234,567`), decimal `,` or `.`, `%`
   and ratio forms, and tool-style rounding. Checks calendar dates separately from counts.
 """

@@ -22,8 +22,8 @@ The only thing modules share. One module per object; nothing is re-exported from
 | `admission.py` | `CardAdmission` | Server quality and document support/side feedback, including bounded recovery and review; no fraud scores |
 | `liveness.py` | `LivenessCapture`, `LivenessFrame` | D-035: the Lead -> M1 handoff for #5-#7, #9 |
 | `thresholds.py` | `Thresholds` (schema of `policy/thresholds.yaml`) | first draft |
-| `chatbot.py` | `ToolResponse`, `ToolMeta`, `RefusalData`, and each reviewer copilot tool's params and data (`TOOL_MODELS`) | the copilot's tool contract with the decisions in its docstring; the tools (`app/chatbot/`) and the copilot (`ekyc.agent`) read it. Standard library and pydantic only |
-| `chatbot_api.py` | `ChatRequest`, `ChatResponse`, `ChatBlock`, `ChatDataScope`, `ChatFollowup`, `CopilotContext`, `ChatFeedbackRequest`, `ChatFeedbackResponse`, `AmlRules`, `validate_tool_output` | the copilot's HTTP and output-audit contracts; imports the tool models from `chatbot.py` under `contracts-leaf` |
+| `chatbot.py` | `ToolResponse`, `ToolMeta`, `RefusalData`, and each reviewer assistant tool's params and data (`TOOL_MODELS`) | the assistant's tool contract with the decisions in its docstring; the tools (`app/chatbot/`) and the assistant (`ekyc.agent`) read it. Standard library and pydantic only |
+| `chatbot_api.py` | `ChatRequest`, `ChatResponse`, `ChatBlock`, `ChatDataScope`, `ChatFollowup`, `AssistantContext`, `ChatFeedbackRequest`, `ChatFeedbackResponse`, `AmlRules`, `validate_tool_output` | the assistant's HTTP and output-audit contracts; imports the tool models from `chatbot.py` under `contracts-leaf` |
 
 Rules: models are frozen and reject unknown fields. They carry references, never raw images or
 full ID numbers. Every tool's input/output schema also lands here when the tool is built.

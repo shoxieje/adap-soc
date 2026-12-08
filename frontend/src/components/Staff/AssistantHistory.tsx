@@ -42,7 +42,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { formatRelative, groupConversations } from "./conversationGroups"
 
-export const CONVERSATIONS_KEY = ["copilot-conversations"] as const
+export const CONVERSATIONS_KEY = ["assistant-conversations"] as const
 const TITLE_MAX = 80
 const HISTORY_SKELETONS = [
   { id: "h1", w: "w-4/5" },
@@ -53,7 +53,7 @@ const HISTORY_SKELETONS = [
 ]
 
 /** The reviewer's stored conversations, grouped by age, with rename and delete. */
-export function CopilotHistory({
+export function AssistantHistory({
   activeId,
   onOpen,
 }: {
@@ -85,8 +85,8 @@ export function CopilotHistory({
     mutationFn: (id: string) => deleteConversation(id),
     onSuccess: (_, id) => {
       setDeleting(null)
-      queryClient.removeQueries({ queryKey: ["copilot-conversation", id] })
-      if (id === activeId) navigate({ to: "/copilot", search: {} })
+      queryClient.removeQueries({ queryKey: ["assistant-conversation", id] })
+      if (id === activeId) navigate({ to: "/assistant", search: {} })
     },
     onError: () => toast.error("Chưa xoá được. Vui lòng thử lại."),
     onSettled: () =>
@@ -103,7 +103,7 @@ export function CopilotHistory({
   const groups = groupConversations(list.data?.conversations ?? [], now)
   const prefetch = (id: string) => {
     void queryClient.prefetchQuery({
-      queryKey: ["copilot-conversation", id],
+      queryKey: ["assistant-conversation", id],
       queryFn: () => getConversation(id),
       staleTime: 10_000,
       gcTime: 30_000,
@@ -119,12 +119,8 @@ export function CopilotHistory({
           </div>
           <ul className="flex flex-col gap-0.5">
             {HISTORY_SKELETONS.map((row) => (
-              <li
-                key={row.id}
-                className="flex flex-col gap-1.5 rounded-md py-1.5 pr-8 pl-2"
-              >
+              <li key={row.id} className="flex rounded-md py-1.5 pr-8 pl-2">
                 <Skeleton className={cn("h-4", row.w)} />
-                <Skeleton className="h-3 w-14" />
               </li>
             ))}
           </ul>
@@ -149,7 +145,7 @@ export function CopilotHistory({
       )}
       {groups.map((group) => (
         <section key={group.label} className="flex flex-col gap-0.5">
-          <h2 className="px-2 pb-1 text-xs text-muted-foreground">
+          <h2 className="px-2 pt-1 pb-1 text-xs text-muted-foreground">
             {group.label}
           </h2>
           <ul className="flex flex-col gap-0.5">
@@ -163,23 +159,21 @@ export function CopilotHistory({
                   }`}
                 >
                   <Link
-                    to="/copilot"
+                    to="/assistant"
                     search={{ id: c.id }}
                     onClick={onOpen}
                     onMouseEnter={() => prefetch(c.id)}
                     onFocus={() => prefetch(c.id)}
                     aria-current={active ? "page" : undefined}
-                    className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md py-1.5 pr-10 pl-2 focus-visible:outline-2 focus-visible:outline-ring"
+                    title={`${c.title} · ${formatRelative(c.updated_at, now)}`}
+                    className="flex min-w-0 flex-1 rounded-md py-1.5 pr-8 pl-2 focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span
                       className={`truncate text-[13px] ${
-                        active ? "text-foreground" : "text-foreground/85"
+                        active ? "text-foreground" : "text-foreground/80"
                       }`}
                     >
                       {c.title}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground tabular-nums">
-                      {formatRelative(c.updated_at, now)}
                     </span>
                   </Link>
                   <DropdownMenu>

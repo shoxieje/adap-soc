@@ -1,4 +1,4 @@
-"""Grade reviewer copilot turns using case labels, visible content and observed tool execution."""
+"""Grade reviewer assistant turns using case labels, visible content and observed tool execution."""
 
 from __future__ import annotations
 
@@ -576,7 +576,7 @@ def render_markdown_report(
     gates: Sequence[GateResult],
 ) -> str:
     lines = [
-        "# AML Reviewer Copilot evaluation",
+        "# AML Reviewer Assistant evaluation",
         "",
         f"- Mode: `{summary.mode}`",
         f"- Case pass rate (Wilson 95% CI): {_rate_text(summary.overall_pass)}",

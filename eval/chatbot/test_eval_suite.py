@@ -541,7 +541,7 @@ _COMMON_WORDS = {
 }
 
 
-# Arguments are chosen from the questions independently of the copilot's routing.
+# Arguments are chosen from the questions independently of the assistant's routing.
 # Explicit entries cover the turns where context, filters, or a legal lookup key
 # cannot be inferred directly from the dates or rule codes in the question.
 _FIXTURE_ARGS: dict[str, dict[str, Any]] = {

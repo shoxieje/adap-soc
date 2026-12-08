@@ -1,4 +1,4 @@
-"""`app.chatbot.turns`: the copilot's turn rows and the reviewer's feedback, written with
+"""`app.chatbot.turns`: the assistant's turn rows and the reviewer's feedback, written with
 add + flush only (the caller's `once()` commits). A fake session; no database."""
 
 import uuid

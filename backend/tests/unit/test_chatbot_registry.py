@@ -117,7 +117,7 @@ def test_any_failure_is_tool_unavailable_and_the_session_is_closed(
     assert log == ["opened", "closed"]
     assert out["status"] == "error"
     assert out["data"] == {"error": "TOOL_UNAVAILABLE"}
-    assert out["meta"]["source"] == "copilot"
+    assert out["meta"]["source"] == "assistant"
     assert out["meta"]["latency_ms"] >= 0
     ToolResponse.model_validate(out)
     RefusalData.model_validate(out["data"])

@@ -59,7 +59,7 @@ function Backlinks({ entries }: { entries: LawBacklink[] }) {
             <li key={`${entry.kind}:${entry.id}`}>
               {entry.kind === "glossary" ? (
                 <Link
-                  to="/copilot"
+                  to="/assistant"
                   search={{ q: `Thuật ngữ ${entry.label} nghĩa là gì?` }}
                   className={REFERENCE_LINK_CLASS}
                   aria-label={`Tra từ điển: ${entry.label}`}
@@ -246,7 +246,7 @@ function LawReader() {
 
   const backAction = (
     <Button asChild variant="outline" size="sm">
-      <Link to="/copilot">
+      <Link to="/assistant">
         <ArrowLeft aria-hidden="true" className="size-4" />
         Trợ lý AML
       </Link>

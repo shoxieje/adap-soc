@@ -7,12 +7,12 @@ import { Textarea } from "@/components/ui/textarea"
 export const MAX_QUERY_LENGTH = 2000
 
 /**
- * Accessible question input for the reviewer copilot:
+ * Accessible question input for the reviewer assistant:
  * - Explicit visually hidden label bound via `for`/`id`
  * - Enter submits, Shift+Enter inserts a newline, Vietnamese IME composition is respected
  * - Remains focusable while waiting so keyboard focus never drops to `<body>`
  */
-export function CopilotComposer({
+export function AssistantComposer({
   draft,
   onChange,
   onSend,
@@ -38,12 +38,12 @@ export function CopilotComposer({
   }
 
   return (
-    <form data-tour="copilot" onSubmit={handleSubmit} className="w-full">
-      <div className="rounded-xl border bg-card p-2 pl-3.5 transition-colors focus-within:border-foreground/25">
+    <form data-tour="assistant" onSubmit={handleSubmit} className="w-full">
+      <div className="rounded-2xl border bg-card p-2 pl-4 shadow-xs transition-[border-color,box-shadow] focus-within:border-foreground/20 focus-within:shadow-sm">
         <label htmlFor={inputId} className="sr-only">
           Câu hỏi cho Trợ lý AML
         </label>
-        <div className={roomy ? "flex flex-col gap-2" : "flex items-end gap-2"}>
+        <div className={roomy ? "flex flex-col gap-1" : "flex items-end gap-2"}>
           <Textarea
             id={inputId}
             ref={inputRef}
@@ -61,19 +61,28 @@ export function CopilotComposer({
                 if (ready) onSend()
               }
             }}
-            placeholder="Hỏi về cảnh báo, xu hướng, quy chuẩn AML hoặc văn bản PCRT..."
+            placeholder="Hỏi về cảnh báo, xu hướng, quy chuẩn AML hoặc văn bản PCRT…"
             className={
               roomy
-                ? "max-h-48 min-h-[60px] w-full resize-none border-0 bg-transparent p-0 pt-1 text-sm shadow-none focus-visible:ring-0"
-                : "max-h-48 min-h-[36px] flex-1 resize-none border-0 bg-transparent p-0 py-1.5 text-sm shadow-none focus-visible:ring-0"
+                ? "max-h-48 min-h-[64px] w-full resize-none border-0 bg-transparent p-0 pt-2 pr-2 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
+                : "max-h-48 min-h-[36px] flex-1 resize-none border-0 bg-transparent p-0 py-2 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
             }
             maxLength={MAX_QUERY_LENGTH}
           />
-          <div className={roomy ? "flex justify-end" : "shrink-0"}>
+          <div
+            className={
+              roomy ? "flex items-center justify-between gap-2" : "shrink-0"
+            }
+          >
+            {roomy && (
+              <span className="text-xs text-muted-foreground">
+                Enter để gửi · Shift+Enter xuống dòng
+              </span>
+            )}
             <Button
               type="submit"
               size="icon"
-              className="size-8"
+              className="size-8 rounded-full"
               disabled={!ready}
               aria-label="Gửi câu hỏi"
             >
