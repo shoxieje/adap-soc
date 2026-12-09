@@ -5,21 +5,18 @@ bản demo); mỗi thành viên viết slide cho phần mình làm.
 
 | Tệp | Nội dung | Ở đâu |
 |---|---|---|
-| `pitch_deck.pptx` | 10 slide | Thư mục này |
+| `Agentic-KYC-AML.pptx` | 15 slide, mở được bằng PowerPoint hoặc PowerPoint trên web | Thư mục này |
+| `Agentic-KYC-AML.pdf` | Cùng bộ slide, bản PDF | Thư mục này |
 | Video demo | Tối đa 5 phút, các luồng chính trên địa chỉ công khai | Dán đường dẫn vào đây (YouTube hoặc Google Drive); không đưa tệp video lên git |
 
 ## Các slide
 
-1. **Tiêu đề**: Agentic KYC/AML, thành viên nhóm
-2. **Bài toán**: eKYC thủ công chậm và dễ bị giả mạo; giám sát giao dịch cần con số chính xác và phần giải thích ([brief](../docs/product/brief.md))
-3. **Giải pháp**: agent lập kế hoạch, hỏi thêm và giải thích; mã xác định tính toán; bộ quy tắc hoặc thẩm định viên quyết định
-4. **Demo**: mở tài khoản (ra GREEN, phải chụp lại, chuyển thẩm định viên) và một cảnh báo giao dịch kèm ghi chú điều tra
-5. **Kiến trúc**: [sơ đồ hệ thống](../docs/architecture_diagram.md)
-6. **Công nghệ**: FastAPI, React, LangGraph, PostgreSQL + pgvector, XGBoost + SHAP
-7. **Kết quả**: tỷ lệ báo động giả kèm khoảng tin cậy 95%, kết quả kiểm tra an toàn L3 ([báo cáo đánh giá](../eval/results/report.md))
-8. **Thị trường**: mở tài khoản ví điện tử và fintech tại Việt Nam
-9. **Nhóm**: ai làm phần nào ([RACI](../docs/team/raci.md))
-10. **Tiếp theo**: muốn đưa vào dùng thật thì cần thêm gì
+1. **Tiêu đề**: Adap SOC, Agentic KYC/AML; thành viên nhóm
+2. **01 Vấn đề**: nhanh thì dễ bị lừa, kỹ thì chậm; 482.751 giao dịch cần rà trong một ngày, cứ 981 giao dịch có 1 là rửa tiền (bộ giao dịch mô phỏng của IBM)
+3. **02 Giải pháp**: hành trình của một khách hàng (mở tài khoản, giám sát giao dịch); AI điều phối, điều tra và trả lời, không tự tính toán, không tự quyết định, không thấy dữ liệu cá nhân; tắt AI đi, kết quả vẫn giống hệt
+4. **03 eKYC**: 12 bước kiểm tra trả lời bốn câu hỏi, ra xanh, vàng hoặc đỏ; ảnh giả lọt qua bước kiểm tra người thật giảm từ 41% xuống 7%; 733/740, 100/100, 141/141, 0,14%
+5. **04 AML**: nhân viên bỏ qua, theo dõi hoặc khoá tài khoản; XGBoost so với quy tắc cũ trên 965.524 giao dịch mô hình chưa từng học: bắt được 22% → 61%, báo nhầm 124 → 1 trên 1.000 giao dịch
+6. **05 Kết luận**: mọi con số đều kiểm chứng được, mọi quyết định đều có người chịu trách nhiệm; hỏi và đáp
 
 ## Video
 
