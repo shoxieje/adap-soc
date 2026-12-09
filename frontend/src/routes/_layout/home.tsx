@@ -30,6 +30,8 @@ export const Route = createFileRoute("/_layout/home")({
   head: () => ({ meta: [{ title: "Tài khoản · Adap SOC" }] }),
 })
 
+const REVIEW_POLL_MS = 3000
+
 function Home() {
   const { tab } = Route.useSearch()
   const app = useQuery({
@@ -37,7 +39,15 @@ function Home() {
     queryFn: getMyApplication,
   })
   // A customer with an account (approved here, or a bank customer from before) sees it.
-  const account = useQuery({ queryKey: ["myAccount"], queryFn: getMyAccount })
+  // A reviewer's approval opens the account, so it is polled while the case waits.
+  const account = useQuery({
+    queryKey: ["myAccount"],
+    queryFn: getMyAccount,
+    refetchInterval: (q) =>
+      !q.state.data && app.data?.status === "in_review"
+        ? REVIEW_POLL_MS
+        : false,
+  })
 
   if (account.data) return <Bank account={account.data} tab={tab ?? "home"} />
   if (app.isPending || account.isPending) return <BankSkeleton />
