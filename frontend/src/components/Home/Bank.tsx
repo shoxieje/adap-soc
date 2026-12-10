@@ -43,6 +43,7 @@ export function Bank({ account, tab }: { account: Account; tab: Tab }) {
   const txns = useQuery({
     queryKey: ["myTransactions"],
     queryFn: getMyTransactions,
+    staleTime: 5000,
   })
   const [layer, setLayer] = useState<Layer | null>(null)
   const close = () => setLayer(null)

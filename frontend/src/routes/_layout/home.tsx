@@ -39,12 +39,14 @@ function Home() {
     queryFn: getMyApplication,
   })
   // A customer with an account (approved here, or a bank customer from before) sees it.
-  // A reviewer's approval opens the account, so it is polled while the case waits.
+  // Poll until the account loads after a decision, including after a failed prefetch.
   const account = useQuery({
     queryKey: ["myAccount"],
     queryFn: getMyAccount,
+    staleTime: 5000,
     refetchInterval: (q) =>
-      !q.state.data && app.data?.status === "in_review"
+      !q.state.data &&
+      (app.data?.status === "in_review" || app.data?.status === "verified")
         ? REVIEW_POLL_MS
         : false,
   })

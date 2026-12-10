@@ -49,8 +49,11 @@ const useAuth = () => {
       await login({ username: data.email, password: data.password })
     },
     onSuccess: () => {
+      // Registration creates a fresh applicant with no application or bank account.
+      queryClient.setQueryData(["myApplication"], null)
+      queryClient.setQueryData(["myAccount"], null)
       queryClient.invalidateQueries({ queryKey: ["currentUser"] })
-      navigate({ to: "/home" })
+      return navigate({ to: "/home" })
     },
     onError: handleError.bind(showErrorToast),
     onSettled: () => {
