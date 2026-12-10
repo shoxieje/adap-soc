@@ -190,7 +190,16 @@ function SignUp() {
                     </FormControl>
                     <FormLabel className="text-sm leading-5 font-normal text-muted-foreground">
                       Tôi đồng ý với điều khoản sử dụng và cho phép dùng ảnh căn
-                      cước, video khuôn mặt của tôi để xác minh danh tính.
+                      cước, video khuôn mặt của tôi để xác minh danh tính (
+                      <a
+                        href="/privacy"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline underline-offset-2"
+                      >
+                        quyền riêng tư
+                      </a>
+                      ).
                     </FormLabel>
                   </div>
                   <FormMessage />

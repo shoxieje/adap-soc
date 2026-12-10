@@ -33,7 +33,10 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
           <div className="w-full max-w-[23rem]">{children}</div>
         </main>
         <footer className="py-6 text-xs text-muted-foreground">
-          Bản thử nghiệm, chỉ dùng dữ liệu mẫu.
+          Bản thử nghiệm, chỉ dùng dữ liệu mẫu.{" "}
+          <a href="/privacy" className="underline underline-offset-2">
+            Quyền riêng tư
+          </a>
         </footer>
       </div>
 

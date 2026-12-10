@@ -8,6 +8,8 @@ import "./landing.css"
 // Full page loads, not router links: the app (applicant or staff) is picked when the page loads.
 const APPLY = "/signup?app=applicant"
 const STAFF = "/login?app=staff"
+const VIDEO =
+  "https://drive.google.com/file/d/192mcg8w9Lua4SA9AqgDBpS-u-84V5c15/view"
 const LOGIN = "/login"
 
 /* The film, in screens scrolled. Money moves across a globe; one person opens an account, then
@@ -87,26 +89,45 @@ const RISK = [
 
 const FAQ: [string, string][] = [
   [
-    "Đây là gì?",
-    "Một dự án môn học ở VinUni. Khách hàng mở tài khoản ngân hàng trên điện thoại, còn hệ thống theo dõi giao dịch để phát hiện rửa tiền.",
+    "Adap SOC là gì?",
+    "Hệ thống mở tài khoản ví điện tử bằng định danh điện tử (eKYC) và giám sát giao dịch để phát hiện rửa tiền (AML). Đây là dự án môn học AI20K tại VinUni.",
   ],
   [
-    "Mở tài khoản cần gì?",
-    "Một tấm thẻ căn cước và camera điện thoại. Bản thử dùng thẻ mẫu, có in chữ MẪU. Đừng dùng giấy tờ thật.",
+    "Mở tài khoản cần gì và mất bao lâu?",
+    "Một thẻ căn cước và camera điện thoại. Bạn chụp hai mặt thẻ rồi quay khuôn mặt vài giây. Kết quả có sau khoảng nửa phút.",
+  ],
+  [
+    "Ảnh chưa đạt thì sao?",
+    "Ứng dụng nói rõ lỗi, ví dụ ảnh mờ, bị loá hay thiếu góc thẻ, rồi cho bạn chụp lại.",
+  ],
+  [
+    "Hệ thống kiểm tra những gì?",
+    "12 bước: chất lượng ảnh, thẻ thật hay giả, đọc chữ trên thẻ, quy tắc số căn cước, khuôn mặt có khớp ảnh trên thẻ, có phải người thật trước camera, danh sách đen và khuôn mặt đã đăng ký dưới tên khác.",
+  ],
+  [
+    "Xanh, Vàng, Đỏ nghĩa là gì?",
+    "Xanh: bộ quy tắc mở tài khoản ngay. Vàng: chưa đủ chắc chắn. Đỏ: có dấu hiệu gian lận. Hồ sơ vàng và đỏ đều chuyển cho nhân viên quyết định: duyệt, yêu cầu bổ sung hoặc từ chối.",
   ],
   [
     "Phát hiện rửa tiền bằng cách nào?",
-    "Mỗi giao dịch được chấm điểm. Những kiểu đáng ngờ, như tiền đi một vòng hay chia nhỏ cho lọt, thành cảnh báo, kèm mạng lưới tài khoản liên quan.",
+    "Mô hình chấm điểm từng giao dịch dựa trên cách tiền đi qua các tài khoản trong vài ngày. Giao dịch điểm cao thành cảnh báo kèm lý do. Nhân viên chọn bỏ qua, theo dõi hay khoá tài khoản.",
   ],
   [
     "AI có tự duyệt hay khoá tài khoản không?",
-    "Không. AI chỉ hỏi, hướng dẫn và kể lại. Kết quả do quy tắc cố định đưa ra. Ca khó do nhân viên quyết định.",
+    "Không. AI chỉ lập kế hoạch các bước và viết lời giải thích. Kết quả do bộ quy tắc cố định đưa ra, ca khó do nhân viên quyết định. Tắt AI thì kết quả kiểm tra và quyết định vẫn như cũ.",
   ],
   [
-    "AI có thấy ảnh hay số thẻ của tôi không?",
-    "Không. AI chỉ nhận dữ liệu đã che, ví dụ ba số cuối của số thẻ.",
+    "AI thấy dữ liệu gì của tôi?",
+    "Khi mở tài khoản, AI chỉ nhận tên bước kiểm tra, trạng thái, điểm và ngưỡng; không nhận ảnh. Trợ lý AML lọc câu hỏi trước khi gửi cho AI.",
   ],
-  ["Tắt AI thì sao?", "Kết quả vẫn y như cũ. Chỉ mất phần lời kể."],
+  [
+    "Dữ liệu được giữ bao lâu?",
+    "Ảnh được mã hoá khi lưu; máy chủ không lưu tệp video. Dữ liệu nhận dạng của hồ sơ chưa hoàn tất bị xoá sau 30 ngày, của hồ sơ bị từ chối sau 90 ngày. Chi tiết ở trang Quyền riêng tư.",
+  ],
+  [
+    "Tôi có dùng giấy tờ thật được không?",
+    "Không. Bản thử chỉ dùng thẻ mẫu có in chữ MẪU / SPECIMEN. Đừng nhập giấy tờ, khuôn mặt hay số căn cước thật.",
+  ],
 ]
 
 /** A line of words that sharpen in one after another (its state is set by the scroll). */
@@ -649,7 +670,7 @@ export function Landing() {
 
         <section className="block wrap" id="cau-hoi" aria-labelledby="faq-h">
           <h2 className="say" id="faq-h">
-            Câu hỏi
+            Câu hỏi thường gặp
           </h2>
           <div className="faq">
             {FAQ.map(([q, a]) => (
@@ -663,14 +684,38 @@ export function Landing() {
       </main>
 
       <footer className="colophon">
-        <span>
-          Dự án môn học, VinUni 2026. Mọi dữ liệu ở đây là dữ liệu mẫu.
-        </span>
-        <nav aria-label="Chân trang">
-          <a href={APPLY}>Mở tài khoản</a>
+        <div className="foot-brand">
+          <span className="foot-name">
+            <Mark className="size-5" />
+            Adap SOC
+          </span>
+          <p>
+            Mở tài khoản và chống rửa tiền cho ví điện tử. AI hỗ trợ, con người
+            quyết định.
+          </p>
+        </div>
+        <nav aria-label="Sản phẩm">
+          <h3>Sản phẩm</h3>
+          <a href={APPLY}>Mở tài khoản thử</a>
           <a href={STAFF}>Trang nhân viên</a>
-          <a href="#cau-hoi">Câu hỏi</a>
+          <a href="#cau-hoi">Câu hỏi thường gặp</a>
         </nav>
+        <nav aria-label="Tìm hiểu thêm">
+          <h3>Tìm hiểu thêm</h3>
+          <a href={VIDEO} target="_blank" rel="noreferrer">
+            Video giới thiệu
+          </a>
+          <a href="/privacy">Quyền riêng tư</a>
+        </nav>
+        <div className="foot-base">
+          <span>
+            © 2026 Nhóm Adap SOC: Nguyễn Ngọc Quang, Nguyễn Quang Vũ, Nguyễn
+            Công Huy, Lê Quang Huy
+          </span>
+          <span>
+            Dự án môn học AI20K, VinUni. Dữ liệu dùng thử là dữ liệu mẫu.
+          </span>
+        </div>
       </footer>
     </div>
   )

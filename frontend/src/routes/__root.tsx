@@ -21,6 +21,7 @@ const WHOLE_WINDOW = new Set([
   "/signup",
   "/recover-password",
   "/reset-password",
+  "/privacy",
 ])
 
 function Root() {
