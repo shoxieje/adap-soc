@@ -2,7 +2,7 @@ import {
   createRootRoute,
   HeadContent,
   Outlet,
-  useLocation,
+  useMatches,
 } from "@tanstack/react-router"
 import ErrorComponent from "@/components/Common/ErrorComponent"
 import NotFound from "@/components/Common/NotFound"
@@ -24,9 +24,11 @@ const WHOLE_WINDOW = new Set([
 ])
 
 function Root() {
-  // The landing page and the log-in, sign-up and password pages are the whole window in
-  // either app, never inside the phone.
-  const whole = useLocation({ select: (l) => WHOLE_WINDOW.has(l.pathname) })
+  // Keep the visible page's frame while the destination route is still loading.
+  const whole = useMatches({
+    select: (matches) =>
+      WHOLE_WINDOW.has(matches[matches.length - 1]?.routeId ?? "/"),
+  })
   return (
     <>
       <HeadContent />

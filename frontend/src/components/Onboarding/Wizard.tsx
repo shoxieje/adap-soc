@@ -6,7 +6,9 @@ import {
   chosenSample,
   clearSample,
   confirmFields,
+  getMyAccount,
   getMyApplication,
+  getMyTransactions,
   rememberCapture,
   submitApplication,
   submitForReview,
@@ -65,23 +67,19 @@ export function Wizard() {
   // The camera stays open from the first card side to the face video; off when this goes.
   useEffect(() => releaseCamera, [])
 
-  // Where to start: an application already sent goes to the home page; otherwise the first
-  // capture still missing (a reload in the middle resumes there).
+  // A submitted application resumes the outcome flow. Otherwise resume at the first
+  // missing capture.
   useEffect(() => {
     if (step !== "loading" || !app.isSuccess) return
     const a = app.data
-    if (a?.status === "checking") {
-      setStep("submitting")
-      return
-    }
     if (a && a.status !== "collecting") {
-      navigate({ to: "/home", replace: true })
+      setStep("submitting")
       return
     }
     if (!a?.captured.front) setStep("front")
     else if (!a.captured.back) setStep("back")
     else setStep("confirm")
-  }, [step, app.isSuccess, app.data, navigate])
+  }, [step, app.isSuccess, app.data])
 
   const submit = useMutation({
     mutationFn: submitApplication,
@@ -102,17 +100,43 @@ export function Wizard() {
     },
   })
 
-  // The checks are done: the home page shows the outcome.
+  // Keep the checking screen up until the approved applicant's bank view is ready.
   const status = app.data?.status
   useEffect(() => {
     if (
-      step === "submitting" &&
-      status &&
-      status !== "collecting" &&
-      status !== "checking"
+      step !== "submitting" ||
+      !status ||
+      status === "collecting" ||
+      status === "checking"
     )
-      navigate({ to: "/home", replace: true })
-  }, [step, status, navigate])
+      return
+    if (status !== "verified") {
+      void navigate({ to: "/home", replace: true })
+      return
+    }
+
+    let active = true
+    async function openBank() {
+      // A request started before approval may still be returning the old empty account.
+      await queryClient.cancelQueries({ queryKey: ["myAccount"] })
+      if (!active) return
+      await Promise.all([
+        queryClient.prefetchQuery({
+          queryKey: ["myAccount"],
+          queryFn: getMyAccount,
+        }),
+        queryClient.prefetchQuery({
+          queryKey: ["myTransactions"],
+          queryFn: getMyTransactions,
+        }),
+      ])
+      if (active) void navigate({ to: "/home", replace: true })
+    }
+    void openBank()
+    return () => {
+      active = false
+    }
+  }, [step, status, navigate, queryClient])
 
   // Nothing read from the card to confirm (the real API keeps OCR on the server): go on.
   const noFields = step === "confirm" && app.isSuccess && !app.data?.fields
