@@ -1,26 +1,53 @@
-# Demo Day: slide thuyết trình và video
+# Bài trình bày và video Demo Day
 
-Hạn: mốc C6 (trưa thứ Tư 23/12/2026); chạy thử thứ Ba 22/12. Người phụ trách: Lead (slide, kịch
-bản demo); mỗi thành viên viết slide cho phần mình làm.
+Hạn nộp vào trưa thứ Tư, 23/12/2026. Nhóm tổng duyệt vào thứ Ba, 22/12. Trưởng nhóm phụ trách bài
+trình bày và kịch bản. Mỗi thành viên chuẩn bị nội dung cho phần mình phụ trách.
 
 | Tệp | Nội dung | Ở đâu |
 |---|---|---|
-| `Agentic-KYC-AML.pptx` | 15 slide, mở được bằng PowerPoint hoặc PowerPoint trên web | Thư mục này |
-| `Agentic-KYC-AML.pdf` | Cùng bộ slide, bản PDF | Thư mục này |
-| Video demo | Tối đa 5 phút, các luồng chính trên địa chỉ công khai | Dán đường dẫn vào đây (YouTube hoặc Google Drive); không đưa tệp video lên git |
+| [Bản PowerPoint](Agentic-KYC-AML.pptx) | 14 trang kèm ghi chú cho người trình bày | Thư mục này |
+| [Bản PDF](Agentic-KYC-AML.pdf) | Bản dùng để nộp và trình chiếu dự phòng | Thư mục này |
+| Video | Video trình diễn 4 phút 11 giây | [Video](#video) |
 
 ## Các slide
 
-1. **Tiêu đề**: Adap SOC, Agentic KYC/AML; thành viên nhóm
-2. **01 Vấn đề**: nhanh thì dễ bị lừa, kỹ thì chậm; 482.751 giao dịch cần rà trong một ngày, cứ 981 giao dịch có 1 là rửa tiền (bộ giao dịch mô phỏng của IBM)
-3. **02 Giải pháp**: hành trình của một khách hàng (mở tài khoản, giám sát giao dịch); AI điều phối, điều tra và trả lời, không tự tính toán, không tự quyết định, không thấy dữ liệu cá nhân; tắt AI đi, kết quả vẫn giống hệt
-4. **03 eKYC**: 12 bước kiểm tra trả lời bốn câu hỏi, ra xanh, vàng hoặc đỏ; ảnh giả lọt qua bước kiểm tra người thật giảm từ 41% xuống 7%; 733/740, 100/100, 141/141, 0,14%
-5. **04 AML**: nhân viên bỏ qua, theo dõi hoặc khoá tài khoản; XGBoost so với quy tắc cũ trên 965.524 giao dịch mô hình chưa từng học: bắt được 22% → 61%, báo nhầm 124 → 1 trên 1.000 giao dịch
-6. **05 Kết luận**: mọi con số đều kiểm chứng được, mọi quyết định đều có người chịu trách nhiệm; hỏi và đáp
+1. Giới thiệu Adap SOC và nhóm thực hiện.
+2. Trình bày bài toán xác minh danh tính và rà soát giao dịch.
+3. Theo dõi một khách hàng từ mở tài khoản đến giám sát giao dịch.
+4. Giải thích phần việc của AI và quyền ra quyết định.
+5. Giới thiệu 12 bước kiểm tra khi mở tài khoản.
+6. Xem hồ sơ mẫu trên màn hình thẩm định.
+7. Trình bày kết quả kiểm tra giấy tờ và khuôn mặt.
+8. Minh họa giao dịch chia nhỏ rồi gom lại.
+9. Mở cảnh báo mẫu và xem thông tin dùng để xử lý.
+10. So sánh tỷ lệ phát hiện và gắn cờ nhầm trên dữ liệu mô phỏng dùng để chọn ngưỡng.
+11. Giải thích cách ứng dụng tách phần AI, phần tính toán và quyền ra quyết định.
+12. Tóm tắt kết quả kiểm tra an toàn, kiểm tra phần mềm và đợt dùng thử.
+13. Giới thiệu phần việc của từng thành viên và các bước đánh giá tiếp theo.
+14. Hỏi đáp và mời người xem quét mã QR để dùng thử.
+
+Xem số liệu và phạm vi từng phép đo trong [báo cáo đánh giá](../eval/results/report.md).
 
 ## Video
 
-- [ ] Bài toán (dưới 30 giây)
-- [ ] Mở tài khoản trực tiếp: một người đăng ký hợp lệ, một lần phải chụp lại, một thẻ giả bị chuyển vào hàng đợi thẩm định (2–3 phút)
-- [ ] Một cảnh báo giao dịch: SHAP và bằng chứng từ đồ thị, ghi chú điều tra, thẩm định viên quyết định (1 phút)
-- [ ] Quy tắc tách biệt và kết quả đánh giá (dưới 30 giây)
+[Video trình diễn](https://drive.google.com/file/d/192mcg8w9Lua4SA9AqgDBpS-u-84V5c15/view) dài
+4 phút 11 giây. Mọi số liệu trong video lấy từ [báo cáo đánh giá](../eval/results/report.md) và
+nhật ký thử nghiệm; mọi giấy tờ và khuôn mặt là dữ liệu mẫu tổng hợp.
+
+| Thời điểm | Nội dung |
+|---|---|
+| 0:00–0:30 | Mở tài khoản trên ứng dụng thật: 12 bước kiểm tra, một khuôn mặt trùng hồ sơ khác bị chuyển cho người xem |
+| 0:30–0:55 | Các mô hình nhóm tự huấn luyện thêm và kết quả trên dữ liệu chưa từng thấy |
+| 0:55–1:31 | Giám sát giao dịch: cảnh báo, quyết định của thẩm định viên, so sánh với quy tắc cũ |
+| 1:31–2:47 | Nhóm tự tấn công hệ thống: chín cách lừa khi mở tài khoản, rửa tiền vòng tròn, yêu cầu AI tự khoá tài khoản |
+| 2:47–3:35 | Kiến trúc và phần bên trong: NVIDIA Triton qua gRPC, bốn luồng xử lý, chống gửi trùng, các lớp kiểm tra câu trả lời của AI |
+| 3:35–4:11 | Cách kiểm chứng AI không tự quyết định, nhóm thực hiện, địa chỉ dùng thử |
+
+## Trước buổi demo
+
+- Thử đường dẫn ứng dụng, video và kho mã nguồn bằng tài khoản có cùng quyền với người chấm.
+  Chuyển tài khoản dùng thử cho người chấm qua kênh riêng.
+- Chạy thử từ đầu đến cuối trên bản triển khai dành cho buổi trình diễn. Chuẩn bị một hồ sơ mẫu
+  chưa từng gửi và một cảnh báo có sẵn. Chỉ xóa dữ liệu trên môi trường diễn tập riêng khi cần.
+- Đăng nhập sẵn tài khoản thẩm định viên và tắt thông báo trên máy trình chiếu.
+- Lưu video trình diễn, bản PDF và [ảnh màn hình](../docs/screenshots/) trên máy để dùng khi mất mạng.

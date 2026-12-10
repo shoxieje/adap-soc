@@ -4,14 +4,11 @@
 > cơ chế an toàn nằm trong [tech/architecture.md](tech/architecture.md); lý do của từng lựa chọn nằm
 > trong [sổ quyết định](logs/decision-log.md).
 
-LLM chỉ nằm trên **đường điều phối và giải thích**. Mọi con số do một thành phần xác định tạo ra
+LLM chỉ nằm trên **đường điều phối và giải thích**. Mọi con số do phần mềm tính theo công thức cố định
 (cùng đầu vào luôn cho cùng kết quả), và mọi quyết định do bộ quy tắc quyết định hoặc thẩm định
 viên đưa ra.
 
-Các sơ đồ vẽ thiết kế hoàn chỉnh. Dưới mỗi sơ đồ có một dòng tình trạng cho biết phần nào đã có
-trong mã ngày 19/11/2026; phần còn lại làm theo [lộ trình](team/roadmap.md).
-
-Cách đọc: ô viền nét đứt là phần dùng LLM; ô nền xám là mã xác định; ô nền xám đậm là nơi ra quyết
+Cách đọc: ô viền nét đứt là phần dùng LLM; ô nền xám là mã tính toán; ô nền xám đậm là nơi ra quyết
 định (bộ quy tắc, thẩm định viên); mũi tên nét đứt là việc chạy nền hoặc chỉ truyền văn bản. Mọi
 bước kiểm tra, kết luận, cảnh báo, ghi chú điều tra và quyết định của thẩm định viên đều được ghi
 vào nhật ký lưu vết.
@@ -21,9 +18,9 @@ vào nhật ký lưu vết.
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart TD
-  USERS["Người đăng ký · Thẩm định viên · Quản trị viên"] --> WEB["Ứng dụng React<br/>các bước mở tài khoản · màn hình thẩm định<br/>trang quản trị"]
+  USERS["Người đăng ký · Thẩm định viên"] --> WEB["Ứng dụng React<br/>các bước mở tài khoản · màn hình thẩm định<br/>trang quản trị"]
   WEB -- "HTTPS" --> API["FastAPI<br/>đăng nhập, vai trò, các API"]
-  API --> SVC["service.py<br/>nơi duy nhất nối agent, bước kiểm tra và bộ quy tắc"]
+  API --> SVC["ekyc/service nối luồng mở tài khoản và điều tra<br/>app/chatbot cấp công cụ cho trợ lý"]
   SVC --> LLML
   SVC --> DETL
 
@@ -31,10 +28,11 @@ flowchart TD
     direction LR
     G["Agent mở tài khoản"]
     INV["Agent điều tra"]
+    AST["Trợ lý AML<br/>trả lời thẩm định viên"]
   end
-  subgraph DETL["Tầng xác định: tạo ra mọi con số"]
+  subgraph DETL["Tầng tính toán: tạo ra mọi con số"]
     direction LR
-    CK["12 bước kiểm tra<br/>giấy tờ và khuôn mặt"]
+    CK["12 bước kiểm tra<br/>giấy tờ, khuôn mặt và rủi ro"]
     AML["#12 Bộ phát hiện rửa tiền<br/>XGBoost + SHAP"]
     FIN["Công cụ tính tiền<br/>và đồ thị (chỉ đọc)"]
   end
@@ -50,10 +48,10 @@ flowchart TD
     AUD[("Nhật ký lưu vết<br/>nối bằng mã băm")]
   end
 
-  LLML -- "chỉ gọi qua hàm do service.py cấp" --> DETL
+  LLML -- "chỉ gọi qua hàm do ekyc/service cấp" --> DETL
   DETL -- "điểm, đặc trưng, số tiền" --> DECL
-  LLML -. "chỉ văn bản: kế hoạch, giải thích, ghi chú" .-> DECL
-  LLML <-. "chỉ văn bản, đã che dữ liệu cá nhân" .-> EXT["API của LLM<br/>Claude Opus / Gemini, hoặc tắt"]
+  LLML -. "chỉ văn bản: giải thích, ghi chú cho thẩm định viên" .-> HQ
+  LLML <-. "văn bản và dữ liệu có cấu trúc, qua bộ lọc đầu vào" .-> EXT["API của LLM<br/>Gemini, hoặc tắt"]
   DECL --> DATA
 
   classDef plain fill:#ffffff,stroke:#171717,stroke-width:1.5px,color:#171717
@@ -61,7 +59,7 @@ flowchart TD
   classDef det fill:#f4f4f5,stroke:#71717a,color:#18181b
   classDef dec fill:#e4e4e7,stroke:#3f3f46,stroke-width:1.5px,color:#09090b
   class USERS,WEB,API,SVC,DB,FS,AUD plain
-  class G,INV,EXT llm
+  class G,INV,AST,EXT llm
   class CK,AML,FIN det
   class POL,HQ dec
   style LLML fill:#fafafa,stroke:#a1a1aa,color:#3f3f46
@@ -69,11 +67,6 @@ flowchart TD
   style DECL fill:#fafafa,stroke:#a1a1aa,color:#3f3f46
   style DATA fill:#fafafa,stroke:#a1a1aa,color:#3f3f46
 ```
-
-Tình trạng: đã có ứng dụng React (đăng nhập theo vai trò, các bước chụp ảnh), FastAPI với các API
-chụp ảnh, kho ảnh mã hoá, `service.py`, bộ quy tắc bản đầu, bước kiểm tra #3, khung agent
-(lập kế hoạch, chạy các bước kiểm tra song song theo đợt) và `DisabledLLM`. Chưa có: API gọi `service.py`, kết nối
-Claude / Gemini, hàng đợi thẩm định, nhật ký lưu vết, các bước kiểm tra còn lại, phần giao dịch.
 
 ## Luồng mở tài khoản (LangGraph)
 
@@ -99,7 +92,7 @@ flowchart TD
   V --> H["Hàng đợi thẩm định"]
   N --> G["Backend kiểm tra lại #14, #13, #1"]
   G --> K["Agent lập kế hoạch; kiểm tra theo điều kiện tiên quyết"]
-  K --> P["Bộ quy tắc xác định; kết quả và nhật ký"]
+  K --> P["Bộ quy tắc cố định; kết quả và nhật ký"]
   P -- "GREEN" --> A["Kích hoạt"]
   P -- "AMBER / RED" --> H
   Q -- "Lỗi hệ thống" --> E["Thử lại kỹ thuật hoặc yêu cầu nhân viên"]
@@ -108,17 +101,17 @@ flowchart TD
 
 ## Luồng giám sát giao dịch (AML)
 
-Bộ phát hiện rửa tiền #12 là bộ phát hiện giao dịch duy nhất chạy trong hệ thống và là ưu tiên số
-một. Mọi con số trên cảnh báo (điểm, ngưỡng, đặc trưng, số tiền) đều do mã xác định tính. Agent
-điều tra chỉ đọc kết quả của công cụ và viết ghi chú; nó không có công cụ khoá hay quyết định. Chỉ
-thẩm định viên được khoá tài khoản.
+Phần mềm chấm điểm giao dịch, tính tổng số tiền và ghi lại các yếu tố làm tăng điểm rủi ro. AI có
+thể dùng các kết quả này để viết tóm tắt. Trong bản trình diễn, quy tắc tạm hạn chế tài khoản khi
+còn cảnh báo chưa xử lý. Thẩm định viên quyết định bỏ qua, theo dõi hoặc khoá tài khoản. Tài khoản
+vẫn bị hạn chế nếu còn quyết định khoá có hiệu lực.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart TD
   TX["Giao dịch IBM AML HI-Small<br/>phát lại theo thứ tự thời gian"] --> WIN["Khung chấm điểm: một ngày, 00:00–24:00 (D-040)<br/>quy đổi số tiền ra đô la Mỹ (bảng tỷ giá cố định fx_v1)"]
 
-  subgraph SCORE["Chấm điểm: backend/ekyc/risk/ (xác định)"]
+  subgraph SCORE["Chấm điểm: backend/ekyc/risk/ (công thức cố định)"]
     F1["Đặc trưng tài khoản (pandas)<br/>số giao dịch vào / ra, số đối tác<br/>gom tiền, phân tán tiền<br/>số tiền tổng, trung bình, lớn nhất"]
     F2["Đặc trưng đồ thị (NumPy CSR)<br/>tài khoản lân cận<br/>phân tán rồi gom lại, chuyển vòng<br/>tài khoản trung gian"]
     F3["4 quy tắc tần suất<br/>tính theo từng giờ đồng hồ trong ngày (D-041)<br/>RAPID_FAN_OUT · RAPID_FAN_IN<br/>BURST_OUT · PASS_THROUGH"]
@@ -132,7 +125,8 @@ flowchart TD
   T1 -- "có, hoặc #12 lỗi" --> AL["Cảnh báo<br/>mỗi tài khoản gửi, mỗi khung thời gian<br/>điểm, ngưỡng, quy tắc bị kích hoạt, SHAP<br/>các tài khoản nhận"]
 
   AL --> INV["Agent điều tra<br/>chọn công cụ, viết ghi chú<br/>chỉ trích con số từ kết quả công cụ"]
-  INV <-- "gọi công cụ chỉ đọc" --> TOOLS["Công cụ xác định<br/>tóm tắt tài khoản, số liệu tổng hợp (Decimal)<br/>tài khoản liên quan trong đồ thị"]
+  INV <-- "gọi công cụ chỉ đọc" --> TOOLS["Công cụ tính toán<br/>tóm tắt tài khoản, số liệu tổng hợp (Decimal)<br/>tài khoản liên quan trong đồ thị"]
+  AL --> HOLD["Tạm giữ theo quy tắc khi cảnh báo chưa xử lý<br/>hoặc quyết định mới nhất là RED"]
   AL --> Q["Hàng đợi thẩm định"]
   INV -. "ghi chú giải thích,<br/>không quyết định" .-> Q
   Q --> RV["Thẩm định viên quyết định"]
@@ -148,18 +142,13 @@ flowchart TD
   classDef dec fill:#e4e4e7,stroke:#3f3f46,stroke-width:1.5px,color:#09090b
   class TX,NONE,AL,Q,R1,R2,R3 plain
   class INV llm
-  class WIN,F1,F2,F3,M,TOOLS,DRIFT det
+  class WIN,F1,F2,F3,M,TOOLS,DRIFT,HOLD det
   class T1,RV dec
   style SCORE fill:#fafafa,stroke:#a1a1aa,color:#3f3f46
 ```
 
 Ngoài hệ thống, chỉ để đánh giá trên dữ liệu chuẩn (L1): bộ phát hiện gian lận #11 trên PaySim và
 IEEE-CIS, và #12b trên đồ thị Elliptic. Chúng không mở cảnh báo.
-
-Tình trạng: đã có cách chia dữ liệu theo thời gian, bảng tỷ giá, đặc trưng theo khung 24 giờ, đặc
-trưng số tiền, 4 quy tắc tần suất, đồ thị tài khoản dạng CSR (đã đo bộ nhớ), quy tắc T1 trong bộ
-quy tắc và công cụ tính tiền. Chưa có: mô hình XGBoost, SHAP, đặc trưng phân tán rồi gom lại và
-chuyển vòng, bảng cảnh báo, phát lại giao dịch, agent điều tra, theo dõi thay đổi dữ liệu.
 
 ## Triển khai
 
@@ -175,6 +164,7 @@ flowchart LR
     WC["worker-checks"] --> DB
     WC --> FS
     WC -- "gRPC" --> TRITON["Triton CPU"]
+    BE -- "gRPC: kiểm tra ảnh đầu vào" --> TRITON
     WM["worker-monitor"] --> DB
     WM --> W[("Trọng số mô hình, chỉ đọc")]
     WC --> W
@@ -191,9 +181,10 @@ flowchart LR
   style HOST fill:#fafafa,stroke:#a1a1aa,color:#3f3f46
 ```
 
-Triển khai mục tiêu: AWS r6g.large (ARM64, 2 vCPU, RAM 16 GiB), PostgreSQL + pgvector,
-Triton CPU và các dịch vụ ứng dụng trên cùng Docker Compose, công khai qua Cloudflare Tunnel
-(D-059). Chuẩn bị/chạy thử cục bộ trước; kiểm tra và chuyển tunnel khi có máy EC2.
+Triển khai: AWS r6g.large (ARM64, 2 vCPU, RAM 16 GiB), PostgreSQL + pgvector,
+Triton CPU phục vụ qua gRPC các mô hình ONNX đã ghim, tên mô hình chứa SHA-256 của tệp; mỗi mô hình có một instance CPU và một luồng suy luận. Mặc định trên máy dùng onnxruntime trong worker. Các dịch vụ chạy trên cùng Docker Compose, công khai qua Cloudflare Tunnel
+(D-059). Địa chỉ công khai: https://c5-app-163.adap.vn. Mỗi lần `make check` đạt trên `main`,
+máy chủ tự cập nhật (D-061).
 
 ## Các thành phần
 
@@ -201,11 +192,11 @@ Triton CPU và các dịch vụ ứng dụng trên cùng Docker Compose, công k
 |---|---|---|---|
 | Giao diện | Các bước chụp ảnh của người đăng ký (camera trực tiếp), màn hình thẩm định, trang quản trị | React + Vite + TypeScript | `frontend/` |
 | Máy chủ | Các API, phiên đăng nhập, vai trò, hàng đợi thẩm định, nhật ký lưu vết | FastAPI, SQLModel, Alembic | `backend/app/` |
-| Agent (tầng LLM) | Agent mở tài khoản (lập kế hoạch, hỏi thêm, giải thích); agent điều tra (giải thích cảnh báo) | LangGraph, `LLMClient` (dự kiến Claude Opus / Gemini; mặc định tắt bằng `DisabledLLM`) | `backend/ekyc/agent/` |
-| Tầng xác định | 10 bước kiểm tra, bộ quy tắc quyết định, bộ phát hiện rửa tiền #12 + SHAP, công cụ tính tiền (số thập phân chính xác) | OpenCV, PaddleOCR + VietOCR, InsightFace, XGBoost, SHAP (dự kiến); pandas, NumPy (đang dùng) | `backend/ekyc/` |
+| Agent (tầng LLM) | Agent mở tài khoản (lập kế hoạch, hỏi thêm, giải thích); agent điều tra (giải thích cảnh báo) | LangGraph, `LLMClient` (Gemini trên máy chủ; mọi lần gọi có phương án dự phòng không dùng LLM, `DisabledLLM`) | `backend/ekyc/agent/` |
+| Tầng tính toán | 12 bước kiểm tra, bộ quy tắc quyết định, bộ phát hiện rửa tiền #12 + SHAP, công cụ tính tiền (số thập phân chính xác) | OpenCV, PaddleOCR + VietOCR, InsightFace, EfficientNet, XGBoost, SHAP, pandas, NumPy; mô hình phục vụ qua Triton | `backend/ekyc/` |
 | Dữ liệu | Hồ sơ (`Case`), sự kiện lưu vết (`AuditEvent`), thông tin người đăng ký (`ApplicantProfile`), vector khuôn mặt; kho ảnh mã hoá | PostgreSQL + pgvector, AES-GCM | `backend/ekyc/storage/` |
 | Đánh giá | L1 trên dữ liệu chuẩn, L2 chạy toàn hệ thống, L3 kiểm tra an toàn | pytest, pandas | `eval/`, `backend/tests/safety/` |
 
-Agent chỉ chạm được tới tầng xác định qua các hàm do `backend/ekyc/service.py` truyền vào. Các hợp
+Agent chỉ chạm được tới tầng tính toán qua các hàm do `backend/ekyc/service/` truyền vào. Các hợp
 đồng import-linter bảo đảm điều này trong `make check`: nếu mã agent import (nạp) mã của bộ quy tắc
 hay mã quyết định thì `make check` báo lỗi.

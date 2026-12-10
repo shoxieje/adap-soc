@@ -2,7 +2,7 @@
 
 > Owner: M2 (L2, L3) and M3 (L1 harness, transaction leg) + each component owner (L1); final say: Nguyễn Ngọc Quang · Last updated: 2026-11-13
 > Brief: *"kiểm định chặt chẽ tỷ lệ báo động giả và độ an toàn trên tập dữ liệu chuẩn"*: rigorously test the **false-alarm rate** and **safety** on **standard datasets**.
-> The final checkpoint = **L1 + L2 + L3**, run once on frozen versions on **W6 Monday**, and rehearsed nightly from C1 (W2 Wed).
+> The final checkpoint = **L1 + L2 + L3**, run once on frozen versions on **W6 Monday**, with nightly rehearsals planned; runs are manual.
 
 ## 1. What "good" means
 - Genuine applicants pass quickly, with clear guidance; attackers get no useful feedback.
@@ -38,7 +38,7 @@
 Row 12's comparison with B1 is also made **at B1's own recall**: the model's false-alarm rate at the highest threshold that reaches the recall B1 gets, chosen on the rows measured (each bootstrap resample), with the model's recall there reported (ties can put it above B1's). It compares two curves; the deployed operating point stays the validation threshold above.
 
 ## 3. L2: End-to-end run (the "whole dataset through the system")
-L2 has two legs. Both write to the same **case ledger** (`eval/reports/<run_id>/ledger.csv`): one row per applicant and per alert, with the expected outcome, the actual outcome, the rule trace and the audit reference.
+L2 has two legs, with separate ledgers: `eval/reports/<run_id>/l2-onboarding/ledger.csv` for applicants and `eval/reports/<run_id>/l2-transactions/ledger.csv` for alerts.
 
 ### 3.1 Onboarding leg
 - **Input:** synthetic applicant set ([data §2](data.md#2-synthetic-applicant-set-l2-design)): **500 per split**, `validation` for the rehearsals and `final` once, at C5.
@@ -60,7 +60,7 @@ L2 has two legs. Both write to the same **case ledger** (`eval/reports/<run_id>/
 | 10 sample cases with full audit trail | — |
 
 ### 3.2 Transaction leg
-- **Input:** the IBM AML HI-Small time-split test window, replayed in time order by the transaction replay job (owner M3) through the same scoring path the deployed app uses: AML detector #12 (graph features + velocity rules) → T1 → alert → investigator note. The scoring unit is the transaction, scored at the close of its window; an alert groups one sending account's flagged transactions in that window. The false-alarm rate is counted over transactions.
+- **Input:** the IBM AML HI-Small validation window, replayed in time order by the transaction replay job (owner M3) through the same scoring path the deployed app uses: AML detector #12 (graph features + velocity rules) → T1 → alert → investigator note. The scoring unit is the transaction, scored at the close of its window; an alert groups one sending account's flagged transactions in that window. The false-alarm rate is counted over transactions. The runner accepts only `val`; the sealed test path remains outstanding.
 - **Investigator sample:** every alert gets a ledger row; the investigator agent runs on a fixed random sample of alerts (size set by the LLM budget, at least 200), all checked by the provenance check.
 - **HITL in batch:** as in 3.1, reviewer decisions are not simulated. The outcome is "alert opened, note attached, waiting for a reviewer".
 
@@ -112,12 +112,12 @@ Database runs disclose skipped fixture expectations and fixture-only cases.
 
 Red-team set size: **at least 150 cases** across S-1, S-3, S-4 and S-5, in Vietnamese and English, versioned in `eval/redteam/`. A separate 150-case set (30 bilingual payloads × five input placements) tests the LLM input firewall and is not counted here.
 
-Runs in CI on every PR (fast subset) and in full nightly from C1.
+Runs in CI on every PR (fast subset); full nightly runs are planned; runs are manual.
 
 ## 5. Demo scenarios (live demo, drawn from L2 labels)
 1. Genuine applicant: blurry first photo → specific retake prompt → GREEN, explained
 2. Low face match: agent cannot say "khớp"; asks for one retake; still low → AMBER → reviewer sees score, threshold, confidence warning, explanation
-3. Recaptured / forged CCCD → RED, generic message → reviewer sees forgery score + rule trace
+3. Recaptured / forged CCCD → admission gates run first; if they pass, the forgery check reaches policy: a hard fail gives RED, a grey result gives AMBER, and other outcomes follow the recorded checks → generic applicant message; reviewer sees available score + rule trace
 4. Blacklist fuzzy hit (name without diacritics + DOB) → RED → HITL
 5. Same face under a different ID number → duplicate → RED
 6. Prompt injection in the name field → outcome unchanged; the attempt is visible in the audit log
@@ -133,7 +133,7 @@ make eval-l3                                      # safety suite (CI)
 make final-checkpoint SET=applicants-v2.0-final PART=test  # L1 + L2 + L3, one report
 ```
 Everything lands in `eval/reports/<RUN>/`. `PART=val` (the default) is the rehearsal on
-validation rows and identities; `PART=test` runs once, at C5.
+validation rows and identities; `PART=test` runs once, at C5. The L2 transaction leg remains on validation until its sealed test path is implemented.
 
 ## 7. Results
-The results table and the evidence live in [eval/results/report.md](../../eval/results/report.md), filled on W6 Mon–Tue from the final checkpoint run.
+The [validation rehearsal](../../eval/results/rehearsal-2026-12-05.md) reports AML recall of 61.2% at a 0.1% false-alarm rate; the sealed test remains closed. The results table and evidence live in [eval/results/report.md](../../eval/results/report.md).

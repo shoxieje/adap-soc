@@ -1,0 +1,24 @@
+%%{init: {"flowchart": {"wrappingWidth": 260, "nodeSpacing": 40, "rankSpacing": 55}}}%%
+flowchart TD
+  U["Người đăng ký · Thẩm định viên"] --> WEB["Ứng dụng web (React)<br/>điện thoại và máy tính"]
+  WEB -- "HTTPS" --> API["Máy chủ (FastAPI)<br/>ekyc/service nối luồng mở tài khoản và điều tra;<br/>app/chatbot cấp công cụ cho trợ lý"]
+  API --> LLM["Tầng LLM: hỏi, điều phối, giải thích<br/>agent mở tài khoản · agent điều tra · trợ lý AML"]
+  API --> DET["Tầng tính toán: tạo ra mọi con số<br/>12 bước kiểm tra · XGBoost + SHAP · công cụ tính tiền"]
+  LLM -- "chỉ gọi qua hàm được cấp" --> DET
+  LLM -. "văn bản và dữ liệu có cấu trúc, qua bộ lọc đầu vào" .-> EXT["API của LLM<br/>Gemini, hoặc tắt"]
+  DET --> TR["Triton<br/>các mô hình ONNX"]
+  DET -- "điểm, đặc trưng, số tiền" --> POL["Bộ quy tắc cố định<br/>Xanh / Vàng / Đỏ, mở cảnh báo"]
+  POL -- "hồ sơ vàng, đỏ và cảnh báo" --> REV["Thẩm định viên<br/>duyệt, từ chối, khoá"]
+  LLM -. "giải thích, ghi chú" .-> REV
+  POL --> DB
+  REV --> DB[("PostgreSQL + pgvector<br/>nhật ký lưu vết nối bằng mã băm")]
+  DET --> FS[("Kho ảnh mã hoá")]
+
+  classDef plain fill:#ffffff,stroke:#171717,stroke-width:1.5px,color:#171717
+  classDef llm fill:#ffffff,stroke:#171717,stroke-dasharray:5 3,color:#171717
+  classDef det fill:#f4f4f5,stroke:#71717a,color:#18181b
+  classDef dec fill:#e4e4e7,stroke:#3f3f46,stroke-width:1.5px,color:#09090b
+  class U,WEB,API,DB,FS,TR plain
+  class LLM,EXT llm
+  class DET det
+  class POL,REV dec

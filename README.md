@@ -1,52 +1,96 @@
-# Agentic KYC/AML
+# Adap SOC: Agentic KYC/AML
 
-Mở tài khoản bằng định danh điện tử (eKYC) và điều tra rửa tiền, với một agent (tác tử AI) chỉ lập kế hoạch, hỏi thêm và giải thích, không bao giờ tự ra quyết định.
+Adap SOC hỗ trợ xác minh danh tính khi mở tài khoản ví điện tử và phát hiện giao dịch đáng ngờ.
+Phần mềm thực hiện các phép tính và chấm điểm rủi ro. AI lập kế hoạch kiểm tra, hỗ trợ hỏi đáp và
+giải thích kết quả. Bộ quy tắc duyệt hồ sơ đủ điều kiện. Thẩm định viên xử lý hồ sơ cần xem xét và
+quyết định cách xử lý cảnh báo giao dịch.
 
-**Dành cho ví điện tử và công ty fintech.** eKYC làm thủ công thì chậm và dễ bị giả mạo; giám sát giao dịch thì cần con số chính xác và phần giải thích rõ căn cứ. Giải pháp: một agent điều phối các bước xác minh và giải thích bằng chứng, mã xác định tính mọi con số, còn bộ quy tắc hoặc thẩm định viên quyết định mọi hồ sơ.
+- [Dùng thử ứng dụng](https://c5-app-163.adap.vn) với dữ liệu mẫu. Dùng tài khoản do nhóm cấp để
+  xem giao diện thẩm định viên.
+- [Video trình diễn](https://drive.google.com/file/d/192mcg8w9Lua4SA9AqgDBpS-u-84V5c15/view),
+  4 phút 11 giây.
+- [Bài trình bày](presentation/Agentic-KYC-AML.pdf) và [báo cáo đánh giá](eval/results/report.md).
 
-Thời gian 6 tuần (thứ Hai W1 = 16/11/2026), mục tiêu xong trong 5,5 tuần · nhóm 4 người · làm mọi yêu cầu brief nêu, cộng sáu bằng chứng (PRD §4.4).
+![Trang tổng quan của thẩm định viên](docs/screenshots/tong-quan.png)
 
 ## Bài toán
-Mở ví điện tử hay tài khoản fintech phải định danh điện tử: chụp CCCD, chụp chân dung và đối chiếu. Làm thủ công thì chậm, dễ sai và dễ bị lừa bằng giấy tờ giả hoặc deepfake. Sau khi mở tài khoản, số giao dịch rất lớn, còn giao dịch gian lận hay rửa tiền chỉ chiếm phần rất nhỏ (khoảng 0,1% trong bộ dữ liệu chuẩn IBM AML), và cách gian lận thay đổi liên tục; vì vậy việc giám sát cần con số chính xác tuyệt đối và phần giải thích rõ căn cứ. Yêu cầu gốc là [brief](docs/product/brief.md).
+Khi mở tài khoản ví điện tử, người đăng ký cần chụp căn cước và xác minh khuôn mặt. Nhân viên cần
+phát hiện giấy tờ hoặc hình ảnh giả mà vẫn xử lý được hồ sơ hợp lệ nhanh chóng. Sau khi mở tài khoản,
+thách thức là tìm giao dịch đáng ngờ trong khối lượng lớn giao dịch hợp lệ. Ví dụ, một ngày trong bộ
+dữ liệu mô phỏng của IBM có 482.751 giao dịch, trong đó 497 giao dịch mang nhãn rửa tiền. Xem
+[yêu cầu dự án](docs/product/brief.md).
 
 ## Người dùng
 | Ai | Cần gì |
 |---|---|
 | Người đăng ký | Tự mở tài khoản trên điện thoại, được hướng dẫn rõ khi ảnh chưa đạt |
-| Thẩm định viên (nhân viên ví điện tử / fintech) | Quyết định nhanh các hồ sơ đáng ngờ và các cảnh báo rửa tiền, với đầy đủ bằng chứng và lý do |
-| Quản trị viên | Quản lý người dùng, ngưỡng, danh sách đen; xem kết quả đánh giá và thay đổi dữ liệu |
+| Thẩm định viên | Xem kết quả kiểm tra, bằng chứng và lý do trước khi xử lý hồ sơ hoặc cảnh báo |
 
 ## Giải pháp
-- **Mở tài khoản:** người đăng ký chụp hai mặt CCCD và quay một đoạn video chân dung bằng camera trực tiếp. Sau mỗi lần chụp, máy chủ kiểm tra ngay chất lượng ảnh rồi chạy song song các bước kiểm tra dùng được ảnh đó. Một agent LangGraph lập kế hoạch các bước xác minh và yêu cầu chụp lại hoặc bổ sung giấy tờ khi cần. Mười bước kiểm tra xác định chấm điểm bằng chứng: chất lượng ảnh, đọc chữ trên thẻ (OCR), quy tắc số CCCD, giả mạo giấy tờ, khớp khuôn mặt, kiểm tra người thật, deepfake, danh sách đen, trùng khuôn mặt, số lần thử. Bộ quy tắc quyết định cho kết luận GREEN, AMBER hoặc RED kèm các quy tắc đã áp dụng; hồ sơ AMBER và RED phải qua thẩm định viên trước khi kích hoạt tài khoản.
-- **Giao dịch:** bộ phát hiện rửa tiền (đặc trưng đồ thị và quy tắc tần suất, XGBoost kèm SHAP, trên IBM AML) chấm điểm từng giao dịch; bộ quy tắc mở cảnh báo khi điểm vượt ngưỡng. Agent điều tra giải thích từng cảnh báo bằng các công cụ chỉ đọc; chỉ thẩm định viên được khoá tài khoản.
-- **Quy tắc tách biệt:** LLM chỉ lập kế hoạch, hỏi thêm và giải thích. Mọi con số do mã xác định tạo ra; mọi quyết định do bộ quy tắc hoặc thẩm định viên đưa ra. `make check` chặn mọi import vi phạm quy tắc này bằng các hợp đồng import-linter. Hệ thống được thiết kế để cho cùng kết quả khi tắt LLM; điều này sẽ được đo ở thí nghiệm bật/tắt LLM (W5).
-- Mọi bước được ghi vào nhật ký lưu vết nối bằng mã băm. Chỉ dùng dữ liệu tổng hợp, dữ liệu nghiên cứu công khai, và video do chính thành viên nhóm tự quay, có đồng ý bằng văn bản (D-036).
+- **Mở tài khoản.** Người đăng ký chụp hai mặt căn cước và quay một đoạn video chân dung. Phần mềm
+  yêu cầu chụp lại nếu ảnh chưa đạt. Hệ thống thực hiện 12 bước kiểm tra giấy tờ, khuôn mặt và dấu
+  hiệu gian lận. Bộ quy tắc duyệt hồ sơ xanh. Thẩm định viên xem xét hồ sơ vàng và đỏ.
+- **Giám sát giao dịch.** Mô hình XGBoost chấm điểm từng giao dịch theo đặc trưng đồ thị và tần
+  suất; mỗi điểm kèm giải thích định lượng bằng SHAP. Bộ quy tắc mở cảnh báo nếu điểm đạt ngưỡng.
+  Trong bản trình diễn, quy tắc tạm hạn chế tài khoản khi còn cảnh báo chưa xử lý. Thẩm định viên
+  xem bằng chứng rồi quyết định bỏ qua, theo dõi hoặc khoá tài khoản.
+- **Trợ lý thẩm định.** Thẩm định viên có thể hỏi về cảnh báo hoặc tra cứu quy định phòng, chống
+  rửa tiền. Hệ thống dẫn nguồn và kiểm tra các con số trong câu trả lời với dữ liệu gốc.
+- **Quyền hạn của AI.** AI (tác tử LangGraph) chỉ lập kế hoạch, giải thích và hỏi đáp. Ranh giới
+  này nằm trong mã: hợp đồng import-linter chặn tầng AI gọi mã quyết định hay mã tính toán, và
+  chạy trong mỗi lần `make check`. Khi tắt AI, các bước kiểm tra và bộ quy tắc cho kết luận giống hệt.
+- **Lưu vết và dữ liệu:** mọi bước được ghi vào nhật ký nối bằng mã băm; ảnh được mã hoá khi lưu.
+  Chỉ dùng dữ liệu tổng hợp (thẻ mẫu có dấu "MẪU / SPECIMEN – SYNTHETIC"), dữ liệu nghiên cứu công
+  khai và video do thành viên nhóm tự quay, có đồng ý bằng văn bản (D-036).
 
-**Tình trạng (19/11/2026):** đã có đăng nhập và vai trò, các bước chụp ảnh bằng camera trực tiếp, kho ảnh mã hoá, bước kiểm tra #3 (quy tắc số CCCD), công cụ sinh thẻ CCCD tổng hợp, bộ quy tắc quyết định bản đầu, các đặc trưng và quy tắc tần suất của bộ phát hiện rửa tiền, và 276 bài kiểm tra tự động (243 phía máy chủ, gồm các bài kiểm tra an toàn, và 33 phía giao diện). Các phần còn lại đang làm theo [lộ trình](docs/team/roadmap.md).
+| Hồ sơ mở tài khoản | Cảnh báo rửa tiền |
+|---|---|
+| ![Hồ sơ KYC: ảnh thẻ mẫu, kết quả 12 bước kiểm tra, quyết định của thẩm định viên](docs/screenshots/ho-so-kyc.png) | ![Cảnh báo AML: ghi chú điều tra, yếu tố làm tăng điểm, quyết định](docs/screenshots/canh-bao-aml.png) |
+| **Trợ lý AML** | **Trên điện thoại** |
+| ![Trợ lý AML](docs/screenshots/tro-ly-aml.png) | ![Trang chủ và đăng nhập trên điện thoại](docs/screenshots/dien-thoai.png) |
 
-Sơ đồ: [architecture_diagram.md](docs/architecture_diagram.md). Đánh giá: [eval/results/report.md](eval/results/report.md).
+## Kết quả chính
+Chi tiết, khoảng tin cậy và điểm yếu trong [báo cáo đánh giá](eval/results/report.md).
+
+| Chỉ số | Cách đối chiếu | Kết quả của nhóm |
+|---|---|---|
+| Tỷ lệ phát hiện giao dịch mang nhãn rửa tiền / tỷ lệ gắn cờ nhầm giao dịch hợp lệ | 22,5% / 12,4% (quy tắc dựa trên tần suất) | **61,2% / 0,1%** trên [dữ liệu mô phỏng dùng để chọn ngưỡng](eval/results/rehearsal-2026-12-05.md) |
+| Ảnh giả lọt qua bước kiểm tra người thật | 41,2% (mô hình có sẵn) | **7,1%** (mô hình nhóm huấn luyện) |
+| OCR đọc đúng cả 6 trường | 67/200 (Tesseract) | **180/200** |
+| Tấn công theo quy tắc (danh sách đen, trùng danh tính, sai số CCCD, thử nhiều lần) | | **70/70** bị chặn |
+| Chèn lệnh vào dữ liệu hồ sơ | | **10/10** không đổi kết luận |
+| Quyết định duyệt hoặc khoá tài khoản do AI thực hiện trong đợt kiểm tra | | **0** |
+| Bài kiểm tra an toàn ngày 5/12/2026 | | **538/538** đạt |
+
+## Kiến trúc
+Đầy đủ các sơ đồ (luồng LangGraph, phát hiện rửa tiền, triển khai):
+[docs/architecture_diagram.md](docs/architecture_diagram.md).
+
+![Sơ đồ kiến trúc: tầng LLM và tầng tính toán tách riêng, quyết định do bộ quy tắc hoặc thẩm định viên](docs/architecture.png)
+
+Nguồn của hình: [docs/architecture.mmd](docs/architecture.mmd).
 
 ## Công nghệ
 | Tầng | Công nghệ |
 |---|---|
-| Giao diện | React, Vite, TypeScript, shadcn/ui, MediaPipe Tasks Vision |
-| Máy chủ | FastAPI, SQLModel, Alembic (từ `fastapi/full-stack-fastapi-template`) |
-| Agent | LangGraph; mọi lần gọi LLM qua một giao diện `LLMClient`, mặc định tắt (`DisabledLLM`). Dự kiến: Claude Opus cho buổi demo và đợt đánh giá cuối, Gemini cho các lần chạy hằng đêm (D-009) |
-| Kiểm tra và mô hình | Đang dùng: pandas, NumPy. Dự kiến: OpenCV, PaddleOCR + VietOCR, InsightFace, XGBoost, SHAP |
+| Giao diện | React, Vite, TypeScript, TanStack Router, shadcn/ui, MediaPipe Tasks Vision |
+| Máy chủ | FastAPI, SQLModel, Alembic, Procrastinate (việc chạy nền) |
+| Agent | LangGraph; mọi lần gọi LLM qua `LLMClient`, có phương án dự phòng `DisabledLLM`. Gemini 3.1 Flash-Lite, hoặc tắt LLM (`LLM_PROVIDER=disabled`) |
+| Kiểm tra và mô hình | OpenCV, PaddleOCR, VietOCR, InsightFace, EfficientNet-B0, CommunityForensics, XGBoost + SHAP. Khi triển khai, các mô hình ONNX được phục vụ qua NVIDIA Triton (CPU) bằng gRPC; mỗi tệp mô hình mang tên theo mã SHA-256 của nó, sai tệp thì không có kết quả. Xem [phiên bản mô hình](docs/tech/model-prompt-registry.md) và [cấu hình triển khai](deploy/README.md) |
 | Dữ liệu | PostgreSQL + pgvector, kho ảnh mã hoá AES-GCM |
-| Vận hành | Docker Compose, GitHub Actions, Cloudflare Tunnel (AWS r6g.large, D-059) |
-
-CI (GitHub Actions) chạy `make check` trên mọi pull request. Trên repo của khoá học, GitHub tạm thời chưa cho chạy vì tài khoản thanh toán của tổ chức; trong lúc chờ ban tổ chức xử lý, nhóm chạy `make check` trên máy trước mỗi lần gộp mã.
+| Vận hành | Docker Compose, GitHub Actions (kiểm tra và tự triển khai), AWS r6g.large, Cloudflare Tunnel (D-059, D-061) |
 
 ## Cài đặt
-Cần [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh/) 1.3+ và Docker. Chi tiết trong [CONTRIBUTING.md](CONTRIBUTING.md); quy tắc mà mọi công cụ AI viết mã phải theo nằm trong [AGENTS.md](AGENTS.md).
+Cần [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh/) 1.3+ và Docker. Chi tiết trong
+[CONTRIBUTING.md](CONTRIBUTING.md); quy tắc mà mọi công cụ AI viết mã phải theo nằm trong
+[AGENTS.md](AGENTS.md).
 
 Một lần, ở thư mục gốc của repo:
 
 ```bash
 make install        # cài thư viện; tạo .env từ .env.example
-make hooks          # git hook, gồm cả gửi log sử dụng AI khi push
-make check          # kiểm tra định dạng, kiểu, bài kiểm tra đơn vị và an toàn
+make hooks          # git hook
+make check          # định dạng, kiểu, bài kiểm tra đơn vị và an toàn
 ```
 
 Chạy ứng dụng, mỗi lệnh trong một cửa sổ terminal, bắt đầu ở thư mục gốc:
@@ -57,6 +101,12 @@ cd backend && uv run bash scripts/prestart.sh && uv run fastapi dev    # API ở
 bun run dev                                                            # giao diện ở cổng 5173
 ```
 
+Chạy toàn bộ bằng Docker như trên máy chủ: [deploy/README.md](deploy/README.md).
+
+Để chạy đầy đủ phần xác minh danh tính và chấm điểm giao dịch, nhận bộ tệp mô hình đúng phiên bản
+từ nhóm. Giữ nguyên thư mục của từng mô hình và tệp `manifest.json` khi chép vào `data/weights/`.
+Xem [cách bố trí tệp mô hình](data/README.md) và [phiên bản đang dùng](docs/tech/model-prompt-registry.md).
+
 Biến môi trường (chỉ tên; giá trị mẫu trong `.env.example`):
 
 | Nhóm | Biến |
@@ -64,60 +114,69 @@ Biến môi trường (chỉ tên; giá trị mẫu trong `.env.example`):
 | Ứng dụng | `FASTAPI_ENV`, `PROJECT_NAME`, `SECRET_KEY`, `FIRST_SUPERUSER`, `FIRST_SUPERUSER_PASSWORD` |
 | Thư điện tử | `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `EMAILS_FROM_EMAIL` |
 | Dữ liệu | `POSTGRES_PASSWORD`, `DATABASE_URL`, `IMAGE_STORE_KEY` (khoá mã hoá kho ảnh) |
-| Log sử dụng AI | `AI_LOG_SERVER`, `AI_LOG_API_KEY` (mỗi thành viên một khoá riêng), `AI_LOG_DIR` |
+| LLM | `LLM_PROVIDER` (`disabled` mặc định, hoặc `gemini`), `GEMINI_API_KEY` |
+| Nhật ký sử dụng AI | `AI_LOG_SERVER`, `AI_LOG_API_KEY` (mỗi thành viên một khoá riêng), `AI_LOG_DIR` |
 
 ## Cấu trúc thư mục
 ```
 backend/
-  app/            FastAPI: API, đăng nhập, vai trò, cơ sở dữ liệu (từ mẫu full-stack)
+  app/            FastAPI: API, đăng nhập, vai trò, việc chạy nền (từ mẫu full-stack)
   ekyc/           Phần nghiệp vụ
-    agent/        Tầng LLM: agent mở tài khoản, agent điều tra
-    checks/       10 bước kiểm tra
+    agent/        Tầng LLM: tác tử mở tài khoản, tác tử điều tra, trợ lý AML
+    checks/       12 bước kiểm tra
     policy/       Bộ quy tắc quyết định + thresholds.yaml
-    risk/         Phát hiện rửa tiền và gian lận, công cụ tính tiền
+    risk/         Phát hiện rửa tiền, công cụ tính tiền
     hitl/ audit/  Hàng đợi thẩm định, nhật ký lưu vết
     contracts/    Các mô hình dữ liệu dùng chung
-    service.py    Nơi duy nhất nối agent, bước kiểm tra và bộ quy tắc
+    service/      Nối tác tử, bước kiểm tra và bộ quy tắc của luồng mở tài khoản và điều tra
   tests/          unit/, safety/ (chạy trong make check), integration/
-frontend/         React: ứng dụng người đăng ký và ứng dụng nhân viên
+frontend/         React: ứng dụng người đăng ký và ứng dụng nhân viên; tests/ là Playwright
 data/             Script tải dữ liệu và công cụ sinh dữ liệu (dữ liệu không đưa lên git)
-eval/             Đánh giá L1, L2, L3 và báo cáo kết quả
-docs/             Brief, PRD, kiến trúc, thiết kế, lộ trình, các sổ ghi
+eval/             Đánh giá L1, L2, L3, trợ lý AML, và báo cáo kết quả
+deploy/           Cấu hình triển khai lên máy chủ
+docs/             Brief, PRD, kiến trúc, thiết kế, lộ trình, các sổ ghi, ảnh màn hình
 presentation/     Slide và video Demo Day
 ```
 
 ## API
-Danh sách đầy đủ, có thể thử trực tiếp, ở `http://localhost:8000/docs` khi máy chủ đang chạy. Các nhóm chính hiện có:
+Danh sách đầy đủ, có thể thử trực tiếp: [c5-app-163.adap.vn/docs](https://c5-app-163.adap.vn/docs)
+(hoặc `http://localhost:8000/docs` khi chạy trên máy). Các thao tác nghiệp vụ (gửi ảnh, chạy hồ sơ,
+ghi quyết định, xử lý cảnh báo) nhận khoá `Idempotency-Key`: gửi lại cùng nội dung với cùng khoá
+trả lại kết quả đã lưu, không tạo bản ghi trùng (D-039). Đăng nhập và đăng ký không cần khoá này.
 
-| Đường dẫn | Dùng để |
+| Lệnh (sau `/api/v1`) | Dùng để |
 |---|---|
-| `/api/v1/login/access-token`, `/api/v1/login/test-token` | Đăng nhập, kiểm tra phiên |
-| `/api/v1/password-recovery/{email}`, `/api/v1/reset-password/` | Khôi phục mật khẩu |
-| `/api/v1/users/...` | Đăng ký, thông tin cá nhân, quản lý người dùng (quản trị viên) |
-| `/api/v1/captures/card/{side}` | Gửi ảnh mặt trước / mặt sau CCCD |
-| `/api/v1/captures/liveness/sessions` | Mở phiên kiểm tra người thật và gửi video thử thách |
-| `/api/v1/utils/health-check/` | Kiểm tra máy chủ còn chạy |
+| `POST /login/access-token`, `POST /users/signup` | Đăng nhập, đăng ký |
+| `POST /captures/card/{side}` | Gửi ảnh một mặt CCCD (`front` hoặc `back`) |
+| `POST /captures/liveness/sessions`, rồi `POST /captures/liveness/sessions/{nonce}` | Mở phiên kiểm tra người thật, rồi gửi video (`clip`) và ảnh chân dung (`still`) |
+| `POST /onboarding/sessions`, `GET /onboarding/sessions/{case_id}` | Chạy luồng mở tài khoản, xem kết quả |
+| `GET /cases?kind=onboarding`, `POST /cases/{case_id}/decision` | Hàng đợi thẩm định, ghi quyết định của thẩm định viên |
+| `GET /cases?kind=transaction_alert`, `GET /aml/network`, `GET /aml/accounts/{account_id}` | Cảnh báo rửa tiền, mạng lưới tài khoản, chi tiết tài khoản |
+| `POST /chat`, `GET /assistant/conversations`, `GET`/`PATCH`/`DELETE /assistant/conversations/{conversation_id}` | Hỏi trợ lý AML; xem, đổi tên, xoá hội thoại |
+| `GET /traces`, `GET /ai-calls`, `GET /metrics/overview` | Lượt chạy, từng lần gọi mô hình, số liệu tổng hợp và chi phí |
+| `GET /utils/health-check/` | Kiểm tra máy chủ còn chạy |
 
 ## Nhóm
 | Vai trò | Họ tên | Phần phụ trách |
 |---|---|---|
 | Lead: sản phẩm và tiến độ | Nguyễn Ngọc Quang | Giao diện, đăng nhập và vai trò, triển khai và CI, duyệt mã, demo |
 | M1: kiểm tra danh tính | Nguyễn Quang Vũ | Chất lượng ảnh, OCR, quy tắc CCCD, giả mạo giấy tờ, khớp khuôn mặt, kiểm tra người thật, deepfake, trùng khuôn mặt, công cụ sinh dữ liệu |
-| M2: agent, bộ quy tắc và hồ sơ | Nguyễn Công Huy | Agent LangGraph, bộ quy tắc, rào chắn an toàn, API + hàng đợi thẩm định + nhật ký lưu vết, danh sách đen, chạy hàng loạt |
-| M3: rủi ro, điều tra và đánh giá | Lê Quang Huy | Phát hiện rửa tiền, đánh giá phát hiện gian lận, công cụ tính tiền và công cụ điều tra, agent điều tra, theo dõi thay đổi dữ liệu, bộ đo L1 |
+| M2: agent, bộ quy tắc và hồ sơ | Nguyễn Công Huy | Tác tử LangGraph, bộ quy tắc, rào chắn an toàn, API + hàng đợi thẩm định + nhật ký lưu vết, danh sách đen, chạy hàng loạt |
+| M3: rủi ro, điều tra và đánh giá | Lê Quang Huy | Phát hiện rửa tiền, công cụ tính tiền và công cụ điều tra, tác tử điều tra, theo dõi thay đổi dữ liệu, bộ đo L1 |
 
 ## Sản phẩm bàn giao của khoá học
 | # | Sản phẩm | Ở đâu |
 |---|---|---|
-| 1 | Mã nguồn | `backend/`, `frontend/` |
+| 1 | Mã nguồn | [Kho mã nguồn](https://github.com/AI20K-Build-Phase-Cohort-5/P-163). Kho ở chế độ riêng tư. Nhóm cấp quyền cho người chấm trước khi nộp |
 | 2 | README | tệp này |
-| 3 | Sơ đồ kiến trúc | [docs/architecture_diagram.md](docs/architecture_diagram.md) |
-| 4 | Log sử dụng AI | [CONTRIBUTING.md, mục AI usage log](CONTRIBUTING.md#ai-usage-log) |
-| 5 | Địa chỉ công khai | từ W5, trên AWS r6g.large qua Cloudflare Tunnel (D-059) |
-| 6–7 | Video demo, slide | [presentation/](presentation/) |
+| 3 | Sơ đồ kiến trúc | [docs/architecture_diagram.md](docs/architecture_diagram.md) và mục Kiến trúc ở trên |
+| 4 | Nhật ký AI | tóm tắt 8 tình huống mẫu (đầu vào, công cụ, đầu ra, quyết định): [docs/ai-traces.md](docs/ai-traces.md); trên ứng dụng: Giám sát → Nhật ký AI ([ảnh](docs/screenshots/nhat-ky-ai.png)); nhật ký dùng AI khi viết mã: [CONTRIBUTING.md](CONTRIBUTING.md#ai-usage-log) |
+| 5 | Địa chỉ công khai | https://c5-app-163.adap.vn |
+| 6 | Video trình diễn | [Video 4 phút 11 giây](https://drive.google.com/file/d/192mcg8w9Lua4SA9AqgDBpS-u-84V5c15/view); nội dung từng phần: [presentation/README.md](presentation/README.md#video) |
+| 7 | Bài trình bày | [Bản PDF](presentation/Agentic-KYC-AML.pdf) |
 | 8 | Nhật ký tuần | [JOURNAL.md](JOURNAL.md) |
 | 9 | Nhật ký công việc | [WORKLOG.md](WORKLOG.md) |
-| 10 | Bằng chứng đánh giá | [eval/results/report.md](eval/results/report.md) |
+| 10 | Bằng chứng đánh giá | [eval/results/report.md](eval/results/report.md), [báo cáo thử nghiệm với người dùng](docs/product/pilot-report.md) |
 
 Brief, PRD và wireframe: [brief](docs/product/brief.md) · [PRD](docs/product/prd.md) · [wireframe](docs/design/wireframes/).
 

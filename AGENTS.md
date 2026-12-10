@@ -38,8 +38,7 @@ activates, the outcome is a pure function) are `tests/safety/test_policy_propert
 change makes either fail, the change is wrong: fix the change, not the contract.
 
 Every LLM call has a deterministic fallback. The default client is `DisabledLLM`, and the system
-must give the same outcomes with the LLM off. The model is D-009: Claude Opus for the demo and
-the final checkpoint, Gemini for the nightly runs, your own choice in development. Code against
+must give the same outcomes with the LLM off. D-009 configures Gemini (`gemini-3.1-flash-lite` in the deployment configuration) or DisabledLLM. Code against
 `ekyc.agent.llm.LLMClient`; a vendor SDK is imported only in its own adapter module.
 
 ## Hard rules
