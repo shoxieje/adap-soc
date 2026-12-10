@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlmodel import Session, col, select
 
 from app.api.deps import CurrentUser, ReviewerUser, SessionDep
+from app.api.routes.traces import MAX_SEARCH_LENGTH, escape_like
 from app.bank import (
     ALERT_STATE_SQL,
     Seen,
@@ -163,11 +164,26 @@ _STATUS = {
 }
 
 
+def build_account_search_filter(q: str) -> tuple[str, str | None]:
+    """Build an escaped ILIKE filter clause and bound pattern for account search."""
+    needle = q.strip()
+    if not needle:
+        return "", None
+    clause = (
+        " AND ("
+        "u.full_name ILIKE :q ESCAPE '\\' OR "
+        "u.email ILIKE :q ESCAPE '\\' OR "
+        "b.account_id ILIKE :q ESCAPE '\\'"
+        ")"
+    )
+    return clause, f"%{escape_like(needle)}%"
+
+
 @router.get("/aml/accounts", response_model=AccountsPage)
 def read_accounts(
     session: SessionDep,
     _: ReviewerUser,
-    q: str = "",
+    q: str = Query("", max_length=MAX_SEARCH_LENGTH),
     status: Literal["all", "alert", "locked", "active"] = "all",
     sort: str = "max_score",
     dir: Literal["asc", "desc"] = "desc",
@@ -182,11 +198,10 @@ def read_accounts(
         order = "s.max_score ASC NULLS LAST, b.account_id"
     params: dict[str, Any] = {"run": s.run_id or "", "offset": offset, "limit": limit}
     where = _STATUS[status]
-    if q.strip():
-        where += (
-            " AND (u.full_name ILIKE :q OR u.email ILIKE :q OR b.account_id ILIKE :q)"
-        )
-        params["q"] = f"%{q.strip()}%"
+    search_clause, search_param = build_account_search_filter(q)
+    if search_param is not None:
+        where += search_clause
+        params["q"] = search_param
     cte = f"WITH s AS ({ALERT_STATE_SQL.format(only='')})"
     joins = f"""
         FROM bank_account b

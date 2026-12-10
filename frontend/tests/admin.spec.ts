@@ -122,7 +122,7 @@ test.describe("Admin user management", () => {
     await page.getByPlaceholder("Email").fill("invalid-email")
     await page.getByPlaceholder("Email").blur()
 
-    await expect(page.getByText("Invalid email address")).toBeVisible()
+    await expect(page.getByText("Email chưa đúng định dạng")).toBeVisible()
   })
 
   test("Password must be at least 8 characters", async ({ page }) => {
@@ -135,9 +135,7 @@ test.describe("Admin user management", () => {
     await page.getByPlaceholder("Password").last().fill("short")
     await page.getByRole("button", { name: "Save" }).click()
 
-    await expect(
-      page.getByText("Password must be at least 8 characters"),
-    ).toBeVisible()
+    await expect(page.getByText("Mật khẩu cần ít nhất 8 ký tự")).toBeVisible()
   })
 
   test("Passwords must match", async ({ page }) => {

@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from pydantic import EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -24,6 +24,11 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel
 
+from app.core.email_validation import validate_email_address
+from app.core.password_validation import (
+    normalize_full_name,
+    validate_password_strength,
+)
 from ekyc.contracts.admission import CardAdmission
 from ekyc.contracts.alert import Alert, AlertExplanation, InvestigationNote
 from ekyc.contracts.audit import AuditEvent
@@ -55,11 +60,41 @@ class UserBase(SQLModel):
 class UserCreate(UserBase):
     password: str = Field(min_length=8, max_length=128)
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def _validate_email(cls, value: Any) -> Any:
+        return validate_email_address(value)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, value: str) -> str:
+        return validate_password_strength(value)
+
+    @field_validator("full_name", mode="before")
+    @classmethod
+    def _validate_full_name(cls, value: Any) -> str | None:
+        return normalize_full_name(value)
+
 
 class UserRegister(SQLModel):
     email: EmailStr = Field(max_length=255)
     password: str = Field(min_length=8, max_length=128)
     full_name: str | None = Field(default=None, max_length=255)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _validate_email(cls, value: Any) -> Any:
+        return validate_email_address(value)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, value: str) -> str:
+        return validate_password_strength(value)
+
+    @field_validator("full_name", mode="before")
+    @classmethod
+    def _validate_full_name(cls, value: Any) -> str | None:
+        return normalize_full_name(value, reject_blank=True)
 
 
 # Properties to receive via API on update, all are optional
@@ -70,15 +105,45 @@ class UserUpdate(SQLModel):
     full_name: str | None = Field(default=None, max_length=255)
     password: str | None = Field(default=None, min_length=8, max_length=128)
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def _validate_email(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        return validate_email_address(value)
 
-class UserUpdateMe(SQLModel):
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return validate_password_strength(value)
+
+    @field_validator("full_name", mode="before")
+    @classmethod
+    def _validate_full_name(cls, value: Any) -> str | None:
+        return normalize_full_name(value)
+
+
+class UserUpdateMe(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     full_name: str | None = Field(default=None, max_length=255)
-    email: EmailStr | None = Field(default=None, max_length=255)
+
+    @field_validator("full_name", mode="before")
+    @classmethod
+    def _validate_full_name(cls, value: Any) -> str | None:
+        return normalize_full_name(value)
 
 
 class UpdatePassword(SQLModel):
-    current_password: str = Field(min_length=8, max_length=128)
+    current_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _validate_new_password(cls, value: str) -> str:
+        return validate_password_strength(value)
 
 
 # Database model, database table inferred from class name
@@ -179,9 +244,28 @@ class TokenPayload(SQLModel):
     sub: str | None = None
 
 
+class PasswordRecoveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Syntax only: an existing account must be able to recover whatever its domain.
+    email: EmailStr = Field(max_length=255)
+
+
 class NewPassword(SQLModel):
-    token: str
+    token: str = Field(min_length=1)
     new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("token", mode="before")
+    @classmethod
+    def _strip_token(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("new_password")
+    @classmethod
+    def _validate_new_password(cls, value: str) -> str:
+        return validate_password_strength(value)
 
 
 class IdempotencyRecord(SQLModel, table=True):

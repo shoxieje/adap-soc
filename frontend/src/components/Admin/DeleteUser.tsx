@@ -48,6 +48,7 @@ const DeleteUser = ({ id, onSuccess }: DeleteUserProps) => {
   })
 
   const onSubmit = async () => {
+    if (mutation.isPending) return
     mutation.mutate(id)
   }
 

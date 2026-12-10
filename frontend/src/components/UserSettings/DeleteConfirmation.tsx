@@ -37,6 +37,7 @@ const DeleteConfirmation = () => {
   })
 
   const onSubmit = async () => {
+    if (mutation.isPending) return
     mutation.mutate()
   }
 

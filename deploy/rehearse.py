@@ -34,7 +34,7 @@ def upload_canaries(client: httpx.Client) -> list[dict[str, str]]:
         )
         email, password = (
             f"synthetic-release-{uuid.uuid4().hex}@example.com",
-            uuid.uuid4().hex,
+            f"Aa1-{uuid.uuid4().hex}",  # upper, lower and digit (signup policy)
         )
         response = client.post(
             "/api/v1/users/signup", json={"email": email, "password": password}

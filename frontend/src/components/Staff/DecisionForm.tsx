@@ -105,7 +105,7 @@ export function DecisionForm<A extends string>({
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!ready || !action) return
+        if (!ready || !action || pending) return
         if (chosen.destructive) setConfirming(true)
         else onSubmit(action, reason.trim() || null)
       }}
@@ -226,10 +226,14 @@ export function DecisionForm<A extends string>({
             </AlertDialogHeader>
             {confirmDetail}
             <AlertDialogFooter>
-              <AlertDialogCancel>Huỷ</AlertDialogCancel>
+              <AlertDialogCancel disabled={pending}>Huỷ</AlertDialogCancel>
               <AlertDialogAction
                 variant="destructive"
-                onClick={() => onSubmit(chosen.action, reason.trim() || null)}
+                disabled={pending}
+                onClick={() => {
+                  if (pending) return
+                  onSubmit(chosen.action, reason.trim() || null)
+                }}
               >
                 {chosen.label}
               </AlertDialogAction>

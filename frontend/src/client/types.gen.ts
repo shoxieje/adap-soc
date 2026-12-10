@@ -2700,6 +2700,16 @@ export type OverviewTopUser = {
 };
 
 /**
+ * PasswordRecoveryRequest
+ */
+export type PasswordRecoveryRequest = {
+    /**
+     * Email
+     */
+    email: string;
+};
+
+/**
  * PinnedFile
  */
 export type PinnedFile = {
@@ -3456,10 +3466,6 @@ export type UserUpdateMe = {
      * Full Name
      */
     full_name?: string | null;
-    /**
-     * Email
-     */
-    email?: string | null;
 };
 
 /**
@@ -3669,15 +3675,10 @@ export type loginTestTokenResponses = {
 export type loginTestTokenResponse = loginTestTokenResponses[keyof loginTestTokenResponses];
 
 export type loginRecoverPasswordData = {
-    body?: never;
-    path: {
-        /**
-         * Email
-         */
-        email: string;
-    };
+    body: PasswordRecoveryRequest;
+    path?: never;
     query?: never;
-    url: '/api/v1/password-recovery/{email}';
+    url: '/api/v1/password-recovery';
 };
 
 export type loginRecoverPasswordErrors = {
@@ -3724,15 +3725,10 @@ export type loginResetPasswordResponses = {
 export type loginResetPasswordResponse = loginResetPasswordResponses[keyof loginResetPasswordResponses];
 
 export type loginRecoverPasswordHtmlContentData = {
-    body?: never;
-    path: {
-        /**
-         * Email
-         */
-        email: string;
-    };
+    body: PasswordRecoveryRequest;
+    path?: never;
     query?: never;
-    url: '/api/v1/password-recovery-html-content/{email}';
+    url: '/api/v1/password-recovery-html-content';
 };
 
 export type loginRecoverPasswordHtmlContentErrors = {

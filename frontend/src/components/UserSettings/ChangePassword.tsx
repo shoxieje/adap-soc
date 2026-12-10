@@ -15,21 +15,27 @@ import {
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useCustomToast from "@/hooks/useCustomToast"
+import {
+  existingPasswordSchema,
+  MAX_PASSWORD_LENGTH,
+  newPasswordSchema,
+} from "@/lib/passwordValidation"
 import { handleError } from "@/utils"
 
 const formSchema = z
   .object({
-    current_password: z
-      .string()
-      .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
-    new_password: z
-      .string()
-      .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
+    current_password: existingPasswordSchema(),
+    new_password: newPasswordSchema(),
     confirm_password: z
       .string()
-      .min(1, { message: "Password confirmation is required" }),
+      .min(1, { message: "Password confirmation is required" })
+      .max(MAX_PASSWORD_LENGTH, {
+        message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
+      }),
+  })
+  .refine((data) => data.new_password !== data.current_password, {
+    message: "New password cannot be the same as the current one",
+    path: ["new_password"],
   })
   .refine((data) => data.new_password === data.confirm_password, {
     message: "The passwords don't match",
@@ -62,7 +68,9 @@ const ChangePassword = () => {
   })
 
   const onSubmit = async (data: FormData) => {
-    mutation.mutate(data)
+    if (mutation.isPending) return
+    const { confirm_password: _, ...payload } = data
+    mutation.mutate(payload)
   }
 
   return (

@@ -23,6 +23,7 @@ USER_SORTS = frozenset({"cost_usd", "traces", "last_at"})
 # A replay day with a missing model opens one alert per account: cap the tree. The trace's
 # `spans` keeps the full count, so the page can say how many were left out.
 MAX_DETAIL_SPANS = 2000
+MAX_SEARCH_LENGTH = 120
 
 
 class FacetCount(BaseModel):
@@ -345,7 +346,7 @@ def _order(expr: Any, direction: SortDir) -> Any:
 def list_traces(
     session: SessionDep,
     _: ReviewerUser,
-    q: str | None = None,
+    q: str | None = Query(default=None, max_length=MAX_SEARCH_LENGTH),
     name: Annotated[list[str] | None, Query()] = None,
     outcome: Annotated[list[str] | None, Query()] = None,
     user_id: str | None = None,
@@ -433,7 +434,7 @@ def list_traces(
 def list_ai_calls(
     session: SessionDep,
     _: ReviewerUser,
-    q: str | None = None,
+    q: str | None = Query(default=None, max_length=MAX_SEARCH_LENGTH),
     prompt_id: Annotated[list[str] | None, Query()] = None,
     outcome: Annotated[list[str] | None, Query()] = None,
     model: Annotated[list[str] | None, Query()] = None,
@@ -664,7 +665,7 @@ def _subtree_summary(row: TraceRow, spans: list[TraceSpan]) -> TraceRow:
 def list_trace_users(
     session: SessionDep,
     _: ReviewerUser,
-    q: str | None = None,
+    q: str | None = Query(default=None, max_length=MAX_SEARCH_LENGTH),
     sort: str | None = None,
     dir: str | None = "desc",
     offset: int = Query(default=0, ge=0),

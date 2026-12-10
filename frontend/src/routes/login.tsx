@@ -21,16 +21,15 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import { loginEmailSchema } from "@/lib/emailValidation"
+import { existingPasswordSchema } from "@/lib/passwordValidation"
 import { APP, type App, HOME, MOCK } from "@/lib/role"
 import { cn } from "@/lib/utils"
 import { extractErrorMessage } from "@/utils"
 
 const formSchema = z.object({
-  username: z.email({ message: "Email chưa đúng" }),
-  password: z
-    .string()
-    .min(1, { message: "Nhập mật khẩu" })
-    .min(8, { message: "Mật khẩu có ít nhất 8 ký tự" }),
+  username: loginEmailSchema(),
+  password: existingPasswordSchema(),
 }) satisfies z.ZodType<AccessToken>
 
 type FormData = z.infer<typeof formSchema>

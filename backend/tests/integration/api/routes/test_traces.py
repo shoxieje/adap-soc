@@ -26,7 +26,7 @@ def seeded(db: Session) -> Generator[dict[str, str]]:
         session=db,
         user_create=UserCreate(
             email=f"u1-{tag}@example.com",
-            password="testpassword123",
+            password="TestPassword123",
             full_name=f"An {tag}",
         ),
     )
@@ -34,7 +34,7 @@ def seeded(db: Session) -> Generator[dict[str, str]]:
         session=db,
         user_create=UserCreate(
             email=f"u2-{tag}@example.com",
-            password="testpassword123",
+            password="TestPassword123",
             full_name=None,
         ),
     )

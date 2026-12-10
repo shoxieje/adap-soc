@@ -56,6 +56,11 @@ class Settings(BaseSettings):
         return self
 
     EMAIL_RESET_TOKEN_EXPIRE_HOURS: int = 48
+    # Live DNS/MX check on user-supplied email domains (enable in production; keep False
+    # in offline dev/CI so synthetic test domains continue working).
+    VERIFY_EMAIL_MX: bool = False
+    # Sliding-window rate limiting and brute-force lockout on auth endpoints.
+    AUTH_RATE_LIMIT_ENABLED: bool = True
 
     @computed_field  # type: ignore[prop-decorator]
     @property

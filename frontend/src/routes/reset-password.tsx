@@ -23,6 +23,10 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import { isLoggedIn } from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import {
+  MAX_PASSWORD_LENGTH,
+  newPasswordSchema,
+} from "@/lib/passwordValidation"
 import { HOME } from "@/lib/role"
 import { handleError } from "@/utils"
 
@@ -32,13 +36,13 @@ const searchSchema = z.object({
 
 const formSchema = z
   .object({
-    new_password: z
-      .string()
-      .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
+    new_password: newPasswordSchema(),
     confirm_password: z
       .string()
-      .min(1, { message: "Password confirmation is required" }),
+      .min(1, { message: "Password confirmation is required" })
+      .max(MAX_PASSWORD_LENGTH, {
+        message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
+      }),
   })
   .refine((data) => data.new_password === data.confirm_password, {
     message: "The passwords don't match",
@@ -94,6 +98,7 @@ function ResetPassword() {
   })
 
   const onSubmit = (data: FormData) => {
+    if (mutation.isPending) return
     mutation.mutate({ new_password: data.new_password, token })
   }
 

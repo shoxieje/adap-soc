@@ -44,6 +44,8 @@ import { cn } from "@/lib/utils"
 // an observability console: the shared toolbar (search, filters with counts, sort), a column
 // chooser, sortable columns, pages, and a row that opens a side panel.
 
+/** The staff list endpoints reject a longer `q` (MAX_SEARCH_LENGTH in the API). */
+const MAX_SEARCH_LENGTH = 120
 export interface Column<T> {
   id: string
   label: string
@@ -134,7 +136,7 @@ export function StaffTable<T>({
   // Search as the reader types, a moment after they stop.
   useEffect(() => {
     const t = setTimeout(() => {
-      setQuery(q.trim())
+      setQuery(q.trim().slice(0, MAX_SEARCH_LENGTH))
       setPage(0)
     }, 250)
     return () => clearTimeout(t)

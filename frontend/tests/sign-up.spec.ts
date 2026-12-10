@@ -148,7 +148,7 @@ test("Sign up with missing email", async ({ page }) => {
 })
 
 test("Sign up with missing password", async ({ page }) => {
-  const fullName = ""
+  const fullName = "Test User"
   const email = randomEmail()
   const password = ""
 
@@ -157,5 +157,5 @@ test("Sign up with missing password", async ({ page }) => {
   await fillForm(page, fullName, email, password, password)
   await page.getByRole("button", { name: "Tiếp tục" }).click()
 
-  await expect(page.getByText("Nhập mật khẩu")).toBeVisible()
+  await expect(page.getByText("Mật khẩu không được để trống")).toBeVisible()
 })

@@ -17,7 +17,7 @@ from app.models import Capture, IdempotencyRecord, LivenessSession, UserCreate
 from ekyc.policy.thresholds import load_thresholds
 from ekyc.storage.captures import load_card, load_liveness
 from tests.integration.utils.user import user_authentication_headers
-from tests.integration.utils.utils import random_lower_string
+from tests.integration.utils.utils import random_lower_string, random_password
 from tests.media import make_clip, make_jpeg
 
 API = f"{settings.API_V1_STR}/captures"
@@ -25,7 +25,7 @@ API = f"{settings.API_V1_STR}/captures"
 
 def _applicant(client: TestClient, db: Session) -> tuple[dict[str, str], uuid.UUID]:
     email = f"{random_lower_string()}@example.com"
-    password = random_lower_string()
+    password = random_password()
     user = crud.create_user(
         session=db, user_create=UserCreate(email=email, password=password)
     )

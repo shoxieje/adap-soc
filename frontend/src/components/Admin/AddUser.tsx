@@ -29,20 +29,26 @@ import {
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
+import { emailSchema } from "@/lib/emailValidation"
+import {
+  fullNameSchema,
+  MAX_PASSWORD_LENGTH,
+  newPasswordSchema,
+} from "@/lib/passwordValidation"
 import { handleError } from "@/utils"
 import { AccessField, fromAccess } from "./access"
 
 const formSchema = z
   .object({
-    email: z.email({ message: "Invalid email address" }),
-    full_name: z.string().optional(),
-    password: z
-      .string()
-      .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
+    email: emailSchema(),
+    full_name: fullNameSchema({ required: false }),
+    password: newPasswordSchema(),
     confirm_password: z
       .string()
-      .min(1, { message: "Please confirm your password" }),
+      .min(1, { message: "Please confirm your password" })
+      .max(MAX_PASSWORD_LENGTH, {
+        message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
+      }),
     access: z.enum(["applicant", "reviewer"]),
     is_active: z.boolean(),
   })
@@ -87,6 +93,7 @@ const AddUser = () => {
   })
 
   const onSubmit = ({ access, confirm_password: _, ...data }: FormData) => {
+    if (mutation.isPending) return
     mutation.mutate({ ...data, ...fromAccess(access) })
   }
 

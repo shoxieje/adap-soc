@@ -108,7 +108,5 @@ test("Weak new password validation", async ({ page, request }) => {
   await page.getByTestId("confirm-password-input").fill(weakPassword)
   await page.getByRole("button", { name: "Reset Password" }).click()
 
-  await expect(
-    page.getByText("Password must be at least 8 characters"),
-  ).toBeVisible()
+  await expect(page.getByText("Mật khẩu cần ít nhất 8 ký tự")).toBeVisible()
 })

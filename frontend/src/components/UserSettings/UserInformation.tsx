@@ -15,15 +15,16 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { fullNameSchema } from "@/lib/passwordValidation"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 
 const formSchema = z.object({
-  full_name: z.string().max(30).optional(),
-  email: z.email({ message: "Invalid email address" }),
+  full_name: fullNameSchema({ required: false }),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -40,7 +41,6 @@ const UserInformation = () => {
     reValidateMode: "onChange",
     defaultValues: {
       full_name: currentUser?.full_name ?? undefined,
-      email: currentUser?.email,
     },
   })
 
@@ -62,16 +62,15 @@ const UserInformation = () => {
   })
 
   const onSubmit = (data: FormData) => {
+    if (mutation.isPending) return
     const updateData: UserUpdateMe = {}
 
     // only include fields that have changed
     if (data.full_name !== currentUser?.full_name) {
       updateData.full_name = data.full_name
     }
-    if (data.email !== currentUser?.email) {
-      updateData.email = data.email
-    }
 
+    if (Object.keys(updateData).length === 0) return
     mutation.mutate(updateData)
   }
 
@@ -116,26 +115,15 @@ const UserInformation = () => {
             }
           />
 
-          <FormField
-            control={form.control}
-            name="email"
-            render={({ field }) =>
-              editMode ? (
-                <FormItem>
-                  <FormLabel>Email</FormLabel>
-                  <FormControl>
-                    <Input type="email" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              ) : (
-                <FormItem>
-                  <FormLabel>Email</FormLabel>
-                  <p className="truncate text-sm">{field.value}</p>
-                </FormItem>
-              )
-            }
-          />
+          <div className="grid gap-2">
+            <Label>Email</Label>
+            <p className="truncate text-sm">{currentUser?.email}</p>
+            {editMode && (
+              <p className="text-xs text-muted-foreground">
+                Email đăng nhập không thể tự thay đổi.
+              </p>
+            )}
+          </div>
 
           <div className="flex gap-2 pt-1">
             {editMode ? (

@@ -29,19 +29,27 @@ import {
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
+import { loginEmailSchema } from "@/lib/emailValidation"
+import {
+  fullNameSchema,
+  MAX_PASSWORD_LENGTH,
+  optionalNewPasswordSchema,
+} from "@/lib/passwordValidation"
 import { handleError } from "@/utils"
 import { AccessField, accessOf, fromAccess } from "./access"
 
 const formSchema = z
   .object({
-    email: z.email({ message: "Invalid email address" }),
-    full_name: z.string().optional(),
-    password: z
+    // syntax only here: the API checks a new address against the domain rules
+    email: loginEmailSchema(),
+    full_name: fullNameSchema({ required: false }),
+    password: optionalNewPasswordSchema(),
+    confirm_password: z
       .string()
-      .min(8, { message: "Password must be at least 8 characters" })
-      .optional()
-      .or(z.literal("")),
-    confirm_password: z.string().optional(),
+      .max(MAX_PASSWORD_LENGTH, {
+        message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
+      })
+      .optional(),
     access: z.enum(["applicant", "reviewer"]),
     is_active: z.boolean().optional(),
   })
@@ -90,11 +98,16 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
   })
 
   const onSubmit = (data: FormData) => {
+    if (mutation.isPending) return
     // exclude confirm_password from submission data and remove password if empty
     const { confirm_password: _, access, ...rest } = data
     const submitData: UserUpdate = { ...rest, ...fromAccess(access) }
     if (!submitData.password) {
       delete submitData.password
+    }
+    // an unchanged address is not re-validated against the new-address rules
+    if (submitData.email === user.email.trim().toLowerCase()) {
+      delete submitData.email
     }
     mutation.mutate(submitData)
   }

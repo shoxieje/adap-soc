@@ -129,3 +129,32 @@ def test_images_route_serves_decrypted_bytes_and_enforces_token_and_gone(
     store.delete(ref_a)
     gone = client.get(f"{settings.API_V1_STR}/images/{token_a}")
     assert gone.status_code == 410 and gone.json()["detail"] == {"code": "IMAGE_GONE"}
+
+
+def test_images_route_detects_png_jpeg_and_unknown_media_type(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "IMAGE_STORE_KEY", KEY)
+    store = ImageStore(tmp_path / "store", KEY)
+
+    samples = [
+        (b"\x89PNG\r\n\x1a\nfake-png-payload", "image/png"),
+        (b"\xff\xd8\xff\xe0fake-jpeg-payload", "image/jpeg"),
+        (b"RIFF\x00\x00\x00\x00WEBPfake-webp", "image/webp"),
+        (b"not-a-known-image-header", "application/octet-stream"),
+    ]
+
+    app = FastAPI()
+    app.include_router(api_router, prefix=settings.API_V1_STR)
+    app.dependency_overrides[get_store] = lambda: store
+    client = TestClient(app)
+
+    for payload, expected_mime in samples:
+        ref = new_ref("img")
+        store.put(ref, payload)
+        token = sign_image_token(key=KEY, ref=ref, sub="reviewer-1")
+        r = client.get(f"{settings.API_V1_STR}/images/{token}")
+        assert r.status_code == 200
+        assert r.content == payload
+        assert r.headers["content-type"] == expected_mime
+        assert r.headers["x-content-type-options"] == "nosniff"

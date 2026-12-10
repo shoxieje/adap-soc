@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ekyc.contracts.chatbot import (
     TOOL_MODELS,
@@ -205,8 +205,12 @@ class ChatToolCall(_Frozen):
 
 
 class ChatRequest(_Frozen):
-    session_id: str = Field(min_length=1, max_length=64)
-    query: str = Field(min_length=1, max_length=2000)
+    session_id: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
+    ]
+    query: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+    ]
 
 
 class ChatResponse(_Frozen):
@@ -231,7 +235,9 @@ class AssistantContext(_Frozen):
 
 
 class ChatFeedbackRequest(_Frozen):
-    message_id: str = Field(min_length=1, max_length=64)
+    message_id: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
+    ]
     rating: Literal["up", "down"]
     comment: str | None = Field(default=None, max_length=1000)
 
@@ -277,7 +283,9 @@ class Conversation(_Frozen):
 
 
 class ConversationRename(_Frozen):
-    title: str = Field(min_length=1, max_length=80)
+    title: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+    ]
 
 
 class ConversationDeleted(_Frozen):

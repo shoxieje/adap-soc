@@ -10,7 +10,11 @@ from app.crud import create_user
 from app.models import User, UserCreate
 from app.utils import generate_password_reset_token
 from tests.integration.utils.user import user_authentication_headers
-from tests.integration.utils.utils import random_email, random_lower_string
+from tests.integration.utils.utils import (
+    random_email,
+    random_lower_string,
+    random_password,
+)
 
 
 def test_get_access_token(client: TestClient) -> None:
@@ -55,8 +59,9 @@ def test_recovery_password(
     ):
         email = "test@example.com"
         r = client.post(
-            f"{settings.API_V1_STR}/password-recovery/{email}",
+            f"{settings.API_V1_STR}/password-recovery",
             headers=normal_user_token_headers,
+            json={"email": email},
         )
         assert r.status_code == 200
         assert r.json() == {
@@ -69,8 +74,9 @@ def test_recovery_password_user_not_exits(
 ) -> None:
     email = "jVgQr@example.com"
     r = client.post(
-        f"{settings.API_V1_STR}/password-recovery/{email}",
+        f"{settings.API_V1_STR}/password-recovery",
         headers=normal_user_token_headers,
+        json={"email": email},
     )
     # Should return 200 with generic message to prevent email enumeration attacks
     assert r.status_code == 200
@@ -79,10 +85,18 @@ def test_recovery_password_user_not_exits(
     }
 
 
+def test_recovery_password_invalid_email(client: TestClient) -> None:
+    r = client.post(
+        f"{settings.API_V1_STR}/password-recovery",
+        json={"email": "not-an-email"},
+    )
+    assert r.status_code == 422
+
+
 def test_reset_password(client: TestClient, db: Session) -> None:
     email = random_email()
-    password = random_lower_string()
-    new_password = random_lower_string()
+    password = random_password()
+    new_password = random_password()
 
     user_create = UserCreate(
         email=email,
@@ -91,7 +105,9 @@ def test_reset_password(client: TestClient, db: Session) -> None:
         is_active=True,
     )
     user = create_user(session=db, user_create=user_create)
-    token = generate_password_reset_token(email=email)
+    token = generate_password_reset_token(
+        email=email, hashed_password=user.hashed_password
+    )
     headers = user_authentication_headers(client=client, email=email, password=password)
     data = {"new_password": new_password, "token": token}
 
@@ -108,11 +124,20 @@ def test_reset_password(client: TestClient, db: Session) -> None:
     verified, _ = verify_password(new_password, user.hashed_password)
     assert verified
 
+    # Replaying the same reset token must be rejected.
+    replay = client.post(
+        f"{settings.API_V1_STR}/reset-password/",
+        headers=headers,
+        json={"new_password": random_password(), "token": token},
+    )
+    assert replay.status_code == 400
+    assert replay.json()["detail"] == "Invalid token"
+
 
 def test_reset_password_invalid_token(
     client: TestClient, staff_token_headers: dict[str, str]
 ) -> None:
-    data = {"new_password": "changethis", "token": "invalid"}
+    data = {"new_password": "StrongPassword123", "token": "invalid"}
     r = client.post(
         f"{settings.API_V1_STR}/reset-password/",
         headers=staff_token_headers,

@@ -569,8 +569,14 @@ const routes: [string, string, Handler][] = [
     "/api/v1/users/me",
     (r) =>
       mutate((s) => {
+        const body = (r.body ?? {}) as Record<string, unknown>
+        const forbidden = Object.keys(body).filter((k) => k !== "full_name")
+        if (forbidden.length > 0)
+          fail(422, "Only full_name can be updated on /users/me")
         const u = s.users.find((x) => x.id === needUser(r).id) as MockUser
-        Object.assign(u, r.body as object)
+        if (typeof body.full_name === "string") {
+          u.full_name = body.full_name
+        }
         return publicUser(u)
       }),
   ],
@@ -810,6 +816,13 @@ const routes: [string, string, Handler][] = [
         const to =
           s.accounts.find((x) => x.number === b.to.replace(/\s/g, "")) ??
           fail(404, { code: "PAYEE_NOT_FOUND" })
+        if (to.id === me.id) fail(400, { code: "SELF_TRANSFER" })
+        if (
+          !Number.isSafeInteger(b.amount) ||
+          b.amount <= 0 ||
+          b.amount > 999_999_999_999_999
+        )
+          fail(422, { code: "INVALID_AMOUNT" })
         if (b.amount > me.balance) fail(400, { code: "INSUFFICIENT_FUNDS" })
         const t = pushTxn(s, {
           at: tick(s),
@@ -817,7 +830,7 @@ const routes: [string, string, Handler][] = [
           to: to.id,
           amount: b.amount,
           channel: "transfer",
-          note: b.note,
+          note: (b.note ?? "").trim().slice(0, 80),
         })
         evaluate(s, t.at - 60 * 60_000, t.at + 1, me.id)
         return { ...txn(t), direction: "out", counterparty: to.holder }

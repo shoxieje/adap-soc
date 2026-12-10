@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from procrastinate.exceptions import AlreadyEnqueued
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlmodel import Session, col, select
 
 from app.alert_store import MAX_ALERT_TRANSACTIONS
@@ -144,7 +144,9 @@ class CasePage(AlertEvidence):
 
 class DecisionIn(BaseModel):
     action: ReviewerAction
-    reason_code: str = Field(min_length=1, max_length=64)
+    reason_code: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
+    ]
 
 
 ImageKind = Literal["card_front", "card_back", "face"]

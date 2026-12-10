@@ -22,11 +22,12 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { isLoggedIn } from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { loginEmailSchema } from "@/lib/emailValidation"
 import { HOME } from "@/lib/role"
 import { handleError } from "@/utils"
 
 const formSchema = z.object({
-  email: z.email({ message: "Invalid email address" }),
+  email: loginEmailSchema(),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -60,7 +61,7 @@ function RecoverPassword() {
 
   const recoverPassword = async (data: FormData) => {
     await LoginService.recoverPassword({
-      path: { email: data.email },
+      body: { email: data.email },
     })
   }
 

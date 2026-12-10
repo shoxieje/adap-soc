@@ -1,8 +1,8 @@
-from sqlmodel import Session, create_engine, select
+from sqlmodel import Session, create_engine, func, select
 
-from app import crud
 from app.core.config import settings
-from app.models import Role, User, UserCreate
+from app.core.security import get_password_hash
+from app.models import Role, User
 
 engine = create_engine(str(settings.DATABASE_URL), pool_pre_ping=True)
 
@@ -22,12 +22,16 @@ def init_db(session: Session) -> None:
     # SQLModel.metadata.create_all(engine)
 
     user = session.exec(
-        select(User).where(User.email == settings.FIRST_SUPERUSER)
+        select(User).where(
+            func.lower(User.email) == settings.FIRST_SUPERUSER.strip().lower()
+        )
     ).first()
     if not user:
-        user_in = UserCreate(
-            email=settings.FIRST_SUPERUSER,
-            password=settings.FIRST_SUPERUSER_PASSWORD,
+        user = User(
+            email=settings.FIRST_SUPERUSER.strip().lower(),
+            hashed_password=get_password_hash(settings.FIRST_SUPERUSER_PASSWORD),
             role=Role.reviewer,
         )
-        user = crud.create_user(session=session, user_create=user_in)
+        session.add(user)
+        session.commit()
+        session.refresh(user)

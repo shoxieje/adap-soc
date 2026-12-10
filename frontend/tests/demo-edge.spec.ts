@@ -37,7 +37,7 @@ const API = process.env.VITE_API_URL ?? "http://localhost:8000"
 const LABEL = process.env.E2E_LABEL ?? "edge"
 const OUT = path.resolve(process.env.E2E_OUT ?? "test-results/demo-edge", LABEL)
 const DB = process.env.E2E_DB ?? "agentic-ekyc-db-1"
-const PASSWORD = "pass12345x"
+const PASSWORD = "Pass12345x"
 const SAMPLE_LABEL: Record<string, RegExp> = {
   ok: /Hồ sơ hợp lệ/,
   face: /Khuôn mặt hơi khác ảnh thẻ/,

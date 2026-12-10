@@ -7,7 +7,7 @@ const APPLICANT = {
   role: "applicant",
   is_active: true,
 }
-const PASSWORD = "synthetic-password"
+const PASSWORD = "Synthetic-password1"
 const SAMPLE_IMAGE = Buffer.from(
   "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
   "base64",

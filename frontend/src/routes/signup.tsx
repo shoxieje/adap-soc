@@ -20,17 +20,25 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import { emailSchema } from "@/lib/emailValidation"
+import {
+  fullNameSchema,
+  MAX_PASSWORD_LENGTH,
+  newPasswordSchema,
+} from "@/lib/passwordValidation"
 import { APP, HOME } from "@/lib/role"
 
 const formSchema = z
   .object({
-    email: z.email({ message: "Email chưa đúng" }),
-    full_name: z.string().min(1, { message: "Nhập họ và tên" }),
-    password: z
+    email: emailSchema(),
+    full_name: fullNameSchema({ required: true }),
+    password: newPasswordSchema(),
+    confirm_password: z
       .string()
-      .min(1, { message: "Nhập mật khẩu" })
-      .min(8, { message: "Mật khẩu cần ít nhất 8 ký tự" }),
-    confirm_password: z.string().min(1, { message: "Nhập lại mật khẩu" }),
+      .min(1, { message: "Nhập lại mật khẩu" })
+      .max(MAX_PASSWORD_LENGTH, {
+        message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
+      }),
     terms: z.literal(true, { message: "Cần đồng ý để tiếp tục" }),
   })
   .refine((data) => data.password === data.confirm_password, {

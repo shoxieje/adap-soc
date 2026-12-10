@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AxiosError } from "axios"
 import { Check } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 
 import { findPayee, transfer } from "@/api/ekyc"
 import type { MyTransaction } from "@/api/types"
@@ -12,11 +12,23 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { accountNumber, dateTime, vnd } from "@/lib/format"
 import { getInitials } from "@/utils"
 import { Sheet } from "./Sheet"
+import {
+  canSubmitAmount,
+  isSelfAccount,
+  MAX_ACCOUNT_INPUT_LENGTH,
+  MAX_NOTE_LENGTH,
+  MIN_ACCOUNT_DIGITS,
+  normalizeAccountDigits,
+  PAYEE_DEBOUNCE_MS,
+  parseTransferAmount,
+} from "./transferValidation"
 
 const ERRORS: Record<string, string> = {
   ACCOUNT_LOCKED: "Tài khoản đang tạm khoá.",
   PAYEE_NOT_FOUND: "Không tìm thấy số tài khoản này.",
   INSUFFICIENT_FUNDS: "Số dư không đủ.",
+  SELF_TRANSFER: "Không thể chuyển tiền cho chính tài khoản của bạn.",
+  INVALID_AMOUNT: "Số tiền chuyển không hợp lệ.",
 }
 
 function errorText(e: unknown) {
@@ -51,18 +63,39 @@ export function TransferFlow({
   const [to, setTo] = useState("")
   const [amount, setAmount] = useState("")
   const [note, setNote] = useState("")
-  const digits = to.replace(/\D/g, "")
-  const value = Number(amount.replace(/\D/g, "")) || 0
+  const digits = normalizeAccountDigits(to)
+  const selfTransfer = isSelfAccount(digits, from)
+  const [debouncedDigits, setDebouncedDigits] = useState("")
+
+  useEffect(() => {
+    if (selfTransfer || digits.length < MIN_ACCOUNT_DIGITS) {
+      setDebouncedDigits("")
+      return
+    }
+    const timer = setTimeout(
+      () => setDebouncedDigits(digits),
+      PAYEE_DEBOUNCE_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [digits, selfTransfer])
+
+  const parsedAmount = parseTransferAmount(amount)
+  const value = parsedAmount.value
+  const amountValid = canSubmitAmount(parsedAmount, balance)
 
   const payee = useQuery({
-    queryKey: ["payee", digits],
-    queryFn: () => findPayee(digits),
-    enabled: digits.length >= 10,
+    queryKey: ["payee", debouncedDigits],
+    queryFn: () => findPayee(debouncedDigits),
+    enabled: !selfTransfer && debouncedDigits.length >= MIN_ACCOUNT_DIGITS,
   })
 
   const send = useMutation({
     mutationFn: () =>
-      transfer({ to: digits, amount: value, note: note.trim() }),
+      transfer({
+        to: digits,
+        amount: value,
+        note: note.trim().slice(0, MAX_NOTE_LENGTH),
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["myAccount"] })
       queryClient.invalidateQueries({ queryKey: ["myTransactions"] })
@@ -79,7 +112,12 @@ export function TransferFlow({
     if (prev) setStep(prev)
     else onClose()
   }
-  const holder = payee.data?.holder
+  const waitingDebounce =
+    !selfTransfer &&
+    digits.length >= MIN_ACCOUNT_DIGITS &&
+    debouncedDigits !== digits
+  const holder =
+    !selfTransfer && !waitingDebounce ? payee.data?.holder : undefined
 
   if (step === "to")
     return (
@@ -110,14 +148,20 @@ export function TransferFlow({
               id="to"
               inputMode="numeric"
               autoComplete="off"
+              maxLength={MAX_ACCOUNT_INPUT_LENGTH}
               placeholder="1234 567 890"
               className="h-11 text-base"
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
           </div>
-          {digits.length >= 10 &&
-            (payee.isFetching ? (
+          {selfTransfer ? (
+            <p className="text-sm text-destructive">
+              Không thể chuyển tiền cho chính tài khoản của bạn.
+            </p>
+          ) : (
+            digits.length >= MIN_ACCOUNT_DIGITS &&
+            (waitingDebounce || payee.isFetching ? (
               <p className="text-sm text-muted-foreground">Đang tìm…</p>
             ) : holder ? (
               <Payee holder={holder} number={digits} />
@@ -125,7 +169,8 @@ export function TransferFlow({
               <p className="text-sm text-destructive">
                 Không tìm thấy số tài khoản này.
               </p>
-            ))}
+            ))
+          )}
         </form>
       </Sheet>
     )
@@ -139,7 +184,7 @@ export function TransferFlow({
         footer={
           <Button
             size="lg"
-            disabled={value <= 0 || value > balance}
+            disabled={!amountValid}
             onClick={() => setStep("confirm")}
           >
             Tiếp tục
@@ -150,7 +195,7 @@ export function TransferFlow({
           className="flex flex-col gap-6"
           onSubmit={(e) => {
             e.preventDefault()
-            if (value > 0 && value <= balance) setStep("confirm")
+            if (amountValid) setStep("confirm")
           }}
         >
           <Payee holder={holder} number={digits} />
@@ -164,12 +209,22 @@ export function TransferFlow({
                 placeholder="0"
                 size={1}
                 className="w-full min-w-0 flex-1 bg-transparent text-3xl font-semibold tabular-nums outline-none placeholder:text-muted-foreground/50"
-                value={value ? value.toLocaleString("vi-VN") : ""}
+                value={
+                  parsedAmount.overflow
+                    ? parsedAmount.digits
+                    : value
+                      ? value.toLocaleString("vi-VN")
+                      : ""
+                }
                 onChange={(e) => setAmount(e.target.value)}
               />
               <span className="shrink-0 text-muted-foreground">VND</span>
             </div>
-            {value > balance ? (
+            {parsedAmount.overflow ? (
+              <p className="text-sm text-destructive">
+                Số tiền vượt quá giới hạn cho phép.
+              </p>
+            ) : value > balance ? (
               <p className="text-sm text-destructive">Số dư không đủ.</p>
             ) : (
               <p className="text-sm text-muted-foreground">
@@ -184,7 +239,7 @@ export function TransferFlow({
               className="h-11 text-base"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              maxLength={80}
+              maxLength={MAX_NOTE_LENGTH}
             />
           </div>
         </form>
@@ -206,7 +261,9 @@ export function TransferFlow({
           <LoadingButton
             size="lg"
             loading={send.isPending}
-            onClick={() => send.mutate()}
+            onClick={() => {
+              if (!send.isPending) send.mutate()
+            }}
           >
             Chuyển {vnd(value)}
           </LoadingButton>

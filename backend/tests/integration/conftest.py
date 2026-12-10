@@ -6,6 +6,7 @@ from sqlmodel import Session, delete
 
 from app.core.config import settings
 from app.core.db import engine, init_db
+from app.core.rate_limit import auth_limiter
 from app.main import app
 from app.models import User
 from tests.integration.utils.user import authentication_token_from_email
@@ -20,6 +21,13 @@ def db() -> Generator[Session]:
         statement = delete(User)
         session.execute(statement)
         session.commit()
+
+
+@pytest.fixture(autouse=True)
+def _reset_auth_rate_limiter() -> Generator[None]:
+    auth_limiter.reset()
+    yield
+    auth_limiter.reset()
 
 
 @pytest.fixture(scope="module")

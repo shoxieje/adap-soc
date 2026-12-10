@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -6,7 +8,7 @@ from typing import Any
 
 import emails
 import jwt
-from jinja2 import Template
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from jwt.exceptions import InvalidTokenError
 
 from app.core import security
@@ -15,6 +17,11 @@ from app.core.config import settings
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+_EMAIL_ENV = Environment(
+    loader=FileSystemLoader(Path(__file__).parent / "email-templates"),
+    autoescape=select_autoescape(["html", "xml"]),
+)
+
 
 @dataclass
 class EmailData:
@@ -22,11 +29,12 @@ class EmailData:
     subject: str
 
 
+def _sanitize_subject(subject: str) -> str:
+    return subject.replace("\r", " ").replace("\n", " ").strip()
+
+
 def render_email_template(*, template_name: str, context: dict[str, Any]) -> str:
-    template_str = (
-        Path(__file__).parent / "email-templates" / template_name
-    ).read_text()
-    template: Template = Template(template_str)
+    template = _EMAIL_ENV.get_template(template_name)
     html_content = template.render(context)
     return html_content
 
@@ -40,7 +48,7 @@ def send_email(
     assert settings.emails_enabled, "no provided configuration for email variables"
     assert settings.EMAILS_FROM_EMAIL  # For type checker
     message = emails.message.Message(
-        subject=subject,
+        subject=_sanitize_subject(subject),
         html=html_content,
         mail_from=(settings.EMAILS_FROM_NAME, settings.EMAILS_FROM_EMAIL),
     )
@@ -85,41 +93,85 @@ def generate_reset_password_email(email_to: str, email: str, token: str) -> Emai
 
 
 def generate_new_account_email(
-    email_to: str, username: str, password: str
+    email_to: str, username: str, setup_token: str
 ) -> EmailData:
     project_name = settings.PROJECT_NAME
-    subject = f"{project_name} - New account for user {username}"
+    subject = _sanitize_subject(f"{project_name} - New account for user {username}")
+    link = f"{settings.FRONTEND_HOST}/reset-password?token={setup_token}"
     html_content = render_email_template(
         template_name="new_account.html",
         context={
             "project_name": settings.PROJECT_NAME,
             "username": username,
-            "password": password,
             "email": email_to,
-            "link": settings.FRONTEND_HOST,
+            "valid_hours": settings.EMAIL_RESET_TOKEN_EXPIRE_HOURS,
+            "link": link,
         },
     )
     return EmailData(html_content=html_content, subject=subject)
 
 
-def generate_password_reset_token(email: str) -> str:
+PASSWORD_RESET_PURPOSE = "password_reset"
+
+
+@dataclass(frozen=True)
+class PasswordResetClaims:
+    email: str
+    password_fingerprint: str
+
+
+def _password_fingerprint(hashed_password: str) -> str:
+    """Keyed digest of the current password hash so any password change revokes old tokens."""
+    return hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        hashed_password.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()[:32]
+
+
+def generate_password_reset_token(email: str, *, hashed_password: str) -> str:
     delta = timedelta(hours=settings.EMAIL_RESET_TOKEN_EXPIRE_HOURS)
     now = datetime.now(UTC)
     expires = now + delta
     exp = expires.timestamp()
     encoded_jwt = jwt.encode(
-        {"exp": exp, "nbf": now, "sub": email},
+        {
+            "exp": exp,
+            "nbf": now,
+            "sub": email.strip().lower(),
+            "purpose": PASSWORD_RESET_PURPOSE,
+            "pwh": _password_fingerprint(hashed_password),
+        },
         settings.SECRET_KEY,
         algorithm=security.ALGORITHM,
     )
     return encoded_jwt
 
 
-def verify_password_reset_token(token: str) -> str | None:
+def verify_password_reset_token(token: str) -> PasswordResetClaims | None:
     try:
         decoded_token = jwt.decode(
             token, settings.SECRET_KEY, algorithms=[security.ALGORITHM]
         )
-        return str(decoded_token["sub"])
     except InvalidTokenError:
         return None
+    if decoded_token.get("purpose") != PASSWORD_RESET_PURPOSE:
+        return None
+    sub = decoded_token.get("sub")
+    pwh = decoded_token.get("pwh")
+    if not isinstance(sub, str) or not sub or not isinstance(pwh, str) or not pwh:
+        return None
+    return PasswordResetClaims(email=sub, password_fingerprint=pwh)
+
+
+def verify_password_reset_token_for_user(
+    token: str, *, email: str, hashed_password: str
+) -> bool:
+    claims = verify_password_reset_token(token)
+    if claims is None:
+        return False
+    if claims.email != email.strip().lower():
+        return False
+    return hmac.compare_digest(
+        claims.password_fingerprint, _password_fingerprint(hashed_password)
+    )

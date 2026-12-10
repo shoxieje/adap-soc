@@ -50,37 +50,11 @@ test.describe("Edit user profile", () => {
     ).toBeVisible()
   })
 
-  test("Edit user email with an invalid email shows error", async ({
-    page,
-  }) => {
+  test("Login email stays read-only in edit mode", async ({ page }) => {
     await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Email").fill("")
-    await page.locator("body").click()
-
-    await expect(page.getByText("Invalid email address")).toBeVisible()
-  })
-})
-
-test.describe("Edit user email", () => {
-  test.use({ storageState: { cookies: [], origins: [] } })
-
-  test("Edit user email with a valid email", async ({ page }) => {
-    const email = randomEmail()
-    const password = randomPassword()
-    const updatedEmail = randomEmail()
-
-    await createUser({ email, password })
-    await logInUser(page, email, password)
-    await page.goto("/settings")
-    await page.getByRole("tab", { name: "My profile" }).click()
-
-    await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Email").fill(updatedEmail)
-    await page.getByRole("button", { name: "Save" }).click()
-
-    await expect(page.getByText("User updated successfully")).toBeVisible()
+    await expect(page.getByRole("textbox", { name: "Email" })).toHaveCount(0)
     await expect(
-      page.locator("form").getByText(updatedEmail, { exact: true }),
+      page.locator("form").getByText(email, { exact: true }),
     ).toBeVisible()
   })
 })
@@ -102,23 +76,6 @@ test.describe("Cancel edit actions", () => {
 
     await expect(
       page.locator("form").getByText(user.full_name as string, { exact: true }),
-    ).toBeVisible()
-  })
-
-  test("Cancel edit action restores original email", async ({ page }) => {
-    const email = randomEmail()
-    const password = randomPassword()
-    await createUser({ email, password })
-
-    await logInUser(page, email, password)
-    await page.goto("/settings")
-    await page.getByRole("tab", { name: "My profile" }).click()
-    await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Email").fill(randomEmail())
-    await page.getByRole("button", { name: "Cancel" }).first().click()
-
-    await expect(
-      page.locator("form").getByText(email, { exact: true }),
     ).toBeVisible()
   })
 })
@@ -173,9 +130,7 @@ test.describe("Change password validation", () => {
     await page.getByTestId("confirm-password-input").fill(weakPassword)
     await page.getByRole("button", { name: "Update Password" }).click()
 
-    await expect(
-      page.getByText("Password must be at least 8 characters"),
-    ).toBeVisible()
+    await expect(page.getByText("Mật khẩu cần ít nhất 8 ký tự")).toBeVisible()
   })
 
   test("New password and confirmation password do not match", async ({

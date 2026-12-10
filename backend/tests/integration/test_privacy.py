@@ -25,10 +25,11 @@ from app.models import (
     FaceEmbedding,
     OnboardingSession,
     ReviewCase,
+    User,
     UserCreate,
 )
 from app.onboarding import APPROVED
-from app.privacy import PRIVACY_ERASED, erase_onboarding
+from app.privacy import ACCOUNT_DELETED, PRIVACY_ERASED, erase_onboarding
 from app.stores.audit import SqlAuditLog
 from ekyc.audit.verify import verify_database
 from ekyc.capture.card import ingest_card
@@ -36,7 +37,7 @@ from ekyc.contracts.liveness import LivenessCapture, LivenessFrame
 from ekyc.storage.captures import new_capture_id, save_capture
 from ekyc.storage.store import ImageStore, StoreError, new_ref
 from tests.integration.utils.user import user_authentication_headers
-from tests.integration.utils.utils import random_lower_string
+from tests.integration.utils.utils import random_lower_string, random_password
 from tests.media import make_jpeg
 
 
@@ -48,7 +49,7 @@ def _db_url() -> str:
 
 def _applicant(client: TestClient, db: Session) -> tuple[dict[str, str], uuid.UUID]:
     email = f"{random_lower_string()}@example.com"
-    password = random_lower_string()
+    password = random_password()
     user = crud.create_user(
         session=db, user_create=UserCreate(email=email, password=password)
     )
@@ -499,3 +500,81 @@ def test_retention_keeps_a_case_a_worker_approved_after_the_scan(
     assert _erased_events(db, case_id) == []
     for ref in blobs:
         store.get(ref)  # still there
+
+
+def test_delete_user_me_enforces_legal_hold_and_erases_blobs(
+    client: TestClient, db: Session
+) -> None:
+    store = get_store()
+    headers_v, user_v = _applicant(client, db)
+    headers_s, user_s = _applicant(client, db)
+    headers_u, user_u = _applicant(client, db)
+    now: datetime = db.exec(select(func.now())).one()
+
+    _, blobs_v, _ = _seed_case(
+        db,
+        store,
+        user_v,
+        status="approved",
+        updated_at=now,
+        submitted_at=now,
+        decision=("policy", "GREEN", None, now),
+    )
+    _, blobs_s, _ = _seed_case(
+        db, store, user_s, status="submitted", updated_at=now, submitted_at=now
+    )
+    cid_u, blobs_u, aud_u = _seed_case(
+        db, store, user_u, status="in_progress", updated_at=now, submitted_at=None
+    )
+    # Also seed an unattached draft capture owned by user_u.
+    draft = ingest_card(store, make_jpeg(640, 480), "front")
+    db.add(Capture(id=draft.capture_id, owner_id=user_u, kind=CaptureKind.card_front))
+    db.commit()
+    draft_blobs = [draft.image, f"cap-{draft.capture_id}"]
+
+    url = f"{settings.API_V1_STR}/users/me"
+
+    # 1. Verified applicant is blocked by the 5-year AML legal hold.
+    rv = client.delete(url, headers=headers_v)
+    assert rv.status_code == 409 and rv.json()["detail"] == {"code": "LEGAL_HOLD"}
+    db.expire_all()
+    assert db.get(User, user_v) is not None
+    for ref in blobs_v:
+        assert store.get(ref)
+
+    # 2. Applicant with a submitted session in flight cannot delete while checks run.
+    rs = client.delete(url, headers=headers_s)
+    assert rs.status_code == 409 and rs.json()["detail"] == {
+        "code": "SESSION_IN_PROGRESS"
+    }
+    db.expire_all()
+    assert db.get(User, user_s) is not None
+    for ref in blobs_s:
+        assert store.get(ref)
+
+    # 3. Unverified applicant is deleted together with all session & draft blobs, and audited.
+    ru = client.delete(url, headers=headers_u)
+    assert ru.status_code == 200 and ru.json() == {
+        "message": "User deleted successfully"
+    }
+    db.expire_all()
+    assert db.get(User, user_u) is None
+    for ref in (*blobs_u, *draft_blobs):
+        with pytest.raises(StoreError):
+            store.get(ref)
+    aud = db.get(AuditPayloadRow, aud_u)
+    assert aud is not None and aud.payload is None
+    assert _erased_events(db, cid_u) == [{"case_id": cid_u, "reason": "request"}]
+    deleted_events = db.exec(
+        select(AuditPayloadRow.payload)
+        .join(
+            AuditEventRow,
+            col(AuditEventRow.payload_ref) == col(AuditPayloadRow.payload_ref),
+        )
+        .where(AuditEventRow.type == ACCOUNT_DELETED)
+    ).all()
+    assert any(
+        p is not None and p.get("user_id") == str(user_u) for p in deleted_events
+    )
+    _, _, broken = verify_database(_db_url())
+    assert broken is None

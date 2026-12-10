@@ -24,8 +24,8 @@ WRITES = {"post", "put", "patch", "delete"}
 TEMPLATE_WRITES = {
     ("post", "/login/access-token"),
     ("post", "/login/test-token"),
-    ("post", "/password-recovery/{email}"),
-    ("post", "/password-recovery-html-content/{email}"),
+    ("post", "/password-recovery"),
+    ("post", "/password-recovery-html-content"),
     ("post", "/reset-password/"),
     ("post", "/users/"),
     ("post", "/users/signup"),

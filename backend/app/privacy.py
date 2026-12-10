@@ -19,14 +19,16 @@ from app.core.config import settings
 from app.models import (
     AuditEventRow,
     AuditPayloadRow,
+    BankAccount,
     Capture,
     CardField,
     CheckRun,
     DecisionRow,
     FaceEmbedding,
     OnboardingSession,
+    User,
 )
-from app.onboarding import APPROVED, RETAKE
+from app.onboarding import APPROVED, IN_REVIEW, RETAKE, SUBMITTED
 from app.stores.audit import SqlAuditLog
 from ekyc.contracts.capture import CardCapture
 from ekyc.contracts.liveness import LivenessCapture
@@ -34,6 +36,15 @@ from ekyc.storage.store import ImageStore, StoreError, store_root
 
 EraseReason = Literal["retention", "request"]
 PRIVACY_ERASED = "privacy.erased"
+ACCOUNT_DELETED = "privacy.account_deleted"
+
+
+class LegalHoldError(Exception):
+    """Raised when a 5-year AML retention hold blocks erasure or deletion."""
+
+
+class SessionInProgressError(Exception):
+    """Raised when a submitted onboarding session is still owned by a checks worker."""
 
 
 def _default_store() -> ImageStore:
@@ -104,6 +115,34 @@ def has_verified_session(session: Session, owner_id: uuid.UUID) -> bool:
             .where(
                 col(DecisionRow.case_id).in_(case_ids),
                 DecisionRow.outcome == "GREEN",
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
+def has_bank_account(session: Session, owner_id: uuid.UUID) -> bool:
+    """True if the user holds a bank account: AML monitoring keeps its owner on record."""
+    return (
+        session.exec(
+            select(BankAccount.account_id)
+            .where(BankAccount.owner_id == owner_id)
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
+def has_session_in_progress(session: Session, owner_id: uuid.UUID) -> bool:
+    """True while a checks worker or a reviewer holds one of the applicant's sessions.
+    Deletion waits: a reviewer's approval opens an account for this user."""
+    return (
+        session.exec(
+            select(OnboardingSession.case_id)
+            .where(
+                OnboardingSession.owner_id == owner_id,
+                col(OnboardingSession.status).in_([SUBMITTED, IN_REVIEW]),
             )
             .limit(1)
         ).first()
@@ -234,6 +273,92 @@ def erase_onboarding(
         session.commit()
         delete_blobs(img_store, blob_refs)
     return not already_erased
+
+
+def erase_and_delete_user(
+    session: Session,
+    user_id: uuid.UUID,
+    *,
+    actor: str,
+    store: ImageStore | None = None,
+) -> bool:
+    """Enforce the 5-year AML legal hold, erase onboarding sessions & draft captures,
+    record an audit event, delete the User row, and remove encrypted blobs after commit.
+
+    Returns False when the user does not exist (e.g. already deleted concurrently).
+    Raises LegalHoldError or SessionInProgressError when deletion must be refused.
+    """
+    user = session.exec(
+        select(User)
+        .where(User.id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if user is None:
+        return False
+
+    if has_verified_session(session, user_id) or has_bank_account(session, user_id):
+        session.rollback()
+        raise LegalHoldError("Account is under a 5-year AML legal retention hold")
+    if has_session_in_progress(session, user_id):
+        session.rollback()
+        raise SessionInProgressError("Onboarding verification is currently in progress")
+
+    img_store = store or _default_store()
+    pending_blobs: list[str] = []
+
+    case_ids = list(
+        session.exec(
+            select(OnboardingSession.case_id).where(
+                OnboardingSession.owner_id == user_id
+            )
+        ).all()
+    )
+    erased_sessions = 0
+    for cid in case_ids:
+        if erase_onboarding(
+            session, cid, "request", store=img_store, pending_blobs=pending_blobs
+        ):
+            erased_sessions += 1
+
+    draft_capture_ids = list(
+        session.exec(select(Capture.id).where(Capture.owner_id == user_id)).all()
+    )
+    if draft_capture_ids:
+        shared_rows = session.exec(
+            select(
+                OnboardingSession.front_capture_id,
+                OnboardingSession.back_capture_id,
+                OnboardingSession.liveness_capture_id,
+            ).where(
+                OnboardingSession.owner_id != user_id,
+                or_(
+                    col(OnboardingSession.front_capture_id).in_(draft_capture_ids),
+                    col(OnboardingSession.back_capture_id).in_(draft_capture_ids),
+                    col(OnboardingSession.liveness_capture_id).in_(draft_capture_ids),
+                ),
+            )
+        ).all()
+        shared = {c for trio in shared_rows for c in trio if c is not None}
+        draft_capture_ids = [cid for cid in draft_capture_ids if cid not in shared]
+        for cap_id in sorted(draft_capture_ids):
+            pending_blobs.extend(capture_blob_refs(img_store, cap_id))
+        if draft_capture_ids:
+            session.exec(delete(Capture).where(col(Capture.id).in_(draft_capture_ids)))
+
+    SqlAuditLog(session).append(
+        actor=actor,
+        event_type=ACCOUNT_DELETED,
+        payload={
+            "user_id": str(user_id),
+            "erased_sessions": erased_sessions,
+            "erased_draft_captures": len(draft_capture_ids),
+        },
+    )
+    session.delete(user)
+    session.commit()
+    delete_blobs(img_store, pending_blobs)
+    return True
 
 
 def run_retention(session: Session, *, store: ImageStore | None = None) -> int:

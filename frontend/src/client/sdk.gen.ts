@@ -59,8 +59,12 @@ export class LoginService {
     public static recoverPassword<ThrowOnError extends boolean = true>(options: Options<loginRecoverPasswordData, ThrowOnError>) {
         return (options.client ?? client).post<loginRecoverPasswordResponses, loginRecoverPasswordErrors, ThrowOnError>({
             responseType: 'json',
-            url: '/api/v1/password-recovery/{email}',
-            ...options
+            url: '/api/v1/password-recovery',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
         });
     }
     
@@ -90,8 +94,12 @@ export class LoginService {
         return (options.client ?? client).post<loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordHtmlContentErrors, ThrowOnError>({
             responseType: 'text',
             security: [{ scheme: 'bearer', type: 'http' }],
-            url: '/api/v1/password-recovery-html-content/{email}',
-            ...options
+            url: '/api/v1/password-recovery-html-content',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
         });
     }
 }
@@ -132,7 +140,8 @@ export class UsersService {
     /**
      * Delete User Me
      *
-     * Delete own user.
+     * Delete own user after enforcing the 5-year AML legal hold, erasing all onboarding
+     * data and encrypted image-store blobs, and recording an audit event.
      */
     public static deleteUserMe<ThrowOnError extends boolean = true>(options?: Options<usersDeleteUserMeData, ThrowOnError>) {
         return (options?.client ?? client).delete<usersDeleteUserMeResponses, unknown, ThrowOnError>({
@@ -160,7 +169,7 @@ export class UsersService {
     /**
      * Update User Me
      *
-     * Update own user.
+     * Update own user profile (full name only; login email cannot be changed here).
      */
     public static updateUserMe<ThrowOnError extends boolean = true>(options: Options<usersUpdateUserMeData, ThrowOnError>) {
         return (options.client ?? client).patch<usersUpdateUserMeResponses, usersUpdateUserMeErrors, ThrowOnError>({
@@ -230,7 +239,7 @@ export class UsersService {
     /**
      * Delete User
      *
-     * Delete a user.
+     * Delete a user after enforcing the 5-year AML legal hold and erasing image-store blobs.
      */
     public static deleteUser<ThrowOnError extends boolean = true>(options: Options<usersDeleteUserData, ThrowOnError>) {
         return (options.client ?? client).delete<usersDeleteUserResponses, usersDeleteUserErrors, ThrowOnError>({

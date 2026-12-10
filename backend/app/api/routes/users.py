@@ -1,7 +1,7 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import col, func, select
 
@@ -15,6 +15,8 @@ from app.api.deps import (
 from app.api.idempotency import IdempotencyKey, once, request_hash
 from app.api.routes.captures import StoreDep
 from app.core.config import settings
+from app.core.email_validation import EmailValidationError, validate_email_address
+from app.core.rate_limit import auth_limiter, client_ip
 from app.core.security import get_password_hash, verify_password
 from app.models import (
     Message,
@@ -30,14 +32,34 @@ from app.models import (
     UserUpdateMe,
 )
 from app.onboarding import SUBMITTED
-from app.privacy import delete_blobs, erase_onboarding, has_verified_session
-from app.utils import generate_new_account_email, send_email
+from app.privacy import (
+    LegalHoldError,
+    SessionInProgressError,
+    delete_blobs,
+    erase_and_delete_user,
+    erase_onboarding,
+    has_verified_session,
+)
+from app.utils import (
+    generate_new_account_email,
+    generate_password_reset_token,
+    send_email,
+)
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
 class ErasePublic(BaseModel):
     erased: int
+
+
+def _check_email_deliverability(email: str) -> None:
+    if not settings.VERIFY_EMAIL_MX:
+        return
+    try:
+        validate_email_address(email, check_deliverability=True)
+    except EmailValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get(
@@ -69,6 +91,7 @@ def create_user(*, session: SessionDep, user_in: UserCreate) -> Any:
     """
     Create new user.
     """
+    _check_email_deliverability(user_in.email)
     user = crud.get_user_by_email(session=session, email=user_in.email)
     if user:
         raise HTTPException(
@@ -77,12 +100,15 @@ def create_user(*, session: SessionDep, user_in: UserCreate) -> Any:
         )
 
     user = crud.create_user(session=session, user_create=user_in)
-    if settings.emails_enabled and user_in.email:
+    if settings.emails_enabled and user.email:
+        setup_token = generate_password_reset_token(
+            email=user.email, hashed_password=user.hashed_password
+        )
         email_data = generate_new_account_email(
-            email_to=user_in.email, username=user_in.email, password=user_in.password
+            email_to=user.email, username=user.email, setup_token=setup_token
         )
         send_email(
-            email_to=user_in.email,
+            email_to=user.email,
             subject=email_data.subject,
             html_content=email_data.html_content,
         )
@@ -94,15 +120,8 @@ def update_user_me(
     *, session: SessionDep, user_in: UserUpdateMe, current_user: CurrentUser
 ) -> Any:
     """
-    Update own user.
+    Update own user profile (full name only; login email cannot be changed here).
     """
-
-    if user_in.email:
-        existing_user = crud.get_user_by_email(session=session, email=user_in.email)
-        if existing_user and existing_user.id != current_user.id:
-            raise HTTPException(
-                status_code=409, detail="User with this email already exists"
-            )
     user_data = user_in.model_dump(exclude_unset=True)
     current_user.sqlmodel_update(user_data)
     session.add(current_user)
@@ -140,17 +159,43 @@ def read_user_me(current_user: CurrentUser) -> Any:
     return current_user
 
 
+def _delete_account(
+    session: SessionDep,
+    user_id: uuid.UUID,
+    *,
+    actor: str,
+    store: StoreDep,
+) -> None:
+    try:
+        deleted = erase_and_delete_user(session, user_id, actor=actor, store=store)
+    except LegalHoldError as exc:
+        raise HTTPException(status_code=409, detail={"code": "LEGAL_HOLD"}) from exc
+    except SessionInProgressError as exc:
+        raise HTTPException(
+            status_code=409, detail={"code": "SESSION_IN_PROGRESS"}
+        ) from exc
+    if not deleted:
+        raise HTTPException(status_code=404, detail="User not found")
+
+
 @router.delete("/me", response_model=Message)
-def delete_user_me(session: SessionDep, current_user: CurrentUser) -> Any:
+def delete_user_me(
+    session: SessionDep, current_user: CurrentUser, store: StoreDep
+) -> Any:
     """
-    Delete own user.
+    Delete own user after enforcing the 5-year AML legal hold, erasing all onboarding
+    data and encrypted image-store blobs, and recording an audit event.
     """
     if current_user.role is Role.reviewer:
         raise HTTPException(
             status_code=403, detail="Staff accounts are not deleted by their owner"
         )
-    session.delete(current_user)
-    session.commit()
+    _delete_account(
+        session,
+        current_user.id,
+        actor=f"applicant:{current_user.id}",
+        store=store,
+    )
     return Message(message="User deleted successfully")
 
 
@@ -205,10 +250,12 @@ def erase_me(
 
 
 @router.post("/signup", response_model=UserPublic)
-def register_user(session: SessionDep, user_in: UserRegister) -> Any:
+def register_user(request: Request, session: SessionDep, user_in: UserRegister) -> Any:
     """
     Create new user without the need to be logged in.
     """
+    auth_limiter.check_signup(client_ip(request))
+    _check_email_deliverability(user_in.email)
     user = crud.get_user_by_email(session=session, email=user_in.email)
     if user:
         raise HTTPException(
@@ -262,6 +309,7 @@ def update_user(
             detail="The user with this id does not exist in the system",
         )
     if user_in.email:
+        _check_email_deliverability(user_in.email)
         existing_user = crud.get_user_by_email(session=session, email=user_in.email)
         if existing_user and existing_user.id != user_id:
             raise HTTPException(
@@ -273,18 +321,22 @@ def update_user(
 
 @router.delete("/{user_id}", dependencies=[Depends(get_current_reviewer)])
 def delete_user(
-    session: SessionDep, current_user: CurrentUser, user_id: uuid.UUID
+    session: SessionDep,
+    current_user: CurrentUser,
+    store: StoreDep,
+    user_id: uuid.UUID,
 ) -> Message:
     """
-    Delete a user.
+    Delete a user after enforcing the 5-year AML legal hold and erasing image-store blobs.
     """
-    user = session.get(User, user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    if user == current_user:
+    if user_id == current_user.id:
         raise HTTPException(
             status_code=403, detail="Staff accounts are not deleted by their owner"
         )
-    session.delete(user)
-    session.commit()
+    _delete_account(
+        session,
+        user_id,
+        actor=f"reviewer:{current_user.id}",
+        store=store,
+    )
     return Message(message="User deleted successfully")

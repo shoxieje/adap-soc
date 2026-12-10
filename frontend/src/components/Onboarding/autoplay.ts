@@ -118,7 +118,8 @@ export async function nextCase() {
 async function openCase(i: number) {
   const n = Date.now().toString(36)
   const email = `demo-${n}@example.com`
-  const password = crypto.randomUUID()
+  // upper, lower and digit, as the signup password policy requires
+  const password = `Aa1-${crypto.randomUUID()}`
   await UsersService.registerUser({
     body: { email, password, full_name: `Khách hàng mẫu ${n.slice(-4)}` },
   })
