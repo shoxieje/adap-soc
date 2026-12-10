@@ -49,3 +49,9 @@ liveness_clip:  # D-035: the challenge and the bounds of the recorded clip (Lead
   min_short_side: 480
   upload_grace_s: 60
   max_sessions_24h: 6
+  flash:  # D-045: after the still, the screen flashes these; #6 scores the face's reflection
+    colours: [blue, red, white, green]
+    segments: 5
+    segment_ms: 500
+    fade_ms: 150
+    lead_ms: 500

@@ -11,6 +11,8 @@ const MESSAGES: Record<string, string> = {
   CLIP_TOO_SHORT: "Video ngắn quá. Thử lại nhé.",
   CLIP_GAP: "Video bị giật. Tắt bớt ứng dụng khác rồi thử lại.",
   CLIP_FRAME_RATE: "Video bị giật. Tắt bớt ứng dụng khác rồi thử lại.",
+  FLASH_TIMING:
+    "Máy chạy chậm khi đổi màu màn hình. Tắt bớt ứng dụng khác rồi thử lại.",
   CLIP_RESOLUTION:
     "Camera của máy này cho ảnh quá nhỏ. Hãy dùng thiết bị khác.",
   LIVENESS_SESSION_EXPIRED: "Lâu quá rồi. Thử lại nhé.",

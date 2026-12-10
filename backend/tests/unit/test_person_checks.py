@@ -9,6 +9,7 @@ images by hand (PR); their accuracy is L1's job.
 import importlib.util
 import io
 import math
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from types import ModuleType
@@ -43,9 +44,14 @@ from ekyc.checks.person.spoof import MEAN, STD, Live1, spoof_crop
 from ekyc.checks.pinned import PinnedModel
 from ekyc.contracts.capture import CardCapture
 from ekyc.contracts.check import CheckInput
-from ekyc.contracts.liveness import LivenessCapture, LivenessFrame
+from ekyc.contracts.liveness import (
+    FLASH_RGB,
+    FlashSegment,
+    LivenessCapture,
+    LivenessFrame,
+)
 from ekyc.contracts.thresholds import CheckThreshold
-from ekyc.storage.captures import new_capture_id, save_capture
+from ekyc.storage.captures import load_liveness, new_capture_id, save_capture
 from ekyc.storage.store import ImageStore, new_ref
 from ekyc.timing import Timer
 
@@ -89,7 +95,12 @@ class Scene:
         self._next = 1
 
     def image(
-        self, faces: list[tuple[Pose, int]], live: float = 0.95, x: float = 0.0
+        self,
+        faces: list[tuple[Pose, int]],
+        live: float = 0.95,
+        x: float = 0.0,
+        *,
+        screen_rgb: tuple[int, int, int] | None = None,
     ) -> str:
         colour = (self._next % 256, self._next // 256, 7)
         self._next += 1
@@ -98,13 +109,28 @@ class Scene:
         ]
         self.live[colour] = live
         out = io.BytesIO()
-        Image.new("RGB", (320, 240), colour).save(out, "PNG")
+        img = Image.new("RGB", (320, 240), colour)
+        if screen_rgb is not None:
+            img.paste((96, 96, 96), (0, 0, 320, 240))
+            # The bottom-left corner is brightest before the flash and stays neutral.
+            # The top-right corner brightens and changes colour as the screen lights up.
+            img.paste((0, 0, 0), (0, 0, 20, 20))
+            img.paste((150, 150, 150), (0, 220, 20, 240))
+            img.paste(tuple(120 + c // 2 for c in screen_rgb), (300, 0, 320, 20))
+            skin = (
+                140 + screen_rgb[0] // 4,
+                112 + screen_rgb[1] // 4,
+                96 + screen_rgb[2] // 4,
+            )
+            img.paste(skin, (20, 20, 100, 130))
+            img.putpixel((160, 0), colour)
+        img.save(out, "PNG")
         ref = new_ref("img")
         self.store.put(ref, out.getvalue())
         return ref
 
     def _key(self, img: Image.Image) -> tuple[int, int, int]:
-        px = img.getpixel((0, 0))
+        px = img.getpixel((160, 0))
         assert isinstance(px, tuple)
         return (int(px[0]), int(px[1]), int(px[2]))
 
@@ -379,11 +405,140 @@ def liveness(scene: Scene) -> Liveness:
 ASKED = ["turn_left", "look_up", "turn_right"]
 
 
+def with_flash(
+    scene: Scene,
+    capture_id: str,
+    *,
+    responds: bool,
+    pose: Pose = STRAIGHT,
+    live: float = 0.95,
+) -> str:
+    cap = load_liveness(scene.store, capture_id)
+    start = cap.duration_ms + 150
+    colours = ("blue", "red", "white", "green", "red")
+    segments = [
+        FlashSegment(
+            colour=colour, start_ms=start + 500 * i, end_ms=start + 500 * (i + 1)
+        )
+        for i, colour in enumerate(colours)
+    ]
+    frames = list(cap.frames)
+    for offset in range(-150, 3100, 100):
+        segment = (offset - 200) // 500
+        rgb = (
+            FLASH_RGB[colours[segment]]
+            if responds and 0 <= segment < len(colours)
+            else None
+        )
+        # Keep a stable background even before and after the delayed response in live clips.
+        if responds and rgb is None:
+            rgb = (0, 0, 0)
+        frames.append(
+            LivenessFrame(
+                t_ms=start + offset,
+                image=scene.image([(pose, 1)], live=live, screen_rgb=rgb),
+            )
+        )
+    flashed = cap.model_copy(
+        update={
+            "capture_id": new_capture_id(),
+            "frames": frames,
+            "flash": segments,
+            "duration_ms": start + 3100,
+        }
+    )
+    save_capture(scene.store, flashed)
+    return flashed.capture_id
+
+
+def test_liveness_weak_flash_moves_a_pass_to_grey(scene: Scene) -> None:
+    capture_id = with_flash(scene, clip(scene, ASKED), responds=False)
+
+    res = liveness(scene).run(inp(liveness_capture=capture_id), SAFER)
+
+    assert res.status == "grey"
+    assert res.reasons == ["FLASH_RESPONSE_WEAK"]
+    assert res.evidence["flash_score"] == 0.0
+    assert res.evidence["flash_frames"] == 25
+
+
+def test_liveness_strong_flash_keeps_a_pass(scene: Scene) -> None:
+    capture_id = with_flash(scene, clip(scene, ASKED), responds=True)
+
+    res = liveness(scene).run(inp(liveness_capture=capture_id), SAFER)
+
+    assert res.status == "pass"
+    assert res.reasons == []
+    assert res.evidence["flash_score"] > 0.95
+    assert res.evidence["flash_delay_ms"] == pytest.approx(200, abs=50)
+    assert res.evidence["flash_frames"] == 25
+
+
+def test_liveness_flash_needs_a_corner_clear_in_every_frame(scene: Scene) -> None:
+    capture_id = with_flash(scene, clip(scene, ASKED), responds=False)
+    cap = load_liveness(scene.store, capture_id)
+    # The face covers the upper corners in one frame and the lower corners in another.
+    for frame, box in zip(
+        cap.frames[-2:], [(0, 0, 320, 130), (0, 20, 320, 240)], strict=True
+    ):
+        with Image.open(io.BytesIO(scene.store.get(frame.image))) as image:
+            key = scene._key(image)
+        [(face, embedding)] = scene.shows[key]
+        scene.shows[key] = [(replace(face, box=box), embedding)]
+
+    res = liveness(scene).run(inp(liveness_capture=capture_id), SAFER)
+
+    assert res.status == "grey"
+    assert res.reasons == ["FLASH_RESPONSE_WEAK"]
+    assert res.evidence["flash_score"] is None
+    assert res.evidence["flash_frames"] == 0
+
+
+@pytest.mark.parametrize("responds", [True, False])
+def test_liveness_flash_keeps_a_failed_challenge_failed(
+    scene: Scene, responds: bool
+) -> None:
+    capture_id = with_flash(scene, clip(scene, [], ASKED), responds=responds)
+
+    res = liveness(scene).run(inp(liveness_capture=capture_id), SAFER)
+
+    assert res.status == "fail"
+    expected = ["CHALLENGE_NOT_PERFORMED"]
+    if not responds:
+        expected.append("FLASH_RESPONSE_WEAK")
+    assert res.reasons == expected
+
+
+def test_liveness_flash_frames_are_excluded_from_passive(scene: Scene) -> None:
+    capture_id = with_flash(scene, clip(scene, ASKED), responds=True, live=0.1)
+
+    res = liveness(scene).run(inp(liveness_capture=capture_id), SAFER)
+
+    assert res.status == "pass"
+    assert res.score == pytest.approx(0.95)
+    assert res.evidence["passive_frames"] == 17  # four straight holds plus the still
+    assert res.evidence["frames_analysed"] == 61
+
+
+def test_liveness_flash_frames_are_excluded_from_pose(scene: Scene) -> None:
+    capture_id = with_flash(
+        scene, clip(scene, ASKED), responds=True, pose=Pose(0.8, 0.55)
+    )
+
+    res = liveness(scene).run(inp(liveness_capture=capture_id), SAFER)
+
+    assert res.status == "pass", res.reasons
+    assert res.evidence["performed"] == ASKED
+    assert res.evidence["max_pose_step"] == pytest.approx(0.35)
+
+
 def test_a_performed_challenge_by_a_live_person_passes(scene: Scene) -> None:
     res = liveness(scene).run(inp(liveness_capture=clip(scene, ASKED)), SAFER)
     assert res.status == "pass", res.reasons
     assert res.score == pytest.approx(0.95)
     assert res.evidence["performed"] == ASKED
+    assert res.evidence["flash_score"] is None
+    assert "FLASH_RESPONSE_WEAK" not in res.reasons
     assert 1 <= len(res.evidence["audit_frames"]) <= 4
     assert res.model_version == "fake-face/1+fake-face/1"
 

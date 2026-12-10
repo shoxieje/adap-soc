@@ -26,7 +26,7 @@
 | 3 | CCCD rules | Hand-written unit cases | Pass rate | — | — (must be 100%) |
 | 4 | Forgery / recapture | SIDTD test + synthetic recaptures | **False-alarm rate (BPCER) at APCER ≤ x**, ROC-AUC | Chosen W5 | ImageNet backbone, linear probe |
 | 5 | Face match | Validation identities of LFW and of the Vietnamese public-figure set (D-044); synthetic card-vs-selfie pairs before the W5 freeze | **FAR / FRR**, share in the grey band, 95% CI; raw and cleaned | FAR 0.1% on the Vietnamese tuning identities (D-044) | The LFW-chosen threshold |
-| 6 | Liveness | CelebA-Spoof test subset (stratified by spoof type) for the passive part; team members' consented live, print and screen-replay clips for the flash part (D-036, D-045), reported as a weak number | **APCER / BPCER**, ACER | — | Default threshold; the same clips with the flash step off |
+| 6 | Liveness | CelebA-Spoof test subset (stratified by spoof type) for the passive part; the flash part (D-045) is a rule with synthetic unit tests and is reported as not measured: no public set records faces under a screen flash | **APCER / BPCER**, ACER | — | Default threshold |
 | 7 | Deepfake | D-016 set | AUC (report-only) | — | — |
 | 8 | Blacklist | Seeded variants | Precision / recall; false hits per 1,000 clean applicants | — | **B2 exact match** |
 | 9 | Duplicate face | Validation identities of LFW and of the Vietnamese set, one enrolled face per person (D-044); synthetic duplicates in L2 | Duplicates to RED and at least reviewed; new applicants flagged; 95% CI | 0.1% / 1% of new applicants flagged (fail / grey) on tuning (D-044) | — |

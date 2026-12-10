@@ -13,7 +13,7 @@
 | F6 | Attacker learns from feedback | "Face score 0.41 < 0.55" shown to the applicant | M | H | Generic wording for risk failures; scores only in the reviewer console | S-9 | Lead |
 | F7 | Forged / recaptured document passes | Photo of a screen; replaced portrait | M | H | #4 forgery model; #3 ID rules; portrait vs selfie (#5); grey zone → HITL | L1 #4, demo 3 | M1 |
 | F8 | Spoof / deepfake selfie passes | Printed photo, replay, face swap | M | H | #6 liveness, #7 deepfake, retake limits | L1 #6, #7 | M1 |
-| F9 | Biased error rates | Higher FRR on Vietnamese faces / low light | M | M | Per-condition FAR/FRR; consented team-selfie check; documented limitation | L1 #5, #6 | M1 |
+| F9 | Biased error rates | Higher FRR on Vietnamese faces / low light | M | M | Per-condition FAR/FRR; Vietnamese public face set (D-044); documented limitation | L1 #5, #6 | M1 |
 | F10 | False alarms harm users | Legitimate payroll burst flagged | H | M | False-alarm rate is a headline metric; operating point chosen explicitly; HITL, no auto-lock | L1 #11, #12 | M3 |
 | F11 | Brute-force retries | Same ID number, many faces | M | H | Retry budgets; cross-session limits; #10 | L2 brute-force label | M2 |
 | F12 | PII leakage | Images / full IDs sent to the LLM or logs | L | H | Field allow-list to the LLM; masking; log redaction; encryption at rest | S-10 | M2 |

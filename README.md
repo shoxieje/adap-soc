@@ -40,8 +40,8 @@ dữ liệu mô phỏng của IBM có 482.751 giao dịch, trong đó 497 giao d
   này nằm trong mã: hợp đồng import-linter chặn tầng AI gọi mã quyết định hay mã tính toán, và
   chạy trong mỗi lần `make check`. Khi tắt AI, các bước kiểm tra và bộ quy tắc cho kết luận giống hệt.
 - **Lưu vết và dữ liệu:** mọi bước được ghi vào nhật ký nối bằng mã băm; ảnh được mã hoá khi lưu.
-  Chỉ dùng dữ liệu tổng hợp (thẻ mẫu có dấu "MẪU / SPECIMEN – SYNTHETIC"), dữ liệu nghiên cứu công
-  khai và video do thành viên nhóm tự quay, có đồng ý bằng văn bản (D-036).
+  Chỉ dùng dữ liệu tổng hợp (thẻ mẫu có dấu "MẪU / SPECIMEN – SYNTHETIC") và dữ liệu nghiên cứu công
+  khai (D-036).
 
 | Hồ sơ mở tài khoản | Cảnh báo rửa tiền |
 |---|---|

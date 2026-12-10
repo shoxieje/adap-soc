@@ -23,6 +23,7 @@ import type {
   Transaction,
 } from "@/api/types"
 import type { PipelineStatus } from "@/client"
+import { DEMO_FLASH } from "@/components/Onboarding/camera/liveness"
 import {
   mockAssistantContext,
   mockChatAnswer,
@@ -651,7 +652,7 @@ const routes: [string, string, Handler][] = [
         const challenge = pool
           .sort(() => Math.random() - 0.5)
           .map((action) => ({ action, gap_ms: 400 }))
-        return { nonce, challenge, cap_ms: 20_000 }
+        return { nonce, challenge, flash: DEMO_FLASH, cap_ms: 20_000 }
       }),
   ],
   [

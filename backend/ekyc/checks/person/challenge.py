@@ -8,9 +8,9 @@ them are skipped. The performed actions must be exactly the challenge, in order.
 Pure functions, no models: `liveness.py` feeds them poses.
 
 The bounds below are first settings, from the landmark geometry (a ~15 degree turn moves the
-nose about 0.15 of the eye-to-mouth distance). They are set on the team's consented
-recordings (D-036) and the run goes in the experiment log; until then a genuine applicant who
-barely turns can fail and is asked to retake (R2 budget).
+nose about 0.15 of the eye-to-mouth distance). They are stated rules, not measured: no open set
+has real-motion challenge clips (D-036). A genuine applicant who barely turns can fail and is
+asked to retake (R2 budget).
 """
 
 from dataclasses import dataclass

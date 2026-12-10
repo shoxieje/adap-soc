@@ -7,6 +7,7 @@ The file is loaded by `ekyc.policy.thresholds.load_thresholds()`. Checks receive
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ekyc.contracts.check import Direction
+from ekyc.contracts.liveness import FLASH_RGB
 
 
 class CheckThreshold(BaseModel):
@@ -27,6 +28,27 @@ class RetryBudgets(BaseModel):
     attempts_per_id_number_24h: int = Field(ge=0)
 
 
+class FlashSettings(BaseModel):
+    """The colour flash at the end of the clip (D-045)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    colours: list[str] = Field(min_length=2)  # names in contracts.liveness.FLASH_RGB
+    segments: int = Field(ge=3)  # drawn from `colours`, no colour twice in a row
+    segment_ms: int = Field(ge=500)  # at most 2 changes a second (WCAG 2.3.1 allows 3)
+    fade_ms: int = Field(ge=0)  # cross-fade at the start of each segment
+    lead_ms: int = Field(ge=0)  # "hold still" on the live view before the first colour
+
+    @model_validator(mode="after")
+    def _known_colours(self) -> FlashSettings:
+        unknown = set(self.colours) - FLASH_RGB.keys()
+        if unknown or len(set(self.colours)) != len(self.colours):
+            raise ValueError(
+                f"flash colours must be distinct names of FLASH_RGB: {unknown}"
+            )
+        return self
+
+
 class LivenessClip(BaseModel):
     """The liveness challenge and the bounds of the recorded clip (D-035)."""
 
@@ -42,6 +64,7 @@ class LivenessClip(BaseModel):
     upload_grace_s: float = Field(ge=0)  # after the cap, for a slow uplink
     # per applicant: otherwise one could redraw the challenge until it fits a recorded clip
     max_sessions_24h: int = Field(ge=1)
+    flash: FlashSettings
 
 
 class Thresholds(BaseModel):

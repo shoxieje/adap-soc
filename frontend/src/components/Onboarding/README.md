@@ -16,16 +16,16 @@ seconds. The captures, checks, policy and review queue run as for anyone.
 Everything computed in the browser is **guidance only** (D-033): it never becomes a check and
 is never uploaded. The server re-derives everything (#1, #4-#7).
 
-| Module (`camera/`)               | What                                                                                                                                                     |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cardModel.ts`                   | The card's corners from DocCornerNet (scanic-ml, MIT) on a tight crop of the guide: the first detector                                                   |
-| `cardDetect.ts`                  | The fallback: Sobel → oriented Hough → quads on the ID-1 aspect, edge support and edge contrast                                                          |
-| `cardQuality.ts`                 | On the straightened card: blur effect of the text tiles, exposure, glare blobs                                                                           |
-| `cardHints.ts`                   | Corner tracking, the one hint to show (in priority order), the best-frame score                                                                          |
-| `faceHints.ts`, `faceMeasure.ts` | Selfie: pose (matrix size, landmark direction), framing, light on the face, sharpness, soft glasses / mask cues                                          |
-| `liveness.ts`                    | The challenge as the browser runs it: pre-roll, the server's steps, completion (advances the prompt only), discards; a timed mode without the face model |
-| `recorder.ts`                    | `MediaRecorder`: VP8 WebM on Chrome, H.264 MP4 on Safari                                                                                                 |
-| `sampler.ts`, `debounce.ts`      | ~8 samples a second tied to video frames; hints shown after 2 samples and held 600 ms                                                                    |
+| Module (`camera/`)               | What                                                                                                                                                                                                                          |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cardModel.ts`                   | The card's corners from DocCornerNet (scanic-ml, MIT) on a tight crop of the guide: the first detector                                                                                                                        |
+| `cardDetect.ts`                  | The fallback: Sobel → oriented Hough → quads on the ID-1 aspect, edge support and edge contrast                                                                                                                               |
+| `cardQuality.ts`                 | On the straightened card: blur effect of the text tiles, exposure, glare blobs                                                                                                                                                |
+| `cardHints.ts`                   | Corner tracking, the one hint to show (in priority order), the best-frame score                                                                                                                                               |
+| `faceHints.ts`, `faceMeasure.ts` | Selfie: pose (matrix size, landmark direction), framing, light on the face, sharpness, soft glasses / mask cues                                                                                                               |
+| `liveness.ts`                    | The challenge as the browser runs it: pre-roll, the server's steps, completion (advances the prompt only), discards; a timed mode without the face model; then the colour flash (D-045), which `CaptureStep` paints and times |
+| `recorder.ts`                    | `MediaRecorder`: VP8 WebM on Chrome, H.264 MP4 on Safari                                                                                                                                                                      |
+| `sampler.ts`, `debounce.ts`      | ~8 samples a second tied to video frames; hints shown after 2 samples and held 600 ms                                                                                                                                         |
 
 Card: the whole card must sit inside the on-screen rectangle (every corner, within 5% of its
 width) and fill 80-105% of its width; otherwise "Move the card into the frame", "Move closer" or

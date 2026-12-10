@@ -7,11 +7,12 @@ Every route here changes state, so each takes an Idempotency-Key and runs throug
 (D-039): a retry after a lost answer gets the first answer back and does nothing twice.
 """
 
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from sqlmodel import col, func, select, update
 
 from app.api.deps import ApplicantUser, SessionDep
@@ -24,13 +25,19 @@ from app.models import (
     CapturePublic,
     CardCapturePublic,
     ChallengeStepPublic,
+    FlashPlanPublic,
     LivenessSession,
     LivenessSessionPublic,
     User,
 )
 from ekyc.capture.card import ingest_card
 from ekyc.capture.images import MAX_IMAGE_BYTES
-from ekyc.capture.liveness import MAX_CLIP_BYTES, draw_challenge, ingest_clip
+from ekyc.capture.liveness import (
+    MAX_CLIP_BYTES,
+    draw_challenge,
+    draw_flash,
+    ingest_clip,
+)
 from ekyc.capture.rejection import CaptureRejected
 from ekyc.contracts.admission import CardAdmission
 from ekyc.contracts.capture import CardCapture, CardSide
@@ -165,6 +172,7 @@ def _open_session(session: SessionDep, owner_id: uuid.UUID) -> LivenessSessionPu
     row = LivenessSession(
         owner_id=owner_id,
         challenge=[{"action": s.action, "gap_ms": s.gap_ms} for s in steps],
+        flash=draw_flash(cfg.flash),
         cap_ms=round(cfg.cap_s * 1000),
     )
     session.add(row)
@@ -174,6 +182,12 @@ def _open_session(session: SessionDep, owner_id: uuid.UUID) -> LivenessSessionPu
         challenge=[
             ChallengeStepPublic(action=s.action, gap_ms=s.gap_ms) for s in steps
         ],
+        flash=FlashPlanPublic(
+            colours=row.flash,
+            segment_ms=cfg.flash.segment_ms,
+            fade_ms=cfg.flash.fade_ms,
+            lead_ms=cfg.flash.lead_ms,
+        ),
         cap_ms=row.cap_ms,
     )
 
@@ -183,13 +197,15 @@ def upload_liveness(
     nonce: uuid.UUID,
     clip: UploadFile,
     still: UploadFile,
+    flash_times: Annotated[str, Form(max_length=512)],
     session: SessionDep,
     applicant: ApplicantUser,
     store: StoreDep,
     key: IdempotencyKey,
 ) -> Any:
-    """The recorded challenge and the "look straight" still, bound to the nonce. The nonce is
-    consumed by this call, accepted or not."""
+    """The recorded challenge and the "look straight" still, bound to the nonce, and
+    `flash_times`: JSON `[[start_ms, end_ms], ...]`, when each flash colour was on screen in
+    clip time (D-045). The nonce is consumed by this call, accepted or not."""
     clip_data = clip.file.read(MAX_CLIP_BYTES + 1)
     still_data = still.file.read(MAX_IMAGE_BYTES + 1)
     return once(
@@ -197,9 +213,9 @@ def upload_liveness(
         owner_id=applicant.id,
         scope="capture.liveness_clip",
         key=key,
-        request=request_hash(str(nonce), clip_data, still_data),
+        request=request_hash(str(nonce), clip_data, still_data, flash_times),
         work=lambda: _ingest_liveness(
-            session, store, nonce, applicant.id, clip_data, still_data
+            session, store, nonce, applicant.id, clip_data, still_data, flash_times
         ),
     )
 
@@ -211,6 +227,7 @@ def _ingest_liveness(
     owner_id: uuid.UUID,
     clip: bytes,
     still: bytes,
+    flash_times: str,
 ) -> CapturePublic:
     cfg = load_thresholds().liveness_clip
     now = datetime.now(UTC)
@@ -222,11 +239,15 @@ def _ingest_liveness(
             col(LivenessSession.consumed_at).is_(None),
         )
         .values(consumed_at=now)
-        .returning(col(LivenessSession.challenge), col(LivenessSession.created_at))
+        .returning(
+            col(LivenessSession.challenge),
+            col(LivenessSession.flash),
+            col(LivenessSession.created_at),
+        )
     ).first()
     if consumed is None:
         raise _rejected("LIVENESS_SESSION_INVALID", 404)
-    challenge, created_at = consumed
+    challenge, flash, created_at = consumed
 
     def reject(code: str) -> HTTPException:
         row = session.get(LivenessSession, nonce)
@@ -237,6 +258,9 @@ def _ingest_liveness(
 
     if now > created_at + timedelta(seconds=cfg.cap_s + cfg.upload_grace_s):
         raise reject("LIVENESS_SESSION_EXPIRED")
+    times = _flash_times(flash_times)
+    if times is None:
+        raise reject("FLASH_TIMING")
     try:
         capture = ingest_clip(
             store,
@@ -244,6 +268,8 @@ def _ingest_liveness(
             still,
             nonce=str(nonce),
             challenge=[step["action"] for step in challenge],
+            flash=flash,
+            flash_times=times,
             cfg=cfg,
         )
     except CaptureRejected as e:
@@ -258,3 +284,19 @@ def _ingest_liveness(
     session.flush()
     notify_case(session, f"draft-{owner_id}")
     return CapturePublic(capture_id=capture.capture_id, kind=CaptureKind.liveness)
+
+
+def _flash_times(raw: str) -> list[tuple[int, int]] | None:
+    """`[[start_ms, end_ms], ...]` as integers, or None when it is not that shape."""
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(data, list) or not all(
+        isinstance(seg, list)
+        and len(seg) == 2
+        and all(isinstance(v, int) and not isinstance(v, bool) for v in seg)
+        for seg in data
+    ):
+        return None
+    return [(seg[0], seg[1]) for seg in data]

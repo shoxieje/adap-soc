@@ -8,8 +8,15 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { AutoplayBar } from "./AutoplayBar"
 import { AUTO_FPS, HOLD_MS, isRunning, useAutoplay } from "./autoplay"
-import { type CaptureStepProps, ShutterButton, StepHeader } from "./CaptureStep"
+import {
+  type CaptureStepProps,
+  FLASH_WARNING,
+  FlashCover,
+  ShutterButton,
+  StepHeader,
+} from "./CaptureStep"
 import { CardRecovery } from "./CardRecovery"
+import { DEMO_FLASH } from "./camera/liveness"
 
 const FPS = 10 // the sample's face frames, as the API stores them (AUTO_FPS during a run)
 
@@ -28,7 +35,10 @@ export function SampleStep(
     onReview?: (captureId: string) => void
   },
 ) {
-  const [state, setState] = useState<"idle" | "recording" | "sending">("idle")
+  const [state, setState] = useState<
+    "idle" | "recording" | "flashing" | "sending"
+  >("idle")
+  const [colour, setColour] = useState<string | null>(null)
   const [error, setError] = useState(false)
   const [admission, setAdmission] = useState<CardCapturePublic | null>(null)
   const busy = useRef(false) // one capture per tap, even two taps in the same tick
@@ -66,6 +76,31 @@ export function SampleStep(
     return () => clearTimeout(timer)
   }, [auto])
 
+  // After the face frames, the flash step as the live camera shows it: the warning, then each
+  // colour over the whole screen, then the upload.
+  const sendRef = useRef(send)
+  sendRef.current = send
+  useEffect(() => {
+    if (state !== "flashing") return
+    const { colours, segment_ms, lead_ms } = DEMO_FLASH
+    const timers = colours.map((c, i) =>
+      setTimeout(() => setColour(c), lead_ms + i * segment_ms),
+    )
+    timers.push(
+      setTimeout(
+        () => {
+          setColour(null)
+          void sendRef.current()
+        },
+        lead_ms + colours.length * segment_ms,
+      ),
+    )
+    return () => {
+      timers.forEach(clearTimeout)
+      setColour(null)
+    }
+  }, [state])
+
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-black text-white">
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 px-4 pt-[calc(max(0.75rem,var(--safe-top))+3.5rem)] pb-[max(1.5rem,var(--safe-bottom))]">
@@ -75,7 +110,7 @@ export function SampleStep(
               urls={frames.data ?? null}
               playing={state === "recording"}
               fps={running ? AUTO_FPS : FPS}
-              onEnd={send}
+              onEnd={() => setState("flashing")}
             />
           ) : card ? (
             <img
@@ -88,7 +123,12 @@ export function SampleStep(
           )}
         </div>
         <div className="flex flex-col items-center gap-3 text-center">
-          {state === "recording" && (
+          {state === "flashing" && !colour && (
+            <p aria-live="polite" className="max-w-sm text-sm text-white/80">
+              Giữ yên, nhìn vào màn hình.
+            </p>
+          )}
+          {(state === "recording" || state === "flashing") && (
             <p className="flex items-center gap-2 text-xs text-white/70">
               <span className="size-2 animate-pulse rounded-full bg-white" />{" "}
               Đang quay
@@ -116,6 +156,11 @@ export function SampleStep(
                   ? "Chưa gửi được. Thử lại."
                   : props.instruction}
               </p>
+              {props.step === "selfie" && (
+                <p className="max-w-sm text-xs text-white/60">
+                  {FLASH_WARNING}
+                </p>
+              )}
               {props.step === "selfie" ? (
                 <Button
                   size="lg"
@@ -139,6 +184,7 @@ export function SampleStep(
         onBack={() => state !== "sending" && props.onBack()}
       />
       <AutoplayBar />
+      {colour && <FlashCover colour={colour} fadeMs={DEMO_FLASH.fade_ms} />}
     </div>
   )
 }

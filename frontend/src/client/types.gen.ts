@@ -450,6 +450,10 @@ export type Body_captures_upload_liveness = {
      * Still
      */
     still: Blob | File;
+    /**
+     * Flash Times
+     */
+    flash_times: string;
 };
 
 /**
@@ -1752,6 +1756,32 @@ export type FlaggedOnboardedAccount = {
 };
 
 /**
+ * FlashPlanPublic
+ *
+ * The flash step (D-045): the browser shows "hold still" for `lead_ms`, then each colour
+ * for `segment_ms`, fading in over `fade_ms`, and reports when each one was on screen. The
+ * photosensitivity warning is on the step before recording starts.
+ */
+export type FlashPlanPublic = {
+    /**
+     * Colours
+     */
+    colours: Array<string>;
+    /**
+     * Segment Ms
+     */
+    segment_ms: number;
+    /**
+     * Fade Ms
+     */
+    fade_ms: number;
+    /**
+     * Lead Ms
+     */
+    lead_ms: number;
+};
+
+/**
  * FxRate
  */
 export type FxRate = {
@@ -2219,6 +2249,7 @@ export type LivenessSessionPublic = {
      * Challenge
      */
     challenge: Array<ChallengeStepPublic>;
+    flash: FlashPlanPublic;
     /**
      * Cap Ms
      */

@@ -1,6 +1,8 @@
 // The liveness challenge as the browser runs it (D-035). The SERVER draws the challenge and
 // its nonce, and decides; the browser records the challenge as one clip and only GUIDES:
 // detecting that a step is done advances the instruction and is never uploaded.
+// After the final "straight" step and the still, the component runs the colour flash
+// (D-045) while the recorder keeps recording, then stops.
 //
 // Pure: the component feeds samples and the times, this returns what to show and do.
 
@@ -25,7 +27,38 @@ export type DiscardReason =
   | "hidden"
   | "recorder"
 
-export type Command = "open_session" | "grab_still" | "stop"
+export type Command = "open_session" | "grab_still" | "flash"
+
+/** The flash step the server drew (D-045). */
+export interface FlashPlan {
+  colours: string[]
+  segment_ms: number
+  fade_ms: number
+  lead_ms: number
+}
+
+/** The flash colours as painted: the same sRGB as `FLASH_RGB` in ekyc/contracts/liveness.py. */
+export const FLASH_CSS: Record<string, string> = {
+  blue: "rgb(0, 0, 255)",
+  red: "rgb(255, 0, 0)",
+  green: "rgb(0, 255, 0)",
+  white: "rgb(255, 255, 255)",
+}
+
+/** The flash the demo samples play (no session is opened for them): the same timing as
+ * `liveness_clip.flash` in thresholds.yaml. The samples' frames were made without it, so #6
+ * has no flash to score on a sample (`flash_score: null`). */
+export const DEMO_FLASH: FlashPlan = {
+  colours: ["blue", "red", "white", "green", "red"],
+  segment_ms: 500,
+  fade_ms: 150,
+  lead_ms: 500,
+}
+
+/** How long the flash step keeps the recording going, the lead-in included. */
+export function flashDuration(plan: FlashPlan): number {
+  return plan.lead_ms + plan.colours.length * plan.segment_ms
+}
 
 export interface View {
   phase: "preroll" | "armed" | "recording" | "finishing" | "tips"
@@ -62,10 +95,10 @@ export const LIVENESS = {
   straightPitch: 10,
   straightRoll: 10,
   holdSamples: { turn: 2, look_up: 2, near: 3, straight: 4 },
-  tailMs: 300,
+  tailMs: 600, // the camera's delay: the last colour's reflection must reach the clip
   tipsAfterDiscards: 2,
   // Timed mode (no face model): each action is shown for a fixed time.
-  timedActionMs: 1800,
+  timedActionMs: 1400, // three actions, three gaps of up to 1.5 s and the flash fit the cap
   timedStraightMs: 1500,
   timedStillAtMs: 1000,
   countdownMs: 3000,
@@ -96,6 +129,7 @@ export class LivenessRun {
   private baseline: Baseline | null = null
   private challenge: ChallengeStep[] = []
   private capMs = 0
+  private flashMs = 0
   private t0 = 0
   private index = 0
   private shownAt = 0
@@ -114,10 +148,17 @@ export class LivenessRun {
     return this.discards
   }
 
-  /** The server's challenge arrived and the recorder fired its `start` event at `t0`. */
-  begin(challenge: ChallengeStep[], capMs: number, t0: number): void {
+  /** The server's challenge arrived and the recorder fired its `start` event at `t0`.
+   * `flashMs` is the flash step that still has to fit under the cap after the challenge. */
+  begin(
+    challenge: ChallengeStep[],
+    capMs: number,
+    t0: number,
+    flashMs: number,
+  ): void {
     this.challenge = challenge
     this.capMs = capMs
+    this.flashMs = flashMs
     this.t0 = t0
     this.index = 0
     this.shownAt = t0 + LIVENESS.leadInMs
@@ -299,7 +340,10 @@ export class LivenessRun {
   }
 
   private recording(s: FaceSample | null, now: number) {
-    if (now - this.t0 > this.capMs - LIVENESS.capMarginMs - LIVENESS.tailMs)
+    if (
+      now - this.t0 >
+      this.capMs - LIVENESS.capMarginMs - LIVENESS.tailMs - this.flashMs
+    )
       return this.fail("cap")
     if (s) {
       if (s.faces === 0) {
@@ -407,7 +451,7 @@ export class LivenessRun {
           hint: null,
           arrow: null,
         },
-        ["grab_still", "stop"],
+        ["grab_still", "flash"],
       )
     }
     return this.advance(now, base, text)
@@ -419,7 +463,7 @@ export class LivenessRun {
       this.phase = "finishing"
       return this.out(
         { ...base, phase: "finishing", text: "Đang kiểm tra…", arrow: null },
-        ["stop"],
+        ["flash"],
       )
     }
     this.index++

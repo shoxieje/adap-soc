@@ -6,7 +6,7 @@
 |---|---|---|---|---|---|---|---|---|---|
 | R-001 | 2026-11-10 | Risk | Scope is large (brief-complete + E1–E6) for a team of 4 (the plan was first sized for 5) | H | H | Template start; walking skeleton by W2 Wed; W4 items start in W3; thin-real rule (D-026); freeze end of W5 | Lead | W4 | Open |
 | R-002 | 2026-11-10 | Risk | No public Vietnamese CCCD data | H | M | Synthetic generator in W1; also report OCR on MIDV-500 | M1 | W1 | Open |
-| R-003 | 2026-11-10 | Risk | Pretrained face / liveness models weak on Vietnamese faces | M | M | Per-condition metrics; consented team selfies; report honestly | M1 | W4 | Open |
+| R-003 | 2026-11-10 | Risk | Pretrained face / liveness models weak on Vietnamese faces | M | M | Per-condition metrics; Vietnamese public face set (D-044); report honestly | M1 | W4 | Open |
 | R-004 | 2026-11-10 | Risk | LLM output drifts into decisions, match claims or arithmetic | M | H | Schema-only planner; templates; provenance check; L3 in CI | M2 | W3 | Open |
 | R-005 | 2026-11-10 | Risk | Integration or deploy breaks late | M | H | Contract changes called out in the PR and the affected owner told; the same compose stack runs locally from W1; nightly L2 on `main` from W2; deploy on Mon of W5, four days before the rehearsal | Lead | W2 | Open |
 | R-006 | 2026-11-10 | Risk | A member drops out | M | M | README per module; lead can run any module | Lead | ongoing | Open |

@@ -222,7 +222,7 @@ Brief yêu cầu "kiểm định chặt chẽ tỷ lệ báo động giả và �
 ## 7. Ràng buộc, giả định và yêu cầu phi chức năng
 - **Thời gian 6 tuần (thứ Hai W1 = 16/11/2026, sau một tuần chuẩn bị S0), mục tiêu xong trong 5,5 tuần**; nửa tuần cuối để dự phòng và thuyết trình. Nhóm 4 người (trưởng nhóm + 3 thành viên).
 - Bắt đầu từ một khung dự án có sẵn (D-021) cho đăng nhập, vai trò, Postgres và triển khai bằng Docker; chỉ tự xây những gì brief yêu cầu.
-- **Chỉ dùng dữ liệu mô phỏng hoặc công khai** (D-036): các bộ dữ liệu nghiên cứu công khai, tải được sau khi đồng ý điều khoản; dữ liệu do công cụ của nhóm sinh ra; và video kiểm tra người thật do chính thành viên trong nhóm tự quay, có đồng ý bằng văn bản (chỉ để trong `data/raw/`, xoá khi kết thúc dự án). Không dùng ảnh CCCD thật và không dùng dữ liệu sinh trắc học của bất kỳ ai khác.
+- **Chỉ dùng dữ liệu mô phỏng hoặc công khai** (D-036): các bộ dữ liệu nghiên cứu công khai, tải được sau khi đồng ý điều khoản; và dữ liệu do công cụ của nhóm sinh ra. Không thu video hay ảnh của người thật; phần nào chưa có bộ dữ liệu công khai (như bước nháy màu) là quy tắc cố định, kiểm tra bằng dữ liệu tổng hợp và ghi rõ là chưa đo. Không dùng ảnh CCCD thật và không dùng dữ liệu sinh trắc học của bất kỳ ai khác.
 - Huấn luyện trên CPU laptop và GPU miễn phí của Colab/Kaggle.
 - **Triển khai: AWS EC2 r6g.large** (ARM64, 2 vCPU, RAM 16 GiB; Ubuntu 24.04 LTS, EBS gp3 mã hoá), chạy PostgreSQL + pgvector, API/frontend, các worker và Triton bằng CPU trên một máy (D-059).
   - Địa chỉ HTTPS công khai qua Cloudflare Tunnel; kiểm tra riêng trước khi chuyển tunnel từ máy đang phục vụ sang EC2. Không mở cổng PostgreSQL, Triton hay API ra Internet.

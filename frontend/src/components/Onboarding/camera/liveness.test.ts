@@ -6,6 +6,8 @@ import { type FaceSample, matrixAngles } from "./faceHints"
 import {
   type ChallengeStep,
   cameraTooSmall,
+  DEMO_FLASH,
+  flashDuration,
   LIVENESS,
   LivenessRun,
 } from "./liveness"
@@ -99,10 +101,10 @@ describe("LivenessRun", () => {
     expect(run.sample(face({ pitch: 20 }), 0).view.hint).toBeNull()
   })
 
-  test("walks the challenge and ends with the still and stop", () => {
+  test("walks the challenge and ends with the still and the flash", () => {
     const run = new LivenessRun(false)
     armed(run)
-    run.begin(CHALLENGE, 15000, 1000)
+    run.begin(CHALLENGE, 15000, 1000, 0)
     let t = 1000
     // Lead-in, then the left turn held long enough.
     ;({ t } = feed(run, t, 4, face()))
@@ -111,14 +113,14 @@ describe("LivenessRun", () => {
     // Gap, then look up (pitch +15 and the nose higher).
     r = feed(run, r.t + 600, 8, face({ pitch: 20, noseHeight: 0.4 }))
     expect(r.last.view.step).toBe(2)
-    // Straight: still + stop.
+    // Straight: still + flash.
     const commands: string[] = []
     let tt = r.t + 600
     for (let i = 0; i < 12; i++) {
       tt += 125
       commands.push(...run.sample(face(), tt).commands)
     }
-    expect(commands).toEqual(["grab_still", "stop"])
+    expect(commands).toEqual(["grab_still", "flash"])
   })
 
   test("turns and the final straight look are measured from the resting yaw", () => {
@@ -130,7 +132,7 @@ describe("LivenessRun", () => {
       t += 125
       run.sample(face(rest), t)
     }
-    run.begin(CHALLENGE, 15000, t)
+    run.begin(CHALLENGE, 15000, t, 0)
     ;({ t } = feed(run, t, 4, face(rest)))
     // 25° from rest is a turn; −10 + 25 = 15 in absolute terms.
     let r = feed(run, t + 125, 8, face({ yawLeft: 15 }))
@@ -143,13 +145,13 @@ describe("LivenessRun", () => {
       tt += 125
       commands.push(...run.sample(face(rest), tt).commands)
     }
-    expect(commands).toEqual(["grab_still", "stop"])
+    expect(commands).toEqual(["grab_still", "flash"])
   })
 
   test("a turn the wrong way discards the recording", () => {
     const run = new LivenessRun(false)
     armed(run)
-    run.begin(CHALLENGE, 15000, 0)
+    run.begin(CHALLENGE, 15000, 0, 0)
     const r = run.sample(face({ yawLeft: -30 }), 500)
     expect(r.discard).toBe("wrong_direction")
     expect(r.view.phase).toBe("preroll")
@@ -158,10 +160,40 @@ describe("LivenessRun", () => {
   test("the cap discards early enough that the tail still fits under it", () => {
     const run = new LivenessRun(false)
     armed(run)
-    run.begin(CHALLENGE, 15000, 0)
+    run.begin(CHALLENGE, 15000, 0, 0)
     const lastStop = 15000 - LIVENESS.capMarginMs - LIVENESS.tailMs
     expect(run.sample(face(), lastStop - 1).discard).toBeNull()
     expect(run.sample(face(), lastStop + 1).discard).toBe("cap")
+  })
+
+  test("the flash still to come is kept under the cap", () => {
+    const run = new LivenessRun(false)
+    armed(run)
+    run.begin(CHALLENGE, 15000, 0, 3700)
+    const lastStop = 15000 - LIVENESS.capMarginMs - LIVENESS.tailMs - 3700
+    expect(run.sample(face(), lastStop - 1).discard).toBeNull()
+    expect(run.sample(face(), lastStop + 1).discard).toBe("cap")
+  })
+
+  test("timed mode: the longest challenge and the flash fit under the cap", () => {
+    // The server's longest draw: three actions, each followed by the longest gap (1.5 s).
+    const longest: ChallengeStep[] = [
+      { action: "turn_left", gap_ms: 1500 },
+      { action: "look_up", gap_ms: 1500 },
+      { action: "turn_right", gap_ms: 1500 },
+      { action: "straight", gap_ms: 0 },
+    ]
+    const run = new LivenessRun(true)
+    run.sample(null, 0)
+    run.sample(null, LIVENESS.countdownMs + 1)
+    run.begin(longest, 15000, 10_000, flashDuration(DEMO_FLASH))
+    const commands: string[] = []
+    for (let t = 10_000; t < 30_000; t += 125) {
+      const r = run.sample(null, t)
+      expect(r.discard).toBeNull()
+      commands.push(...r.commands)
+    }
+    expect(commands).toEqual(["grab_still", "flash"])
   })
 
   test("a failed session open waits before opening again, and the wait grows", () => {
@@ -213,7 +245,7 @@ describe("LivenessRun", () => {
     const run = new LivenessRun(false)
     for (let k = 0; k < 2; k++) {
       armed(run)
-      run.begin(CHALLENGE, 15000, 0)
+      run.begin(CHALLENGE, 15000, 0, 0)
       expect(run.sample(face({}, { secondFace: true }), 400).discard).toBe(
         "many_faces",
       )
@@ -229,11 +261,11 @@ describe("LivenessRun", () => {
     expect(run.sample(null, LIVENESS.countdownMs + 1).commands).toEqual([
       "open_session",
     ])
-    run.begin(CHALLENGE, 15000, 10_000)
+    run.begin(CHALLENGE, 15000, 10_000, 0)
     const commands: string[] = []
     for (let t = 10_000; t < 20_000; t += 125)
       commands.push(...run.sample(null, t).commands)
-    expect(commands).toEqual(["grab_still", "stop"])
+    expect(commands).toEqual(["grab_still", "flash"])
   })
 })
 

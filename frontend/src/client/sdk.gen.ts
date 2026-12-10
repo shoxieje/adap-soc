@@ -348,8 +348,9 @@ export class CapturesService {
     /**
      * Upload Liveness
      *
-     * The recorded challenge and the "look straight" still, bound to the nonce. The nonce is
-     * consumed by this call, accepted or not.
+     * The recorded challenge and the "look straight" still, bound to the nonce, and
+     * `flash_times`: JSON `[[start_ms, end_ms], ...]`, when each flash colour was on screen in
+     * clip time (D-045). The nonce is consumed by this call, accepted or not.
      */
     public static uploadLiveness<ThrowOnError extends boolean = true>(options: Options<capturesUploadLivenessData, ThrowOnError>) {
         return (options.client ?? client).post<capturesUploadLivenessResponses, capturesUploadLivenessErrors, ThrowOnError>({

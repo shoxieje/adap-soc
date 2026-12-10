@@ -1,8 +1,7 @@
-"""#6 liveness on the recorded challenge clip (D-035): passive, active and identity continuity.
+"""#6 liveness on the recorded challenge clip (D-035, D-045).
 
 From the `LivenessCapture` (frames at a fixed rate, the challenge, the still) the check finds
-the face in every frame (detection is cheap; skipping frames would hide a splice from
-the pose-jump test). Then:
+the face in every frame. Pose and passive scoring use frames outside the flash window.
 
 - **Active** (`challenge.py`): the poses relative to the still show the challenge's actions,
   in order, with no jump a head cannot make.
@@ -11,11 +10,16 @@ the pose-jump test). Then:
 - **Passive**: LIVE-1's probability of a live face on the near-frontal frames and the
   still; the score is their `PASSIVE_QUANTILE` quantile, so a replay has to look live in most
   frames, not on average.
+- **Colour flash** (`flash.py`): cross-correlate the skin's colour relative to one fixed
+  background corner with the server's sequence. Search -200 to +600 ms for a delay with
+  samples in every segment. Pose and passive scoring use the same margins around the full
+  flash window. Weak or missing flash evidence moves a pass to grey for review. The demo
+  seed has no flash step.
 
 A failed rule (active, continuity) is `fail` whatever the passive score: those are evidence the
 clip is not a live performance. Otherwise the passive score meets the threshold, chosen on the
 CelebA-Spoof validation split (L1, single images); until it is tuned the result is `error`.
-The rule bounds are first settings, set on the team's consented recordings (D-036).
+The rule bounds are stated rules with synthetic unit tests, not measured (D-036).
 
 Evidence names up to four audit frames (an action's peak each, then the least live frame); the
 Lead's storage keeps those and the still and deletes the clip (D-035).
@@ -38,6 +42,7 @@ from ekyc.checks.person.challenge import (
     performed_actions,
 )
 from ekyc.checks.person.faces import Face, FaceEngine, InsightFace, cosine, head_pose
+from ekyc.checks.person.flash import flash_lit, flash_response, score_flash
 from ekyc.checks.person.spoof import Live1, SpoofModel
 from ekyc.contracts.check import CheckInput, CheckResult, CheckStatus
 from ekyc.contracts.thresholds import CheckThreshold
@@ -51,6 +56,8 @@ ID_FRAMES = 8
 SAME_PERSON = 0.1928  # ArcFace cosine to the still: #5's grey-zone floor (D-044), 1% of impostors (D-051)
 PASSIVE_QUANTILE = 0.25
 MIN_PASSIVE_FRAMES = 3
+FLASH_BACKGROUND_SHARE = 0.08  # of the frame's short side
+FLASH_MIN = 0.5  # a rule, not measured (D-045)
 AUDIT_FRAMES = 4
 
 
@@ -61,6 +68,33 @@ def pick_frames(n: int, most: int) -> list[int]:
     if most < 2:
         return [0][:most]
     return sorted({round(i * (n - 1) / (most - 1)) for i in range(most)})
+
+
+def _flash_background(
+    first: Image.Image, faces: list[Face]
+) -> tuple[int, int, int, int] | None:
+    """The brightest corner of the first flash-window frame with a face, clear in all frames."""
+    width, height = first.size
+    size = max(1, round(FLASH_BACKGROUND_SHARE * min(width, height)))
+    face_boxes = [face.box for face in faces]
+    candidates = [
+        (x, y, x + size, y + size)
+        for x, y in (
+            (0, 0),
+            (width - size, 0),
+            (0, height - size),
+            (width - size, height - size),
+        )
+        if all(
+            x + size <= left or x >= right or y + size <= top or y >= bottom
+            for left, top, right, bottom in face_boxes
+        )
+    ]
+    return max(
+        candidates,
+        key=lambda box: float(np.asarray(first.crop(box)).mean()),
+        default=None,
+    )
 
 
 class Liveness:
@@ -119,6 +153,9 @@ class Liveness:
         idx = list(range(len(cap.frames)))
         images: dict[int, Image.Image] = {}
         faces: dict[int, Face] = {}
+        pose_idx = []
+        flash_idx = []
+        flash_faces = []
         crowded = 0
         for i in idx:
             with t.stage("load"):
@@ -126,14 +163,29 @@ class Liveness:
             found = self._engine.detect(images[i], t)
             if found:
                 faces[i] = found[0]
+                if flash_lit(cap.frames[i].t_ms, cap.flash):
+                    flash_idx.append(i)
+                    flash_faces.extend(found)
+                else:
+                    pose_idx.append(i)
             crowded += len(found) > 1
 
-        seen = sorted(faces)
-        face_share = len(seen) / len(idx)
-        poses = [head_pose(faces[i]) for i in seen]
+        face_share = len(faces) / len(idx)
+        background = (
+            _flash_background(images[flash_idx[0]], flash_faces) if flash_idx else None
+        )
+        flash_samples = []
+        if background is not None:
+            for i in flash_idx:
+                response = flash_response(np.asarray(images[i]), faces[i], background)
+                if response is not None:
+                    flash_samples.append((cap.frames[i].t_ms, response))
+        flash_score, flash_delay, flash_frames = score_flash(flash_samples, cap.flash)
+
+        poses = [head_pose(faces[i]) for i in pose_idx]
         labels = [label(p, straight) for p in poses]
         performed = performed_actions(labels, poses, straight)
-        step = max_step(poses, [cap.frames[i].t_ms for i in seen])
+        step = max_step(poses, [cap.frames[i].t_ms for i in pose_idx])
 
         reasons: list[str] = []
         if face_share < MIN_FACE_SHARE:
@@ -142,13 +194,13 @@ class Liveness:
             reasons.append("MULTIPLE_FACES")
         reasons += challenge_reasons(cap.challenge, performed, step)
 
-        peaks = [seen[p.peak] for p in performed]
+        peaks = [pose_idx[p.peak] for p in performed]
         id_min = self._identity(still, ref_face, images, faces, peaks, t)
         if id_min is not None and id_min < SAME_PERSON:
             reasons.append("IDENTITY_CHANGED")
 
-        frontal = [seen[k] for k, lab in enumerate(labels) if lab == STRAIGHT]
-        passive_idx = frontal if len(frontal) >= MIN_PASSIVE_FRAMES else seen
+        frontal = [pose_idx[k] for k, lab in enumerate(labels) if lab == STRAIGHT]
+        passive_idx = frontal if len(frontal) >= MIN_PASSIVE_FRAMES else pose_idx
         p_live = {i: self._spoof.p_real(images[i], faces[i], t) for i in passive_idx}
         p_still = self._spoof.p_real(still, ref_face, t)
         values = [*p_live.values(), p_still]
@@ -167,19 +219,28 @@ class Liveness:
             "passive_frames": len(values),
             "passive_quantile": round(score, 4),
             "passive_min": round(min(values), 4),
+            "flash_score": None if flash_score is None else round(flash_score, 4),
             "audit_frames": [cap.frames[i].image for i in audit[:AUDIT_FRAMES]],
         }
+
+        status: CheckStatus
         if reasons:
-            return "fail", score, reasons, evidence
-        if cfg.threshold is None:
-            return "error", score, ["THRESHOLD_NOT_SET"], evidence
-        status = status_from_score(score, cfg)
-        return (
-            status,
-            score,
-            ["PASSIVE_SPOOF"] if status in ("fail", "hard_fail") else [],
-            evidence,
-        )
+            status = "fail"
+        elif cfg.threshold is None:
+            status = "error"
+            reasons.append("THRESHOLD_NOT_SET")
+        else:
+            status = status_from_score(score, cfg)
+            if status in ("fail", "hard_fail"):
+                reasons.append("PASSIVE_SPOOF")
+
+        if cap.flash:
+            evidence.update(flash_delay_ms=flash_delay, flash_frames=flash_frames)
+            if flash_score is None or flash_score < FLASH_MIN:
+                reasons.append("FLASH_RESPONSE_WEAK")
+                if status == "pass":
+                    status = "grey"
+        return status, score, reasons, evidence
 
     def _identity(
         self,

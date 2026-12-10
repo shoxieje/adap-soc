@@ -11,7 +11,12 @@ import pytest
 from PIL import Image
 
 from ekyc.capture.card import ingest_card
-from ekyc.capture.liveness import draw_challenge, ingest_clip
+from ekyc.capture.liveness import (
+    draw_challenge,
+    draw_flash,
+    flash_segments,
+    ingest_clip,
+)
 from ekyc.capture.rejection import CaptureRejected
 from ekyc.contracts.liveness import MAX_FRAMES
 from ekyc.contracts.thresholds import LivenessClip
@@ -21,6 +26,15 @@ from ekyc.storage.store import ImageStore, StoreError, new_ref
 from tests.media import make_clip, make_jpeg
 
 CFG = load_thresholds().liveness_clip
+COLOURS = ["blue", "red", "white", "green", "blue"]
+
+
+def flash_times_ending_at(end_ms: int) -> list[tuple[int, int]]:
+    return [(end - 500, end) for end in range(end_ms - 2000, end_ms + 1, 500)]
+
+
+# The five flashes at the end of the default six-second clip.
+TIMES = flash_times_ending_at(6000)
 
 
 @pytest.fixture
@@ -101,6 +115,51 @@ def test_challenge_shape() -> None:
     assert len(seen) == 12  # 3 × 2 × 2 orders with the default pool
 
 
+def test_flash_shape() -> None:
+    for _ in range(200):
+        colours = draw_flash(CFG.flash)
+        assert len(colours) == CFG.flash.segments
+        assert set(colours) <= set(CFG.flash.colours)
+        assert all(a != b for a, b in zip(colours, colours[1:], strict=False))
+
+
+@pytest.mark.parametrize(
+    "times",
+    [
+        pytest.param(TIMES[:-1], id="missing-segment"),
+        pytest.param([(3600, 4100), *TIMES[1:]], id="overlap"),
+        pytest.param([(2800, 4000), *TIMES[1:]], id="too-long"),
+        pytest.param([(3900, 4000), *TIMES[1:]], id="too-short"),
+        pytest.param([(3399, 3899), *TIMES[1:]], id="gap"),
+        pytest.param(flash_times_ending_at(4499), id="mid-clip"),
+        pytest.param(flash_times_ending_at(6501), id="past-end-slack"),
+    ],
+)
+def test_flash_times_off_the_plan_are_rejected(times: list[tuple[int, int]]) -> None:
+    with pytest.raises(CaptureRejected) as e:
+        flash_segments(COLOURS, times, CFG.flash, duration_ms=6000)
+    assert e.value.code == "FLASH_TIMING"
+
+
+def test_flash_requires_drawn_colours() -> None:
+    with pytest.raises(CaptureRejected) as e:
+        flash_segments([], [], CFG.flash, duration_ms=6000)
+    assert e.value.code == "FLASH_TIMING"
+
+
+@pytest.mark.parametrize(
+    "times",
+    [
+        pytest.param([(3400, 3900), *TIMES[1:]], id="max-gap"),
+        pytest.param(flash_times_ending_at(4500), id="max-tail"),
+        pytest.param(flash_times_ending_at(6500), id="max-end-slack"),
+    ],
+)
+def test_flash_accepts_timing_limits(times: list[tuple[int, int]]) -> None:
+    segments = flash_segments(COLOURS, times, CFG.flash, duration_ms=6000)
+    assert [(s.start_ms, s.end_ms) for s in segments] == times
+
+
 # ---- clip
 
 
@@ -116,9 +175,14 @@ def test_clip_becomes_a_liveness_capture(
         make_jpeg(640, 480),
         nonce="n-1",
         challenge=["turn_left", "look_up", "straight"],
+        flash=COLOURS,
+        flash_times=TIMES,
         cfg=CFG,
     )
     assert load_liveness(store, cap.capture_id) == cap
+    assert [(f.colour, f.start_ms, f.end_ms) for f in cap.flash] == [
+        (c, a, b) for c, (a, b) in zip(COLOURS, TIMES, strict=True)
+    ]
     assert (cap.width, cap.height, cap.decode_fps) == (640, 480, 10)
     assert 5900 <= cap.duration_ms <= 6100
     assert len(cap.frames) == 61  # slots 0..60; the last frame (5967 ms) fills slot 60
@@ -136,6 +200,8 @@ def test_uneven_recording_keeps_real_timestamps(store: ImageStore) -> None:
         make_jpeg(640, 480),
         nonce="n",
         challenge=["straight"],
+        flash=COLOURS,
+        flash_times=TIMES,
         cfg=CFG,
     )
     times = [f.t_ms for f in cap.frames]
@@ -165,6 +231,8 @@ def test_clip_rejections(
             make_jpeg(640, 480),
             nonce="n",
             challenge=["straight"],
+            flash=COLOURS,
+            flash_times=TIMES,
             cfg=CFG,
         )
     assert e.value.code == code
@@ -179,6 +247,8 @@ def test_clip_just_under_the_cap_is_accepted(store: ImageStore) -> None:
         make_jpeg(640, 480),
         nonce="n",
         challenge=["straight"],
+        flash=COLOURS,
+        flash_times=flash_times_ending_at(15000),
         cfg=CFG,
     )
     assert cap.duration_ms <= CFG.cap_s * 1000
@@ -203,6 +273,8 @@ def test_frames_must_match_the_resolution_bounds_not_just_the_header(
             make_jpeg(640, 480),
             nonce="n",
             challenge=["straight"],
+            flash=COLOURS,
+            flash_times=flash_times_ending_at(3000),
             cfg=CFG,
         )
     assert e.value.code == code
@@ -217,6 +289,8 @@ def test_garbage_clip_is_rejected(store: ImageStore) -> None:
             make_jpeg(640, 480),
             nonce="n",
             challenge=["straight"],
+            flash=COLOURS,
+            flash_times=TIMES,
             cfg=CFG,
         )
     assert e.value.code == "CLIP_FORMAT"

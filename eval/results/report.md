@@ -84,7 +84,7 @@ Kiểm tra kiểu (mypy, ty, tsc) và định dạng (ruff, biome) cũng nằm t
 
 `applicants-v2.0-validation`: thẻ mẫu tổng hợp có dấu "MẪU / SPECIMEN", ảnh chân dung và khung
 hình kiểm tra người thật dựng sẵn, chạy theo lô qua cùng dịch vụ kiểm tra và bộ quy tắc mà API
-dùng; chỉ đo phần kiểm tra người thật thụ động. Nhật ký lưu vết kiểm tra khớp 500/500. Một phép thử
+dùng; chỉ đo phần kiểm tra người thật thụ động, không gồm bước nháy màu. Nhật ký lưu vết kiểm tra khớp 500/500. Một phép thử
 riêng qua API công khai (54 hồ sơ, ngày 5/12) cho 24/54 kết luận trùng lần chạy theo lô; 30 hồ sơ
 còn lại khác vì ảnh tĩnh không thực hiện thử thách chuyển động.
 
@@ -172,6 +172,12 @@ chí nghiệm thu của trợ lý (FR-19): Gemini trả lời đúng 35/51, th�
   vì ngưỡng chọn trên CelebA-Spoof còn ảnh thử là ảnh web LFW. Nhóm ảnh thiếu sáng bị đỏ nhiều nhất (13/25).
 - **Giả mạo giấy tờ** qua đường chạy thật yếu hơn lúc huấn luyện (AUC 0,950 so với 0,973; thẻ thật
   bị nghi 26%) vì lúc chạy thật phải tự tìm góc thẻ.
+- **Bước nháy màu** trong kiểm tra người thật chưa có số đo. Màn hình chiếu một chuỗi màu do máy chủ
+  chọn ngẫu nhiên cho mỗi phiên; da thật phản chiếu chuỗi màu đó, ảnh in và màn hình phát lại thì
+  không. Mức đạt là một quy tắc cố định (tương quan với chuỗi màu từ 0,5 trở lên), chỉ được kiểm tra
+  bằng khung hình tổng hợp trong bài kiểm tra đơn vị: chưa có bộ dữ liệu công khai nào quay khuôn mặt
+  dưới màn hình nháy màu. Bước này chỉ chuyển hồ sơ sang vàng cho thẩm định viên, không tự ra đỏ. Deepfake chạy thời gian thực đưa vào qua camera ảo vẫn có thể trả lời đúng
+  chuỗi màu; chặn được việc đó cần ứng dụng điện thoại có kiểm tra thiết bị.
 - **Khớp khuôn mặt người Việt**: tỷ lệ nhận nhầm người lạ 0,141%, trên mục tiêu 0,1%.
 - **Rửa tiền không theo khuôn mẫu** chỉ bắt được 6,1%.
 - **Trợ lý dùng Gemini** đã được kiểm tra lặp trên bộ câu hỏi ngày 10/12. Kết quả trên 36 câu giữ

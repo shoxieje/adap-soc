@@ -48,9 +48,9 @@ must give the same outcomes with the LLM off. D-009 configures Gemini (`gemini-3
   changes it in their own PR. A change to a model another slice reads: say so in the PR and tell
   that owner. The import-linter contracts are not part of this: they are the separation rule and
   change only with the Lead.
-- **No real citizen data.** Synthetic data, public research sets that need no application, and
-  consenting team members' own recordings (D-036, `data/raw/` only) are the only sources. No real
-  CCCD images, names, ID numbers or faces in code, tests, fixtures, prompts or logs.
+- **No real citizen data.** Synthetic data and public research sets that need no application
+  are the only sources (D-036); no recordings of people. No real CCCD images, names, ID numbers
+  or faces in code, tests, fixtures, prompts or logs.
 - **No datasets, weights or large binaries in git.** They live in `data/raw/`, `data/generated/`,
   `data/weights/` (git-ignored). Commit download scripts, generators and manifests.
 - **Every synthetic CCCD carries a visible "MẪU / SPECIMEN – SYNTHETIC" watermark**, on our own

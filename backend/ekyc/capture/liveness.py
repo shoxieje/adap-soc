@@ -1,10 +1,12 @@
 """The liveness challenge and the recorded clip (D-035): the Lead's side of the #6 handoff.
 
-`draw_challenge()` picks the actions a session asks for. `ingest_clip()` turns the uploaded
-clip and still into a `LivenessCapture` M1's checks read. Every rejection happens here,
+`draw_challenge()` picks the actions a session asks for and `draw_flash()` its colour sequence
+(D-045). `ingest_clip()` turns the uploaded clip, the still and the browser's flash times into a
+`LivenessCapture` M1's checks read. Every rejection happens here,
 before any check runs, cheapest test first: size, container, codec and resolution from the
 header; the duration by demuxing packets (no decode; a MediaRecorder WebM header carries no
-duration and an MP4 header can lie); then a bounded decode.
+duration and an MP4 header can lie); the flash timing near the end of the clip; then a
+bounded decode.
 
 Frames are picked on a fixed grid (`decode_fps`): each grid slot takes the decoded frame whose
 timestamp is nearest, within half a slot. A slot with no frame stays empty and no frame is ever
@@ -22,8 +24,13 @@ from PIL import Image
 
 from ekyc.capture.images import check_image
 from ekyc.capture.rejection import CaptureRejected
-from ekyc.contracts.liveness import MAX_FRAMES, LivenessCapture, LivenessFrame
-from ekyc.contracts.thresholds import LivenessClip
+from ekyc.contracts.liveness import (
+    MAX_FRAMES,
+    FlashSegment,
+    LivenessCapture,
+    LivenessFrame,
+)
+from ekyc.contracts.thresholds import FlashSettings, LivenessClip
 from ekyc.storage.captures import new_capture_id, save_capture
 from ekyc.storage.store import ImageStore, new_ref
 
@@ -38,6 +45,12 @@ MAX_GAP_MS = 500
 MAX_EMPTY_SLOTS = 0.2
 DECODE_WALL_S = 20.0
 FRAME_JPEG_QUALITY = 95
+# A reported flash segment may last this share of `segment_ms` either way: a busy phone paints
+# late, but a segment far off the plan was not shown as drawn.
+FLASH_SEGMENT_SLACK = 0.5
+FLASH_MAX_GAP_MS = 100
+FLASH_END_SLACK_MS = 500  # recorder start and the first frame's timestamp can differ
+FLASH_MAX_TAIL_MS = 1500
 
 
 @dataclass(frozen=True)
@@ -58,6 +71,56 @@ def draw_challenge(
     lo, hi = cfg.gap_ms
     steps = [ChallengeStep(a, rng.randint(lo, hi)) for a in actions]
     return [*steps, ChallengeStep(FINAL_ACTION, 0)]
+
+
+def draw_flash(
+    cfg: FlashSettings, rng: secrets.SystemRandom | None = None
+) -> list[str]:
+    """`segments` colours from the pool, no colour twice in a row (D-045)."""
+    rng = rng or secrets.SystemRandom()
+    colours: list[str] = []
+    for _ in range(cfg.segments):
+        colours.append(
+            rng.choice([c for c in cfg.colours if not colours or c != colours[-1]])
+        )
+    return colours
+
+
+def flash_segments(
+    colours: list[str],
+    times: list[tuple[int, int]],
+    cfg: FlashSettings,
+    duration_ms: int,
+) -> list[FlashSegment]:
+    """Validate a nonempty flash sequence with short gaps and an end near the clip's end."""
+    if not colours or len(times) != len(colours):
+        raise CaptureRejected(
+            "FLASH_TIMING", f"{len(times)} of {len(colours)} segments"
+        )
+    tail_ms = duration_ms - times[-1][1]
+    if not -FLASH_END_SLACK_MS <= tail_ms <= FLASH_MAX_TAIL_MS:
+        raise CaptureRejected(
+            "FLASH_TIMING", f"flash ends {tail_ms} ms before clip end"
+        )
+
+    lo = cfg.segment_ms * (1 - FLASH_SEGMENT_SLACK)
+    hi = cfg.segment_ms * (1 + FLASH_SEGMENT_SLACK)
+    previous_end = None
+    for start, end in times:
+        if start < 0 or not lo <= end - start <= hi:
+            raise CaptureRejected("FLASH_TIMING", f"segment {start}-{end} ms")
+        if (
+            previous_end is not None
+            and not 0 <= start - previous_end <= FLASH_MAX_GAP_MS
+        ):
+            raise CaptureRejected(
+                "FLASH_TIMING", f"segment starts at {start} ms after {previous_end} ms"
+            )
+        previous_end = end
+    return [
+        FlashSegment(colour=c, start_ms=s, end_ms=e)
+        for c, (s, e) in zip(colours, times, strict=True)
+    ]
 
 
 @dataclass(frozen=True)
@@ -187,6 +250,8 @@ def ingest_clip(
     *,
     nonce: str,
     challenge: list[str],
+    flash: list[str],
+    flash_times: list[tuple[int, int]],
     cfg: LivenessClip,
 ) -> LivenessCapture:
     """Validate and decode the clip, store the frames, the still and the `LivenessCapture`.
@@ -197,6 +262,7 @@ def ingest_clip(
         raise CaptureRejected("CLIP_TOO_LARGE", f"{len(clip)} bytes")
     still_image = check_image(still, min_short_side=cfg.min_short_side)
     probe = _probe(clip, cfg)
+    segments = flash_segments(flash, flash_times, cfg.flash, probe.duration_ms)
     slots, (width, height) = _decode_on_grid(clip, probe, cfg)
 
     keys = sorted(slots)
@@ -229,6 +295,7 @@ def ingest_clip(
         duration_ms=probe.duration_ms,
         width=width,
         height=height,
+        flash=segments,
     )
     save_capture(store, capture)
     return capture

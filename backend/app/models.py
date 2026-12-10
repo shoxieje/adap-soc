@@ -199,6 +199,8 @@ class LivenessSession(SQLModel, table=True):
     challenge: list[dict[str, str | int]] = Field(
         sa_column=Column(JSON, nullable=False)
     )
+    # The colour sequence of the flash step (D-045), e.g. ["blue", "red", "white", "green", "red"]
+    flash: list[str] = Field(sa_column=Column(JSON, nullable=False))
     cap_ms: int
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
@@ -213,9 +215,21 @@ class ChallengeStepPublic(SQLModel):
     gap_ms: int
 
 
+class FlashPlanPublic(SQLModel):
+    """The flash step (D-045): the browser shows "hold still" for `lead_ms`, then each colour
+    for `segment_ms`, fading in over `fade_ms`, and reports when each one was on screen. The
+    photosensitivity warning is on the step before recording starts."""
+
+    colours: list[str]
+    segment_ms: int
+    fade_ms: int
+    lead_ms: int
+
+
 class LivenessSessionPublic(SQLModel):
     nonce: uuid.UUID
     challenge: list[ChallengeStepPublic]
+    flash: FlashPlanPublic
     cap_ms: int
 
 

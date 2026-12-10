@@ -45,6 +45,9 @@ import { CARD_CORNER, guideRect, toVideoRect } from "./camera/guide"
 import {
   type ChallengeStep,
   cameraTooSmall,
+  FLASH_CSS,
+  type FlashPlan,
+  flashDuration,
   LIVENESS,
   LivenessRun,
   type View,
@@ -154,6 +157,18 @@ function useViewSize(ref: RefObject<HTMLDivElement | null>) {
   }, [ref])
   return size
 }
+
+/** When the next frame is on screen: after the second animation frame the first has painted. */
+function painted(): Promise<number> {
+  return new Promise((resolve) =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => resolve(performance.now())),
+    ),
+  )
+}
+
+const wait = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)))
 
 function bitmapToJpeg(
   bitmap: ImageBitmap | HTMLVideoElement,
@@ -799,6 +814,11 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
   const [retake, setRetake] = useState<string | null>(null)
   const [blocked, setBlocked] = useState<string | null>(null) // e.g. the session limit
   const [busy, setBusy] = useState(false)
+  // The flash step (D-045): one colour at a time over the whole screen.
+  const [flash, setFlash] = useState<{
+    colour: string
+    fadeMs: number
+  } | null>(null)
   const [dev, setDev] = useState("")
   const runRef = useRef<LivenessRun | null>(null)
   const recorderRef = useRef<ClipRecorder | null>(null)
@@ -825,6 +845,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
       if (document.hidden && recorderRef.current) {
         recorderRef.current.discard()
         recorderRef.current = null
+        setFlash(null)
         runRef.current?.discard("hidden")
       }
     }
@@ -835,6 +856,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
     if (lost && recorderRef.current) {
       recorderRef.current.discard()
       recorderRef.current = null
+      setFlash(null)
       runRef.current?.discard("camera")
     }
   }, [lost])
@@ -860,6 +882,8 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
     runRef.current = run
     const measurer = timed ? null : new FaceMeasurer()
     let nonce: string | null = null
+    let plan: FlashPlan | null = null
+    let clipStart = 0 // the recorder's start event: clip time 0
     let still: Blob | null = null
     let finishing = false
     let stopped = false
@@ -889,6 +913,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
       }
       if (stopped) return
       nonce = r.data.nonce
+      plan = r.data.flash
       setChallenge(r.data.challenge)
       recorderRef.current = recorder
       let t0: number
@@ -901,27 +926,76 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
       }
       // Discarded while starting (page hidden, camera lost): the run already restarted.
       if (stopped || recorderRef.current !== recorder) return
-      run.begin(r.data.challenge, r.data.cap_ms, t0)
+      clipStart = t0
+      run.begin(
+        r.data.challenge,
+        r.data.cap_ms,
+        t0,
+        flashDuration(r.data.flash),
+      )
     }
 
     const grabStill = async () => {
       still = await bitmapToJpeg(video)
     }
 
-    const finish = async () => {
+    // The screen lights the face with the server's colours while the recorder keeps going; the
+    // time each colour reached the screen goes up with the clip. Each change is due on a fixed
+    // deadline, so the paint waits do not add up. The server searches the camera's delay.
+    const runFlash = async () => {
       finishing = true
-      await new Promise((resolve) => setTimeout(resolve, LIVENESS.tailMs))
       const recorder = recorderRef.current
-      recorderRef.current = null
-      if (!recorder || !nonce) {
+      const p = plan
+      // Discarded meanwhile (page hidden, camera lost, the effect restarted): the recorder is
+      // no longer this run's, so leave it alone.
+      const gone = () => stopped || recorderRef.current !== recorder
+      const abandon = () => {
+        setFlash(null)
+        if (stopped) return
+        finishing = false
+        nonce = null
+        still = null
+      }
+      if (!recorder || !p || gone()) return abandon()
+      setScreen({
+        phase: "finishing",
+        step: null,
+        text: "Giữ yên, nhìn vào màn hình.",
+        hint: null,
+        arrow: null,
+      })
+      const times: [number, number][] = []
+      const first = performance.now() + p.lead_ms
+      await wait(p.lead_ms)
+      for (const [i, colour] of p.colours.entries()) {
+        if (gone()) return abandon()
+        setFlash({ colour, fadeMs: p.fade_ms })
+        const shown = Math.round((await painted()) - clipStart)
+        if (times.length) times[times.length - 1][1] = shown
+        times.push([shown, shown])
+        await wait(first + (i + 1) * p.segment_ms - performance.now())
+      }
+      if (gone()) return abandon()
+      setFlash(null)
+      times[times.length - 1][1] = Math.round(performance.now() - clipStart)
+      await finish(recorder, times)
+    }
+
+    const finish = async (
+      recorder: ClipRecorder,
+      flashTimes: [number, number][],
+    ) => {
+      await wait(LIVENESS.tailMs)
+      if (stopped || recorderRef.current !== recorder || !nonce) {
         // Discarded during the tail (page hidden, camera lost): the run is back in the
         // pre-roll, so let the sampler run again.
-        recorder?.discard()
+        if (stopped) return
         finishing = false
         nonce = null
         still = null
         return
       }
+      recorderRef.current = null
       setBusy(true)
       try {
         const clip = await recorder.stop()
@@ -933,6 +1007,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
             { type: clip.type },
           ),
           still: new File([still!], "still.jpg", { type: "image/jpeg" }),
+          flash_times: JSON.stringify(flashTimes),
         }
         const path = { nonce }
         const r = await sendOnce((headers) =>
@@ -994,6 +1069,8 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
         }
       }
       const r = run.sample(s, now)
+      // Before the commands: a command may set the screen itself (the flash step).
+      setScreen(r.view)
       if (r.discard) {
         recorderRef.current?.discard()
         recorderRef.current = null
@@ -1003,9 +1080,8 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
       for (const c of r.commands) {
         if (c === "open_session") void openSession()
         if (c === "grab_still") void grabStill()
-        if (c === "stop") void finish()
+        if (c === "flash") void runFlash()
       }
-      setScreen(r.view)
       devLog({
         step: "selfie",
         phase: r.view.phase,
@@ -1037,6 +1113,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
       recorderRef.current?.discard()
       recorderRef.current = null
       setBusy(false)
+      setFlash(null)
     }
   }, [status, model, videoRef, stream, hasView, blocked])
 
@@ -1077,41 +1154,71 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
     ) : null
 
   return (
-    <CameraSurface
-      viewRef={viewRef}
-      videoRef={videoRef}
-      status={status}
-      mirrored
-      guide={view.w ? guideRect("selfie", view.w, view.h) : null}
-      oval
-      met={recording || (screen.phase === "armed" && !screen.hint)}
-      message={blocked ?? hintText ?? screen.text}
-      overlay={recording ? arrow : null}
-      busy={busy ? "Đang kiểm tra…" : null}
-      cover={tips}
-      bottom={
-        <>
-          {recording && challenge.length > 0 && screen.step !== null && (
-            <StepDots at={screen.step} of={challenge.length} />
-          )}
-          {recording && (
-            <p className="flex items-center gap-2 text-xs text-white/70">
-              <span className="size-2 animate-pulse rounded-full bg-white" />{" "}
-              Đang quay
-            </p>
-          )}
-          <Instruction
-            text={
-              model === "timed"
-                ? "Làm theo hướng dẫn trên màn hình. Video tự quay."
-                : "Đưa khuôn mặt vào khung, rồi làm theo hướng dẫn. Video tự quay."
-            }
-            retake={blocked ?? retake}
-          />
-          <DevLine text={dev} />
-        </>
-      }
-    />
+    <>
+      {flash && <FlashCover colour={flash.colour} fadeMs={flash.fadeMs} />}
+      <CameraSurface
+        viewRef={viewRef}
+        videoRef={videoRef}
+        status={status}
+        mirrored
+        guide={view.w ? guideRect("selfie", view.w, view.h) : null}
+        oval
+        met={recording || (screen.phase === "armed" && !screen.hint)}
+        message={blocked ?? hintText ?? screen.text}
+        overlay={recording ? arrow : null}
+        busy={busy ? "Đang kiểm tra…" : null}
+        cover={tips}
+        bottom={
+          <>
+            {recording && challenge.length > 0 && screen.step !== null && (
+              <StepDots at={screen.step} of={challenge.length} />
+            )}
+            {recording && (
+              <p className="flex items-center gap-2 text-xs text-white/70">
+                <span className="size-2 animate-pulse rounded-full bg-white" />{" "}
+                Đang quay
+              </p>
+            )}
+            <Instruction
+              text={
+                model === "timed"
+                  ? `Làm theo hướng dẫn trên màn hình. Video tự quay. ${FLASH_WARNING}`
+                  : `Đưa khuôn mặt vào khung, rồi làm theo hướng dẫn. Video tự quay. ${FLASH_WARNING}`
+              }
+              retake={blocked ?? retake}
+            />
+            <DevLine text={dev} />
+          </>
+        }
+      />
+    </>
+  )
+}
+
+/** Shown on the face step before anything is recorded (D-045). */
+export const FLASH_WARNING =
+  "Cuối bước này, màn hình sẽ nháy màu. Hãy cẩn thận nếu bạn nhạy cảm với ánh sáng nhấp nháy."
+
+/** One colour of the flash step (D-045) over the whole screen, faded in from the last. */
+export function FlashCover({
+  colour,
+  fadeMs,
+}: {
+  colour: string
+  fadeMs: number
+}) {
+  return (
+    <div
+      aria-live="polite"
+      className="fixed inset-0 z-[60] flex items-center justify-center px-8 text-center text-lg font-medium"
+      style={{
+        backgroundColor: FLASH_CSS[colour],
+        color: colour === "white" || colour === "green" ? "black" : "white",
+        transition: `background-color ${fadeMs}ms linear`,
+      }}
+    >
+      Giữ yên…
+    </div>
   )
 }
 
