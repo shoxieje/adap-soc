@@ -300,6 +300,36 @@ def test_the_queue_filters_by_several_statuses(
     assert listed("decided") == [ids[2]]
 
 
+def test_open_counts_count_undecided_cases_of_each_kind(
+    client: TestClient, staff_token_headers: dict[str, str], db: Session
+) -> None:
+    h = staff_token_headers
+    _play_a_day(client, h)
+
+    def counts() -> dict[str, int]:
+        r = client.get(f"{API}/open-counts", headers=h)
+        assert r.status_code == 200
+        return r.json()  # type: ignore[no-any-return]
+
+    before = counts()
+    open_alerts = client.get(
+        API, headers=h, params={"status": ["open", "in_review"], "limit": 500}
+    ).json()
+    assert before["transaction_alert"] == len(open_alerts) > 0
+
+    store = SqlCaseStore(db)
+    ids = [f"onb-{uuid.uuid4().hex[:8]}" for _ in range(2)]
+    for cid in ids:
+        store.open_for_applicant(
+            case_id=cid, applicant_id=f"app-{cid}", opened_at=datetime.now(UTC)
+        )
+    SqlDecisionStore(db).record(_policy_amber(ids[1]))
+    store.mark_decided(ids[1], "dec-x")
+    db.commit()
+
+    assert counts()["onboarding"] == before["onboarding"] + 1
+
+
 def test_applicants_cannot_see_or_decide_cases(
     client: TestClient, normal_user_token_headers: dict[str, str]
 ) -> None:

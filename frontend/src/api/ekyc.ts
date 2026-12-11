@@ -135,6 +135,22 @@ export const findPayee = (number: string) =>
 
 export const getQueue = () =>
   MOCK ? get<QueueItem[]>("/api/v1/review/queue") : real.getQueue()
+/** Undecided cases of each kind, for the staff menu. */
+export const getOpenCounts = async (): Promise<{
+  kyc: number
+  aml: number
+}> => {
+  if (MOCK) {
+    const queue = await getQueue()
+    const open = (kind: QueueItem["kind"]) =>
+      queue.filter((q) => q.kind === kind && q.status === "open").length
+    return { kyc: open("kyc"), aml: open("aml") }
+  }
+  const c = await get<{ onboarding: number; transaction_alert: number }>(
+    "/api/v1/cases/open-counts",
+  )
+  return { kyc: c.onboarding, aml: c.transaction_alert }
+}
 export const getCase = (id: string) =>
   MOCK ? get<ReviewCase>(`/api/v1/review/cases/${id}`) : real.getCase(id)
 export const decideCase = (

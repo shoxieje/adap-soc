@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException, Query
 from procrastinate.exceptions import AlreadyEnqueued
 from pydantic import BaseModel, Field, StringConstraints
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, func, select
 
 from app.alert_store import MAX_ALERT_TRANSACTIONS
 from app.api.deps import ReviewerUser, SessionDep
@@ -338,6 +338,38 @@ def _onboarding_detail(
         )
     ).all()
     return applicant, build_case_checks(runs), fields
+
+
+class OpenCounts(BaseModel):
+    onboarding: int
+    transaction_alert: int  # the current replay run's, as the queue and network show
+
+
+@router.get("/open-counts", response_model=OpenCounts)
+def read_open_counts(session: SessionDep, _: ReviewerUser) -> Any:
+    """The undecided cases of each kind, for the staff menu: two counts, not two lists."""
+    open_ = col(ReviewCase.status) != "decided"
+    onboarding = session.exec(
+        select(func.count())
+        .select_from(ReviewCase)
+        .where(ReviewCase.kind == "onboarding", open_)
+    ).one()
+    run = current_run(session)
+    alerts = (
+        session.exec(
+            select(func.count())
+            .select_from(ReviewCase)
+            .join(
+                AlertRow,
+                (col(AlertRow.run_id) == col(ReviewCase.run_id))
+                & (col(AlertRow.alert_id) == col(ReviewCase.alert_id)),
+            )
+            .where(ReviewCase.run_id == run.run_id, open_)
+        ).one()
+        if run
+        else 0
+    )
+    return OpenCounts(onboarding=onboarding, transaction_alert=alerts)
 
 
 @router.get("", response_model=list[QueueItem])

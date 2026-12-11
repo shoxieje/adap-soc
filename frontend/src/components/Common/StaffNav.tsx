@@ -26,7 +26,7 @@ import {
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
-import { getNetwork, getQueue } from "@/api/ekyc"
+import { getOpenCounts } from "@/api/ekyc"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
@@ -61,16 +61,13 @@ interface NavItem {
   count?: number
 }
 
-/** Open counts, from the same queries (and cache) the queue and network pages use. */
-function useCachedCounts() {
-  const queue = useQuery({ queryKey: ["queue"], queryFn: getQueue })
-  const network = useQuery({ queryKey: ["network"], queryFn: getNetwork })
-  const open = (kind: string) =>
-    queue.data?.filter((q) => q.kind === kind && q.status === "open").length
-  return {
-    kyc: open("kyc"),
-    aml: network.data?.alerts ?? open("aml"),
-  }
+/** The open counts the menu shows: two numbers, not the queue itself. Under the "queue" key,
+ * so whatever refreshes the queue after a decision refreshes these too. */
+function useOpenCounts() {
+  return useQuery({
+    queryKey: ["queue", "open-counts"],
+    queryFn: getOpenCounts,
+  })
 }
 
 export interface Section {
@@ -84,7 +81,7 @@ export interface Section {
 /** The staff app's sections, in order: the dashboard, the reviewer's work, then the models,
  * watching and admin. */
 export function useSections(): Section[] {
-  const counts = useCachedCounts()
+  const counts = useOpenCounts().data
   const page = (to: StaffRoute, label: string, icon: LucideIcon): NavItem => ({
     to,
     label,
@@ -99,13 +96,13 @@ export function useSections(): Section[] {
     {
       label: "Mở tài khoản",
       icon: UserCheck,
-      count: counts.kyc,
+      count: counts?.kyc,
       pages: [page("/dashboard", "Mở tài khoản", UserCheck)],
     },
     {
       label: "Rửa tiền",
       icon: Network,
-      count: counts.aml,
+      count: counts?.aml,
       pages: [
         page("/network", "Cảnh báo", Network),
         page("/accounts", "Tài khoản", Landmark),
@@ -313,6 +310,8 @@ function CommandMenu({
  * are tabs under it (`SectionTabs`), never in this bar. */
 export function StaffNav() {
   const sections = useSections()
+  // the bar's items wait for the counts, then come in together, so no badge pushes them along
+  const ready = !useOpenCounts().isPending
   const isHere = useIsHere()
   const [palette, setPalette] = useState(false)
   const [sheet, setSheet] = useState(false)
@@ -354,7 +353,10 @@ export function StaffNav() {
         <Wordmark className="mr-6 text-sm whitespace-nowrap" />
         <nav
           aria-label="Điều hướng nhân viên"
-          className="hidden items-center gap-0.5 md:flex"
+          className={cn(
+            "hidden items-center gap-0.5 transition-opacity duration-300 md:flex",
+            !ready && "opacity-0",
+          )}
         >
           <div data-tour="nav-work" className="flex items-center gap-0.5">
             {sections.slice(0, 4).map((s) => (

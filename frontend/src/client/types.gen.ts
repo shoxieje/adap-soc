@@ -2427,6 +2427,20 @@ export type OnboardingPipelineStats = {
 };
 
 /**
+ * OpenCounts
+ */
+export type OpenCounts = {
+    /**
+     * Onboarding
+     */
+    onboarding: number;
+    /**
+     * Transaction Alert
+     */
+    transaction_alert: number;
+};
+
+/**
  * Overview
  */
 export type Overview = {
@@ -4450,6 +4464,22 @@ export type pipelinePopulateBankResponses = {
 };
 
 export type pipelinePopulateBankResponse = pipelinePopulateBankResponses[keyof pipelinePopulateBankResponses];
+
+export type casesReadOpenCountsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/cases/open-counts';
+};
+
+export type casesReadOpenCountsResponses = {
+    /**
+     * Successful Response
+     */
+    200: OpenCounts;
+};
+
+export type casesReadOpenCountsResponse = casesReadOpenCountsResponses[keyof casesReadOpenCountsResponses];
 
 export type casesReadQueueData = {
     body?: never;
