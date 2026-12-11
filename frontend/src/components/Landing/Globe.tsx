@@ -7,15 +7,7 @@ import { DETAIL, type LandGrid, WORLD } from "./landMask"
  * lighting up across Vietnam, money moving between them, then five of them passing the same
  * money round in a loop. */
 
-export type Scene =
-  | "hello"
-  | "one"
-  | "all"
-  | "net"
-  | "loop"
-  | "decide"
-  | "end"
-  | "panel"
+export type Scene = "hello" | "one" | "all" | "net" | "loop" | "decide" | "end"
 
 const D = Math.PI / 180
 type LatLon = [number, number]
@@ -188,15 +180,6 @@ function target(scene: Scene, w: number, h: number, drift: number): Cam {
             lat: 12,
             a: scene === "one" ? 0.12 : 1,
           }
-    case "panel":
-      return {
-        cx: 0.5,
-        cy: 0.64,
-        r: Math.min(w * 0.46, h * 0.36),
-        lon: spin,
-        lat: 12,
-        a: 1,
-      }
     case "all":
       return {
         cx: 0.5,
@@ -401,12 +384,12 @@ export function Globe({
       }
       const age = (now - since) / 1000
       const narrow = w < 720
-      const calm =
-        sc === "hello" || sc === "end" || sc === "one" || sc === "panel"
+      const calm = sc === "hello" || sc === "end" || sc === "one"
       if (calm && !still) drift += dt * 4
       const tg = target(sc, w, h, drift)
       if (!calm) drift = tg.lon - 100
-      const k = 1 - Math.exp(-dt * 3.2)
+      // reduced motion: the camera jumps to each scene instead of flying
+      const k = still ? 1 : 1 - Math.exp(-dt * 3.2)
       let dl = ((tg.lon - cam.lon + 540) % 360) - 180
       if (Math.abs(dl) < 1e-4) dl = 0
       cam = {
@@ -536,15 +519,13 @@ export function Globe({
       }
 
       // payments: one takes off every so often, flies, lands with its label, and fades
-      const flying =
-        sc === "hello" || sc === "end" || sc === "net" || sc === "panel"
-      if (flying && now > nextArc && arcs.length < 8) {
+      const flying = sc === "hello" || sc === "end" || sc === "net"
+      if (!still && flying && now > nextArc && arcs.length < 8) {
         const local = sc === "net"
         const pool = (local ? PINS : WORLD_CITIES).filter((v) => {
           const [x, y, z] = proj(v)
           if (z < 0.2 || y > h * 0.9) return false
           if (local) return y > h * 0.1
-          if (sc === "panel") return x > w * 0.08 && x < w * 0.92 && y > h * 0.3
           return narrow
             ? y > h * 0.74
             : x > w * 0.52 && y > h * 0.1 && x < w * 0.97

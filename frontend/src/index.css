@@ -156,6 +156,12 @@
     @apply bg-background font-sans text-foreground;
     font-variant-numeric: tabular-nums;
   }
+  /* the browser's autofill paints inputs light blue; keep them the card colour */
+  input:-webkit-autofill {
+    -webkit-text-fill-color: var(--foreground);
+    box-shadow: 0 0 0 1000px var(--card) inset;
+    caret-color: var(--foreground);
+  }
   h1,
   h2,
   h3 {

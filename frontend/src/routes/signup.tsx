@@ -196,7 +196,7 @@ function SignUp() {
                         onCheckedChange={(v) => field.onChange(v === true)}
                       />
                     </FormControl>
-                    <FormLabel className="text-sm leading-5 font-normal text-muted-foreground">
+                    <FormLabel className="block text-sm leading-5 font-normal text-muted-foreground">
                       Tôi đồng ý với điều khoản sử dụng và cho phép dùng ảnh căn
                       cước, video khuôn mặt của tôi để xác minh danh tính (
                       <a

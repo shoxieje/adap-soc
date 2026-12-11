@@ -58,7 +58,7 @@ const ALERTS: { who: string[]; t: string; d: string; r: 0 | 1 | 2 }[] = [
   },
   {
     who: ["#c39bff", "#7bd389"],
-    t: "Chia nhỏ cho lọt",
+    t: "Chia nhỏ giao dịch",
     d: "12 lần chuyển, lần nào cũng dưới 10 triệu",
     r: 1,
   },
@@ -102,7 +102,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "Hệ thống kiểm tra những gì?",
-    "12 bước: chất lượng ảnh, thẻ thật hay giả, đọc chữ trên thẻ, quy tắc số căn cước, khuôn mặt có khớp ảnh trên thẻ, có phải người thật trước camera, danh sách đen và khuôn mặt đã đăng ký dưới tên khác.",
+    "Chất lượng ảnh, thẻ thật hay giả, đọc chữ trên thẻ, quy tắc số căn cước, khuôn mặt có khớp ảnh trên thẻ, có phải người thật trước camera, danh sách đen và khuôn mặt đã đăng ký dưới tên khác.",
   ],
   [
     "Xanh, Vàng, Đỏ nghĩa là gì?",
@@ -241,8 +241,9 @@ export function Landing() {
     })
 
     // The hello says itself on load, a line at a time; then the scroll takes over.
-    let ready = 0
-    const timers = [150, 550, 950].map((t, i) =>
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    let ready = still ? 3 : 0
+    const timers = (still ? [] : [150, 550, 950]).map((t, i) =>
       window.setTimeout(() => {
         ready = i + 1
         frame()
@@ -347,19 +348,9 @@ export function Landing() {
         <a className="link" href="#cau-hoi">
           Câu hỏi
         </a>
-        <a className="btn btn--soft btn--sm pill" href={LOGIN}>
-          Đăng nhập
+        <a className="btn btn--ink btn--sm" href={LOGIN}>
+          Bắt đầu
         </a>
-        <span className="get">
-          <a className="btn btn--ink btn--sm" href={APPLY}>
-            <span>
-              Mở tài khoản<span className="get-more"> thử</span>
-            </span>
-          </a>
-          <a className="btn btn--soft btn--sm" href={STAFF}>
-            Trang nhân viên
-          </a>
-        </span>
       </nav>
       <div className="edge" aria-hidden>
         {Array.from({ length: 3 }, (_, i) => (
@@ -526,7 +517,7 @@ export function Landing() {
             <div className="ch" aria-hidden>
               <div className="desk">
                 <span className="rule" data-at={0.01}>
-                  Quy tắc phát hiện: <b>tiền quay vòng</b>
+                  Dấu hiệu: <b>tiền quay vòng</b>
                 </span>
                 <p className="note">
                   <small>AI tóm tắt</small>
@@ -547,7 +538,7 @@ export function Landing() {
                       className="btn btn--ink btn--sm press"
                       data-match={0.84}
                     >
-                      Báo cáo
+                      Khoá tài khoản
                     </span>
                   </span>
                   <svg
@@ -567,7 +558,7 @@ export function Landing() {
                 </div>
                 <span className="done" data-at={0.9}>
                   <Tick />
-                  Đã gửi báo cáo
+                  Đã khoá tài khoản
                 </span>
               </div>
             </div>
@@ -612,7 +603,7 @@ export function Landing() {
             <span className="st">
               Còn con số và quyết định thì không phải việc của AI.
             </span>{" "}
-            Nhanh. Rõ. Có người chịu trách nhiệm.
+            <span className="st">Nhanh. Rõ. Có người chịu trách nhiệm.</span>
           </h2>
         </section>
 
@@ -698,6 +689,7 @@ export function Landing() {
           <h3>Sản phẩm</h3>
           <a href={APPLY}>Mở tài khoản thử</a>
           <a href={STAFF}>Trang nhân viên</a>
+          <a href={LOGIN}>Đăng nhập</a>
           <a href="#cau-hoi">Câu hỏi thường gặp</a>
         </nav>
         <nav aria-label="Tìm hiểu thêm">

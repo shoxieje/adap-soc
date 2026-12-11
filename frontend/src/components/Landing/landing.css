@@ -57,7 +57,6 @@
 .lp :focus-visible {
   outline: 1.5px solid var(--ink);
   outline-offset: 3px;
-  border-radius: 4px;
 }
 .lp .wrap {
   width: 100%;
@@ -139,11 +138,12 @@
     filter 0.3s var(--ease),
     translate 0.4s var(--ease);
 }
+/* both labels share one cell, so the button is as wide as the longer one */
+.lp .sw > span {
+  grid-area: 1 / 1;
+  text-align: center;
+}
 .lp .sw-b {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
   opacity: 0;
   filter: blur(3px);
   translate: 10px 0;
@@ -194,33 +194,6 @@
   gap: 12px;
   line-height: 1;
 }
-.lp .get {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  translate: 0 -50%;
-  display: flex;
-  gap: 8px;
-  pointer-events: none;
-}
-.lp .get .btn {
-  pointer-events: auto;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateX(8px);
-  transition:
-    opacity 0.25s,
-    transform 0.45s var(--ease),
-    visibility 0s 0.45s;
-}
-.lp.is-past .get .btn {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  transition:
-    opacity 0.3s 0.12s,
-    transform 0.45s var(--ease);
-}
 .lp .controls > .link {
   padding: 8px 6px;
   color: var(--ink-2);
@@ -228,8 +201,7 @@
 .lp .controls > .link:hover {
   color: var(--ink);
 }
-.lp .controls > .link,
-.lp .controls > .pill {
+.lp .controls > .link {
   transition:
     color 0.2s,
     background-color 0.2s,
@@ -237,11 +209,10 @@
     translate 0.45s var(--ease),
     visibility 0s;
 }
-.lp .controls > .pill {
-  margin: 0 6px;
+.lp .controls > .btn {
+  margin-left: 6px;
 }
-.lp.is-past .controls > .link,
-.lp.is-past .controls > .pill {
+.lp.is-past .controls > .link {
   opacity: 0;
   visibility: hidden;
   translate: -8px 0;
@@ -1199,10 +1170,6 @@
     bottom: 19svh;
     translate: -50% 0;
   }
-  .lp .get .get-more,
-  .lp .get .btn--soft {
-    display: none;
-  }
   .lp .say {
     font-size: clamp(27px, 7.6vw, 36px);
     line-height: 1.1;
@@ -1227,7 +1194,9 @@
   .lp *::before,
   .lp *::after {
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
   }
 }
