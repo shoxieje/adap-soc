@@ -9,9 +9,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import useAuth from "@/hooks/useAuth"
 
 const tabsConfig = [
-  { value: "my-profile", title: "Profile", component: UserInformation },
-  { value: "password", title: "Password", component: ChangePassword },
-  { value: "danger-zone", title: "Delete account", component: DeleteAccount },
+  { value: "my-profile", title: "Hồ sơ", component: UserInformation },
+  { value: "password", title: "Mật khẩu", component: ChangePassword },
+  { value: "danger-zone", title: "Xoá tài khoản", component: DeleteAccount },
 ]
 
 export const Route = createFileRoute("/_layout/settings")({
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_layout/settings")({
   head: () => ({
     meta: [
       {
-        title: "Settings · Adap SOC",
+        title: "Cài đặt · Adap SOC",
       },
     ],
   }),
@@ -28,10 +28,10 @@ export const Route = createFileRoute("/_layout/settings")({
 function ProfileSkeleton() {
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="text-base font-medium">User Information</h2>
+      <h2 className="text-base font-medium">Thông tin cá nhân</h2>
       <div className="flex flex-col gap-4">
         <div className="grid gap-2">
-          <span className="text-sm leading-none font-medium">Full name</span>
+          <span className="text-sm leading-none font-medium">Họ và tên</span>
           <Skeleton className="h-5 w-44" />
         </div>
         <div className="grid gap-2">
@@ -54,7 +54,7 @@ function UserSettings() {
 
   return (
     <div className="@container mx-auto flex w-full max-w-5xl flex-col">
-      <PageHeader title="Settings" description="Your profile and password." />
+      <PageHeader title="Cài đặt" description="Hồ sơ và mật khẩu của bạn." />
 
       <Tabs
         defaultValue="my-profile"

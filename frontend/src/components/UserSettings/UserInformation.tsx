@@ -52,7 +52,7 @@ const UserInformation = () => {
     mutationFn: (data: UserUpdateMe) =>
       UsersService.updateUserMe({ body: data }),
     onSuccess: () => {
-      showSuccessToast("User updated successfully")
+      showSuccessToast("Đã lưu thông tin")
       toggleEditMode()
     },
     onError: handleError.bind(showErrorToast),
@@ -81,7 +81,7 @@ const UserInformation = () => {
 
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="text-base font-medium">User Information</h2>
+      <h2 className="text-base font-medium">Thông tin cá nhân</h2>
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
@@ -93,7 +93,7 @@ const UserInformation = () => {
             render={({ field }) =>
               editMode ? (
                 <FormItem>
-                  <FormLabel>Full name</FormLabel>
+                  <FormLabel>Họ và tên</FormLabel>
                   <FormControl>
                     <Input type="text" {...field} />
                   </FormControl>
@@ -101,14 +101,14 @@ const UserInformation = () => {
                 </FormItem>
               ) : (
                 <FormItem>
-                  <FormLabel>Full name</FormLabel>
+                  <FormLabel>Họ và tên</FormLabel>
                   <p
                     className={cn(
                       "truncate text-sm",
                       !field.value && "text-muted-foreground",
                     )}
                   >
-                    {field.value || "N/A"}
+                    {field.value || "Chưa có"}
                   </p>
                 </FormItem>
               )
@@ -133,7 +133,7 @@ const UserInformation = () => {
                   loading={mutation.isPending}
                   disabled={!form.formState.isDirty}
                 >
-                  Save
+                  Lưu
                 </LoadingButton>
                 <Button
                   type="button"
@@ -141,12 +141,12 @@ const UserInformation = () => {
                   onClick={onCancel}
                   disabled={mutation.isPending}
                 >
-                  Cancel
+                  Huỷ
                 </Button>
               </>
             ) : (
               <Button type="button" onClick={toggleEditMode}>
-                Edit
+                Sửa
               </Button>
             )}
           </div>

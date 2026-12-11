@@ -90,6 +90,7 @@ export const cost = (n: number | null | undefined, unpriced?: number) =>
 /** LLM cost: 0.000236 → "$0,000236", 12.345 → "$12,35", null → "—" */
 export const usd = (n: number | null | undefined) => {
   if (n === null || n === undefined) return "—"
+  if (n === 0) return "$0"
   const d = Math.abs(n) < 1 ? 6 : 2
   return `$${n.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d })}`
 }

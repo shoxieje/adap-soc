@@ -649,16 +649,17 @@ function Log() {
     <div className="flex flex-col">
       <PageHeader title="Nhật ký" />
       <Tabs defaultValue="traces" className="gap-4">
-        <TabsList variant="line" className="w-full justify-start">
-          <TabsTrigger value="traces" className="flex-none px-3">
-            Lượt chạy
-          </TabsTrigger>
-          {MOCK && (
+        {/* the events tab is the mock's only; one tab alone needs no tab bar */}
+        {MOCK && (
+          <TabsList variant="line" className="w-full justify-start">
+            <TabsTrigger value="traces" className="flex-none px-3">
+              Lượt chạy
+            </TabsTrigger>
             <TabsTrigger value="events" className="flex-none px-3">
               Sự kiện
             </TabsTrigger>
-          )}
-        </TabsList>
+          </TabsList>
+        )}
 
         <TabsContent value="traces">
           <StaffTable

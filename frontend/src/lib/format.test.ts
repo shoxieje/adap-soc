@@ -11,7 +11,7 @@ describe("usd", () => {
 
   test("uses four decimals under $1", () => {
     expect(usd(0.000236)).toBe("$0,000236")
-    expect(usd(0)).toBe("$0,000000")
+    expect(usd(0)).toBe("$0")
     expect(usd(0.999999)).toBe("$0,999999")
   })
 

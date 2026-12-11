@@ -196,15 +196,18 @@ def build_network(
         if a.score is not None:
             best[a.account_id] = max(best.get(a.account_id, a.score), a.score)
 
+    # An edge is a cluster's when every alert account on it is in that cluster: one pass over
+    # the edges, not one per cluster (thousands of clusters made that seconds).
+    owned: dict[str, dict[tuple[str, str], list[Decimal]]] = defaultdict(dict)
+    for (s, d), v in edges.items():
+        roots = {find(x) for x in (s, d) if x in accounts}
+        if len(roots) == 1:
+            owned[roots.pop()][(s, d)] = v
+
     clusters: list[Cluster] = []
     for root, members in groups.items():
         mine = {a.account_id for a in members}
-        own = {
-            (s, d): v
-            for (s, d), v in edges.items()
-            if (s in mine or d in mine)
-            and all(x in mine or x not in accounts for x in (s, d))
-        }
+        own = owned[root]
         node_ids = sorted({x for pair in own for x in pair} | mine)
         members.sort(key=lambda a: (-(a.score or 0), a.case_id))
         scores = [a.score for a in members if a.score is not None]

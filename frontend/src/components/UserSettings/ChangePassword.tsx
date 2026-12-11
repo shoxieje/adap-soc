@@ -28,17 +28,17 @@ const formSchema = z
     new_password: newPasswordSchema(),
     confirm_password: z
       .string()
-      .min(1, { message: "Password confirmation is required" })
+      .min(1, { message: "Nhập lại mật khẩu mới" })
       .max(MAX_PASSWORD_LENGTH, {
         message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
       }),
   })
   .refine((data) => data.new_password !== data.current_password, {
-    message: "New password cannot be the same as the current one",
+    message: "Mật khẩu mới phải khác mật khẩu hiện tại",
     path: ["new_password"],
   })
   .refine((data) => data.new_password === data.confirm_password, {
-    message: "The passwords don't match",
+    message: "Hai mật khẩu chưa khớp",
     path: ["confirm_password"],
   })
 
@@ -61,7 +61,7 @@ const ChangePassword = () => {
     mutationFn: (data: UpdatePassword) =>
       UsersService.updatePasswordMe({ body: data }),
     onSuccess: () => {
-      showSuccessToast("Password updated successfully")
+      showSuccessToast("Đã đổi mật khẩu")
       form.reset()
     },
     onError: handleError.bind(showErrorToast),
@@ -75,7 +75,7 @@ const ChangePassword = () => {
 
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="text-base font-medium">Change Password</h2>
+      <h2 className="text-base font-medium">Đổi mật khẩu</h2>
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
@@ -86,7 +86,7 @@ const ChangePassword = () => {
             name="current_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>Current Password</FormLabel>
+                <FormLabel>Mật khẩu hiện tại</FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="current-password-input"
@@ -105,7 +105,7 @@ const ChangePassword = () => {
             name="new_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>New Password</FormLabel>
+                <FormLabel>Mật khẩu mới</FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="new-password-input"
@@ -124,7 +124,7 @@ const ChangePassword = () => {
             name="confirm_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>Confirm Password</FormLabel>
+                <FormLabel>Nhập lại mật khẩu mới</FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="confirm-password-input"
@@ -143,7 +143,7 @@ const ChangePassword = () => {
             loading={mutation.isPending}
             className="self-start"
           >
-            Update Password
+            Đổi mật khẩu
           </LoadingButton>
         </form>
       </Form>

@@ -298,6 +298,7 @@ function LatencySplit({
   latency?: OverviewData["latency"]
   loading?: boolean
 }) {
+  if (!loading && !latency) return <Empty />
   const llm = latency ? Math.min(100, Math.round(latency.llm_share * 100)) : 0
   const tool = latency
     ? Math.min(100 - llm, Math.round(latency.tool_share * 100))
@@ -618,6 +619,8 @@ function Body({
           value={
             loading || !d ? (
               <TileFigureSkeleton width="w-16" />
+            ) : d.traces === 0 ? (
+              "—"
             ) : (
               ms(d.latency.p95_ms)
             )
@@ -625,7 +628,7 @@ function Body({
           sub={
             loading || !d ? (
               <TileSubSkeleton width="w-20" />
-            ) : (
+            ) : d.traces === 0 ? undefined : (
               `p50 ${ms(d.latency.p50_ms)}`
             )
           }
@@ -673,12 +676,15 @@ function Body({
             note={
               loading || !d ? (
                 <Skeleton className="h-3.5 w-28" />
-              ) : (
+              ) : d.traces === 0 ? undefined : (
                 `p50 ${ms(d.latency.p50_ms)} · p95 ${ms(d.latency.p95_ms)}`
               )
             }
           >
-            <LatencySplit latency={d?.latency} loading={loading} />
+            <LatencySplit
+              latency={d?.traces ? d.latency : undefined}
+              loading={loading}
+            />
           </Panel>
         </div>
         <Panel title="Kết quả">
