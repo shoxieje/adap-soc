@@ -400,6 +400,15 @@ function PipelineSkeleton() {
   )
 }
 
+/** A background job (checks, ingest, replay) is still writing cases or alerts. */
+const jobsBusy = (d: PipelineStatus) =>
+  d.onboarding.checks_jobs_active > 0 ||
+  d.onboarding.submitted > 0 ||
+  d.bank.ingest_job === "queued" ||
+  d.bank.ingest_job === "running" ||
+  d.replay.job === "queued" ||
+  d.replay.job === "running"
+
 function PipelinePage() {
   const qc = useQueryClient()
   const [seedCount, setSeedCount] = useState<number | "all">(24)
@@ -415,15 +424,7 @@ function PipelinePage() {
     refetchInterval: (q) => {
       const d = q.state.data as PipelineStatus | undefined
       if (!d) return 3000
-      const busy =
-        d.onboarding.checks_jobs_active > 0 ||
-        d.onboarding.submitted > 0 ||
-        d.bank.ingest_job === "queued" ||
-        d.bank.ingest_job === "running" ||
-        d.replay.job === "queued" ||
-        d.replay.job === "running" ||
-        autoAdvance
-      return busy ? 2000 : 10000
+      return jobsBusy(d) || autoAdvance ? 2000 : 10000
     },
   })
 
@@ -490,6 +491,19 @@ function PipelinePage() {
   })
 
   const data = query.data
+
+  // The jobs write after the click's own refresh: refresh the queue (and the menu's counts)
+  // again when they finish.
+  const wasBusy = useRef(false)
+  useEffect(() => {
+    if (!data) return
+    const busy = jobsBusy(data)
+    if (wasBusy.current && !busy) {
+      qc.invalidateQueries({ queryKey: ["queue"] })
+      qc.invalidateQueries({ queryKey: ["accounts"] })
+    }
+    wasBusy.current = busy
+  }, [data, qc])
 
   useEffect(() => {
     if (!autoAdvance || !data) return

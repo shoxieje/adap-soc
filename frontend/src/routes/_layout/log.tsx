@@ -645,12 +645,26 @@ function Log() {
   const { trace } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
 
+  const traces = (
+    <StaffTable
+      id="traces"
+      columns={TRACE_COLUMNS}
+      source={traceSource}
+      rowId={(r) => r.trace_id}
+      initialSort={{ id: "started_at", desc: true }}
+      searchHint="Tìm theo mã hồ sơ hoặc tên người dùng"
+      openId={trace ?? null}
+      onOpenChange={(id) => navigate({ search: id ? { trace: id } : {} })}
+      detailById={(id, row) => <TracePanel key={id} traceId={id} row={row} />}
+    />
+  )
+
   return (
     <div className="flex flex-col">
       <PageHeader title="Nhật ký" />
-      <Tabs defaultValue="traces" className="gap-4">
-        {/* the events tab is the mock's only; one tab alone needs no tab bar */}
-        {MOCK && (
+      {/* the events are the mock's only; with one list there is no tab row */}
+      {MOCK ? (
+        <Tabs defaultValue="traces" className="gap-4">
           <TabsList variant="line" className="w-full justify-start">
             <TabsTrigger value="traces" className="flex-none px-3">
               Lượt chạy
@@ -659,35 +673,21 @@ function Log() {
               Sự kiện
             </TabsTrigger>
           </TabsList>
-        )}
-
-        <TabsContent value="traces">
-          <StaffTable
-            id="traces"
-            columns={TRACE_COLUMNS}
-            source={traceSource}
-            rowId={(r) => r.trace_id}
-            initialSort={{ id: "started_at", desc: true }}
-            searchHint="Tìm theo mã hồ sơ hoặc tên người dùng"
-            openId={trace ?? null}
-            onOpenChange={(id) => navigate({ search: id ? { trace: id } : {} })}
-            detailById={(id, row) => (
-              <TracePanel key={id} traceId={id} row={row} />
-            )}
-          />
-        </TabsContent>
-
-        <TabsContent value="events">
-          <StaffTable
-            id="events"
-            columns={EVENT_COLUMNS}
-            source={eventSource}
-            rowId={(r) => r.id}
-            initialSort={{ id: "at", desc: true }}
-            searchHint="Tìm trong sự kiện"
-          />
-        </TabsContent>
-      </Tabs>
+          <TabsContent value="traces">{traces}</TabsContent>
+          <TabsContent value="events">
+            <StaffTable
+              id="events"
+              columns={EVENT_COLUMNS}
+              source={eventSource}
+              rowId={(r) => r.id}
+              initialSort={{ id: "at", desc: true }}
+              searchHint="Tìm trong sự kiện"
+            />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        traces
+      )}
     </div>
   )
 }

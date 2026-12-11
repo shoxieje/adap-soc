@@ -317,6 +317,19 @@ def test_open_counts_count_undecided_cases_of_each_kind(
     ).json()
     assert before["transaction_alert"] == len(open_alerts) > 0
 
+    # a claimed alert is still open; a decided one is not
+    case_id = open_alerts[0]["case"]["case_id"]
+    assert _post(client, f"/{case_id}/claim", h).status_code == 200
+    assert counts()["transaction_alert"] == before["transaction_alert"]
+    decided = _post(
+        client,
+        f"/{case_id}/decision",
+        h,
+        json={"action": "reject", "reason_code": "STRUCTURING"},
+    )
+    assert decided.status_code == 200
+    assert counts()["transaction_alert"] == before["transaction_alert"] - 1
+
     store = SqlCaseStore(db)
     ids = [f"onb-{uuid.uuid4().hex[:8]}" for _ in range(2)]
     for cid in ids:
@@ -328,6 +341,10 @@ def test_open_counts_count_undecided_cases_of_each_kind(
     db.commit()
 
     assert counts()["onboarding"] == before["onboarding"] + 1
+
+    # a new replay run starts with none: the old run's alerts are not counted
+    _replay_post(client, "/reset", h, json={"business_start": "2026-12-23"})
+    assert counts()["transaction_alert"] == 0
 
 
 def test_applicants_cannot_see_or_decide_cases(

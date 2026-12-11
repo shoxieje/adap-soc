@@ -310,8 +310,15 @@ function CommandMenu({
  * are tabs under it (`SectionTabs`), never in this bar. */
 export function StaffNav() {
   const sections = useSections()
-  // the bar's items wait for the counts, then come in together, so no badge pushes them along
-  const ready = !useOpenCounts().isPending
+  // the bar's items wait for the counts, then come in together, so no badge pushes them along;
+  // a second at most, so a stalled request never leaves the bar blank
+  const pending = useOpenCounts().isPending
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => setWaited(true), 1000)
+    return () => clearTimeout(t)
+  }, [])
+  const ready = !pending || waited
   const isHere = useIsHere()
   const [palette, setPalette] = useState(false)
   const [sheet, setSheet] = useState(false)

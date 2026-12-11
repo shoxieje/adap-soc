@@ -17,6 +17,8 @@ const FLOW = ["#ff9d6c", "#6aa8ff", "#ff7eb6"]
 const ACCOUNTS = 12
 const LOOP = 5
 const FLOWS = 9
+/** Below this many px a side, the panel shows no story. */
+const MIN = 240
 
 /** What the step row under the panel names, by phase. */
 const STEPS: [number, number][] = [
@@ -73,10 +75,11 @@ function cast(n: number, w: number, h: number) {
     put(p)
     nodes.push(p)
   }
-  while (nodes.length < ACCOUNTS) {
+  // a free spot clear of the loop; on a grid too small for that, after enough tries, any spot
+  for (let tries = 0; nodes.length < ACCOUNTS; tries++) {
     const p = snap(w * (0.08 + r() * 0.84), h * (0.3 + r() * 0.62))
     const near = Math.hypot(p[0] - c[0], p[1] - c[1]) < R * 1.5
-    if (!near && put(p)) nodes.push(p)
+    if (tries > 400 || (!near && put(p))) nodes.push(p)
   }
   // light the accounts in a shuffled order, so the loop is not obvious early
   const order = nodes.map((_, i) => i)
@@ -239,8 +242,8 @@ function frame(
       const text = "Chờ người duyệt"
       ctx.font = "500 12px 'Inter Variable', Inter, system-ui, sans-serif"
       const tw = ctx.measureText(text).width
-      const x = Math.min(k.c[0] + r * 0.72, w - tw - 44)
-      const y = k.c[1] - r * 0.72 - 6 + (1 - tag) * 8
+      const x = Math.max(8, Math.min(k.c[0] + r * 0.72, w - tw - 44))
+      const y = Math.max(22, k.c[1] - r * 0.72 - 6) + (1 - tag) * 8
       ctx.globalAlpha = tag
       ctx.shadowColor = "rgb(0 0 0 / 10%)"
       ctx.shadowBlur = 16
@@ -300,15 +303,19 @@ export function AuthField() {
     const cv = canvas.current
     const ctx = cv?.getContext("2d")
     if (!cv || !ctx) return
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)")
     let w = 0
     let h = 0
     let raf = 0
 
     const paint = () => {
-      if (!w || !h) return
+      // too small a panel to tell the story in: leave it to the colour field
+      if (w < MIN || h < MIN) {
+        ctx.clearRect(0, 0, w, h)
+        return
+      }
       // reduced motion: one still frame with the loop caught
-      const now = still ? CYCLE * 0.86 : Date.now()
+      const now = reduce.matches ? CYCLE * 0.86 : Date.now()
       const p = frame(ctx, w, h, now)
       steps.current?.querySelectorAll("li").forEach((li, i) => {
         const [a, b] = STEPS[i]
@@ -328,13 +335,21 @@ export function AuthField() {
       raf = requestAnimationFrame(loop)
       if (!document.hidden) paint()
     }
+    // the loop runs only while motion is allowed; the setting can change while the page is open
+    const start = () => {
+      cancelAnimationFrame(raf)
+      raf = reduce.matches ? 0 : requestAnimationFrame(loop)
+      paint()
+    }
     const ro = new ResizeObserver(fit)
     ro.observe(cv)
+    reduce.addEventListener("change", start)
     fit()
-    if (!still) raf = requestAnimationFrame(loop)
+    start()
     return () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
+      reduce.removeEventListener("change", start)
     }
   }, [])
 

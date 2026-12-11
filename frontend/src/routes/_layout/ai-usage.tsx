@@ -536,6 +536,8 @@ function Body({
   refetching: boolean
 }) {
   const h = d && aiHealth(d)
+  // no latency measured at all: not "0 ms" (a window can hold spans and no runs)
+  const timed = !!d && (d.traces > 0 || d.latency.p95_ms > 0)
   return (
     <div
       className={cn(
@@ -619,7 +621,7 @@ function Body({
           value={
             loading || !d ? (
               <TileFigureSkeleton width="w-16" />
-            ) : d.traces === 0 ? (
+            ) : !timed ? (
               "—"
             ) : (
               ms(d.latency.p95_ms)
@@ -628,7 +630,7 @@ function Body({
           sub={
             loading || !d ? (
               <TileSubSkeleton width="w-20" />
-            ) : d.traces === 0 ? undefined : (
+            ) : !timed ? undefined : (
               `p50 ${ms(d.latency.p50_ms)}`
             )
           }
@@ -676,13 +678,13 @@ function Body({
             note={
               loading || !d ? (
                 <Skeleton className="h-3.5 w-28" />
-              ) : d.traces === 0 ? undefined : (
+              ) : !timed ? undefined : (
                 `p50 ${ms(d.latency.p50_ms)} · p95 ${ms(d.latency.p95_ms)}`
               )
             }
           >
             <LatencySplit
-              latency={d?.traces ? d.latency : undefined}
+              latency={timed ? d.latency : undefined}
               loading={loading}
             />
           </Panel>
