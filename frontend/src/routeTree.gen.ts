@@ -24,6 +24,7 @@ import { Route as LayoutAiUsageRouteImport } from './routes/_layout/ai-usage'
 import { Route as LayoutAssistantRouteImport } from './routes/_layout/assistant'
 import { Route as LayoutDashboardRouteImport } from './routes/_layout/dashboard'
 import { Route as LayoutEvaluationRouteImport } from './routes/_layout/evaluation'
+import { Route as LayoutGuardrailsRouteImport } from './routes/_layout/guardrails'
 import { Route as LayoutHomeRouteImport } from './routes/_layout/home'
 import { Route as LayoutLogRouteImport } from './routes/_layout/log'
 import { Route as LayoutModelRouteImport } from './routes/_layout/model'
@@ -113,6 +114,11 @@ const LayoutDashboardRoute = LayoutDashboardRouteImport.update({
 const LayoutEvaluationRoute = LayoutEvaluationRouteImport.update({
   id: '/evaluation',
   path: '/evaluation',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutGuardrailsRoute = LayoutGuardrailsRouteImport.update({
+  id: '/guardrails',
+  path: '/guardrails',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutHomeRoute = LayoutHomeRouteImport.update({
@@ -212,6 +218,7 @@ export interface FileRoutesByFullPath {
   '/assistant': typeof LayoutAssistantRoute
   '/dashboard': typeof LayoutDashboardRouteWithChildren
   '/evaluation': typeof LayoutEvaluationRoute
+  '/guardrails': typeof LayoutGuardrailsRoute
   '/home': typeof LayoutHomeRoute
   '/log': typeof LayoutLogRoute
   '/model': typeof LayoutModelRoute
@@ -243,6 +250,7 @@ export interface FileRoutesByTo {
   '/ai-usage': typeof LayoutAiUsageRoute
   '/assistant': typeof LayoutAssistantRoute
   '/evaluation': typeof LayoutEvaluationRoute
+  '/guardrails': typeof LayoutGuardrailsRoute
   '/home': typeof LayoutHomeRoute
   '/log': typeof LayoutLogRoute
   '/model': typeof LayoutModelRoute
@@ -277,6 +285,7 @@ export interface FileRoutesById {
   '/_layout/assistant': typeof LayoutAssistantRoute
   '/_layout/dashboard': typeof LayoutDashboardRouteWithChildren
   '/_layout/evaluation': typeof LayoutEvaluationRoute
+  '/_layout/guardrails': typeof LayoutGuardrailsRoute
   '/_layout/home': typeof LayoutHomeRoute
   '/_layout/log': typeof LayoutLogRoute
   '/_layout/model': typeof LayoutModelRoute
@@ -311,6 +320,7 @@ export interface FileRouteTypes {
     | '/assistant'
     | '/dashboard'
     | '/evaluation'
+    | '/guardrails'
     | '/home'
     | '/log'
     | '/model'
@@ -342,6 +352,7 @@ export interface FileRouteTypes {
     | '/ai-usage'
     | '/assistant'
     | '/evaluation'
+    | '/guardrails'
     | '/home'
     | '/log'
     | '/model'
@@ -375,6 +386,7 @@ export interface FileRouteTypes {
     | '/_layout/assistant'
     | '/_layout/dashboard'
     | '/_layout/evaluation'
+    | '/_layout/guardrails'
     | '/_layout/home'
     | '/_layout/log'
     | '/_layout/model'
@@ -510,6 +522,13 @@ declare module '@tanstack/react-router' {
       path: '/evaluation'
       fullPath: '/evaluation'
       preLoaderRoute: typeof LayoutEvaluationRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/guardrails': {
+      id: '/_layout/guardrails'
+      path: '/guardrails'
+      fullPath: '/guardrails'
+      preLoaderRoute: typeof LayoutGuardrailsRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/home': {
@@ -649,6 +668,7 @@ interface LayoutRouteChildren {
   LayoutAssistantRoute: typeof LayoutAssistantRoute
   LayoutDashboardRoute: typeof LayoutDashboardRouteWithChildren
   LayoutEvaluationRoute: typeof LayoutEvaluationRoute
+  LayoutGuardrailsRoute: typeof LayoutGuardrailsRoute
   LayoutHomeRoute: typeof LayoutHomeRoute
   LayoutLogRoute: typeof LayoutLogRoute
   LayoutModelRoute: typeof LayoutModelRoute
@@ -672,6 +692,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAssistantRoute: LayoutAssistantRoute,
   LayoutDashboardRoute: LayoutDashboardRouteWithChildren,
   LayoutEvaluationRoute: LayoutEvaluationRoute,
+  LayoutGuardrailsRoute: LayoutGuardrailsRoute,
   LayoutHomeRoute: LayoutHomeRoute,
   LayoutLogRoute: LayoutLogRoute,
   LayoutModelRoute: LayoutModelRoute,

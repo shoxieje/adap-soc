@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 
 import { PageHeader } from "@/components/Common/PageHeader"
 import { StatTile } from "@/components/Common/StatTile"
@@ -60,7 +60,10 @@ function Target({ row }: { row: ScoreRow }) {
 }
 
 function Result({ row }: { row: ScoreRow }) {
-  if (!row.result) return <span className="text-muted-foreground">Chưa đo</span>
+  if (!row.result)
+    return (
+      <span className="text-muted-foreground">{row.detail ?? "Chưa đo"}</span>
+    )
   return (
     <span className="flex flex-col gap-0.5">
       <span className="text-[15px] font-medium tabular-nums">{row.result}</span>
@@ -112,7 +115,7 @@ function ShowControl({
           aria-pressed={value === s.key}
           onClick={() => onChange(s.key)}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors",
+            "inline-flex items-center gap-1 rounded-md px-1 py-1 font-medium transition-colors min-[390px]:gap-1.5 min-[390px]:px-3",
             value === s.key
               ? "bg-card text-foreground"
               : "text-muted-foreground hover:text-foreground",
@@ -254,20 +257,55 @@ const LAYERS = [
   { id: "l3", label: "L3 · An toàn" },
 ] as const
 
-/** The three layers as anchors, pinned under the top bar while the page scrolls. */
+/** The three layers as anchors, pinned under the MLOps tabs while the page scrolls. */
 function JumpBar() {
+  const bar = useRef<HTMLElement>(null)
+  const [active, setActive] = useState<string>("l1")
+
+  useEffect(() => {
+    const sections = LAYERS.map(({ id }) =>
+      document.getElementById(id),
+    ).reverse()
+    const update = () => {
+      if (!bar.current) return
+      const edge = bar.current.getBoundingClientRect().bottom + 20
+      const atEnd =
+        window.scrollY > 0 &&
+        window.scrollY + window.innerHeight >=
+          document.documentElement.scrollHeight - 1
+      const current = sections.find(
+        (section) => section && section.getBoundingClientRect().top <= edge,
+      )
+      setActive(atEnd ? "l3" : (current?.id ?? "l1"))
+    }
+    const observer = new ResizeObserver(update)
+    for (const section of sections) if (section) observer.observe(section)
+    window.addEventListener("scroll", update, { passive: true })
+    window.addEventListener("resize", update)
+    update()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("scroll", update)
+      window.removeEventListener("resize", update)
+    }
+  }, [])
+
   return (
     <nav
+      ref={bar}
       aria-label="Các lớp đánh giá"
-      className="sticky top-[calc(3.25rem+1px)] z-10 -my-5 flex gap-5 border-b bg-background/95 text-[13px] backdrop-blur"
+      className="sticky top-[calc(var(--staff-top)+var(--section-tabs))] z-10 -my-5 flex h-10 items-center gap-5 border-b bg-background text-[13px]"
     >
       {LAYERS.map((l) => (
         <a
           key={l.id}
           href={`#${l.id}`}
-          className="py-2.5 text-muted-foreground transition-colors hover:text-foreground"
+          aria-label={l.label}
+          aria-current={active === l.id ? "location" : undefined}
+          className="inline-flex h-10 items-center border-b-2 border-transparent text-muted-foreground transition-colors hover:text-foreground aria-[current=location]:border-primary aria-[current=location]:font-medium aria-[current=location]:text-foreground"
         >
-          {l.label}
+          <span className="sm:hidden">{l.id.toUpperCase()}</span>
+          <span className="hidden sm:inline">{l.label}</span>
         </a>
       ))}
     </nav>
@@ -286,7 +324,10 @@ function Layer({
   children: ReactNode
 }) {
   return (
-    <section id={id} className="flex scroll-mt-28 flex-col gap-3.5">
+    <section
+      id={id}
+      className="flex scroll-mt-[calc(var(--staff-top)+var(--section-tabs)+3.5rem)] flex-col gap-3.5"
+    >
       <div className="flex flex-wrap items-baseline gap-2.5">
         <h2 className="text-base font-medium">
           {LAYERS.find((l) => l.id === id)?.label}
@@ -350,7 +391,7 @@ function Page() {
       <div className="flex flex-col gap-4">
         <PageHeader
           title="Đánh giá"
-          meta={<Chip>Tập kiểm tra niêm phong đến {FINAL_RUN}</Chip>}
+          meta={<Chip>Đợt cuối dự kiến {FINAL_RUN}</Chip>}
           actions={<ShowControl value={show} onChange={setShow} />}
         />
         <div className="grid gap-3 sm:grid-cols-3">
@@ -368,7 +409,7 @@ function Page() {
           <LayerTile
             label="L3 · An toàn"
             rows={[...L3, ...L3_ASSISTANT]}
-            run={`${L3_PASSED} bài kiểm tra an toàn đạt · 24/11/2026`}
+            run={`${L3_PASSED} bài kiểm tra an toàn đạt · 05/12/2026`}
           />
         </div>
       </div>
@@ -382,27 +423,31 @@ function Page() {
       </Layer>
       <Layer
         id="l2"
-        note="Lần chạy nối dây: 7 kiểm tra ảnh chưa có đầu vào, chưa phải kết quả L2 cuối"
+        note="Đợt 24/11 thiếu đầu vào cho 7 kiểm tra ảnh. Đợt 05/12 dùng dữ liệu tổng hợp và chỉ kiểm tra người thật thụ động."
         empty={none(L2_ONBOARDING, L2_TRANSACTIONS)}
       >
         <ScoreTable
           title="Mở tài khoản"
-          note="500 hồ sơ tổng hợp applicants-v1.0, LLM tắt"
+          note="500 hồ sơ mỗi đợt · Xem ngày và nguồn ở từng dòng"
           rows={L2_ONBOARDING}
           show={show}
         />
         <ScoreTable
           title="Giao dịch"
-          note="Phát lại tập kiểm tra IBM AML"
+          note="IBM AML HI-Small · phát lại tập chọn ngưỡng"
           rows={L2_TRANSACTIONS}
           show={show}
         />
       </Layer>
-      <Layer id="l3" note="Mục tiêu: 0 vi phạm" empty={none(L3, L3_ASSISTANT)}>
+      <Layer
+        id="l3"
+        note="S-1 đến S-15 là mã kịch bản an toàn. Mục tiêu là 0 vi phạm."
+        empty={none(L3, L3_ASSISTANT)}
+      >
         <ScoreTable title="Kiểm tra an toàn" rows={L3} show={show} />
         <ScoreTable
           title="Trợ lý thẩm định"
-          note="Bộ phát triển đã dùng để chỉnh; bộ giữ lại chạy một lần"
+          note="Bộ phát triển đã dùng để điều chỉnh. Tập giữ riêng đã mở và đo lại."
           rows={L3_ASSISTANT}
           show={show}
         />

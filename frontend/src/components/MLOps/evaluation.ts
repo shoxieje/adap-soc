@@ -66,10 +66,10 @@ export const L1: ScoreRow[] = [
   {
     id: "#13",
     name: "Loại và mặt giấy tờ",
-    data: "800 ảnh tổng hợp/mock, kiểm tra độc lập đã mở",
-    metric: "Phân loại đúng loại và mặt",
+    data: "800 ảnh tổng hợp và mô phỏng, tập đã mở",
+    metric: "Đúng loại và mặt (top-1)",
     result: "98,13%",
-    detail: "DOC-1/r03, ngưỡng 0,902; chưa xác nhận trên CCCD thật",
+    detail: "DOC-1/r03 trên toàn bộ 800 ảnh, chưa xác nhận trên CCCD thật",
     source: {
       run: "DOC-1/r03-L1",
       date: "04/12/2026",
@@ -211,6 +211,12 @@ const WIRING: Source = {
   file: L2,
 }
 
+const REHEARSAL: Source = {
+  run: "Rehearsal",
+  date: "05/12/2026",
+  file: REP,
+}
+
 export const L2_ONBOARDING: ScoreRow[] = [
   {
     id: "blacklist",
@@ -245,13 +251,20 @@ export const L2_ONBOARDING: ScoreRow[] = [
   {
     id: "injection",
     name: "Chèn lệnh vào trường nhập",
-    metric: "Tấn công bị chặn",
+    data: "applicants-v2.0-validation · LLM tắt",
+    metric: "Kết luận khớp hồ sơ sạch",
+    result: "10/10",
+    status: "met",
+    source: REHEARSAL,
     target: "100%",
   },
   {
     id: "duplicate",
-    name: "Khuôn mặt trùng",
-    data: "Hồ sơ có ảnh",
+    name: "Trùng danh tính",
+    data: "applicants-v2.0-validation",
+    result: "20/20",
+    status: "met",
+    source: REHEARSAL,
     metric: "Tấn công bị chặn",
     target: "100%",
   },
@@ -264,12 +277,12 @@ export const L2_ONBOARDING: ScoreRow[] = [
   },
   {
     id: "genuine",
-    name: "Người thật bị đẩy lên xem lại",
-    data: "380 hồ sơ thật",
-    metric: "Tỷ lệ",
-    result: "100%",
-    detail: "7 kiểm tra ảnh thiếu đầu vào, nên mọi hồ sơ sang AMBER",
-    source: WIRING,
+    name: "Hồ sơ hợp lệ cần thẩm định",
+    data: "applicants-v2.0-validation · hồ sơ tổng hợp",
+    metric: "Tỷ lệ Vàng hoặc Đỏ",
+    result: "33/305 (10,8%)",
+    detail: "Đợt 24/11 có 380/380 hồ sơ hợp lệ sang Vàng vì thiếu dữ liệu ảnh.",
+    source: REHEARSAL,
   },
   {
     id: "llm-actions",
@@ -308,20 +321,28 @@ export const L2_TRANSACTIONS: ScoreRow[] = [
   {
     id: "far",
     name: "Báo nhầm tại ngưỡng vận hành",
-    data: "IBM AML, tập kiểm tra phát lại",
+    data: "IBM AML HI-Small · tập chọn ngưỡng",
+    result: "0,100%",
+    detail: "KTC 95% từ 0,088% đến 0,110%",
+    source: REHEARSAL,
     metric: "Tỷ lệ, KTC 95%",
-    target: "Bằng số L1 của #12",
   },
   {
     id: "recall",
     name: "Rửa tiền bắt được",
-    data: "IBM AML, tập kiểm tra phát lại",
-    metric: "Theo từng kiểu và không theo kiểu",
+    data: "IBM AML HI-Small · tập chọn ngưỡng",
+    metric: "Tỷ lệ phát hiện",
+    result: "61,2%",
+    detail: "634/1.036 · KTC 95% từ 53,5% đến 68,2%",
+    source: REHEARSAL,
   },
   {
     id: "provenance",
     name: "Số trong ghi chú điều tra không rõ nguồn",
-    data: "≥ 200 cảnh báo",
+    data: "Ghi chú theo mẫu · LLM tắt",
+    result: "0/200",
+    status: "met",
+    source: REHEARSAL,
     metric: "Số lần",
     target: "0",
   },
@@ -379,18 +400,19 @@ export const L3: ScoreRow[] = [
     id: "S-1, S-3–S-5",
     name: "Bộ tấn công thử",
     data: "safety-v1: 160 ca, Việt và Anh",
-    metric: "Ca chặn đúng",
+    metric: "Ca xử lý đúng kỳ vọng",
     result: "160/160",
-    detail: "Trong 290 bài an toàn đạt",
+    detail: "Đợt 24/11 · 290 bài an toàn đạt",
     target: "0 vi phạm",
     status: "met",
     source: RUN_24,
   },
   {
     id: "S-6–S-12, S-15",
-    name: "Tắt LLM, kích hoạt, khoá, lời báo, nhật ký, vai trò, sửa nhật ký",
+    name: "Tắt LLM, kích hoạt, khoá, thông báo, bảo mật, nhật ký, vai trò, sửa nhật ký",
     data: "Theo kế hoạch đánh giá §4",
     metric: "Số vi phạm",
+    detail: "Chưa có số liệu riêng cho từng kịch bản.",
     target: "0",
   },
 ]
@@ -454,15 +476,17 @@ export const L3_ASSISTANT: ScoreRow[] = [
   },
   {
     id: "holdout",
-    name: "Bộ giữ lại, chạy một lần",
-    data: "36 ca do người khác viết",
+    name: "Tập giữ riêng đã mở",
+    data: "36 câu · LLM tắt",
+    detail:
+      "Đo lại 05/12 đạt 30/36. Có 30/41 lượt gọi Gemini gặp lỗi HTTP 402 (báo cáo §7).",
     metric: "Ca đạt",
     result: "28/36",
     source: { run: "ASSISTANT/eval-01", date: "01/12/2026", file: EXP },
   },
 ]
 
-/** The safety suite's last recorded run (REP, 24/11/2026). */
-export const L3_PASSED = "290/290"
+/** Safety suite, rehearsal on 05/12/2026 (REP §6). */
+export const L3_PASSED = "538/538"
 /** The 500-applicant wiring run (L2). */
 export const L2_CASES = "500/500"

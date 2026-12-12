@@ -26,7 +26,7 @@ function StaffLayout() {
     // The staff pages sit on a faintly grey canvas, so the white cards on it read as surfaces.
     <div className="min-h-svh bg-background [--background:var(--canvas)]">
       <StaffNav />
-      <main className="mx-auto w-full max-w-[1440px] px-4 py-5 md:px-6">
+      <main className="mx-auto w-full max-w-[1440px] px-4 py-5 [--staff-top:calc(3.25rem+1px)] [--section-tabs:2.5rem] md:px-6">
         <SectionTabs />
         <Outlet />
       </main>

@@ -18,6 +18,7 @@ import {
   Search,
   Server,
   ShieldCheck,
+  ShieldEllipsis,
   Sparkles,
   UserCheck,
   UserCog,
@@ -49,6 +50,7 @@ type StaffRoute =
   | "/model"
   | "/registry"
   | "/evaluation"
+  | "/guardrails"
   | "/system"
   | "/rules"
   | "/pipeline"
@@ -123,6 +125,7 @@ export function useSections(): Section[] {
         page("/model", "Mô hình AML", Cpu),
         page("/registry", "Kho mô hình", Boxes),
         page("/evaluation", "Đánh giá", FlaskConical),
+        page("/guardrails", "Lớp bảo vệ AI", ShieldEllipsis),
         page("/system", "Hệ thống", Server),
       ],
     },
@@ -182,7 +185,11 @@ export function SectionTabs() {
   return (
     <nav
       aria-label={section.label}
-      className="mb-5 flex items-center gap-4 overflow-x-auto border-b"
+      className={cn(
+        "mb-5 flex items-center gap-4 overflow-x-auto border-b",
+        isHere("/evaluation") &&
+          "sticky top-(--staff-top) z-20 -mt-3.5 h-(--section-tabs) items-end bg-background [scrollbar-width:none]",
+      )}
     >
       {section.pages.map((p) => (
         <Link
