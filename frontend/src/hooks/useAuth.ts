@@ -9,7 +9,7 @@ import {
   UsersService,
 } from "@/client"
 import { forgetAutoplay } from "@/components/Onboarding/autoplay"
-import { belongsHere, HOME, TOKEN, WRONG_APP_MESSAGE } from "@/lib/role"
+import { belongsHere, HOME, TOKEN, wrongAppMessage } from "@/lib/role"
 import { handleError } from "@/utils"
 import useCustomToast from "./useCustomToast"
 
@@ -37,7 +37,7 @@ const useAuth = () => {
     const { data: user } = await UsersService.readUserMe()
     if (!belongsHere(user)) {
       localStorage.removeItem(TOKEN)
-      throw new Error(WRONG_APP_MESSAGE)
+      throw new Error(wrongAppMessage())
     }
   }
 

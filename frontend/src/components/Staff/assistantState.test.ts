@@ -1,5 +1,5 @@
 /// <reference types="bun" />
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { AxiosError, AxiosHeaders } from "axios"
 
 import type { ChatCitation, ChatResponse, Conversation } from "@/client"
@@ -9,6 +9,7 @@ import {
   humanizeLegalRef,
 } from "@/components/References/references"
 import { formatIsoDay } from "@/lib/format"
+import { setLocale } from "@/lib/i18n"
 import { sendOnce } from "@/lib/idempotent"
 import {
   assistantReducer,
@@ -34,6 +35,8 @@ import {
   sanitizeMarkdownHref,
   stripMarkdownForSpeech,
 } from "./assistantState"
+
+afterEach(() => setLocale("en"))
 
 describe("URL sanitization for safe Markdown and citations", () => {
   test("allows https and same-origin paths while blocking unsafe schemes and bypasses", () => {
@@ -210,28 +213,36 @@ describe("formatting, empty state context, and suggestions", () => {
     expect(percentBarValue(null, "pct")).toBeNull()
   })
 
-  test("formats dates and numeric cells in Vietnamese locale", () => {
-    expect(formatIsoDay("2022-09-08")).toBe("08/09/2022")
+  test("formats dates and numeric cells in English default and Vietnamese locale", () => {
+    expect(formatIsoDay("2022-09-08")).toBe("Sep 8, 2022")
     expect(formatIsoDay("not-a-date")).toBe("not-a-date")
 
     expect(formatCellValue(null)).toBe("–")
     expect(formatCellValue(undefined)).toBe("–")
+    expect(formatCellValue(true, "bool")).toBe("Yes")
+    expect(formatCellValue(false, "bool")).toBe("No")
+    expect(formatCellValue("Có", "bool")).toBe("Yes")
+    expect(formatCellValue("2022-09-08", "date")).toBe("Sep 8, 2022")
+    expect(formatCellValue(482773, "int")).toBe("482,773")
+    expect(formatCellValue("164", "int")).toBe("164")
+    expect(formatCellValue("14820450.00", "usd")).toBe("14,820,450 USD")
+    expect(formatCellValue("14820450.05", "usd")).toBe("14,820,450 USD")
+    expect(formatCellValue("6035579638.46", "usd")).toBe("6,035,579,638 USD")
+    expect(formatCellValue("999.5", "usd")).toBe("999.50 USD")
+    expect(formatCellValue("2477288687.5", "decimal")).toBe("2,477,288,688")
+    expect(formatCellValue("236.57", "decimal")).toBe("236.57")
+    expect(formatCellValue("82.66%", "pct")).toBe("82.66%")
+    expect(formatCellValue(0.034, "pct")).toBe("0.034%")
+    expect(formatCellValue(0.9891, "score")).toBe("0.9891")
+    expect(formatCellValue("0.236", "score")).toBe("0.236")
+
+    setLocale("vi")
+    expect(formatIsoDay("2022-09-08")).toBe("08/09/2022")
     expect(formatCellValue(true, "bool")).toBe("Có")
     expect(formatCellValue(false, "bool")).toBe("Không")
-    expect(formatCellValue("Có", "bool")).toBe("Có")
-    expect(formatCellValue("2022-09-08", "date")).toBe("08/09/2022")
     expect(formatCellValue(482773, "int")).toBe("482.773")
-    expect(formatCellValue("164", "int")).toBe("164")
-    expect(formatCellValue("14820450.00", "usd")).toBe("14.820.450 USD")
-    expect(formatCellValue("14820450.05", "usd")).toBe("14.820.450 USD")
-    expect(formatCellValue("6035579638.46", "usd")).toBe("6.035.579.638 USD")
     expect(formatCellValue("999.5", "usd")).toBe("999,50 USD")
-    expect(formatCellValue("2477288687.5", "decimal")).toBe("2.477.288.688")
-    expect(formatCellValue("236.57", "decimal")).toBe("236,57")
     expect(formatCellValue("82.66%", "pct")).toBe("82,66%")
-    expect(formatCellValue(0.034, "pct")).toBe("0,034%")
-    expect(formatCellValue(0.9891, "score")).toBe("0,9891")
-    expect(formatCellValue("0.236", "score")).toBe("0,236")
   })
 
   test("builds empty state context line with replay days, rule count, and legal doc count", () => {
@@ -246,7 +257,7 @@ describe("formatting, empty state context, and suggestions", () => {
         legal_doc_count: 3,
       }),
     ).toBe(
-      "Tra cứu cảnh báo (26/11/2026 – 29/11/2026), 33 quy chuẩn AML và 3 văn bản pháp lý PCRT.",
+      "Searching alerts (Nov 26, 2026 – Nov 29, 2026), 33 AML rules and 3 AML legal documents.",
     )
     expect(
       formatContextLine({
@@ -255,7 +266,7 @@ describe("formatting, empty state context, and suggestions", () => {
         legal_doc_count: 3,
       }),
     ).toBe(
-      "Tra cứu 33 quy chuẩn AML và 3 văn bản pháp lý PCRT (chưa có dữ liệu giao dịch).",
+      "Searching 33 AML rules and 3 AML legal documents (no transaction data yet).",
     )
   })
 
@@ -278,11 +289,11 @@ describe("formatting, empty state context, and suggestions", () => {
       expect(s.label).not.toMatch(/\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}/)
       expect(s.query).not.toMatch(/\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}/)
     }
-    expect(withData[0].query).toContain("ngày gần nhất")
-    expect(withoutData[0].query).not.toContain("ngày gần nhất")
+    expect(withData[0].query).toContain("latest day")
+    expect(withoutData[0].query).not.toContain("latest day")
   })
 
-  test("formats data scope summary in Vietnamese without internal jargon", () => {
+  test("formats data scope summary in English default without internal jargon", () => {
     expect(formatScopeSummary(null)).toBeNull()
     expect(
       formatScopeSummary({
@@ -292,25 +303,28 @@ describe("formatting, empty state context, and suggestions", () => {
         fx_version: "fx_v1",
         is_mock: true,
       }),
-    ).toBe("07/09/2022 – 10/09/2022 · USD ước tính · Dữ liệu mô phỏng")
+    ).toBe("Sep 7, 2022 – Sep 10, 2022 · Estimated USD · Simulated data")
     expect(
       formatScopeSummary({
         calendar_mode: "business",
         start_date: "2026-11-29",
         end_date: "2026-11-29",
       }),
-    ).toBe("29/11/2026")
-    expect(RULE_CATEGORY_LABEL.velocity).toBe("Luật tốc độ")
-    expect(RULE_ROLE_LABEL.feature_and_evidence).toBe("Đặc trưng và bằng chứng")
+    ).toBe("Nov 29, 2026")
+    expect(RULE_CATEGORY_LABEL.velocity).toBe("Velocity rules")
+    expect(RULE_ROLE_LABEL.feature_and_evidence).toBe("Signal & evidence")
   })
 })
 
 describe("tool steps and citations", () => {
-  test("describes real tool steps with Vietnamese label, target and status", () => {
-    expect(describeToolStatus("ok")).toEqual({ label: "Hoàn tất", tone: "ok" })
+  test("describes real tool steps with localized label, target and status", () => {
+    expect(describeToolStatus("ok")).toEqual({ label: "Done", tone: "ok" })
     expect(describeToolStatus("empty").tone).toBe("empty")
     expect(describeToolStatus("not_found").tone).toBe("not_found")
-    expect(describeToolStatus("error")).toEqual({ label: "Lỗi", tone: "error" })
+    expect(describeToolStatus("error")).toEqual({
+      label: "Error",
+      tone: "error",
+    })
 
     expect(
       describeToolStep({
@@ -320,9 +334,9 @@ describe("tool steps and citations", () => {
         args_summary: "2022-09-07..2022-09-10 (file) · group_by=payment_format",
       }),
     ).toEqual({
-      label: "Phân tích xu hướng cảnh báo",
-      target: "07/09/2022 – 10/09/2022 · theo kênh thanh toán",
-      status: { label: "Hoàn tất", tone: "ok" },
+      label: "Analyze alert trends",
+      target: "Sep 7, 2022 – Sep 10, 2022 · by payment channel",
+      status: { label: "Done", tone: "ok" },
     })
 
     expect(
@@ -333,9 +347,9 @@ describe("tool steps and citations", () => {
         args_summary: "ref=LPCRT_2022/D28/K1",
       }),
     ).toEqual({
-      label: "Đọc điều khoản pháp lý",
-      target: "Luật PCRT 2022, Điều 28, Khoản 1",
-      status: { label: "Hoàn tất", tone: "ok" },
+      label: "Read legal article",
+      target: "AML Law 2022, Article 28, Clause 1",
+      status: { label: "Done", tone: "ok" },
     })
 
     expect(
@@ -345,7 +359,7 @@ describe("tool steps and citations", () => {
         latency_ms: 2,
         args_summary: "doc=QD11_2023",
       }).target,
-    ).toBe("Quyết định 11/2023")
+    ).toBe("Decision 11/2023")
 
     expect(
       describeToolStep({
@@ -355,9 +369,9 @@ describe("tool steps and citations", () => {
         args_summary: "rule=unknown",
       }),
     ).toEqual({
-      label: "Tra cứu quy chuẩn AML",
+      label: "Look up AML rule",
       target: "",
-      status: { label: "Không tìm thấy", tone: "not_found" },
+      status: { label: "Not found", tone: "not_found" },
     })
 
     // Unknown tool falls back cleanly without leaking snake_case
@@ -368,7 +382,7 @@ describe("tool steps and citations", () => {
         latency_ms: 9,
         args_summary: null,
       }).label,
-    ).toBe("Tra cứu dữ liệu")
+    ).toBe("Data lookup")
   })
 
   test("groups sources by the place they lead to, each once", () => {
@@ -419,35 +433,35 @@ describe("tool steps and citations", () => {
       {
         key: "data:/network",
         kind: "data",
-        title: "Cảnh báo rửa tiền",
+        title: "AML Alerts",
         href: "/network",
         items: ["Tổng hợp cảnh báo AML"],
       },
       {
         key: "data:/model",
         kind: "data",
-        title: "Mô hình AML · độ trôi",
+        title: "AML Model · score shift",
         href: "/model",
         items: ["Độ trôi và mạng lưới"],
       },
       {
         key: "law:LPCRT_2022",
         kind: "law",
-        title: "Luật PCRT 2022",
+        title: "AML Law 2022",
         href: "/laws/LPCRT_2022#LPCRT_2022/D28",
-        items: ["Điều 28", "Điều 29"],
+        items: ["Article 28", "Article 29"],
       },
       {
         key: "rule",
         kind: "rule",
-        title: "Quy chuẩn AML",
+        title: "AML Rules",
         href: "/rules#PASS_THROUGH",
         items: ["PASS_THROUGH · Chuyển tiếp"],
       },
       {
         key: "glossary",
         kind: "glossary",
-        title: "Từ điển nghiệp vụ",
+        title: "Banking Glossary",
         href: null,
         items: ["Chia nhỏ giao dịch"],
       },
@@ -480,26 +494,40 @@ describe("tool steps and citations", () => {
     expect(unsafe.href).toBeNull()
     expect(unsafe.host).toBeUndefined()
     expect(unread.href).toBeNull()
-    expect(unread.items).toEqual(["Điều 28"])
+    expect(unread.items).toEqual(["Article 28"])
   })
 
-  test("humanizes internal legal refs and builds Vietnamese queries", () => {
-    expect(humanizeLegalRef("LPCRT_2022/D28")).toBe("Luật PCRT 2022, Điều 28")
+  test("humanizes internal legal refs and builds localized queries", () => {
+    expect(humanizeLegalRef("LPCRT_2022/D28")).toBe("AML Law 2022, Article 28")
+    expect(humanizeLegalRef("LPCRT_2022/D28/K1")).toBe(
+      "AML Law 2022, Article 28, Clause 1",
+    )
+    expect(humanizeLegalRef("LPCRT_2022/D33a/K1")).toBe(
+      "AML Law 2022, Article 33a, Clause 1",
+    )
+    expect(humanizeLegalRef("TT27_2025/D7/K2/Pa")).toBe(
+      "Circular 27/2025, Article 7, Clause 2, Point a",
+    )
+    expect(humanizeLegalRef("QD11_2023/D3")).toBe("Decision 11/2023, Article 3")
+    expect(buildLegalQuery("LPCRT_2022/D28/K1")).toBe(
+      "What does AML Law 2022, Article 28, Clause 1 cover?",
+    )
+    expect(buildLegalQuery("LPCRT_2022/D28")).toBe(
+      "What does AML Law 2022, Article 28 cover?",
+    )
+    expect(
+      formatAssistantFollowup({ label: "View K1", query: "LPCRT_2022/D28/K1" }),
+    ).toEqual({
+      label: "Read AML Law 2022, Article 28, Clause 1",
+      query: "What does AML Law 2022, Article 28, Clause 1 cover?",
+    })
+
+    setLocale("vi")
     expect(humanizeLegalRef("LPCRT_2022/D28/K1")).toBe(
       "Luật PCRT 2022, Điều 28, Khoản 1",
     )
-    expect(humanizeLegalRef("LPCRT_2022/D33a/K1")).toBe(
-      "Luật PCRT 2022, Điều 33a, Khoản 1",
-    )
-    expect(humanizeLegalRef("TT27_2025/D7/K2/Pa")).toBe(
-      "Thông tư 27/2025, Điều 7, Khoản 2, Điểm a",
-    )
-    expect(humanizeLegalRef("QD11_2023/D3")).toBe("Quyết định 11/2023, Điều 3")
     expect(buildLegalQuery("LPCRT_2022/D28/K1")).toBe(
       "Luật PCRT 2022, Điều 28, Khoản 1 quy định gì?",
-    )
-    expect(buildLegalQuery("LPCRT_2022/D28")).toBe(
-      "Luật PCRT 2022, Điều 28 quy định gì?",
     )
     expect(
       formatAssistantFollowup({ label: "Xem K1", query: "LPCRT_2022/D28/K1" }),
@@ -997,6 +1025,10 @@ describe("CONVERSATION_BUSY retry and failure text", () => {
     expect(keys.length).toBe(2)
     expect(keys[0]).not.toBe(keys[1])
     expect(isConversationBusy(caught)).toBe(true)
+    expect(chatFailureText(caught)).toBe(
+      "This conversation is being updated in another tab. Please try again.",
+    )
+    setLocale("vi")
     expect(chatFailureText(caught)).toBe(
       "Cuộc trò chuyện này đang được cập nhật ở tab khác. Vui lòng thử lại.",
     )

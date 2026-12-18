@@ -7,31 +7,31 @@ import UserInformation from "@/components/UserSettings/UserInformation"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import useAuth from "@/hooks/useAuth"
-
-const tabsConfig = [
-  { value: "my-profile", title: "Hồ sơ", component: UserInformation },
-  { value: "password", title: "Mật khẩu", component: ChangePassword },
-  { value: "danger-zone", title: "Xoá tài khoản", component: DeleteAccount },
-]
+import { tx as txLocale, useI18n } from "@/lib/i18n"
 
 export const Route = createFileRoute("/_layout/settings")({
   component: UserSettings,
   head: () => ({
     meta: [
       {
-        title: "Cài đặt · Adap SOC",
+        title: txLocale("Settings · Adap SOC", "Cài đặt · Adap SOC"),
       },
     ],
   }),
 })
 
 function ProfileSkeleton() {
+  const { tx } = useI18n()
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="text-base font-medium">Thông tin cá nhân</h2>
+      <h2 className="text-base font-medium">
+        {tx("Personal details", "Thông tin cá nhân")}
+      </h2>
       <div className="flex flex-col gap-4">
         <div className="grid gap-2">
-          <span className="text-sm leading-none font-medium">Họ và tên</span>
+          <span className="text-sm leading-none font-medium">
+            {tx("Full name", "Họ và tên")}
+          </span>
           <Skeleton className="h-5 w-44" />
         </div>
         <div className="grid gap-2">
@@ -47,14 +47,38 @@ function ProfileSkeleton() {
 }
 
 function UserSettings() {
+  const { tx } = useI18n()
   const { user: currentUser } = useAuth()
+  const tabsConfig = [
+    {
+      value: "my-profile",
+      title: tx("Profile", "Hồ sơ"),
+      component: UserInformation,
+    },
+    {
+      value: "password",
+      title: tx("Password", "Mật khẩu"),
+      component: ChangePassword,
+    },
+    {
+      value: "danger-zone",
+      title: tx("Delete account", "Xoá tài khoản"),
+      component: DeleteAccount,
+    },
+  ]
   // A staff account is not deleted by its owner (the API refuses it).
   const finalTabs =
     currentUser?.role === "reviewer" ? tabsConfig.slice(0, 2) : tabsConfig
 
   return (
     <div className="@container mx-auto flex w-full max-w-5xl flex-col">
-      <PageHeader title="Cài đặt" description="Hồ sơ và mật khẩu của bạn." />
+      <PageHeader
+        title={tx("Settings", "Cài đặt")}
+        description={tx(
+          "Manage your profile and password.",
+          "Hồ sơ và mật khẩu của bạn.",
+        )}
+      />
 
       <Tabs
         defaultValue="my-profile"

@@ -2,6 +2,7 @@
 // quality. Fixed templates, never an LLM. The thresholds are initial guesses: UX settings to
 // tune with the dev overlay on real phones and webcams, not `thresholds.yaml`.
 
+import { tx } from "@/lib/i18n"
 import type { Quad } from "./cardDetect"
 import type { CardQuality } from "./cardQuality"
 import type { Point, Rect } from "./pixels"
@@ -24,29 +25,53 @@ export type CardSide = "front" | "back"
 export function cardHintText(hint: CardHint, side: CardSide): string {
   switch (hint) {
     case "no_card":
-      return "Đặt căn cước vào trong khung."
+      return tx(
+        "Place your ID card in the frame.",
+        "Đặt căn cước vào trong khung.",
+      )
     case "wrong_side":
       return side === "front"
-        ? "Đây là mặt sau. Lật thẻ lại."
-        : "Đây là mặt trước. Lật thẻ lại."
+        ? tx(
+            "That's the back. Flip the card over.",
+            "Đây là mặt sau. Lật thẻ lại.",
+          )
+        : tx(
+            "That's the front. Flip the card over.",
+            "Đây là mặt trước. Lật thẻ lại.",
+          )
     case "rotate_card":
-      return "Xoay thẻ để cạnh dài nằm ngang."
+      return tx(
+        "Hold the card horizontally.",
+        "Xoay thẻ để cạnh dài nằm ngang.",
+      )
     case "too_dark":
-      return "Tối quá. Ra chỗ sáng hơn."
+      return tx("Too dark. Move to better light.", "Tối quá. Ra chỗ sáng hơn.")
     case "move_back":
-      return "Lùi ra một chút để cả thẻ nằm trong khung."
+      return tx(
+        "Move back so the whole card fits.",
+        "Lùi ra một chút để cả thẻ nằm trong khung.",
+      )
     case "move_closer":
-      return "Lại gần hơn."
+      return tx("Move closer.", "Lại gần hơn.")
     case "move_into_frame":
-      return "Đưa thẻ vào khung."
+      return tx("Center the card in the frame.", "Đưa thẻ vào khung.")
     case "hold_flat":
-      return "Giữ thẻ song song với camera."
+      return tx(
+        "Hold the card flat to the camera.",
+        "Giữ thẻ song song với camera.",
+      )
     case "glare":
-      return "Thẻ bị lóa. Nghiêng nhẹ tránh đèn."
+      return tx(
+        "Glare detected. Tilt slightly away from light.",
+        "Thẻ bị lóa. Nghiêng nhẹ tránh đèn.",
+      )
     case "hold_still":
-      return "Giữ yên."
+      return tx("Hold still.", "Giữ yên.")
     case "not_sharp":
-      return "Chưa nét. Giữ yên để camera lấy nét."
+      return tx(
+        "Blurry. Hold still to focus.",
+        "Chưa nét. Giữ yên để camera lấy nét.",
+      )
   }
 }
 

@@ -1,12 +1,13 @@
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 export type StripState = "met" | "below" | "measured" | "open"
 
-const STATE: Record<StripState, { label: string; cls: string }> = {
-  met: { label: "Đạt", cls: "bg-outcome-green" },
-  below: { label: "Chưa đạt", cls: "bg-outcome-amber" },
-  measured: { label: "Đã đo", cls: "bg-data-1" },
-  open: { label: "Chưa đo", cls: "bg-foreground/12" },
+const STATE_CLS: Record<StripState, string> = {
+  met: "bg-outcome-green",
+  below: "bg-outcome-amber",
+  measured: "bg-data-1",
+  open: "bg-foreground/12",
 }
 
 /** One rounded block per item, coloured by its state: a whole set's state at a glance. Each
@@ -20,7 +21,14 @@ export function StatusStrip({
   /** What the strip shows, for a screen reader. */
   label: string
 }) {
-  const counts = (Object.keys(STATE) as StripState[])
+  const { tx } = useI18n()
+  const stateLabel: Record<StripState, string> = {
+    met: tx("Met target", "Đạt"),
+    below: tx("Below target", "Chưa đạt"),
+    measured: tx("Measured", "Đã đo"),
+    open: tx("Not yet measured", "Chưa đo"),
+  }
+  const counts = (Object.keys(STATE_CLS) as StripState[])
     .map((s) => ({ s, n: items.filter((i) => i.state === s).length }))
     .filter((x) => x.n > 0)
   return (
@@ -29,10 +37,10 @@ export function StatusStrip({
         {items.map((i, n) => (
           <li
             key={i.key}
-            title={`${i.name}: ${STATE[i.state].label}`}
+            title={`${i.name}: ${stateLabel[i.state]}`}
             className={cn(
               "h-full w-2.5 origin-bottom animate-grow-y rounded-full",
-              STATE[i.state].cls,
+              STATE_CLS[i.state],
             )}
             style={{ animationDelay: `${n * 20}ms` }}
           />
@@ -43,9 +51,9 @@ export function StatusStrip({
           <li key={s} className="flex items-center gap-1.5">
             <span
               aria-hidden
-              className={cn("size-2 rounded-full", STATE[s].cls)}
+              className={cn("size-2 rounded-full", STATE_CLS[s])}
             />
-            {STATE[s].label}
+            {stateLabel[s]}
             <span className="tabular-nums text-foreground">{n}</span>
           </li>
         ))}

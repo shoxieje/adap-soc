@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Spinner } from "@/components/ui/spinner"
+import { useI18n } from "@/lib/i18n"
 import { AutoplayBar } from "./AutoplayBar"
 import { CaptureStep } from "./CaptureStep"
 import { releaseCamera } from "./camera/useCamera"
@@ -39,21 +40,26 @@ const AT: Record<Step, number> = {
   submitting: 3,
 }
 
-const CARD_STEPS = {
-  front: {
-    title: "Mặt trước căn cước",
-    instruction:
-      "Đặt thẻ lên mặt phẳng tối màu, vừa trong khung, rồi bấm Chụp.",
-  },
-  back: {
-    title: "Mặt sau căn cước",
-    instruction: "Lật thẻ lại. Giữ mã QR rõ nét.",
-  },
-}
-
 export function Wizard() {
+  const { tx } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const cardSteps = {
+    front: {
+      title: tx("Front of ID card", "Mặt trước căn cước"),
+      instruction: tx(
+        "Place your ID on a dark flat surface inside the frame, then tap Take photo.",
+        "Đặt thẻ lên mặt phẳng tối màu, vừa trong khung, rồi bấm Chụp.",
+      ),
+    },
+    back: {
+      title: tx("Back of ID card", "Mặt sau căn cước"),
+      instruction: tx(
+        "Flip your ID over. Keep the QR code sharp and clear.",
+        "Lật thẻ lại. Giữ mã QR rõ nét.",
+      ),
+    },
+  }
   const [step, setStep] = useState<Step>("loading")
   // Demo: a picked sample stands in for the camera at each capture step (SampleStep).
   const [sample] = useState(chosenSample)
@@ -159,8 +165,11 @@ export function Wizard() {
         key={step}
         sample={sample}
         step={step}
-        title={CARD_STEPS[step].title}
-        instruction="Ảnh mẫu thay cho camera. Bấm Chụp."
+        title={cardSteps[step].title}
+        instruction={tx(
+          "Sample photo used instead of the camera. Tap Take photo.",
+          "Ảnh mẫu thay cho camera. Bấm Chụp.",
+        )}
         onReview={async (captureId) => {
           await review.mutateAsync({ side: step, captureId })
         }}
@@ -172,7 +181,7 @@ export function Wizard() {
         }}
         onBack={() => {
           if (step === "back") return setStep("front")
-          clearSample() // leaving before the first capture: "Bắt đầu" opens the camera
+          clearSample() // leaving before the first capture: "Get started" opens the camera
           navigate({ to: "/home" })
         }}
       />
@@ -184,8 +193,11 @@ export function Wizard() {
       <SampleStep
         sample={sample}
         step="selfie"
-        title="Khuôn mặt"
-        instruction="Video mẫu thay cho camera. Bấm Quay video."
+        title={tx("Live check", "Khuôn mặt")}
+        instruction={tx(
+          "Sample video used instead of the camera. Tap Record video.",
+          "Video mẫu thay cho camera. Bấm Quay video.",
+        )}
         progress={progress}
         onDone={(captureId) => {
           rememberCapture("selfie", captureId)
@@ -203,8 +215,8 @@ export function Wizard() {
         key={step}
         kind="card"
         side={step}
-        {...CARD_STEPS[step]}
-        instruction={app.data?.message ?? CARD_STEPS[step].instruction}
+        {...cardSteps[step]}
+        instruction={app.data?.message ?? cardSteps[step].instruction}
         onReview={async (captureId) => {
           await review.mutateAsync({ side: step, captureId })
         }}
@@ -225,7 +237,7 @@ export function Wizard() {
     return (
       <CaptureStep
         kind="selfie"
-        title="Khuôn mặt"
+        title={tx("Live check", "Khuôn mặt")}
         progress={progress}
         onDone={(captureId) => {
           rememberCapture("selfie", captureId)
@@ -257,8 +269,11 @@ export function Wizard() {
     return (
       <OnboardingShell
         at={AT.submitting}
-        title="Đang kiểm tra hồ sơ"
-        lede="Thường chưa tới một phút."
+        title={tx("Verifying your application", "Đang kiểm tra hồ sơ")}
+        lede={tx(
+          "This usually takes less than a minute.",
+          "Thường chưa tới một phút.",
+        )}
       >
         <Spinner className="size-8" />
         <AutoplayBar />
@@ -283,6 +298,7 @@ function ConfirmFields({
   onBack: () => void
   onDone: () => void
 }) {
+  const { t, tx } = useI18n()
   const queryClient = useQueryClient()
   const [values, setValues] = useState(
     () =>
@@ -304,8 +320,11 @@ function ConfirmFields({
   return (
     <OnboardingShell
       at={AT.confirm}
-      title="Kiểm tra thông tin"
-      lede="Đọc từ căn cước của bạn. Sửa nếu có chỗ chưa đúng."
+      title={tx("Review your details", "Kiểm tra thông tin")}
+      lede={tx(
+        "Read from your ID card. Edit anything that looks incorrect.",
+        "Đọc từ căn cước của bạn. Sửa nếu có chỗ chưa đúng.",
+      )}
     >
       <form
         className="flex flex-col gap-4"
@@ -331,7 +350,7 @@ function ConfirmFields({
         ))}
         <div className="mt-2 flex gap-2">
           <Button type="button" variant="outline" onClick={onBack}>
-            Chụp lại
+            {tx("Retake", "Chụp lại")}
           </Button>
           <LoadingButton
             type="submit"
@@ -339,7 +358,7 @@ function ConfirmFields({
             disabled={empty}
             loading={save.isPending}
           >
-            Xác nhận
+            {t("common.confirm")}
           </LoadingButton>
         </div>
       </form>

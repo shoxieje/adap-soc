@@ -23,29 +23,31 @@ import { OUTCOME_LABEL, spanLabel } from "@/components/Staff/labels"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ms, tokens, usd } from "@/lib/format"
+import { intlLocale, t, useI18n } from "@/lib/i18n"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/ai-usage")({
   component: AiUsage,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Hoạt động AI · Adap SOC" }] }),
+  head: () => ({ meta: [{ title: `${t("nav.ai_activity")} · Adap SOC` }] }),
 })
 
 type RangeKey = "24h" | "7d" | "30d"
-const RANGES: { key: RangeKey; label: string; hours: number }[] = [
-  { key: "24h", label: "24 giờ", hours: 24 },
-  { key: "7d", label: "7 ngày", hours: 24 * 7 },
-  { key: "30d", label: "30 ngày", hours: 24 * 30 },
+const RANGES: { key: RangeKey; en: string; vi: string; hours: number }[] = [
+  { key: "24h", en: "24 hours", vi: "24 giờ", hours: 24 },
+  { key: "7d", en: "7 days", vi: "7 ngày", hours: 24 * 7 },
+  { key: "30d", en: "30 days", vi: "30 ngày", hours: 24 * 30 },
 ]
 
 const shortDay = (isoDay: string) =>
   `${isoDay.slice(8, 10)}/${isoDay.slice(5, 7)}`
 
 function Empty() {
+  const { tx } = useI18n()
   return (
     <p className="py-10 text-center text-sm text-muted-foreground">
-      Chưa có dữ liệu
+      {tx("No data yet", "Chưa có dữ liệu")}
     </p>
   )
 }
@@ -57,10 +59,11 @@ function RangeControl({
   value: RangeKey
   onChange: (r: RangeKey) => void
 }) {
+  const { tx } = useI18n()
   return (
     <fieldset
       className="inline-flex rounded-lg bg-muted p-0.5 text-xs"
-      aria-label="Khoảng thời gian"
+      aria-label={tx("Time range", "Khoảng thời gian")}
     >
       {RANGES.map((r) => (
         <button
@@ -74,7 +77,7 @@ function RangeControl({
               : "text-muted-foreground hover:text-foreground",
           )}
         >
-          {r.label}
+          {tx(r.en, r.vi)}
         </button>
       ))}
     </fieldset>
@@ -107,9 +110,9 @@ function niceCeil(v: number) {
   return ([1, 2, 2.5, 5, 10].find((m) => m * exp >= v) ?? 10) * exp
 }
 
-/** An axis tick: two significant digits, "$0,05", "$0,025", "$12". */
+/** An axis tick: two significant digits, "$0.05", "$0.025", "$12". */
 const usdTick = (n: number) =>
-  `$${n.toLocaleString("vi-VN", { maximumSignificantDigits: 2 })}`
+  `$${n.toLocaleString(intlLocale(), { maximumSignificantDigits: 2 })}`
 
 /** Runs per day as sky bars, cost per day as the blue line. */
 function DailyChart({
@@ -119,6 +122,7 @@ function DailyChart({
   data: OverviewData["by_day"]
   from: string
 }) {
+  const { tx } = useI18n()
   if (raw.length === 0) return <Empty />
   const data = fillDays(raw, from)
   const W = 900
@@ -147,7 +151,9 @@ function DailyChart({
       className="block h-auto w-full text-foreground"
       role="img"
     >
-      <title>Chi phí và lượt chạy theo ngày</title>
+      <title>
+        {tx("Daily cost and runs", "Chi phí và lượt chạy theo ngày")}
+      </title>
       {[0, 0.5, 1].map((t) => {
         const py = pad.top + ch * (1 - t)
         return (
@@ -193,7 +199,12 @@ function DailyChart({
             rx="2"
             className="fill-data-2"
           >
-            <title>{`${shortDay(d.day)}: ${count(d.traces)} lượt chạy`}</title>
+            <title>
+              {tx(
+                `${shortDay(d.day)}: ${count(d.traces)} runs`,
+                `${shortDay(d.day)}: ${count(d.traces)} lượt chạy`,
+              )}
+            </title>
           </rect>
         )
       })}
@@ -243,11 +254,12 @@ function DailyChart({
 const CHART_SKELETON_BARS = [38, 62, 48, 78, 54, 70, 44]
 
 function DailyChartSkeleton() {
+  const { tx } = useI18n()
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Đang tải biểu đồ"
+      aria-label={tx("Loading chart", "Đang tải biểu đồ")}
       className="relative aspect-[900/220] w-full"
     >
       <div className="absolute right-[4.9%] left-[8.9%] top-[7.3%] bottom-[12.7%] flex flex-col justify-between">
@@ -298,6 +310,7 @@ function LatencySplit({
   latency?: OverviewData["latency"]
   loading?: boolean
 }) {
+  const { tx } = useI18n()
   if (!loading && !latency) return <Empty />
   const llm = latency ? Math.min(100, Math.round(latency.llm_share * 100)) : 0
   const tool = latency
@@ -306,8 +319,8 @@ function LatencySplit({
   const other = Math.max(0, 100 - llm - tool)
   const parts = [
     { label: "AI", pct: llm, cls: "bg-data-1" },
-    { label: "Công cụ", pct: tool, cls: "bg-data-2" },
-    { label: "Khác", pct: other, cls: "bg-data-other" },
+    { label: tx("Tools", "Công cụ"), pct: tool, cls: "bg-data-2" },
+    { label: tx("Other", "Khác"), pct: other, cls: "bg-data-other" },
   ]
   return (
     <div className="flex flex-col gap-3">
@@ -373,6 +386,7 @@ function Outcomes({
   data: OverviewData["outcomes"]
   loading?: boolean
 }) {
+  const { tx } = useI18n()
   if (loading) return <Skeleton className="h-38 w-full" />
   const kyc = data.filter((d) => isOnboardingOutcome(d.outcome))
   const ai = data.filter((d) => !isOnboardingOutcome(d.outcome))
@@ -381,17 +395,20 @@ function Outcomes({
     <div className="flex flex-col gap-6">
       {kyc.length > 0 && (
         <Donut
-          label="Kết quả hồ sơ mở tài khoản"
+          label={tx(
+            "Onboarding application outcomes",
+            "Kết quả hồ sơ mở tài khoản",
+          )}
           segments={segments(kyc)}
-          totalLabel="hồ sơ"
+          totalLabel={tx("applications", "hồ sơ")}
           empty={<Empty />}
         />
       )}
       {ai.length > 0 && (
         <Donut
-          label="Kết quả lượt chạy tác tử AI"
+          label={tx("AI assistant run outcomes", "Kết quả lượt chạy tác tử AI")}
           segments={segments(ai)}
-          totalLabel="lượt tác tử"
+          totalLabel={tx("AI runs", "lượt tác tử")}
           empty={<Empty />}
         />
       )}
@@ -485,6 +502,7 @@ function TileSubSkeleton({ width = "w-24" }: { width?: string }) {
 }
 
 function AiUsage() {
+  const { tx, t } = useI18n()
   const [range, setRange] = useState<RangeKey>("7d")
   const from = useMemo(() => {
     const hours = RANGES.find((r) => r.key === range)?.hours ?? 24 * 7
@@ -501,15 +519,20 @@ function AiUsage() {
   return (
     <div className="flex flex-col">
       <PageHeader
-        title="Hoạt động AI"
+        title={t("nav.ai_activity")}
         actions={<RangeControl value={range} onChange={setRange} />}
       />
 
       {query.isError ? (
         <div className="flex items-center gap-3 rounded-lg border bg-card px-5 py-4 text-sm text-muted-foreground">
-          <span>Không tải được số liệu hoạt động AI.</span>
+          <span>
+            {tx(
+              "Could not load AI activity metrics.",
+              "Không tải được số liệu hoạt động AI.",
+            )}
+          </span>
           <Button variant="outline" size="sm" onClick={() => query.refetch()}>
-            Thử lại
+            {t("common.retry")}
           </Button>
         </div>
       ) : (
@@ -535,6 +558,7 @@ function Body({
   loading: boolean
   refetching: boolean
 }) {
+  const { tx } = useI18n()
   const h = d && aiHealth(d)
   // no latency measured at all: not "0 ms" (a window can hold spans and no runs)
   const timed = !!d && (d.traces > 0 || d.latency.p95_ms > 0)
@@ -547,7 +571,7 @@ function Body({
     >
       <div className="grid gap-3 sm:grid-cols-3 2xl:grid-cols-6">
         <StatTile
-          label="Lượt chạy"
+          label={tx("Runs", "Lượt chạy")}
           value={
             loading || !d ? (
               <TileFigureSkeleton width="w-16" />
@@ -559,12 +583,12 @@ function Body({
             loading || !d ? (
               <TileSubSkeleton width="w-20" />
             ) : (
-              `${count(d.spans)} bước`
+              tx(`${count(d.spans)} steps`, `${count(d.spans)} bước`)
             )
           }
         />
         <StatTile
-          label="Lượt gọi AI"
+          label={tx("AI calls", "Lượt gọi AI")}
           value={
             loading || !h ? <TileFigureSkeleton width="w-16" /> : count(h.calls)
           }
@@ -572,12 +596,15 @@ function Body({
             loading || !d ? (
               <TileSubSkeleton width="w-28" />
             ) : (
-              `${d.agents.length} tác tử · ${d.by_model.length} mô hình`
+              tx(
+                `${d.agents.length} assistants · ${d.by_model.length} models`,
+                `${d.agents.length} tác tử · ${d.by_model.length} mô hình`,
+              )
             )
           }
         />
         <StatTile
-          label="Token vào / ra"
+          label={tx("Tokens in / out", "Token vào / ra")}
           value={
             loading || !d ? (
               <TileFigureSkeleton width="w-28" />
@@ -595,12 +622,12 @@ function Body({
             loading || !d ? (
               <TileSubSkeleton width="w-20" />
             ) : (
-              `${tokens(d.tokens)} tổng`
+              tx(`${tokens(d.tokens)} total`, `${tokens(d.tokens)} tổng`)
             )
           }
         />
         <StatTile
-          label="Chi phí"
+          label={tx("Cost", "Chi phí")}
           value={
             loading || !d ? (
               <TileFigureSkeleton width="w-20" />
@@ -612,12 +639,18 @@ function Body({
             loading || !d ? (
               <TileSubSkeleton width="w-24" />
             ) : d.unpriced ? (
-              `${d.unpriced} lượt chưa có giá`
+              tx(
+                `${d.unpriced} calls without a price`,
+                `${d.unpriced} lượt chưa có giá`,
+              )
             ) : undefined
           }
         />
         <StatTile
-          label="Thời gian p95"
+          label={tx(
+            "Response time (95% of calls)",
+            "Thời gian phản hồi (95% lượt gọi)",
+          )}
           value={
             loading || !d ? (
               <TileFigureSkeleton width="w-16" />
@@ -631,12 +664,15 @@ function Body({
             loading || !d ? (
               <TileSubSkeleton width="w-20" />
             ) : !timed ? undefined : (
-              `p50 ${ms(d.latency.p50_ms)}`
+              tx(
+                `Typical ${ms(d.latency.p50_ms)}`,
+                `p50 ${ms(d.latency.p50_ms)}`,
+              )
             )
           }
         />
         <StatTile
-          label="Lượt gọi AI có trả lời"
+          label={tx("AI calls answered", "Lượt gọi AI có trả lời")}
           value={
             loading || !h ? (
               <TileFigureSkeleton width="w-20" />
@@ -648,7 +684,10 @@ function Body({
             loading || !h ? (
               <TileSubSkeleton width="w-28" />
             ) : h.runs > 0 ? (
-              `${percent(h.fallback, h.runs)} lượt chạy dùng bản soạn sẵn`
+              tx(
+                `${percent(h.fallback, h.runs)} used standard template`,
+                `${percent(h.fallback, h.runs)} lượt chạy dùng bản soạn sẵn`,
+              )
             ) : undefined
           }
         />
@@ -657,12 +696,12 @@ function Body({
       <div className="grid items-start gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">
           <Panel
-            title="Chi phí theo ngày"
+            title={tx("Daily cost", "Chi phí theo ngày")}
             actions={
               <Legend
                 items={[
-                  { label: "Chi phí", cls: "bg-data-1" },
-                  { label: "Lượt chạy", cls: "bg-data-2" },
+                  { label: tx("Cost", "Chi phí"), cls: "bg-data-1" },
+                  { label: tx("Runs", "Lượt chạy"), cls: "bg-data-2" },
                 ]}
               />
             }
@@ -674,12 +713,15 @@ function Body({
             )}
           </Panel>
           <Panel
-            title="Thời gian chạy"
+            title={tx("Response time breakdown", "Thời gian chạy")}
             note={
               loading || !d ? (
                 <Skeleton className="h-3.5 w-28" />
               ) : !timed ? undefined : (
-                `p50 ${ms(d.latency.p50_ms)} · p95 ${ms(d.latency.p95_ms)}`
+                tx(
+                  `Typical ${ms(d.latency.p50_ms)} · 95% under ${ms(d.latency.p95_ms)}`,
+                  `p50 ${ms(d.latency.p50_ms)} · p95 ${ms(d.latency.p95_ms)}`,
+                )
               )
             }
           >
@@ -689,7 +731,7 @@ function Body({
             />
           </Panel>
         </div>
-        <Panel title="Kết quả">
+        <Panel title={tx("Outcomes", "Kết quả")}>
           <Outcomes data={d?.outcomes ?? []} loading={loading} />
         </Panel>
       </div>
@@ -705,17 +747,21 @@ function Body({
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <MetricTable
-          title="Lượt chạy theo loại"
+          title={tx("Runs by type", "Lượt chạy theo loại")}
           columns={[
-            { label: "Loại", cell: (n) => spanLabel(n.name) },
+            { label: tx("Type", "Loại"), cell: (n) => spanLabel(n.name) },
             {
-              label: "Lượt chạy",
+              label: tx("Runs", "Lượt chạy"),
               align: "right",
               cell: (n) => count(n.traces),
             },
-            { label: "p95", align: "right", cell: (n) => ms(n.p95_ms) },
             {
-              label: "Chi phí",
+              label: tx("Response time", "p95"),
+              align: "right",
+              cell: (n) => ms(n.p95_ms),
+            },
+            {
+              label: tx("Cost", "Chi phí"),
               align: "right",
               cell: (n) => usd(n.cost_usd),
             },
@@ -725,7 +771,7 @@ function Body({
           loading={loading}
           skeletonRows={4}
         />
-        <Panel title="Người dùng tốn chi phí nhất">
+        <Panel title={tx("Top users by cost", "Người dùng tốn chi phí nhất")}>
           <TopUsers data={d?.top_users ?? []} loading={loading} />
         </Panel>
       </div>

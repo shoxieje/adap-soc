@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 import { getAlert, getCase, getLog, getTrace, getTraces } from "@/api/ekyc"
 import type { LogEntry, Outcome, Span, TraceQuery, TraceRow } from "@/api/types"
@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cost, dateTime, ms, tokens, usd } from "@/lib/format"
+import { t, tx as txStatic, useI18n } from "@/lib/i18n"
 import { MOCK, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -39,7 +40,7 @@ export const Route = createFileRoute("/_layout/log")({
   component: Log,
   beforeLoad: requireApp("staff"),
   validateSearch: z.object({ trace: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Nhật ký · Adap SOC" }] }),
+  head: () => ({ meta: [{ title: `${t("nav.activity_log")} · Adap SOC` }] }),
 })
 
 const isOutcome = (v: string | null): v is Outcome =>
@@ -143,10 +144,16 @@ const traceSource: Source<TraceRow> = async (s) => {
     rows: res.items,
     total: res.total,
     facets: [
-      mapFacet("name", "Tên", res.facets?.name, s.filters.name, spanLabel),
+      mapFacet(
+        "name",
+        txStatic("Type", "Tên"),
+        res.facets?.name,
+        s.filters.name,
+        spanLabel,
+      ),
       mapFacet(
         "outcome",
-        "Kết quả",
+        txStatic("Outcome", "Kết quả"),
         res.facets?.outcome,
         s.filters.outcome,
         (v) => OUTCOME_LABEL[v] ?? v,
@@ -154,78 +161,6 @@ const traceSource: Source<TraceRow> = async (s) => {
     ],
   }
 }
-
-const TRACE_COLUMNS: Column<TraceRow>[] = [
-  {
-    id: "started_at",
-    label: "Thời gian",
-    sortable: true,
-    className: "whitespace-nowrap tabular-nums text-muted-foreground",
-    cell: (r) => dateTime(r.started_at),
-  },
-  {
-    id: "name",
-    label: "Tên",
-    cell: (r) => <span className="font-medium">{spanLabel(r.name)}</span>,
-  },
-  {
-    id: "subject_id",
-    label: "Hồ sơ",
-    cell: (r) => (
-      <SubjectLink
-        name={r.name}
-        subjectId={r.subject_id}
-        outcome={r.outcome}
-        stop
-      />
-    ),
-  },
-  {
-    id: "user_name",
-    label: "Người dùng",
-    cell: (r) => r.user_name ?? "–",
-  },
-  {
-    id: "outcome",
-    label: "Kết quả",
-    cell: (r) =>
-      isOutcome(r.outcome) ? (
-        <OutcomeBadge outcome={r.outcome} />
-      ) : (
-        <span className="text-muted-foreground">
-          {r.outcome ? (OUTCOME_LABEL[r.outcome] ?? r.outcome) : "–"}
-        </span>
-      ),
-  },
-  {
-    id: "duration_ms",
-    label: "Thời gian chạy",
-    sortable: true,
-    align: "right",
-    cell: (r) => ms(r.duration_ms),
-  },
-  {
-    id: "spans",
-    label: "Bước",
-    align: "right",
-    hidden: true,
-    cell: (r) => r.spans.toLocaleString("vi-VN"),
-  },
-  {
-    id: "tokens",
-    label: "Token",
-    sortable: true,
-    align: "right",
-    cell: (r) => tokens(r.tokens_in + r.tokens_out),
-  },
-  {
-    id: "cost_usd",
-    label: "Chi phí",
-    sortable: true,
-    align: "right",
-    cell: (r) => cost(r.cost_usd, r.unpriced),
-  },
-]
 
 const WATERFALL_SKELETONS = [
   { indent: 0, label: "w-32", left: "0%", width: "100%", dur: "w-12" },
@@ -236,6 +171,7 @@ const WATERFALL_SKELETONS = [
 ]
 
 function TraceBodySkeleton({ hasAi = false }: { hasAi?: boolean }) {
+  const { tx } = useI18n()
   return (
     <>
       {hasAi && (
@@ -254,7 +190,10 @@ function TraceBodySkeleton({ hasAi = false }: { hasAi?: boolean }) {
           <Skeleton className="h-3.5 w-48" />
         </div>
       )}
-      <Section title="Các bước chạy" note={<Skeleton className="h-3.5 w-14" />}>
+      <Section
+        title={tx("Processing steps", "Các bước chạy")}
+        note={<Skeleton className="h-3.5 w-14" />}
+      >
         <div className="grid grid-cols-[minmax(0,15rem)_1fr_6.5rem] text-xs">
           <div />
           <div className="flex h-6 items-center justify-between">
@@ -288,7 +227,10 @@ function TraceBodySkeleton({ hasAi = false }: { hasAi?: boolean }) {
         </div>
       </Section>
 
-      <Section title="Chi tiết bước" note={<Skeleton className="h-3.5 w-14" />}>
+      <Section
+        title={tx("Step details", "Chi tiết bước")}
+        note={<Skeleton className="h-3.5 w-14" />}
+      >
         <div className="divide-y divide-border-subtle overflow-hidden rounded-lg border text-xs">
           {WATERFALL_SKELETONS.map((row, i) => (
             <div key={i} className="flex h-9 items-center gap-3 px-3">
@@ -309,26 +251,27 @@ function TracePanel({
   traceId: string
   row: TraceRow | null
 }) {
+  const { tx, t, intlLocale: localeTag } = useI18n()
   const [picked, setPicked] = useState<string | null>(null)
   const detail = useQuery({
     queryKey: ["trace", traceId],
     queryFn: () => getTrace(traceId),
   })
-  const t = detail.data?.trace ?? row
+  const tr = detail.data?.trace ?? row
   const spans = detail.data?.spans ?? []
   const span = spans.find((s) => s.id === picked) ?? null
 
-  if (!t) {
+  if (!tr) {
     if (detail.isError) {
       return (
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <span>Không tìm thấy lượt chạy.</span>
+          <span>{tx("Run not found.", "Không tìm thấy lượt chạy.")}</span>
           <Button
             variant="outline"
             size="sm"
             onClick={() => void detail.refetch()}
           >
-            Thử lại
+            {t("common.retry")}
           </Button>
         </div>
       )
@@ -357,96 +300,118 @@ function TracePanel({
     )
   }
 
-  const totalTokens = t.tokens_in + t.tokens_out
+  const totalTokens = tr.tokens_in + tr.tokens_out
   const fromSpans = sumSpanMsByKind(spans)
   const shares = traceShares(
-    t.duration_ms,
-    t.llm_ms ?? fromSpans.llmMs,
-    t.tool_ms ?? fromSpans.toolMs,
+    tr.duration_ms,
+    tr.llm_ms ?? fromSpans.llmMs,
+    tr.tool_ms ?? fromSpans.toolMs,
   )
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
         <p className="font-mono text-[11px] text-muted-foreground">
-          {t.trace_id}
+          {tr.trace_id}
         </p>
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-lg font-semibold tracking-tight">
-            {spanLabel(t.name)}
+            {spanLabel(tr.name)}
           </h2>
-          {isOutcome(t.outcome) ? (
-            <OutcomeBadge outcome={t.outcome} />
+          {isOutcome(tr.outcome) ? (
+            <OutcomeBadge outcome={tr.outcome} />
           ) : (
-            t.outcome && (
+            tr.outcome && (
               <span className="text-xs text-muted-foreground">
-                {OUTCOME_LABEL[t.outcome] ?? t.outcome}
+                {OUTCOME_LABEL[tr.outcome] ?? tr.outcome}
               </span>
             )
           )}
           <span className="text-xs text-muted-foreground">
             <SubjectLink
-              name={t.name}
-              subjectId={t.subject_id}
-              outcome={t.outcome}
+              name={tr.name}
+              subjectId={tr.subject_id}
+              outcome={tr.outcome}
             />
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <Chip>{dateTime(t.started_at)}</Chip>
-          <Chip>{ms(t.duration_ms)}</Chip>
+          <Chip>{dateTime(tr.started_at)}</Chip>
+          <Chip>{ms(tr.duration_ms)}</Chip>
           <Chip>
-            {totalTokens > 0 ? `${tokens(totalTokens)} token` : "0 token"}
+            {totalTokens > 0
+              ? tx(
+                  `${tokens(totalTokens)} tokens`,
+                  `${tokens(totalTokens)} token`,
+                )
+              : tx("0 tokens", "0 token")}
           </Chip>
-          <Chip>{cost(t.cost_usd, t.unpriced)}</Chip>
+          <Chip>{cost(tr.cost_usd, tr.unpriced)}</Chip>
           <Chip>
-            {t.llm_ms == null && detail.isPending ? (
+            {tr.llm_ms == null && detail.isPending ? (
               <Skeleton className="my-0.5 h-3 w-36" />
             ) : (
-              `AI ${shares.llm}% · Công cụ ${shares.tool}% · Khác ${shares.other}%`
+              tx(
+                `AI ${shares.llm}% · Tools ${shares.tool}% · Other ${shares.other}%`,
+                `AI ${shares.llm}% · Công cụ ${shares.tool}% · Khác ${shares.other}%`,
+              )
             )}
           </Chip>
         </div>
       </div>
 
       {detail.isPending ? (
-        <TraceBodySkeleton hasAi={(t.llm_ms ?? 0) > 0 || totalTokens > 0} />
+        <TraceBodySkeleton hasAi={(tr.llm_ms ?? 0) > 0 || totalTokens > 0} />
       ) : detail.isError ? (
         <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
-          <span>Không tải được chi tiết lượt chạy.</span>
+          <span>
+            {tx(
+              "Could not load run details.",
+              "Không tải được chi tiết lượt chạy.",
+            )}
+          </span>
           <Button
             variant="outline"
             size="sm"
             onClick={() => void detail.refetch()}
           >
-            Thử lại
+            {t("common.retry")}
           </Button>
         </div>
       ) : (
         <>
           <AgentLoop
             spans={spans}
-            durationMs={t.duration_ms}
-            llmMs={t.llm_ms}
+            durationMs={tr.duration_ms}
+            llmMs={tr.llm_ms}
           />
 
           <Section
-            title="Các bước chạy"
+            title={tx("Processing steps", "Các bước chạy")}
             note={
-              t.spans > spans.length
-                ? `${ms(t.duration_ms)} · hiện ${spans.length.toLocaleString("vi-VN")} / ${t.spans.toLocaleString("vi-VN")} bước`
-                : ms(t.duration_ms)
+              tr.spans > spans.length
+                ? tx(
+                    `${ms(tr.duration_ms)} · showing ${spans.length.toLocaleString(localeTag)} / ${tr.spans.toLocaleString(localeTag)} steps`,
+                    `${ms(tr.duration_ms)} · hiện ${spans.length.toLocaleString(localeTag)} / ${tr.spans.toLocaleString(localeTag)} bước`,
+                  )
+                : ms(tr.duration_ms)
             }
           >
             <Trace spans={spans} selectedId={picked} onSelect={setPicked} />
           </Section>
 
           <Section
-            title="Chi tiết bước"
+            title={tx("Step details", "Chi tiết bước")}
             note={
-              t.spans > spans.length
-                ? `${spans.length.toLocaleString("vi-VN")} / ${t.spans.toLocaleString("vi-VN")} bước`
-                : `${spans.length.toLocaleString("vi-VN")} bước`
+              tr.spans > spans.length
+                ? tx(
+                    `${spans.length.toLocaleString(localeTag)} / ${tr.spans.toLocaleString(localeTag)} steps`,
+                    `${spans.length.toLocaleString(localeTag)} / ${tr.spans.toLocaleString(localeTag)} bước`,
+                  )
+                : tx(
+                    `${spans.length.toLocaleString(localeTag)} steps`,
+                    `${spans.length.toLocaleString(localeTag)} bước`,
+                  )
             }
           >
             <div className="divide-y divide-border-subtle overflow-hidden rounded-lg border text-xs">
@@ -475,6 +440,7 @@ function SpanItem({
   open: boolean
   onToggle: () => void
 }) {
+  const { tx, intlLocale: localeTag } = useI18n()
   const attrs = Object.entries(s.attrs)
   const hasTokens = (s.tokens_in ?? 0) > 0 || (s.tokens_out ?? 0) > 0
   const isLlm = s.kind === "llm" || Boolean(s.model)
@@ -506,24 +472,29 @@ function SpanItem({
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 border-t border-border-subtle bg-muted px-3 py-2.5 text-xs">
           {s.model && (
             <>
-              <dt className="text-muted-foreground">Mô hình</dt>
+              <dt className="text-muted-foreground">
+                {tx("Model", "Mô hình")}
+              </dt>
               <dd className="tabular-nums">{s.model}</dd>
             </>
           )}
           {hasTokens && (
             <>
-              <dt className="text-muted-foreground">Token</dt>
+              <dt className="text-muted-foreground">{tx("Tokens", "Token")}</dt>
               <dd className="tabular-nums">
-                {(s.tokens_in ?? 0).toLocaleString("vi-VN")} vào ·{" "}
-                {(s.tokens_out ?? 0).toLocaleString("vi-VN")} ra
+                {(s.tokens_in ?? 0).toLocaleString(localeTag)} {tx("in", "vào")}{" "}
+                · {(s.tokens_out ?? 0).toLocaleString(localeTag)}{" "}
+                {tx("out", "ra")}
               </dd>
             </>
           )}
           {hasCost && (
             <>
-              <dt className="text-muted-foreground">Chi phí</dt>
+              <dt className="text-muted-foreground">{tx("Cost", "Chi phí")}</dt>
               <dd className="tabular-nums">
-                {s.cost_usd == null ? "Chưa có giá" : usd(s.cost_usd)}
+                {s.cost_usd == null
+                  ? tx("No price", "Chưa có giá")
+                  : usd(s.cost_usd)}
               </dd>
             </>
           )}
@@ -535,7 +506,7 @@ function SpanItem({
           ))}
           {!hasUsage && attrs.length === 0 && (
             <dd className="col-span-2 text-muted-foreground">
-              Không có thông tin thêm
+              {tx("No additional details", "Không có thông tin thêm")}
             </dd>
           )}
         </dl>
@@ -545,6 +516,7 @@ function SpanItem({
 }
 
 function Ref({ r }: { r: NonNullable<LogEntry["ref"]> }) {
+  const { tx } = useI18n()
   const qc = useQueryClient()
   const cls = "font-mono text-xs text-muted-foreground hover:text-primary"
   if (r.kind === "kyc") {
@@ -587,72 +559,161 @@ function Ref({ r }: { r: NonNullable<LogEntry["ref"]> }) {
   }
   return (
     <Link to="/accounts" search={{ open: r.id }} className={cls}>
-      tài khoản
+      {tx("account", "tài khoản")}
     </Link>
   )
 }
 
-const eventSource = localSource(() => getLog({}), {
-  text: (r) => `${r.text} ${ACTOR[r.actor]} ${r.ref?.id ?? ""}`,
-  facets: [
-    {
-      id: "actor",
-      label: "Ai làm",
-      value: (r) => r.actor,
-      labelOf: (v) => ACTOR[v as LogEntry["actor"]] ?? v,
-    },
-  ],
-  sort: {
-    at: (r) => r.at,
-  },
-})
-
-const EVENT_COLUMNS: Column<LogEntry>[] = [
-  {
-    id: "at",
-    label: "Thời gian",
-    sortable: true,
-    className: "whitespace-nowrap tabular-nums text-muted-foreground",
-    cell: (r) => dateTime(r.at),
-  },
-  {
-    id: "actor",
-    label: "Ai làm",
-    className: "whitespace-nowrap",
-    cell: (r) => (
-      <span
-        className={cn(
-          r.actor === "reviewer" ? "font-medium" : "text-muted-foreground",
-        )}
-      >
-        {ACTOR[r.actor]}
-      </span>
-    ),
-  },
-  {
-    id: "text",
-    label: "Nội dung",
-    cell: (r) => (
-      <span className="flex flex-wrap items-baseline gap-x-2">
-        <span>{r.text}</span>
-        {r.ref && <Ref r={r.ref} />}
-      </span>
-    ),
-  },
-]
-
 function Log() {
+  const { tx, t, locale, intlLocale: localeTag } = useI18n()
   const { trace } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
+  const qc = useQueryClient()
+  const prevLocale = useRef(locale)
+  useEffect(() => {
+    if (prevLocale.current !== locale) {
+      prevLocale.current = locale
+      void qc.invalidateQueries({ queryKey: ["view", "traces"] })
+      void qc.invalidateQueries({ queryKey: ["view", "events"] })
+    }
+  }, [locale, qc])
+
+  const traceColumns: Column<TraceRow>[] = [
+    {
+      id: "started_at",
+      label: tx("Time", "Thời gian"),
+      sortable: true,
+      className: "whitespace-nowrap tabular-nums text-muted-foreground",
+      cell: (r) => dateTime(r.started_at),
+    },
+    {
+      id: "name",
+      label: tx("Type", "Tên"),
+      cell: (r) => <span className="font-medium">{spanLabel(r.name)}</span>,
+    },
+    {
+      id: "subject_id",
+      label: tx("Case", "Hồ sơ"),
+      cell: (r) => (
+        <SubjectLink
+          name={r.name}
+          subjectId={r.subject_id}
+          outcome={r.outcome}
+          stop
+        />
+      ),
+    },
+    {
+      id: "user_name",
+      label: tx("User", "Người dùng"),
+      cell: (r) => r.user_name ?? "–",
+    },
+    {
+      id: "outcome",
+      label: tx("Outcome", "Kết quả"),
+      cell: (r) =>
+        isOutcome(r.outcome) ? (
+          <OutcomeBadge outcome={r.outcome} />
+        ) : (
+          <span className="text-muted-foreground">
+            {r.outcome ? (OUTCOME_LABEL[r.outcome] ?? r.outcome) : "–"}
+          </span>
+        ),
+    },
+    {
+      id: "duration_ms",
+      label: tx("Duration", "Thời gian chạy"),
+      sortable: true,
+      align: "right",
+      cell: (r) => ms(r.duration_ms),
+    },
+    {
+      id: "spans",
+      label: tx("Steps", "Bước"),
+      align: "right",
+      hidden: true,
+      cell: (r) => r.spans.toLocaleString(localeTag),
+    },
+    {
+      id: "tokens",
+      label: tx("Tokens", "Token"),
+      sortable: true,
+      align: "right",
+      cell: (r) => tokens(r.tokens_in + r.tokens_out),
+    },
+    {
+      id: "cost_usd",
+      label: tx("Cost", "Chi phí"),
+      sortable: true,
+      align: "right",
+      cell: (r) => cost(r.cost_usd, r.unpriced),
+    },
+  ]
+
+  const eventSource = useMemo(
+    () =>
+      localSource(() => getLog({}), {
+        text: (r) => `${r.text} ${ACTOR[r.actor]} ${r.ref?.id ?? ""}`,
+        facets: [
+          {
+            id: "actor",
+            label: txStatic("Actor", "Ai làm", locale),
+            value: (r) => r.actor,
+            labelOf: (v) => ACTOR[v as LogEntry["actor"]] ?? v,
+          },
+        ],
+        sort: {
+          at: (r) => r.at,
+        },
+      }),
+    [locale],
+  )
+
+  const eventColumns: Column<LogEntry>[] = [
+    {
+      id: "at",
+      label: tx("Time", "Thời gian"),
+      sortable: true,
+      className: "whitespace-nowrap tabular-nums text-muted-foreground",
+      cell: (r) => dateTime(r.at),
+    },
+    {
+      id: "actor",
+      label: tx("Actor", "Ai làm"),
+      className: "whitespace-nowrap",
+      cell: (r) => (
+        <span
+          className={cn(
+            r.actor === "reviewer" ? "font-medium" : "text-muted-foreground",
+          )}
+        >
+          {ACTOR[r.actor]}
+        </span>
+      ),
+    },
+    {
+      id: "text",
+      label: tx("Details", "Nội dung"),
+      cell: (r) => (
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <span>{r.text}</span>
+          {r.ref && <Ref r={r.ref} />}
+        </span>
+      ),
+    },
+  ]
 
   const traces = (
     <StaffTable
       id="traces"
-      columns={TRACE_COLUMNS}
+      columns={traceColumns}
       source={traceSource}
       rowId={(r) => r.trace_id}
       initialSort={{ id: "started_at", desc: true }}
-      searchHint="Tìm theo mã hồ sơ hoặc tên người dùng"
+      searchHint={tx(
+        "Search by case ID or user name",
+        "Tìm theo mã hồ sơ hoặc tên người dùng",
+      )}
       openId={trace ?? null}
       onOpenChange={(id) => navigate({ search: id ? { trace: id } : {} })}
       detailById={(id, row) => <TracePanel key={id} traceId={id} row={row} />}
@@ -661,27 +722,27 @@ function Log() {
 
   return (
     <div className="flex flex-col">
-      <PageHeader title="Nhật ký" />
+      <PageHeader title={t("nav.activity_log")} />
       {/* the events are the mock's only; with one list there is no tab row */}
       {MOCK ? (
         <Tabs defaultValue="traces" className="gap-4">
           <TabsList variant="line" className="w-full justify-start">
             <TabsTrigger value="traces" className="flex-none px-3">
-              Lượt chạy
+              {tx("Runs", "Lượt chạy")}
             </TabsTrigger>
             <TabsTrigger value="events" className="flex-none px-3">
-              Sự kiện
+              {tx("Events", "Sự kiện")}
             </TabsTrigger>
           </TabsList>
           <TabsContent value="traces">{traces}</TabsContent>
           <TabsContent value="events">
             <StaffTable
               id="events"
-              columns={EVENT_COLUMNS}
+              columns={eventColumns}
               source={eventSource}
               rowId={(r) => r.id}
               initialSort={{ id: "at", desc: true }}
-              searchHint="Tìm trong sự kiện"
+              searchHint={tx("Search events", "Tìm trong sự kiện")}
             />
           </TabsContent>
         </Tabs>

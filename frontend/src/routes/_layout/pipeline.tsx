@@ -37,17 +37,17 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ms, score } from "@/lib/format"
+import { intlLocale, t, tx as txStatic, useI18n } from "@/lib/i18n"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/pipeline")({
   component: PipelinePage,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Vận hành · Adap SOC" }] }),
+  head: () => ({ meta: [{ title: `${t("nav.operations")} · Adap SOC` }] }),
 })
 
-const INT = new Intl.NumberFormat("vi-VN")
-const fmtInt = (n: number) => INT.format(n)
+const fmtInt = (n: number) => n.toLocaleString(intlLocale())
 
 function apiErrorMessage(err: unknown): string {
   if (err instanceof AxiosError) {
@@ -61,31 +61,67 @@ function apiErrorMessage(err: unknown): string {
     ) {
       const code = (detail as { code: string }).code
       const map: Record<string, string> = {
-        JOB_IN_PROGRESS:
+        JOB_IN_PROGRESS: txStatic(
+          "A background task is already running (eKYC checks or data load). Please wait until it finishes and try again.",
           "Đang có tác vụ chạy nền (kiểm tra eKYC hoặc nạp dữ liệu). Vui lòng đợi xong rồi thử lại.",
-        COHORT_NOT_FOUND: "Không tìm thấy bộ hồ sơ mẫu tổng hợp trên máy chủ.",
-        BANK_ALREADY_POPULATED:
+        ),
+        COHORT_NOT_FOUND: txStatic(
+          "Sample onboarding cohort not found on the server.",
+          "Không tìm thấy bộ hồ sơ mẫu tổng hợp trên máy chủ.",
+        ),
+        BANK_ALREADY_POPULATED: txStatic(
+          "Transaction data is already loaded. Use Reload if you want to load it again.",
           "Dữ liệu giao dịch đã được nạp. Dùng nút Nạp lại nếu muốn tải lại.",
-        POPULATE_IN_PROGRESS: "Tác vụ nạp dữ liệu ngân hàng đang chạy.",
-        ADVANCE_IN_PROGRESS: "Ngày giao dịch trước đó đang được xử lý.",
-        NO_RUN: "Chưa khởi tạo đồng hồ nghiệp vụ.",
-        REPLAY_DONE: "Đã chạy hết tất cả các ngày phát lại.",
+        ),
+        POPULATE_IN_PROGRESS: txStatic(
+          "Bank data loading is currently in progress.",
+          "Tác vụ nạp dữ liệu ngân hàng đang chạy.",
+        ),
+        ADVANCE_IN_PROGRESS: txStatic(
+          "The previous business day is still being processed.",
+          "Ngày giao dịch trước đó đang được xử lý.",
+        ),
+        NO_RUN: txStatic(
+          "The business clock has not been initialized yet.",
+          "Chưa khởi tạo đồng hồ nghiệp vụ.",
+        ),
+        REPLAY_DONE: txStatic(
+          "All replay days have already been processed.",
+          "Đã chạy hết tất cả các ngày phát lại.",
+        ),
       }
       return map[code] ?? code
     }
     if (typeof detail === "string") return detail
     return err.message
   }
-  return err instanceof Error ? err.message : "Đã xảy ra lỗi."
+  return err instanceof Error
+    ? err.message
+    : txStatic("An error occurred.", "Đã xảy ra lỗi.")
 }
 
-const INGEST_STAGES: { key: string; label: string; pct: number }[] = [
-  { key: "reading_csv", label: "Đọc tệp gốc", pct: 20 },
-  { key: "binding_accounts", label: "Gắn tài khoản", pct: 45 },
-  { key: "normalizing", label: "Chuẩn hoá tiền tệ & thời gian", pct: 65 },
-  { key: "loading_transactions", label: "Nạp giao dịch", pct: 85 },
-  { key: "indexing", label: "Đánh chỉ mục", pct: 95 },
-  { key: "done", label: "Hoàn tất", pct: 100 },
+const INGEST_STAGES: { key: string; en: string; vi: string; pct: number }[] = [
+  { key: "reading_csv", en: "Reading source file", vi: "Đọc tệp gốc", pct: 20 },
+  {
+    key: "binding_accounts",
+    en: "Linking accounts",
+    vi: "Gắn tài khoản",
+    pct: 45,
+  },
+  {
+    key: "normalizing",
+    en: "Normalizing currency & time",
+    vi: "Chuẩn hoá tiền tệ & thời gian",
+    pct: 65,
+  },
+  {
+    key: "loading_transactions",
+    en: "Loading transactions",
+    vi: "Nạp giao dịch",
+    pct: 85,
+  },
+  { key: "indexing", en: "Indexing", vi: "Đánh chỉ mục", pct: 95 },
+  { key: "done", en: "Complete", vi: "Hoàn tất", pct: 100 },
 ]
 
 function ingestProgress(ingest: BankIngestPublic | null | undefined): number {
@@ -205,25 +241,25 @@ function onboardingSegments(o: PipelineStatus["onboarding"]): DonutSegment[] {
   const segments: DonutSegment[] = [
     {
       id: "approved",
-      name: "Xanh",
+      name: txStatic("Green", "Xanh"),
       value: o.approved,
       color: "var(--outcome-green)",
     },
     {
       id: "in_review",
-      name: "Chuyển nhân viên duyệt",
+      name: txStatic("Sent for staff review", "Chuyển nhân viên duyệt"),
       value: o.in_review,
       color: "var(--outcome-amber)",
     },
     {
       id: "submitted",
-      name: "Đang kiểm tra",
+      name: txStatic("Checking", "Đang kiểm tra"),
       value: o.submitted,
       color: "var(--data-1)",
     },
     {
       id: "retake",
-      name: "Chụp lại thẻ",
+      name: txStatic("Retake ID photo", "Chụp lại thẻ"),
       value: o.retake,
       color: "var(--data-other)",
     },
@@ -233,7 +269,7 @@ function onboardingSegments(o: PipelineStatus["onboarding"]): DonutSegment[] {
         ...segments,
         {
           id: "in_progress",
-          name: "Đang nộp",
+          name: txStatic("In progress", "Đang nộp"),
           value: o.total - named,
           color: "var(--data-2)",
         },
@@ -247,35 +283,61 @@ const dayMonth = (day: string) => {
 }
 
 const REPLAY_DAYS = ["2022-09-07", "2022-09-08", "2022-09-09", "2022-09-10"]
-const QUICK_LINKS = [
-  ["/network", "Cảnh báo rửa tiền"],
-  ["/accounts", "Danh sách tài khoản"],
-  ["/overview", "Tổng quan"],
-] as const
 /** The onboarding checks every case runs (backend `ekyc/checks/registry.py`). */
 const CHECK_COUNT = 12
 
-const STAGE_TEXT = {
-  1: {
-    title: "Mở tài khoản eKYC (kiểm tra thật, chưa có giao dịch)",
-    description: `Mỗi hồ sơ qua ${CHECK_COUNT} bước kiểm tra tự động và các quy tắc quyết định; hồ sơ chưa rõ chuyển cho nhân viên duyệt. Không gán sẵn kết quả.`,
-  },
-  2: {
-    title: "Nạp giao dịch, gắn tài khoản & chuẩn hoá tiền tệ, thời gian",
-    description:
-      "Đọc bộ giao dịch mẫu IBM AML, bỏ nhãn rửa tiền, giữ các tài khoản vừa mở qua eKYC và điền phần còn lại bằng tài khoản nền.",
-  },
-  3: {
-    title: "Mô hình chấm điểm rửa tiền từng ngày giao dịch",
-    description:
-      "Mỗi ngày, mô hình chấm từng tài khoản theo mạng lưới chuyển tiền 3 ngày gần nhất và tốc độ giao dịch; báo động nhầm dưới 0,1%. Mỗi cảnh báo kèm lý do và ghi chú điều tra.",
-  },
-  4: {
-    title: "Kết quả: tài khoản eKYC bị mô hình gắn cờ",
-    description:
-      "Tài khoản đã qua eKYC nhưng có giao dịch đáng ngờ; nhân viên xem lý do, ghi chú điều tra rồi quyết định khoá.",
-  },
-} as const
+function getQuickLinks(txFn: (en: string, vi: string) => string) {
+  return [
+    ["/network", txFn("AML Alerts", "Cảnh báo rửa tiền")],
+    ["/accounts", txFn("Account list", "Danh sách tài khoản")],
+    ["/overview", txFn("Overview", "Tổng quan")],
+  ] as const
+}
+
+function getStageText(txFn: (en: string, vi: string) => string) {
+  return {
+    1: {
+      title: txFn(
+        "eKYC onboarding (live checks, before transactions)",
+        "Mở tài khoản eKYC (kiểm tra thật, chưa có giao dịch)",
+      ),
+      description: txFn(
+        `Each application runs through ${CHECK_COUNT} automated checks and policy rules; borderline cases go to staff review. Outcomes are never pre-assigned.`,
+        `Mỗi hồ sơ qua ${CHECK_COUNT} bước kiểm tra tự động và các quy tắc quyết định; hồ sơ chưa rõ chuyển cho nhân viên duyệt. Không gán sẵn kết quả.`,
+      ),
+    },
+    2: {
+      title: txFn(
+        "Load transactions, link accounts & normalize currency and time",
+        "Nạp giao dịch, gắn tài khoản & chuẩn hoá tiền tệ, thời gian",
+      ),
+      description: txFn(
+        "Reads the IBM AML sample transaction dataset, strips ground-truth labels, binds accounts opened via eKYC, and fills the rest with background accounts.",
+        "Đọc bộ giao dịch mẫu IBM AML, bỏ nhãn rửa tiền, giữ các tài khoản vừa mở qua eKYC và điền phần còn lại bằng tài khoản nền.",
+      ),
+    },
+    3: {
+      title: txFn(
+        "Daily AML risk scoring",
+        "Mô hình chấm điểm rửa tiền từng ngày giao dịch",
+      ),
+      description: txFn(
+        "Each day, the model scores accounts using their 3-day transfer network and transaction velocity, keeping false alarms under 0.1%. Every alert includes risk factors and an investigation note.",
+        "Mỗi ngày, mô hình chấm từng tài khoản theo mạng lưới chuyển tiền 3 ngày gần nhất và tốc độ giao dịch; báo động nhầm dưới 0,1%. Mỗi cảnh báo kèm lý do và ghi chú điều tra.",
+      ),
+    },
+    4: {
+      title: txFn(
+        "Results: eKYC accounts flagged by the AML model",
+        "Kết quả: tài khoản eKYC bị mô hình gắn cờ",
+      ),
+      description: txFn(
+        "Accounts that passed eKYC but later showed suspicious transactions; staff review risk factors and investigation notes before deciding whether to lock.",
+        "Tài khoản đã qua eKYC nhưng có giao dịch đáng ngờ; nhân viên xem lý do, ghi chú điều tra rồi quyết định khoá.",
+      ),
+    },
+  } as const
+}
 
 function TileFigureSkeleton({ width = "w-16" }: { width?: string }) {
   return (
@@ -285,18 +347,24 @@ function TileFigureSkeleton({ width = "w-16" }: { width?: string }) {
   )
 }
 
-const TILE_LABELS = [
-  "Hồ sơ eKYC",
-  "Tài khoản ngân hàng",
-  "Giao dịch đã nạp",
-  "Cảnh báo AML",
-]
+function getTileLabels(txFn: (en: string, vi: string) => string) {
+  return [
+    txFn("eKYC applications", "Hồ sơ eKYC"),
+    txFn("Bank accounts", "Tài khoản ngân hàng"),
+    txFn("Loaded transactions", "Giao dịch đã nạp"),
+    txFn("AML alerts", "Cảnh báo AML"),
+  ] as const
+}
 
 function PipelineSkeleton() {
+  const { tx } = useI18n()
+  const tileLabels = getTileLabels(tx)
+  const stageText = getStageText(tx)
+  const quickLinks = getQuickLinks(tx)
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {TILE_LABELS.map((label) => (
+        {tileLabels.map((label) => (
           <Tile
             key={label}
             label={label}
@@ -310,8 +378,8 @@ function PipelineSkeleton() {
       <ol className="mt-2 flex flex-col">
         <Stage
           step={1}
-          title={STAGE_TEXT[1].title}
-          description={STAGE_TEXT[1].description}
+          title={stageText[1].title}
+          description={stageText[1].description}
         >
           <div className="flex flex-wrap items-center gap-2">
             <Skeleton className="h-8 w-56 rounded-md" />
@@ -319,7 +387,10 @@ function PipelineSkeleton() {
           </div>
           <div className="flex flex-col gap-3 border-t border-border-subtle pt-4">
             <h3 className="text-xs font-medium text-muted-foreground">
-              Hồ sơ chuyển nhân viên duyệt
+              {tx(
+                "Applications sent for staff review",
+                "Hồ sơ chuyển nhân viên duyệt",
+              )}
             </h3>
             <Skeleton className="h-2 w-full rounded-full" />
             <Skeleton className="h-4 w-56" />
@@ -328,8 +399,8 @@ function PipelineSkeleton() {
 
         <Stage
           step={2}
-          title={STAGE_TEXT[2].title}
-          description={STAGE_TEXT[2].description}
+          title={stageText[2].title}
+          description={stageText[2].description}
         >
           <div className="rounded-md bg-muted px-3 py-2">
             <Skeleton className="h-5 w-80 max-w-full" />
@@ -338,8 +409,8 @@ function PipelineSkeleton() {
 
         <Stage
           step={3}
-          title={STAGE_TEXT[3].title}
-          description={STAGE_TEXT[3].description}
+          title={stageText[3].title}
+          description={stageText[3].description}
         >
           <div className="flex flex-wrap items-end gap-2">
             <Skeleton className="h-12 w-44 rounded-md" />
@@ -354,10 +425,15 @@ function PipelineSkeleton() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-foreground tabular-nums">
-                    Ngày {idx + 1} · {fileDay.slice(5)}
+                    {tx(
+                      `Day ${idx + 1} · ${fileDay.slice(5)}`,
+                      `Ngày ${idx + 1} · ${fileDay.slice(5)}`,
+                    )}
                   </span>
                   <span className="text-[11px] text-muted-foreground">
-                    {idx < 2 ? "Kiểm định" : "Kiểm tra"}
+                    {idx < 2
+                      ? tx("Validation", "Kiểm định")
+                      : tx("Test", "Kiểm tra")}
                   </span>
                 </div>
                 <div className="py-3">
@@ -371,18 +447,18 @@ function PipelineSkeleton() {
         <Stage
           step={4}
           last
-          title={STAGE_TEXT[4].title}
-          description={STAGE_TEXT[4].description}
+          title={stageText[4].title}
+          description={stageText[4].description}
         >
           <div className="rounded-md border border-dashed px-4 py-8">
             <Skeleton className="mx-auto h-4 w-96 max-w-full" />
           </div>
           <div className="flex flex-col gap-2 border-t border-border-subtle pt-4">
             <h3 className="text-xs font-medium text-muted-foreground">
-              Chuyển nhanh đến kết quả
+              {tx("Jump to results", "Chuyển nhanh đến kết quả")}
             </h3>
             <div className="grid gap-2 sm:grid-cols-3">
-              {QUICK_LINKS.map(([to, label]) => (
+              {quickLinks.map(([to, label]) => (
                 <Link
                   key={to}
                   to={to}
@@ -410,6 +486,10 @@ const jobsBusy = (d: PipelineStatus) =>
   d.replay.job === "running"
 
 function PipelinePage() {
+  const { tx, t, intlLocale: localeTag } = useI18n()
+  const tileLabels = getTileLabels(tx)
+  const stageText = getStageText(tx)
+  const quickLinks = getQuickLinks(tx)
   const qc = useQueryClient()
   const [seedCount, setSeedCount] = useState<number | "all">(24)
   const [businessStart, setBusinessStart] = useState(() =>
@@ -446,10 +526,18 @@ function PipelinePage() {
   const seedMut = useMutation({
     mutationFn: (count?: number) => seedOnboarding(count),
     onSuccess: (res) => {
-      toast.success(`Đã đưa ${res.enqueued} hồ sơ vào hàng đợi kiểm tra.`)
+      toast.success(
+        tx(
+          `Queued ${res.enqueued} applications for verification.`,
+          `Đã đưa ${res.enqueued} hồ sơ vào hàng đợi kiểm tra.`,
+        ),
+      )
       if (res.rejected.length > 0) {
         toast.warning(
-          `Bỏ qua ${res.rejected.length} hồ sơ có ảnh bị từ chối: ${res.rejected.join(", ")}`,
+          tx(
+            `Skipped ${res.rejected.length} applications with rejected photos: ${res.rejected.join(", ")}`,
+            `Bỏ qua ${res.rejected.length} hồ sơ có ảnh bị từ chối: ${res.rejected.join(", ")}`,
+          ),
         )
       }
       refresh()
@@ -460,7 +548,12 @@ function PipelinePage() {
   const populateMut = useMutation({
     mutationFn: (replace: boolean) => populateBank(replace),
     onSuccess: () => {
-      toast.success("Đã bắt đầu nạp dữ liệu & gắn tài khoản ngân hàng.")
+      toast.success(
+        tx(
+          "Started loading bank data and linking accounts.",
+          "Đã bắt đầu nạp dữ liệu & gắn tài khoản ngân hàng.",
+        ),
+      )
       refresh()
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
@@ -470,7 +563,9 @@ function PipelinePage() {
     mutationFn: (start: string) => resetReplayClock(start),
     onSuccess: () => {
       setAutoAdvance(false)
-      toast.success("Đã khởi tạo đồng hồ nghiệp vụ cho đợt phát lại.")
+      toast.success(
+        tx("Set the replay start date.", "Đã đặt ngày bắt đầu phát lại."),
+      )
       refresh()
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
@@ -480,7 +575,12 @@ function PipelinePage() {
   const advanceMut = useMutation({
     mutationFn: advanceReplayClock,
     onSuccess: (res) => {
-      toast.success(`Đã xếp lịch chấm ngày ${res.business_date}.`)
+      toast.success(
+        tx(
+          `Scheduled scoring for ${res.business_date}.`,
+          `Đã xếp lịch chấm ngày ${res.business_date}.`,
+        ),
+      )
       refresh()
     },
     onError: (err) => {
@@ -510,13 +610,18 @@ function PipelinePage() {
     const { replay } = data
     if (replay.job === "failed") {
       setAutoAdvance(false)
-      toast.error("Tác vụ phát lại bị lỗi.")
+      toast.error(txStatic("Replay task failed.", "Tác vụ phát lại bị lỗi."))
       return
     }
     if (replay.next_business_date === null) {
       if (replay.job === null) {
         setAutoAdvance(false)
-        toast.success("Đã chấm xong toàn bộ các ngày.")
+        toast.success(
+          txStatic(
+            "Finished scoring all days.",
+            "Đã chấm xong toàn bộ các ngày.",
+          ),
+        )
       }
       return
     }
@@ -534,8 +639,11 @@ function PipelinePage() {
 
   const header = (
     <PageHeader
-      title="Vận hành dữ liệu & mô hình"
-      description="Mở tài khoản eKYC → nạp giao dịch ngân hàng → mô hình chấm rửa tiền từng ngày."
+      title={tx("Data & Model Operations", "Vận hành dữ liệu & mô hình")}
+      description={tx(
+        "eKYC onboarding → load bank transactions → daily AML risk scoring.",
+        "Mở tài khoản eKYC → nạp giao dịch ngân hàng → mô hình chấm rửa tiền từng ngày.",
+      )}
       actions={
         <Button
           size="sm"
@@ -546,7 +654,7 @@ function PipelinePage() {
           <RefreshCw
             className={cn("size-3.5", manualRefresh && "animate-spin")}
           />
-          Làm mới
+          {tx("Refresh", "Làm mới")}
         </Button>
       }
     />
@@ -557,13 +665,18 @@ function PipelinePage() {
       <div className="flex flex-col gap-6 pb-12">
         {header}
         <div className="flex items-center gap-3 rounded-lg border bg-card px-5 py-4 text-sm text-muted-foreground">
-          <span>Không tải được trạng thái vận hành.</span>
+          <span>
+            {tx(
+              "Could not load operations status.",
+              "Không tải được trạng thái vận hành.",
+            )}
+          </span>
           <Button
             variant="outline"
             size="sm"
             onClick={() => void query.refetch()}
           >
-            Thử lại
+            {t("common.retry")}
           </Button>
         </div>
       </div>
@@ -600,53 +713,66 @@ function PipelinePage() {
       {header}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile label={TILE_LABELS[0]} value={fmtInt(onboarding.total)}>
+        <Tile label={tileLabels[0]} value={fmtInt(onboarding.total)}>
           <ShareBar
-            label="Hồ sơ eKYC theo trạng thái"
+            label={tx(
+              "eKYC applications by status",
+              "Hồ sơ eKYC theo trạng thái",
+            )}
             segments={onboardingSegments(onboarding)}
             format={fmtInt}
           />
         </Tile>
-        <Tile label={TILE_LABELS[1]} value={fmtInt(bank.total_accounts)}>
+        <Tile label={tileLabels[1]} value={fmtInt(bank.total_accounts)}>
           <ShareBar
-            label="Tài khoản ngân hàng theo nguồn"
+            label={tx(
+              "Bank accounts by source",
+              "Tài khoản ngân hàng theo nguồn",
+            )}
             format={fmtInt}
             segments={[
               {
                 id: "onboarded",
-                name: "Mở qua eKYC",
+                name: tx("Opened via eKYC", "Mở qua eKYC"),
                 value: bank.onboarded_accounts,
                 color: "var(--data-1)",
               },
               {
                 id: "background",
-                name: "Nền",
+                name: tx("Background", "Nền"),
                 value: bank.background_accounts,
                 color: "var(--data-other)",
               },
             ]}
           />
         </Tile>
-        <Tile label={TILE_LABELS[2]} value={fmtInt(bank.transactions_count)}>
+        <Tile label={tileLabels[2]} value={fmtInt(bank.transactions_count)}>
           {dayStats.length > 0 ? (
             <Bars
-              label="Giao dịch đã nạp theo ngày"
+              label={tx(
+                "Loaded transactions by day",
+                "Giao dịch đã nạp theo ngày",
+              )}
               className="h-18"
               bars={dayStats.map((d) => ({
                 key: d.day,
                 label: dayMonth(d.day),
                 value: d.rows,
-                shown: `${fmtInt(d.rows)} · ${d.part === "validation" ? "Kiểm định" : "Kiểm tra"}`,
+                shown: `${fmtInt(d.rows)} · ${
+                  d.part === "validation"
+                    ? tx("Validation", "Kiểm định")
+                    : tx("Test", "Kiểm tra")
+                }`,
               }))}
             />
           ) : (
-            <TileEmpty>Chưa nạp</TileEmpty>
+            <TileEmpty>{tx("Not loaded", "Chưa nạp")}</TileEmpty>
           )}
         </Tile>
-        <Tile label={TILE_LABELS[3]} value={fmtInt(totalAlerts)}>
+        <Tile label={tileLabels[3]} value={fmtInt(totalAlerts)}>
           {replay.days.length > 0 ? (
             <Bars
-              label="Cảnh báo theo ngày phát lại"
+              label={tx("Alerts by replay day", "Cảnh báo theo ngày phát lại")}
               className="h-18"
               color="bg-outcome-amber"
               bars={REPLAY_DAYS.map((fileDay) => {
@@ -655,12 +781,16 @@ function PipelinePage() {
                   key: fileDay,
                   label: dayMonth(fileDay),
                   value: played?.alerts ?? 0,
-                  shown: played ? fmtInt(played.alerts) : "Chưa chạy",
+                  shown: played
+                    ? fmtInt(played.alerts)
+                    : tx("Not run", "Chưa chạy"),
                 }
               })}
             />
           ) : (
-            <TileEmpty>Chưa chạy phát lại</TileEmpty>
+            <TileEmpty>
+              {tx("Replay not started", "Chưa chạy phát lại")}
+            </TileEmpty>
           )}
         </Tile>
       </div>
@@ -669,18 +799,21 @@ function PipelinePage() {
         {/* Stage 1: eKYC */}
         <Stage
           step={1}
-          title={STAGE_TEXT[1].title}
+          title={stageText[1].title}
           status={
             onboarding.checks_jobs_active > 0
-              ? `${onboarding.checks_jobs_active} đang chấm`
+              ? tx(
+                  `${onboarding.checks_jobs_active} checking`,
+                  `${onboarding.checks_jobs_active} đang chấm`,
+                )
               : undefined
           }
-          description={STAGE_TEXT[1].description}
+          description={stageText[1].description}
         >
           <div className="flex flex-wrap items-center gap-2">
             <fieldset
               className="inline-flex rounded-md bg-muted p-0.5 text-xs"
-              aria-label="Số hồ sơ"
+              aria-label={tx("Number of applications", "Số hồ sơ")}
             >
               {([8, 16, "all"] as const).map((opt) => (
                 <button
@@ -695,8 +828,11 @@ function PipelinePage() {
                   )}
                 >
                   {opt === "all"
-                    ? `Tất cả (${onboarding.cohort_available})`
-                    : `${opt} hồ sơ`}
+                    ? tx(
+                        `All (${onboarding.cohort_available})`,
+                        `Tất cả (${onboarding.cohort_available})`,
+                      )
+                    : tx(`${opt} cases`, `${opt} hồ sơ`)}
                 </button>
               ))}
             </fieldset>
@@ -709,18 +845,24 @@ function PipelinePage() {
               onClick={() => seedMut.mutate(effectiveSeedCount)}
             >
               <Users className="size-3.5" />
-              Chạy loạt hồ sơ thử nghiệm eKYC
+              {tx("Run sample eKYC batch", "Chạy loạt hồ sơ thử nghiệm eKYC")}
             </LoadingButton>
 
             <div className="ml-auto flex flex-wrap gap-1">
               <Button size="sm" variant="ghost" asChild>
                 <Link to="/dashboard">
-                  Mở hàng chờ ({onboarding.open_cases})
+                  {tx(
+                    `Open queue (${onboarding.open_cases})`,
+                    `Mở hàng chờ (${onboarding.open_cases})`,
+                  )}
                 </Link>
               </Button>
               <Button size="sm" variant="ghost" asChild>
                 <Link to="/accounts">
-                  Tài khoản đã mở ({bank.onboarded_accounts})
+                  {tx(
+                    `Opened accounts (${bank.onboarded_accounts})`,
+                    `Tài khoản đã mở (${bank.onboarded_accounts})`,
+                  )}
                 </Link>
               </Button>
             </div>
@@ -728,21 +870,27 @@ function PipelinePage() {
 
           <div className="flex flex-col gap-3 border-t border-border-subtle pt-4">
             <h3 className="text-xs font-medium text-muted-foreground">
-              Hồ sơ chuyển nhân viên duyệt
+              {tx(
+                "Applications sent for staff review",
+                "Hồ sơ chuyển nhân viên duyệt",
+              )}
             </h3>
             <ShareBar
-              label="Hồ sơ chuyển nhân viên duyệt"
+              label={tx(
+                "Applications sent for staff review",
+                "Hồ sơ chuyển nhân viên duyệt",
+              )}
               format={fmtInt}
               segments={[
                 {
                   id: "open",
-                  name: "Đang mở",
+                  name: tx("Open", "Đang mở"),
                   value: onboarding.open_cases,
                   color: "var(--outcome-amber)",
                 },
                 {
                   id: "decided",
-                  name: "Đã quyết định",
+                  name: tx("Decided", "Đã quyết định"),
                   value: onboarding.decided_cases,
                   color: "var(--data-other)",
                 },
@@ -754,15 +902,15 @@ function PipelinePage() {
         {/* Stage 2: Ingest, dynamic N - K binding, currency & time normalization */}
         <Stage
           step={2}
-          title={STAGE_TEXT[2].title}
+          title={stageText[2].title}
           status={
             ingestRunning
-              ? "Đang nạp nền"
+              ? tx("Loading in background", "Đang nạp nền")
               : bank.transactions_count > 0
-                ? "Đã nạp"
-                : "Chưa nạp"
+                ? tx("Loaded", "Đã nạp")
+                : tx("Not loaded", "Chưa nạp")
           }
-          description={STAGE_TEXT[2].description}
+          description={stageText[2].description}
           action={
             bank.transactions_count === 0 ? (
               <LoadingButton
@@ -772,7 +920,10 @@ function PipelinePage() {
                 onClick={() => populateMut.mutate(false)}
               >
                 <Database className="size-3.5" />
-                Nạp & chuẩn hoá dữ liệu giao dịch
+                {tx(
+                  "Load & clean transactions",
+                  "Nạp & làm sạch dữ liệu giao dịch",
+                )}
               </LoadingButton>
             ) : (
               <LoadingButton
@@ -782,17 +933,26 @@ function PipelinePage() {
                 onClick={() => populateMut.mutate(true)}
               >
                 <RefreshCw className="size-3.5" />
-                Nạp lại (giữ nguyên tài khoản eKYC)
+                {tx(
+                  "Reload (keep eKYC accounts)",
+                  "Nạp lại (giữ nguyên tài khoản eKYC)",
+                )}
               </LoadingButton>
             )
           }
         >
           <p className="rounded-md bg-muted px-3 py-2 text-[13px]">
             <strong className="font-semibold tabular-nums">
-              Giữ nguyên {fmtInt(bank.onboarded_accounts)} tài khoản eKYC
+              {tx(
+                `Keeping ${fmtInt(bank.onboarded_accounts)} eKYC accounts`,
+                `Giữ nguyên ${fmtInt(bank.onboarded_accounts)} tài khoản eKYC`,
+              )}
             </strong>{" "}
             <span className="text-muted-foreground">
-              từ Bước 1; các tài khoản còn lại trong dữ liệu là tài khoản nền.
+              {tx(
+                "from Step 1; all remaining accounts in the dataset are background accounts.",
+                "từ Bước 1; các tài khoản còn lại trong dữ liệu là tài khoản nền.",
+              )}
             </span>
           </p>
 
@@ -822,7 +982,7 @@ function PipelinePage() {
                         )}
                       >
                         {passed && <CheckCircle2 className="size-3" />}
-                        {s.label}
+                        {tx(s.en, s.vi)}
                       </span>
                     )
                   })}
@@ -845,24 +1005,36 @@ function PipelinePage() {
             <div className="grid gap-6 border-t border-border-subtle pt-4 lg:grid-cols-2">
               <div className="flex flex-col gap-3">
                 <h3 className="text-xs font-medium text-muted-foreground">
-                  Kết quả làm sạch
+                  {tx("Cleaning summary", "Kết quả làm sạch")}
                 </h3>
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
                   <Fact
-                    label="Dòng gốc / Đã nạp"
+                    label={tx("Raw / Loaded rows", "Dòng gốc / Đã nạp")}
                     value={`${fmtInt(bank.latest_ingest.raw_rows)} → ${fmtInt(bank.latest_ingest.ingested_rows)}`}
                   />
                   <Fact
-                    label="Bỏ phần đuôi sau 10/9"
-                    value={`${fmtInt(bank.latest_ingest.tail_dropped)} dòng`}
+                    label={tx(
+                      "Rows after Sep 10 removed",
+                      "Đã bỏ các dòng sau 10/9",
+                    )}
+                    value={tx(
+                      `${fmtInt(bank.latest_ingest.tail_dropped)} rows`,
+                      `${fmtInt(bank.latest_ingest.tail_dropped)} dòng`,
+                    )}
                   />
                   <Fact
-                    label="Tài khoản eKYC được gắn"
+                    label={tx(
+                      "Linked eKYC accounts",
+                      "Tài khoản eKYC được gắn",
+                    )}
                     value={fmtInt(bank.latest_ingest.onboarded_bound)}
                   />
                   <Fact
-                    label="Tài khoản nền"
-                    value={`${fmtInt(bank.latest_ingest.background_accounts)} (+${bank.latest_ingest.spare_slots} dự phòng)`}
+                    label={tx("Background accounts", "Tài khoản nền")}
+                    value={tx(
+                      `${fmtInt(bank.latest_ingest.background_accounts)} (+${bank.latest_ingest.spare_slots} reserve)`,
+                      `${fmtInt(bank.latest_ingest.background_accounts)} (+${bank.latest_ingest.spare_slots} dự phòng)`,
+                    )}
                   />
                 </dl>
               </div>
@@ -870,15 +1042,20 @@ function PipelinePage() {
               {fx.rates.length > 0 && (
                 <div className="flex flex-col gap-3">
                   <h3 className="text-xs font-medium text-muted-foreground">
-                    Quy đổi về {fx.base} ({fx.currency_count} loại tiền)
+                    {tx(
+                      `Converted to ${fx.base} (${fx.currency_count} currencies)`,
+                      `Quy đổi về ${fx.base} (${fx.currency_count} loại tiền)`,
+                    )}
                   </h3>
                   <div className="max-h-56 overflow-y-auto rounded-md border">
                     <table className="w-full text-xs tabular-nums">
                       <thead className="sticky top-0 border-b bg-muted text-left text-muted-foreground">
                         <tr>
-                          <th className="px-3 py-1.5 font-medium">Tiền tệ</th>
+                          <th className="px-3 py-1.5 font-medium">
+                            {tx("Currency", "Tiền tệ")}
+                          </th>
                           <th className="px-3 py-1.5 text-right font-medium">
-                            Đơn vị / 1 USD
+                            {tx("Rate per 1 USD", "Tỷ giá trên 1 USD")}
                           </th>
                         </tr>
                       </thead>
@@ -887,9 +1064,12 @@ function PipelinePage() {
                           <tr key={r.currency}>
                             <td className="px-3 py-1.5">{r.currency}</td>
                             <td className="px-3 py-1.5 text-right text-muted-foreground">
-                              {Number(r.units_per_usd).toLocaleString("vi-VN", {
-                                maximumSignificantDigits: 6,
-                              })}
+                              {Number(r.units_per_usd).toLocaleString(
+                                localeTag,
+                                {
+                                  maximumSignificantDigits: 6,
+                                },
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -905,11 +1085,16 @@ function PipelinePage() {
         {/* Stage 3: Live day-by-day XGBoost replay */}
         <Stage
           step={3}
-          title={STAGE_TEXT[3].title}
+          title={stageText[3].title}
           status={
-            replay.run_id ? `${replay.days.length} / 4 ngày` : "Chưa khởi tạo"
+            replay.run_id
+              ? tx(
+                  `${replay.days.length} / 4 days`,
+                  `${replay.days.length} / 4 ngày`,
+                )
+              : tx("Not set", "Chưa đặt")
           }
-          description={STAGE_TEXT[3].description}
+          description={stageText[3].description}
         >
           <div className="flex flex-wrap items-end gap-2">
             <div className="flex flex-col gap-1">
@@ -917,7 +1102,10 @@ function PipelinePage() {
                 htmlFor="pipeline-business-start"
                 className="text-xs text-muted-foreground"
               >
-                Ngày nghiệp vụ bắt đầu (ngày 1 phát lại)
+                {tx(
+                  "Starting business date (replay day 1)",
+                  "Ngày nghiệp vụ bắt đầu (ngày 1 phát lại)",
+                )}
               </label>
               <Input
                 id="pipeline-business-start"
@@ -935,7 +1123,7 @@ function PipelinePage() {
               onClick={() => clockResetMut.mutate(businessStart)}
             >
               <RotateCcw className="size-3.5" />
-              Khởi tạo đồng hồ nghiệp vụ
+              {tx("Set start date", "Đặt ngày bắt đầu")}
             </LoadingButton>
 
             <LoadingButton
@@ -951,10 +1139,13 @@ function PipelinePage() {
             >
               <Play className="size-3.5" />
               {!replay.run_id
-                ? "Chưa khởi tạo đồng hồ"
+                ? tx("Start date not set", "Chưa đặt ngày bắt đầu")
                 : replay.next_business_date
-                  ? `Chấm ngày ${replay.next_business_date}`
-                  : "Đã chạy xong 4 ngày"}
+                  ? tx(
+                      `Score ${replay.next_business_date}`,
+                      `Chấm ngày ${replay.next_business_date}`,
+                    )
+                  : tx("All 4 days completed", "Đã chạy xong 4 ngày")}
             </LoadingButton>
 
             <Button
@@ -969,23 +1160,26 @@ function PipelinePage() {
             >
               <Activity className="size-3.5" />
               {autoAdvance
-                ? "Đang chạy tự động..."
-                : "Chạy toàn bộ các ngày còn lại"}
+                ? tx("Auto-running…", "Đang chạy tự động...")
+                : tx("Run all remaining days", "Chạy toàn bộ các ngày còn lại")}
             </Button>
           </div>
 
           {replayRunning && (
             <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
               <RefreshCw className="size-3.5 animate-spin" />
-              Đang dựng mạng lưới chuyển tiền, chấm điểm và viết ghi chú điều
-              tra...
+              {tx(
+                "Building transfer network, scoring accounts, and drafting investigation notes…",
+                "Đang dựng mạng lưới chuyển tiền, chấm điểm và viết ghi chú điều tra...",
+              )}
             </div>
           )}
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {REPLAY_DAYS.map((fileDay, idx) => {
               const played = replay.days.find((d) => d.day === fileDay)
-              const kindLabel = idx < 2 ? "Kiểm định" : "Kiểm tra"
+              const kindLabel =
+                idx < 2 ? tx("Validation", "Kiểm định") : tx("Test", "Kiểm tra")
               return (
                 <div
                   key={fileDay}
@@ -996,7 +1190,10 @@ function PipelinePage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-foreground tabular-nums">
-                      Ngày {idx + 1} · {fileDay.slice(5)}
+                      {tx(
+                        `Day ${idx + 1} · ${fileDay.slice(5)}`,
+                        `Ngày ${idx + 1} · ${fileDay.slice(5)}`,
+                      )}
                     </span>
                     <span className="text-[11px] text-muted-foreground">
                       {kindLabel}
@@ -1005,33 +1202,41 @@ function PipelinePage() {
                   {played ? (
                     <>
                       <div className="text-muted-foreground tabular-nums">
-                        Nghiệp vụ: {played.business_date}
+                        {tx(
+                          `Business date: ${played.business_date}`,
+                          `Nghiệp vụ: ${played.business_date}`,
+                        )}
                       </div>
                       <div className="grid grid-cols-2 gap-2 pt-1">
                         <Fact
-                          label="Giao dịch"
+                          label={tx("Transactions", "Giao dịch")}
                           value={fmtInt(played.txn_count ?? 0)}
                         />
                         <Fact
-                          label="Cảnh báo"
+                          label={tx("Alerts", "Cảnh báo")}
                           value={fmtInt(played.alerts)}
                           className="text-outcome-red-fg"
                         />
                       </div>
                       <div className="flex items-center justify-between border-t border-border-subtle pt-2 tabular-nums">
                         <span className="text-muted-foreground">
-                          Độ lệch dữ liệu: {score(played.score_psi, 4)}
+                          {tx(
+                            `Data shift: ${score(played.score_psi, 4)}`,
+                            `Độ lệch dữ liệu: ${score(played.score_psi, 4)}`,
+                          )}
                         </span>
                         {played.drift_flagged && (
                           <span className="inline-flex items-center gap-1 text-outcome-amber-fg">
                             <AlertTriangle className="size-3" />
-                            Dữ liệu lệch
+                            {tx("Shift detected", "Dữ liệu lệch")}
                           </span>
                         )}
                       </div>
                     </>
                   ) : (
-                    <p className="py-3 text-center">Chưa chạy</p>
+                    <p className="py-3 text-center">
+                      {tx("Not run", "Chưa chạy")}
+                    </p>
                   )}
                 </div>
               )
@@ -1043,28 +1248,39 @@ function PipelinePage() {
         <Stage
           step={4}
           last
-          title={STAGE_TEXT[4].title}
-          status={`${flagged_onboarded.length} tài khoản eKYC bị gắn cờ`}
-          description={STAGE_TEXT[4].description}
+          title={stageText[4].title}
+          status={tx(
+            `${flagged_onboarded.length} flagged eKYC accounts`,
+            `${flagged_onboarded.length} tài khoản eKYC bị gắn cờ`,
+          )}
+          description={stageText[4].description}
         >
           {flagged_onboarded.length === 0 ? (
             <p className="rounded-md border border-dashed py-8 text-center text-[13px] text-muted-foreground">
-              Chưa có tài khoản eKYC nào bị cảnh báo. Hãy nạp dữ liệu (Bước 2)
-              và chạy ít nhất Ngày 1 (Bước 3).
+              {tx(
+                "No eKYC accounts have been flagged yet. Load data (Step 2) and run at least Day 1 (Step 3).",
+                "Chưa có tài khoản eKYC nào bị cảnh báo. Hãy nạp dữ liệu (Bước 2) và chạy ít nhất Ngày 1 (Bước 3).",
+              )}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full text-[13px]">
                 <thead className="border-b bg-muted/60 text-left text-xs text-muted-foreground">
                   <tr>
-                    <th className="h-9 px-3 font-medium">Chủ tài khoản</th>
-                    <th className="h-9 px-3 font-medium">Số tài khoản</th>
-                    <th className="h-9 px-3 text-right font-medium">
-                      Điểm rủi ro
+                    <th className="h-9 px-3 font-medium">
+                      {tx("Account holder", "Chủ tài khoản")}
                     </th>
-                    <th className="h-9 px-3 font-medium">Trạng thái</th>
+                    <th className="h-9 px-3 font-medium">
+                      {tx("Account number", "Số tài khoản")}
+                    </th>
                     <th className="h-9 px-3 text-right font-medium">
-                      Điều tra
+                      {tx("Risk score", "Điểm rủi ro")}
+                    </th>
+                    <th className="h-9 px-3 font-medium">
+                      {tx("Status", "Trạng thái")}
+                    </th>
+                    <th className="h-9 px-3 text-right font-medium">
+                      {tx("Investigate", "Điều tra")}
                     </th>
                   </tr>
                 </thead>
@@ -1096,11 +1312,14 @@ function PipelinePage() {
                         {acc.status === "locked" ? (
                           <span className="inline-flex items-center gap-1 text-outcome-red-fg">
                             <ShieldAlert className="size-3.5" />
-                            Hạn chế ({acc.open_alerts} chờ)
+                            {tx(
+                              `Restricted (${acc.open_alerts} open)`,
+                              `Hạn chế (${acc.open_alerts} chờ)`,
+                            )}
                           </span>
                         ) : (
                           <span className="text-outcome-green-fg">
-                            Đang hoạt động
+                            {tx("Active", "Đang hoạt động")}
                           </span>
                         )}
                       </td>
@@ -1126,7 +1345,7 @@ function PipelinePage() {
                                   })
                                 }
                               >
-                                Mở cảnh báo
+                                {tx("Open alert", "Mở cảnh báo")}
                               </Link>
                             </Button>
                           )}
@@ -1135,7 +1354,7 @@ function PipelinePage() {
                               to="/accounts"
                               search={{ open: acc.account_id }}
                             >
-                              Tài khoản
+                              {tx("Account", "Tài khoản")}
                             </Link>
                           </Button>
                         </div>
@@ -1149,10 +1368,10 @@ function PipelinePage() {
 
           <div className="flex flex-col gap-2 border-t border-border-subtle pt-4">
             <h3 className="text-xs font-medium text-muted-foreground">
-              Chuyển nhanh đến kết quả
+              {tx("Jump to results", "Chuyển nhanh đến kết quả")}
             </h3>
             <div className="grid gap-2 sm:grid-cols-3">
-              {QUICK_LINKS.map(([to, label]) => (
+              {quickLinks.map(([to, label]) => (
                 <Link
                   key={to}
                   to={to}

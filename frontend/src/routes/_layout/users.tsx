@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { useMemo } from "react"
 
 import {
   getAlert,
@@ -19,12 +20,15 @@ import { OUTCOME_LABEL, spanLabel } from "@/components/Staff/labels"
 import { Section } from "@/components/Staff/Section"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cost, dateTime, ms, tokens } from "@/lib/format"
+import { tx as txLocale, useI18n } from "@/lib/i18n"
 import { requireApp } from "@/lib/role"
 
 export const Route = createFileRoute("/_layout/users")({
   component: Users,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Người dùng · Adap SOC" }] }),
+  head: () => ({
+    meta: [{ title: txLocale("Users · Adap SOC", "Người dùng · Adap SOC") }],
+  }),
 })
 
 const isOutcome = (v: string | null): v is Outcome =>
@@ -41,49 +45,6 @@ const userSource: Source<TraceUser> = async (s) => {
   return { rows: res.items, total: res.total, facets: [] }
 }
 
-const COLUMNS: Column<TraceUser>[] = [
-  {
-    id: "user_name",
-    label: "Người dùng",
-    cell: (r) => (
-      <span className="font-medium">{r.user_name ?? r.user_id}</span>
-    ),
-  },
-  {
-    id: "traces",
-    label: "Lượt chạy",
-    sortable: true,
-    align: "right",
-    cell: (r) => r.traces.toLocaleString("vi-VN"),
-  },
-  {
-    id: "tokens",
-    label: "Token",
-    align: "right",
-    cell: (r) => tokens(r.tokens),
-  },
-  {
-    id: "cost_usd",
-    label: "Chi phí",
-    sortable: true,
-    align: "right",
-    cell: (r) => cost(r.cost_usd, r.unpriced),
-  },
-  {
-    id: "first_at",
-    label: "Lần đầu",
-    className: "whitespace-nowrap tabular-nums text-muted-foreground",
-    cell: (r) => dateTime(r.first_at),
-  },
-  {
-    id: "last_at",
-    label: "Lần cuối",
-    sortable: true,
-    className: "whitespace-nowrap tabular-nums text-muted-foreground",
-    cell: (r) => dateTime(r.last_at),
-  },
-]
-
 const USER_TRACE_SKELETONS = [
   { name: "w-28", subject: "w-24", badge: "w-16" },
   { name: "w-32", subject: "w-20", badge: "w-14" },
@@ -93,6 +54,7 @@ const USER_TRACE_SKELETONS = [
 ]
 
 function UserPanel({ user }: { user: TraceUser }) {
+  const { t, tx, intlLocale } = useI18n()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const traces = useQuery({
@@ -131,35 +93,52 @@ function UserPanel({ user }: { user: TraceUser }) {
           {user.user_name ?? user.user_id}
         </h2>
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
-          <span>{user.traces.toLocaleString("vi-VN")} lượt chạy</span>
-          <span>Token {tokens(user.tokens)}</span>
-          <span>Chi phí {cost(user.cost_usd, user.unpriced)}</span>
+          <span>
+            {tx(
+              `${user.traces.toLocaleString(intlLocale)} runs`,
+              `${user.traces.toLocaleString(intlLocale)} lượt chạy`,
+            )}
+          </span>
+          <span>
+            {tx(
+              `Tokens ${tokens(user.tokens)}`,
+              `Token ${tokens(user.tokens)}`,
+            )}
+          </span>
+          <span>
+            {tx(
+              `Cost ${cost(user.cost_usd, user.unpriced)}`,
+              `Chi phí ${cost(user.cost_usd, user.unpriced)}`,
+            )}
+          </span>
         </p>
       </div>
 
-      <Section title="Các lượt chạy" variant="plain">
+      <Section title={tx("Runs", "Các lượt chạy")} variant="plain">
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-[13px]">
             <thead className="bg-muted/60">
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th className="h-9 px-3 font-medium whitespace-nowrap">
-                  Thời gian
-                </th>
-                <th className="h-9 px-3 font-medium whitespace-nowrap">Tên</th>
-                <th className="h-9 px-3 font-medium whitespace-nowrap">
-                  Hồ sơ
+                  {tx("Time", "Thời gian")}
                 </th>
                 <th className="h-9 px-3 font-medium whitespace-nowrap">
-                  Kết quả
+                  {tx("Name", "Tên")}
+                </th>
+                <th className="h-9 px-3 font-medium whitespace-nowrap">
+                  {tx("Case", "Hồ sơ")}
+                </th>
+                <th className="h-9 px-3 font-medium whitespace-nowrap">
+                  {tx("Outcome", "Kết quả")}
                 </th>
                 <th className="h-9 px-3 text-right font-medium whitespace-nowrap">
-                  Thời gian chạy
+                  {tx("Duration", "Thời gian chạy")}
                 </th>
                 <th className="h-9 px-3 text-right font-medium whitespace-nowrap">
-                  Token
+                  {tx("Tokens", "Token")}
                 </th>
                 <th className="h-9 px-3 text-right font-medium whitespace-nowrap">
-                  Chi phí
+                  {tx("Cost", "Chi phí")}
                 </th>
               </tr>
             </thead>
@@ -199,13 +178,15 @@ function UserPanel({ user }: { user: TraceUser }) {
                     colSpan={7}
                     className="px-3 py-8 text-center text-muted-foreground"
                   >
-                    <span>Không tải được dữ liệu. </span>
+                    <span>
+                      {tx("Could not load data. ", "Không tải được dữ liệu. ")}
+                    </span>
                     <button
                       type="button"
                       onClick={() => void traces.refetch()}
                       className="text-primary underline underline-offset-4 hover:text-primary-hover"
                     >
-                      Thử lại
+                      {t("common.retry")}
                     </button>
                   </td>
                 </tr>
@@ -282,7 +263,7 @@ function UserPanel({ user }: { user: TraceUser }) {
                     colSpan={7}
                     className="px-3 py-8 text-center text-muted-foreground"
                   >
-                    Không có lượt chạy nào
+                    {tx("No runs yet", "Không có lượt chạy nào")}
                   </td>
                 </tr>
               )}
@@ -295,15 +276,62 @@ function UserPanel({ user }: { user: TraceUser }) {
 }
 
 function Users() {
+  const { locale, tx, intlLocale } = useI18n()
+  const columns = useMemo<Column<TraceUser>[]>(
+    () => [
+      {
+        id: "user_name",
+        label: txLocale("User", "Người dùng", locale),
+        cell: (r) => (
+          <span className="font-medium">{r.user_name ?? r.user_id}</span>
+        ),
+      },
+      {
+        id: "traces",
+        label: txLocale("Runs", "Lượt chạy", locale),
+        sortable: true,
+        align: "right",
+        cell: (r) => r.traces.toLocaleString(intlLocale),
+      },
+      {
+        id: "tokens",
+        label: txLocale("Tokens", "Token", locale),
+        align: "right",
+        cell: (r) => tokens(r.tokens),
+      },
+      {
+        id: "cost_usd",
+        label: txLocale("Cost", "Chi phí", locale),
+        sortable: true,
+        align: "right",
+        cell: (r) => cost(r.cost_usd, r.unpriced),
+      },
+      {
+        id: "first_at",
+        label: txLocale("First seen", "Lần đầu", locale),
+        className: "whitespace-nowrap tabular-nums text-muted-foreground",
+        cell: (r) => dateTime(r.first_at),
+      },
+      {
+        id: "last_at",
+        label: txLocale("Last seen", "Lần cuối", locale),
+        sortable: true,
+        className: "whitespace-nowrap tabular-nums text-muted-foreground",
+        cell: (r) => dateTime(r.last_at),
+      },
+    ],
+    [intlLocale, locale],
+  )
+
   return (
     <StaffTable
       id="trace-users"
-      title="Người dùng"
-      columns={COLUMNS}
+      title={tx("Users", "Người dùng")}
+      columns={columns}
       source={userSource}
       rowId={(r) => r.user_id}
       initialSort={{ id: "cost_usd", desc: true }}
-      searchHint="Tìm theo tên người dùng"
+      searchHint={tx("Search by user name", "Tìm theo tên người dùng")}
       detail={(row) => <UserPanel key={row.user_id} user={row} />}
     />
   )

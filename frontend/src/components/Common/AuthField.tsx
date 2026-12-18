@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react"
 
+import { tx, useI18n } from "@/lib/i18n"
+
 /* The auth pages' side panel: the brand mark's dot grid, grown to fill the panel, telling the
  * product's story in one loop. Accounts light up as they are verified, money moves between
  * them, then five of them pass the same money round in a circle; the circle turns coral and
@@ -239,7 +241,7 @@ function frame(
     // the tag: the system stops here and a person decides
     const tag = ease(span(p, LOOP_AT + LOOP * EDGE + 0.02, 0.05)) * fade
     if (tag > 0) {
-      const text = "Chờ người duyệt"
+      const text = tx("Awaiting review", "Chờ người duyệt")
       ctx.font = "500 12px 'Inter Variable', Inter, system-ui, sans-serif"
       const tw = ctx.measureText(text).width
       const x = Math.max(8, Math.min(k.c[0] + r * 0.72, w - tw - 44))
@@ -296,6 +298,7 @@ function frame(
 }
 
 export function AuthField() {
+  const { tx: txc } = useI18n()
   const canvas = useRef<HTMLCanvasElement>(null)
   const steps = useRef<HTMLOListElement>(null)
 
@@ -360,9 +363,9 @@ export function AuthField() {
         ref={steps}
         className="absolute bottom-10 left-12 flex gap-6 text-sm font-medium text-[#151515]/35 [&>li]:transition-colors [&>li]:duration-500 [&>li[data-on=true]]:text-[#151515]"
       >
-        <li>Xác minh</li>
-        <li>Dòng tiền</li>
-        <li>Người duyệt</li>
+        <li>{txc("Verify", "Xác minh")}</li>
+        <li>{txc("AML", "Dòng tiền")}</li>
+        <li>{txc("Review", "Người duyệt")}</li>
       </ol>
     </>
   )

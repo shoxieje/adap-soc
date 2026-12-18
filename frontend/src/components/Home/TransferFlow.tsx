@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { accountNumber, dateTime, vnd } from "@/lib/format"
+import { localizedRecord, tx, useI18n } from "@/lib/i18n"
 import { getInitials } from "@/utils"
 import { Sheet } from "./Sheet"
 import {
@@ -23,18 +24,36 @@ import {
   parseTransferAmount,
 } from "./transferValidation"
 
-const ERRORS: Record<string, string> = {
-  ACCOUNT_LOCKED: "Tài khoản đang tạm khoá.",
-  PAYEE_NOT_FOUND: "Không tìm thấy số tài khoản này.",
-  INSUFFICIENT_FUNDS: "Số dư không đủ.",
-  SELF_TRANSFER: "Không thể chuyển tiền cho chính tài khoản của bạn.",
-  INVALID_AMOUNT: "Số tiền chuyển không hợp lệ.",
-}
+const ERRORS: Record<string, string> = localizedRecord({
+  ACCOUNT_LOCKED: [
+    "Your account is temporarily locked.",
+    "Tài khoản đang tạm khoá.",
+  ],
+  PAYEE_NOT_FOUND: [
+    "We couldn't find this account number.",
+    "Không tìm thấy số tài khoản này.",
+  ],
+  INSUFFICIENT_FUNDS: ["Insufficient balance.", "Số dư không đủ."],
+  SELF_TRANSFER: [
+    "You can't transfer to your own account.",
+    "Không thể chuyển tiền cho chính tài khoản của bạn.",
+  ],
+  INVALID_AMOUNT: [
+    "Please enter a valid transfer amount.",
+    "Số tiền chuyển không hợp lệ.",
+  ],
+})
 
 function errorText(e: unknown) {
   const detail = e instanceof AxiosError ? e.response?.data?.detail : null
   const code = typeof detail === "object" && detail ? detail.code : null
-  return (code && ERRORS[code]) || "Chưa chuyển được. Thử lại sau."
+  return (
+    (code && ERRORS[code]) ||
+    tx(
+      "Transfer couldn't be completed. Please try again later.",
+      "Chưa chuyển được. Thử lại sau.",
+    )
+  )
 }
 
 type Step = "to" | "amount" | "confirm"
@@ -58,6 +77,7 @@ export function TransferFlow({
   from: string
   onClose: () => void
 }) {
+  const { intlLocale, t, tx: tr } = useI18n()
   const queryClient = useQueryClient()
   const [step, setStep] = useState<Step>("to")
   const [to, setTo] = useState("")
@@ -123,7 +143,7 @@ export function TransferFlow({
     return (
       <Sheet
         variant="page"
-        title="Chuyển tiền"
+        title={tr("Transfer", "Chuyển tiền")}
         onBack={back}
         footer={
           <Button
@@ -131,7 +151,7 @@ export function TransferFlow({
             disabled={!holder}
             onClick={() => setStep("amount")}
           >
-            Tiếp tục
+            {t("common.continue")}
           </Button>
         }
       >
@@ -143,7 +163,9 @@ export function TransferFlow({
           }}
         >
           <div className="grid gap-1.5">
-            <Label htmlFor="to">Số tài khoản người nhận</Label>
+            <Label htmlFor="to">
+              {tr("Recipient account number", "Số tài khoản người nhận")}
+            </Label>
             <Input
               id="to"
               inputMode="numeric"
@@ -157,17 +179,25 @@ export function TransferFlow({
           </div>
           {selfTransfer ? (
             <p className="text-sm text-destructive">
-              Không thể chuyển tiền cho chính tài khoản của bạn.
+              {tr(
+                "You can't transfer to your own account.",
+                "Không thể chuyển tiền cho chính tài khoản của bạn.",
+              )}
             </p>
           ) : (
             digits.length >= MIN_ACCOUNT_DIGITS &&
             (waitingDebounce || payee.isFetching ? (
-              <p className="text-sm text-muted-foreground">Đang tìm…</p>
+              <p className="text-sm text-muted-foreground">
+                {tr("Looking up account…", "Đang tìm…")}
+              </p>
             ) : holder ? (
               <Payee holder={holder} number={digits} />
             ) : (
               <p className="text-sm text-destructive">
-                Không tìm thấy số tài khoản này.
+                {tr(
+                  "We couldn't find this account number.",
+                  "Không tìm thấy số tài khoản này.",
+                )}
               </p>
             ))
           )}
@@ -179,7 +209,7 @@ export function TransferFlow({
     return (
       <Sheet
         variant="page"
-        title="Chuyển tiền"
+        title={tr("Transfer", "Chuyển tiền")}
         onBack={back}
         footer={
           <Button
@@ -187,7 +217,7 @@ export function TransferFlow({
             disabled={!amountValid}
             onClick={() => setStep("confirm")}
           >
-            Tiếp tục
+            {t("common.continue")}
           </Button>
         }
       >
@@ -200,7 +230,7 @@ export function TransferFlow({
         >
           <Payee holder={holder} number={digits} />
           <div className="grid gap-1.5">
-            <Label htmlFor="amount">Số tiền</Label>
+            <Label htmlFor="amount">{tr("Amount", "Số tiền")}</Label>
             <div className="flex items-baseline gap-2 border-b pb-1 focus-within:border-primary">
               <input
                 id="amount"
@@ -213,7 +243,7 @@ export function TransferFlow({
                   parsedAmount.overflow
                     ? parsedAmount.digits
                     : value
-                      ? value.toLocaleString("vi-VN")
+                      ? value.toLocaleString(intlLocale)
                       : ""
                 }
                 onChange={(e) => setAmount(e.target.value)}
@@ -222,18 +252,24 @@ export function TransferFlow({
             </div>
             {parsedAmount.overflow ? (
               <p className="text-sm text-destructive">
-                Số tiền vượt quá giới hạn cho phép.
+                {tr(
+                  "Amount exceeds the maximum limit.",
+                  "Số tiền vượt quá giới hạn cho phép.",
+                )}
               </p>
             ) : value > balance ? (
-              <p className="text-sm text-destructive">Số dư không đủ.</p>
+              <p className="text-sm text-destructive">
+                {tr("Insufficient balance.", "Số dư không đủ.")}
+              </p>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Số dư <span className="tabular-nums">{vnd(balance)}</span>
+                {tr("Available balance", "Số dư")}{" "}
+                <span className="tabular-nums">{vnd(balance)}</span>
               </p>
             )}
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="note">Nội dung</Label>
+            <Label htmlFor="note">{tr("Note", "Nội dung")}</Label>
             <Input
               id="note"
               className="h-11 text-base"
@@ -249,7 +285,7 @@ export function TransferFlow({
   return (
     <Sheet
       variant="page"
-      title="Xác nhận"
+      title={t("common.confirm")}
       onBack={back}
       footer={
         <>
@@ -265,22 +301,30 @@ export function TransferFlow({
               if (!send.isPending) send.mutate()
             }}
           >
-            Chuyển {vnd(value)}
+            {tr(`Send ${vnd(value)}`, `Chuyển ${vnd(value)}`)}
           </LoadingButton>
         </>
       }
     >
       <div className="flex flex-col items-center gap-1 py-6">
-        <span className="text-sm text-muted-foreground">Số tiền</span>
+        <span className="text-sm text-muted-foreground">
+          {tr("Amount", "Số tiền")}
+        </span>
         <span className="text-3xl font-semibold tabular-nums">
           {vnd(value)}
         </span>
       </div>
       <Facts>
-        <Fact label="Người nhận">{holder}</Fact>
-        <Fact label="Số tài khoản">{accountNumber(digits)}</Fact>
-        <Fact label="Từ tài khoản">{accountNumber(from)}</Fact>
-        {note.trim() && <Fact label="Nội dung">{note.trim()}</Fact>}
+        <Fact label={tr("Recipient", "Người nhận")}>{holder}</Fact>
+        <Fact label={tr("Account number", "Số tài khoản")}>
+          {accountNumber(digits)}
+        </Fact>
+        <Fact label={tr("From account", "Từ tài khoản")}>
+          {accountNumber(from)}
+        </Fact>
+        {note.trim() && (
+          <Fact label={tr("Note", "Nội dung")}>{note.trim()}</Fact>
+        )}
       </Facts>
     </Sheet>
   )
@@ -295,14 +339,15 @@ function Receipt({
   payee: string
   onClose: () => void
 }) {
+  const { tx: tr } = useI18n()
   return (
     <Sheet
       variant="page"
-      title="Kết quả"
+      title={tr("Transfer receipt", "Kết quả")}
       onBack={onClose}
       footer={
         <Button size="lg" onClick={onClose}>
-          Về trang chủ
+          {tr("Back to home", "Về trang chủ")}
         </Button>
       }
     >
@@ -310,17 +355,21 @@ function Receipt({
         <span className="flex size-14 items-center justify-center rounded-full bg-outcome-green-bg text-outcome-green">
           <Check className="size-7" strokeWidth={2.5} />
         </span>
-        <h3 className="text-lg font-medium">Chuyển tiền thành công</h3>
+        <h3 className="text-lg font-medium">
+          {tr("Transfer successful", "Chuyển tiền thành công")}
+        </h3>
         <span className="text-3xl font-semibold tabular-nums">
           {vnd(t.amount)}
         </span>
       </div>
       <Facts>
-        <Fact label="Người nhận">{t.counterparty}</Fact>
-        <Fact label="Số tài khoản">{accountNumber(payee)}</Fact>
-        {t.note && <Fact label="Nội dung">{t.note}</Fact>}
-        <Fact label="Thời gian">{dateTime(t.at)}</Fact>
-        <Fact label="Mã giao dịch">{t.id}</Fact>
+        <Fact label={tr("Recipient", "Người nhận")}>{t.counterparty}</Fact>
+        <Fact label={tr("Account number", "Số tài khoản")}>
+          {accountNumber(payee)}
+        </Fact>
+        {t.note && <Fact label={tr("Note", "Nội dung")}>{t.note}</Fact>}
+        <Fact label={tr("Date & time", "Thời gian")}>{dateTime(t.at)}</Fact>
+        <Fact label={tr("Reference ID", "Mã giao dịch")}>{t.id}</Fact>
       </Facts>
     </Sheet>
   )

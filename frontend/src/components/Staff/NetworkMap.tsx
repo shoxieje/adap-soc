@@ -15,6 +15,7 @@ import type { Cluster } from "@/api/types"
 import { ScoreDot } from "@/components/Staff/ScoreDot"
 import { Button } from "@/components/ui/button"
 import { moneyShort } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 const ASPECT = 0.45 // the frame's height over its width
@@ -199,6 +200,7 @@ export function NetworkMap({
   selected: string | null
   onSelect: (id: string | null) => void
 }) {
+  const { tx } = useI18n()
   const { nodes, links } = useMemo(() => layout(clusters), [clusters])
   const rank = useMemo(
     () => ranker(clusters.flatMap((c) => c.alerts.map((a) => a.score))),
@@ -383,7 +385,10 @@ export function NetworkMap({
         className="w-full touch-none select-none"
         style={{ aspectRatio: `1 / ${ASPECT}` }}
         role="img"
-        aria-label="Mạng lưới tài khoản có cảnh báo"
+        aria-label={tx(
+          "Network of accounts with alerts",
+          "Mạng lưới tài khoản có cảnh báo",
+        )}
         onPointerDown={(e) => {
           cancelAnimationFrame(frame.current)
           drag.current = {
@@ -568,7 +573,7 @@ export function NetworkMap({
         <Button
           variant="outline"
           size="icon-sm"
-          aria-label="Phóng to"
+          aria-label={tx("Zoom in", "Phóng to")}
           onClick={() => zoom(0.7)}
         >
           <Plus />
@@ -576,7 +581,7 @@ export function NetworkMap({
         <Button
           variant="outline"
           size="icon-sm"
-          aria-label="Thu nhỏ"
+          aria-label={tx("Zoom out", "Thu nhỏ")}
           onClick={() => zoom(1 / 0.7)}
         >
           <Minus />
@@ -584,7 +589,7 @@ export function NetworkMap({
         <Button
           variant="outline"
           size="icon-sm"
-          aria-label="Xem toàn bộ"
+          aria-label={tx("Fit view", "Xem toàn bộ")}
           onClick={() => glide(fit)}
         >
           <Maximize2 />
@@ -608,6 +613,7 @@ function NodeCard({
   width: number
   height: number
 }) {
+  const { tx } = useI18n()
   const W = 240
   // inside the frame: beside the pointer, flipped left near the right edge and up in the
   // lower half
@@ -617,7 +623,12 @@ function NodeCard({
       ? { bottom: Math.max(8, height - y - 12) }
       : { top: Math.max(8, y - 12) }
   const money = (usd: number, count: number) =>
-    count > 0 ? `${moneyShort(usd, n.currency)} · ${count} giao dịch` : "–"
+    count > 0
+      ? `${moneyShort(usd, n.currency)} · ${tx(
+          `${count} ${count === 1 ? "transaction" : "transactions"}`,
+          `${count} giao dịch`,
+        )}`
+      : "–"
   return (
     <div
       className="pointer-events-none absolute z-10 flex flex-col gap-2 rounded-md border bg-popover px-3 py-2.5 text-popover-foreground shadow-md"
@@ -631,18 +642,24 @@ function NodeCard({
         {n.alert && n.score !== null ? (
           <span className="inline-flex items-center gap-2">
             <ScoreDot score={n.score} threshold={n.threshold ?? undefined} />
-            <span className="text-muted-foreground">cảnh báo mở</span>
+            <span className="text-muted-foreground">
+              {tx("open alert", "cảnh báo mở")}
+            </span>
           </span>
         ) : (
-          <span className="text-muted-foreground">Đối tác giao dịch</span>
+          <span className="text-muted-foreground">
+            {tx("Counterparty", "Đối tác giao dịch")}
+          </span>
         )}
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs tabular-nums">
-        <dt className="text-muted-foreground">Nhận</dt>
+        <dt className="text-muted-foreground">{tx("Received", "Nhận")}</dt>
         <dd>{money(n.inUsd, n.inN)}</dd>
-        <dt className="text-muted-foreground">Gửi</dt>
+        <dt className="text-muted-foreground">{tx("Sent", "Gửi")}</dt>
         <dd>{money(n.outUsd, n.outN)}</dd>
-        <dt className="text-muted-foreground">Đối tác</dt>
+        <dt className="text-muted-foreground">
+          {tx("Counterparties", "Đối tác")}
+        </dt>
         <dd>{n.partners}</dd>
       </dl>
     </div>

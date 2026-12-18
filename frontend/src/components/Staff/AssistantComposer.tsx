@@ -3,6 +3,7 @@ import { type FormEvent, useId } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { useI18n } from "@/lib/i18n"
 
 export const MAX_QUERY_LENGTH = 2000
 
@@ -29,6 +30,7 @@ export function AssistantComposer({
   autoFocus?: boolean
   inputRef?: React.Ref<HTMLTextAreaElement>
 }) {
+  const { tx } = useI18n()
   const inputId = useId()
   const ready = draft.trim().length > 0 && !busy
 
@@ -41,7 +43,7 @@ export function AssistantComposer({
     <form onSubmit={handleSubmit} className="w-full">
       <div className="rounded-2xl border bg-card p-2 pl-4 shadow-xs transition-[border-color,box-shadow] focus-within:border-foreground/20 focus-within:shadow-sm">
         <label htmlFor={inputId} className="sr-only">
-          Câu hỏi cho Trợ lý AML
+          {tx("Question for AML Assistant", "Câu hỏi cho Trợ lý AML")}
         </label>
         <div className={roomy ? "flex flex-col gap-1" : "flex items-end gap-2"}>
           <Textarea
@@ -61,7 +63,10 @@ export function AssistantComposer({
                 if (ready) onSend()
               }
             }}
-            placeholder="Hỏi về cảnh báo, xu hướng, quy chuẩn AML hoặc văn bản PCRT…"
+            placeholder={tx(
+              "Ask about alerts, trends, AML rules, or regulations…",
+              "Hỏi về cảnh báo, xu hướng, quy chuẩn AML hoặc văn bản PCRT…",
+            )}
             className={
               roomy
                 ? "max-h-48 min-h-[64px] w-full resize-none border-0 bg-transparent p-0 pt-2 pr-2 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
@@ -76,7 +81,10 @@ export function AssistantComposer({
           >
             {roomy && (
               <span className="text-xs text-muted-foreground">
-                Enter để gửi · Shift+Enter xuống dòng
+                {tx(
+                  "Enter to send · Shift+Enter for new line",
+                  "Enter để gửi · Shift+Enter xuống dòng",
+                )}
               </span>
             )}
             <Button
@@ -84,7 +92,7 @@ export function AssistantComposer({
               size="icon"
               className="size-8 rounded-full"
               disabled={!ready}
-              aria-label="Gửi câu hỏi"
+              aria-label={tx("Send question", "Gửi câu hỏi")}
             >
               <ArrowUp aria-hidden="true" className="size-4" />
             </Button>

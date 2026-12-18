@@ -31,6 +31,7 @@ import {
 } from "@/components/References/references"
 
 import { formatIsoDay } from "@/lib/format"
+import { intlLocale, localizedRecord, tx } from "@/lib/i18n"
 
 // ------------------------------------------------------------------ URL safety
 
@@ -501,19 +502,23 @@ export function percentBarValue(
   return percent !== null && percent >= 0 && percent <= 100 ? percent : null
 }
 
-/** Format a cell or KPI value consistently in Vietnamese locale according to its declared format. */
+/** Format a cell or KPI value consistently in the active locale according to its declared format. */
 export function formatCellValue(
   value: CellValue,
   format: CellFormat = "text",
 ): string {
   if (value === null || value === undefined || value === "") return "–"
   if (format === "bool" || typeof value === "boolean") {
-    if (typeof value === "boolean") return value ? "Có" : "Không"
-    return value === "Có" || value === "true" ? "Có" : "Không"
+    if (typeof value === "boolean")
+      return value ? tx("Yes", "Có") : tx("No", "Không")
+    return value === "Có" || value === "Yes" || value === "true"
+      ? tx("Yes", "Có")
+      : tx("No", "Không")
   }
   if (format === "date" && typeof value === "string") {
     return formatIsoDay(value)
   }
+  const loc = intlLocale()
   if (
     format === "int" ||
     format === "usd" ||
@@ -524,20 +529,20 @@ export function formatCellValue(
     const num = parseNumeric(value)
     if (num !== null) {
       if (format === "int") {
-        return num.toLocaleString("vi-VN", { maximumFractionDigits: 0 })
+        return num.toLocaleString(loc, { maximumFractionDigits: 0 })
       }
-      // An amount from 1.000 up reads without its cents.
+      // An amount from 1,000 up reads without its cents.
       const large = Math.abs(num) >= 1000
       if (format === "usd") return money(large ? Math.round(num) : num, "USD")
       if (format === "pct") {
-        return `${num.toLocaleString("vi-VN", { maximumFractionDigits: 4 })}%`
+        return `${num.toLocaleString(loc, { maximumFractionDigits: 4 })}%`
       }
-      return num.toLocaleString("vi-VN", {
+      return num.toLocaleString(loc, {
         maximumFractionDigits: format === "decimal" && large ? 0 : 4,
       })
     }
   }
-  if (typeof value === "number") return value.toLocaleString("vi-VN")
+  if (typeof value === "number") return value.toLocaleString(loc)
   return String(value)
 }
 
@@ -572,64 +577,109 @@ interface AssistantSuggestion {
   query: string
 }
 
-const DATA_SUGGESTIONS: readonly AssistantSuggestion[] = [
-  {
-    label: "Tóm tắt cảnh báo ngày gần nhất",
-    query: "Tóm tắt cảnh báo rửa tiền và cơ cấu kênh ngày gần nhất",
-  },
-  {
-    label: "Xu hướng và luật tốc độ nổi bật",
-    query:
-      "So sánh xu hướng cảnh báo các ngày gần nhất và giải thích luật tốc độ nổi bật nhất",
-  },
-  {
-    label: "Độ trôi mô hình và mạng lưới",
-    query: "Kiểm tra độ trôi mô hình và các cụm mạng lưới đang mở",
-  },
-  {
-    label: "Điều 28 Luật PCRT quy định gì?",
-    query: "Điều 28 Luật PCRT quy định gì?",
-  },
-]
-
-const CATALOG_ONLY_SUGGESTIONS: readonly AssistantSuggestion[] = [
-  {
-    label: "Danh mục quy chuẩn AML",
-    query: "Liệt kê các quy chuẩn AML đang áp dụng",
-  },
-  {
-    label: "Giải thích quy chuẩn PASS_THROUGH",
-    query: "Giải thích quy chuẩn PASS_THROUGH",
-  },
-  {
-    label: "Điều 28 Luật PCRT quy định gì?",
-    query: "Điều 28 Luật PCRT quy định gì?",
-  },
-  {
-    label: "Structuring là gì?",
-    query: "Structuring là gì trong phòng chống rửa tiền?",
-  },
-]
-
 /** Suggestions for the empty state: no hardcoded dates; adapts when no replay data is loaded. */
 export function buildSuggestions(
   ctx?: AssistantContext,
 ): readonly AssistantSuggestion[] {
-  if (ctx && !ctx.has_data) return CATALOG_ONLY_SUGGESTIONS
-  return DATA_SUGGESTIONS
+  if (ctx && !ctx.has_data) {
+    return [
+      {
+        label: tx("AML rules catalog", "Danh mục quy chuẩn AML"),
+        query: tx(
+          "List all active AML rules",
+          "Liệt kê các quy chuẩn AML đang áp dụng",
+        ),
+      },
+      {
+        label: tx(
+          "Explain the PASS_THROUGH rule",
+          "Giải thích quy chuẩn PASS_THROUGH",
+        ),
+        query: tx(
+          "Explain the PASS_THROUGH rule",
+          "Giải thích quy chuẩn PASS_THROUGH",
+        ),
+      },
+      {
+        label: tx(
+          "What does Article 28 of AML Law cover?",
+          "Điều 28 Luật PCRT quy định gì?",
+        ),
+        query: tx(
+          "What does Article 28 of the AML Law require?",
+          "Điều 28 Luật PCRT quy định gì?",
+        ),
+      },
+      {
+        label: tx("What is structuring?", "Structuring là gì?"),
+        query: tx(
+          "What is structuring in anti-money laundering?",
+          "Structuring là gì trong phòng chống rửa tiền?",
+        ),
+      },
+    ]
+  }
+  return [
+    {
+      label: tx("Latest day alert summary", "Tóm tắt cảnh báo ngày gần nhất"),
+      query: tx(
+        "Summarize AML alerts and channel breakdown for the latest day",
+        "Tóm tắt cảnh báo rửa tiền và cơ cấu kênh ngày gần nhất",
+      ),
+    },
+    {
+      label: tx(
+        "Trends & top velocity rules",
+        "Xu hướng và luật tốc độ nổi bật",
+      ),
+      query: tx(
+        "Compare recent alert trends and explain the top velocity rule",
+        "So sánh xu hướng cảnh báo các ngày gần nhất và giải thích luật tốc độ nổi bật nhất",
+      ),
+    },
+    {
+      label: tx("Score shift & alert network", "Độ lệch điểm và nhóm cảnh báo"),
+      query: tx(
+        "Check score shift and open alert groups",
+        "Kiểm tra độ lệch điểm và các nhóm cảnh báo đang mở",
+      ),
+    },
+    {
+      label: tx(
+        "What does Article 28 of AML Law cover?",
+        "Điều 28 Luật PCRT quy định gì?",
+      ),
+      query: tx(
+        "What does Article 28 of the AML Law require?",
+        "Điều 28 Luật PCRT quy định gì?",
+      ),
+    },
+  ]
 }
 
 /** One short line summarizing what data, rules, and legal documents are available. */
 export function formatContextLine(ctx?: AssistantContext): string | null {
   if (!ctx) return null
-  const catalog = `${ctx.rule_count.toLocaleString("vi-VN")} quy chuẩn AML và ${ctx.legal_doc_count.toLocaleString("vi-VN")} văn bản pháp lý PCRT`
+  const loc = intlLocale()
+  const rules = ctx.rule_count.toLocaleString(loc)
+  const docs = ctx.legal_doc_count.toLocaleString(loc)
+  const catalog = tx(
+    `${rules} AML rules and ${docs} AML legal documents`,
+    `${rules} quy chuẩn AML và ${docs} văn bản pháp lý PCRT`,
+  )
   if (ctx.has_data && ctx.business_start && ctx.business_end) {
     const start = formatIsoDay(ctx.business_start)
     const end = formatIsoDay(ctx.business_end)
     const range = start === end ? start : `${start} – ${end}`
-    return `Tra cứu cảnh báo (${range}), ${catalog}.`
+    return tx(
+      `Searching alerts (${range}), ${catalog}.`,
+      `Tra cứu cảnh báo (${range}), ${catalog}.`,
+    )
   }
-  return `Tra cứu ${catalog} (chưa có dữ liệu giao dịch).`
+  return tx(
+    `Searching ${catalog} (no transaction data yet).`,
+    `Tra cứu ${catalog} (chưa có dữ liệu giao dịch).`,
+  )
 }
 
 export function formatScopeSummary(
@@ -644,35 +694,36 @@ export function formatScopeSummary(
   } else if (scope.available_start_date && scope.available_end_date) {
     const start = formatIsoDay(scope.available_start_date)
     const end = formatIsoDay(scope.available_end_date)
-    parts.push(`Dữ liệu sẵn có: ${start === end ? start : `${start} – ${end}`}`)
+    const range = start === end ? start : `${start} – ${end}`
+    parts.push(tx(`Available data: ${range}`, `Dữ liệu sẵn có: ${range}`))
   }
   if (scope.fx_version) {
-    parts.push("USD ước tính")
+    parts.push(tx("Estimated USD", "USD ước tính"))
   }
   if (scope.is_mock) {
-    parts.push("Dữ liệu mô phỏng")
+    parts.push(tx("Simulated data", "Dữ liệu mô phỏng"))
   }
   return parts.length > 0 ? parts.join(" · ") : null
 }
 
 // ------------------------------------------------------------------ rule labels (shared with /rules)
 
-export const RULE_CATEGORY_LABEL: Record<string, string> = {
-  policy: "Chính sách và ngưỡng",
-  velocity: "Luật tốc độ",
-  drift: "Độ trôi mô hình",
-  network: "Mạng lưới",
-  model_reason: "Lý do của mô hình",
-}
+export const RULE_CATEGORY_LABEL: Record<string, string> = localizedRecord({
+  policy: ["Policy & thresholds", "Chính sách và ngưỡng"],
+  velocity: ["Velocity rules", "Luật tốc độ"],
+  drift: ["Score shift", "Độ lệch điểm"],
+  network: ["Network", "Mạng lưới"],
+  model_reason: ["Risk factors", "Lý do của mô hình"],
+})
 
-export const RULE_ROLE_LABEL: Record<string, string> = {
-  alert_trigger: "Mở cảnh báo",
-  error_flag: "Cờ lỗi kiểm tra",
-  feature_and_evidence: "Đặc trưng và bằng chứng",
-  monitoring_flag: "Cờ giám sát",
-  network_grouping: "Gom cụm mạng lưới",
-  shap_reason_code: "Lý do SHAP",
-}
+export const RULE_ROLE_LABEL: Record<string, string> = localizedRecord({
+  alert_trigger: ["Alert trigger", "Mở cảnh báo"],
+  error_flag: ["Check error flag", "Cờ lỗi kiểm tra"],
+  feature_and_evidence: ["Signal & evidence", "Đặc trưng và bằng chứng"],
+  monitoring_flag: ["Monitoring flag", "Cờ giám sát"],
+  network_grouping: ["Network grouping", "Gom cụm mạng lưới"],
+  shap_reason_code: ["Risk factor", "Yếu tố rủi ro"],
+})
 
 // ------------------------------------------------------------------ work line / tool steps
 
@@ -684,50 +735,64 @@ export interface ToolStatusMeta {
 export function describeToolStatus(
   status: ChatToolCall["status"],
 ): ToolStatusMeta {
-  if (status === "ok") return { label: "Hoàn tất", tone: "ok" }
-  if (status === "empty") return { label: "Không có dữ liệu", tone: "empty" }
+  if (status === "ok") return { label: tx("Done", "Hoàn tất"), tone: "ok" }
+  if (status === "empty")
+    return { label: tx("No data", "Không có dữ liệu"), tone: "empty" }
   if (status === "not_found")
-    return { label: "Không tìm thấy", tone: "not_found" }
-  return { label: "Lỗi", tone: "error" }
+    return { label: tx("Not found", "Không tìm thấy"), tone: "not_found" }
+  return { label: tx("Error", "Lỗi"), tone: "error" }
 }
 
-const TOOL_STEP_LABEL: Record<string, string> = {
-  get_aml_summary: "Tổng hợp cảnh báo AML",
-  get_aml_trends: "Phân tích xu hướng cảnh báo",
-  get_top_flagged_rules: "Xếp hạng quy chuẩn nổi bật",
-  get_channel_and_currency_breakdown: "Phân bổ kênh và nguyên tệ",
-  get_aml_drift_and_network_overview: "Kiểm tra độ trôi và mạng lưới",
-  list_aml_rules: "Danh mục quy chuẩn AML",
-  get_aml_rule_detail: "Tra cứu quy chuẩn AML",
-  lookup_banking_term: "Tra cứu từ điển nghiệp vụ",
-  get_legal_article: "Đọc điều khoản pháp lý",
-  search_legal_articles: "Tìm điều khoản pháp lý",
-  list_legal_documents: "Danh mục văn bản pháp lý",
-  get_legal_outline: "Mục lục văn bản pháp lý",
-}
+const TOOL_STEP_LABEL: Record<string, string> = localizedRecord({
+  get_aml_summary: ["Summarize AML alerts", "Tổng hợp cảnh báo AML"],
+  get_aml_trends: ["Analyze alert trends", "Phân tích xu hướng cảnh báo"],
+  get_top_flagged_rules: [
+    "Rank top triggered rules",
+    "Xếp hạng quy chuẩn nổi bật",
+  ],
+  get_channel_and_currency_breakdown: [
+    "Channel & currency breakdown",
+    "Phân bổ kênh và nguyên tệ",
+  ],
+  get_aml_drift_and_network_overview: [
+    "Check score shift & network",
+    "Kiểm tra độ lệch điểm và mạng lưới",
+  ],
+  list_aml_rules: ["List AML rules", "Danh mục quy chuẩn AML"],
+  get_aml_rule_detail: ["Look up AML rule", "Tra cứu quy chuẩn AML"],
+  lookup_banking_term: [
+    "Look up banking glossary",
+    "Tra cứu từ điển nghiệp vụ",
+  ],
+  get_legal_article: ["Read legal article", "Đọc điều khoản pháp lý"],
+  search_legal_articles: ["Search legal articles", "Tìm điều khoản pháp lý"],
+  list_legal_documents: ["List legal documents", "Danh mục văn bản pháp lý"],
+  get_legal_outline: ["Legal document outline", "Mục lục văn bản pháp lý"],
+})
 
-const GROUP_BY_LABEL: Record<string, string> = {
-  day: "theo ngày",
-  payment_format: "theo kênh thanh toán",
-  currency: "theo tiền tệ",
-  velocity_rule: "theo luật tốc độ",
-}
+const GROUP_BY_LABEL: Record<string, string> = localizedRecord({
+  day: ["by day", "theo ngày"],
+  payment_format: ["by payment channel", "theo kênh thanh toán"],
+  currency: ["by currency", "theo tiền tệ"],
+  velocity_rule: ["by velocity rule", "theo luật tốc độ"],
+})
 
-const BREAKDOWN_BY_LABEL: Record<string, string> = {
-  both: "kênh và tiền tệ",
-  payment_format: "kênh thanh toán",
-  currency: "tiền tệ",
-}
+const BREAKDOWN_BY_LABEL: Record<string, string> = localizedRecord({
+  both: ["channel & currency", "kênh và tiền tệ"],
+  payment_format: ["payment channel", "kênh thanh toán"],
+  currency: ["currency", "tiền tệ"],
+})
 
-const REVIEW_STATUS_LABEL: Record<string, string> = {
-  open: "đang mở",
-  in_review: "đang thẩm định",
-  decided: "đã quyết định",
-}
+const REVIEW_STATUS_LABEL: Record<string, string> = localizedRecord({
+  open: ["open", "đang mở"],
+  in_review: ["in review", "đang thẩm định"],
+  decided: ["decided", "đã quyết định"],
+})
 
-/** Build a natural Vietnamese question from an internal legal ref. */
+/** Build a natural question in the active locale from an internal legal ref. */
 export function buildLegalQuery(ref: string): string {
-  return `${humanizeLegalRef(ref)} quy định gì?`
+  const label = humanizeLegalRef(ref)
+  return tx(`What does ${label} cover?`, `${label} quy định gì?`)
 }
 
 /** Follow-ups to show under an answer: readable labels, and no clause the answer already shows. */
@@ -753,7 +818,10 @@ export function formatAssistantFollowup(followup: ChatFollowup): ChatFollowup {
   const ref = humanizeLegalRef(followup.query)
   return ref === followup.query
     ? followup
-    : { label: `Đọc ${ref}`, query: buildLegalQuery(followup.query) }
+    : {
+        label: tx(`Read ${ref}`, `Đọc ${ref}`),
+        query: buildLegalQuery(followup.query),
+      }
 }
 
 function humanizeArgsSummary(raw: string | null | undefined): string {
@@ -804,10 +872,10 @@ interface ToolStepView {
   status: ToolStatusMeta
 }
 
-/** Readable Vietnamese description of one real tool step: label, target and status. */
+/** Readable localized description of one real tool step: label, target and status. */
 export function describeToolStep(call: ChatToolCall): ToolStepView {
   return {
-    label: TOOL_STEP_LABEL[call.name] ?? "Tra cứu dữ liệu",
+    label: TOOL_STEP_LABEL[call.name] ?? tx("Data lookup", "Tra cứu dữ liệu"),
     target: humanizeArgsSummary(call.args_summary),
     status: describeToolStatus(call.status),
   }
@@ -831,20 +899,24 @@ export interface SourceGroup {
 }
 
 /** The page that shows what each data tool read; a tool not named here reads alerts. */
-const DATA_PAGE: Record<string, { href: string; title: string }> = {
-  get_aml_drift_and_network_overview: {
-    href: "/model",
-    title: "Mô hình AML · độ trôi",
-  },
-  get_top_flagged_rules: { href: "/rules", title: "Quy chuẩn AML" },
+function dataPageFor(toolName: string): { href: string; title: string } {
+  if (toolName === "get_aml_drift_and_network_overview") {
+    return {
+      href: "/model",
+      title: tx("AML Model · score shift", "Mô hình AML · độ lệch điểm"),
+    }
+  }
+  if (toolName === "get_top_flagged_rules") {
+    return { href: "/rules", title: tx("AML Rules", "Quy chuẩn AML") }
+  }
+  return { href: "/network", title: tx("AML Alerts", "Cảnh báo rửa tiền") }
 }
-const ALERTS_PAGE = { href: "/network", title: "Cảnh báo rửa tiền" }
 
 function sourceOf(c: ChatCitation): Omit<SourceGroup, "items"> & {
   item: string
 } {
   if (c.source_type === "db_analytics") {
-    const page = DATA_PAGE[c.source_id.replace(/\[\d+\]$/, "")] ?? ALERTS_PAGE
+    const page = dataPageFor(c.source_id.replace(/\[\d+\]$/, ""))
     return {
       key: `data:${page.href}`,
       kind: "data",
@@ -858,14 +930,16 @@ function sourceOf(c: ChatCitation): Omit<SourceGroup, "items"> & {
     return {
       key: "rule",
       kind: "rule",
-      title: "Quy chuẩn AML",
+      title: tx("AML Rules", "Quy chuẩn AML"),
       href: rule?.href ?? null,
       item: c.label === c.source_id ? c.label : `${c.source_id} · ${c.label}`,
     }
   }
   if (c.source_type === "legal_document") {
     const legal = buildCitedLegalMap([c]).get(c.source_id.toLowerCase())
-    const [doc, provision] = humanizeLegalRef(c.source_id).split(/, (?=Điều )/)
+    const [doc, provision] = humanizeLegalRef(c.source_id).split(
+      /, (?=(?:Điều|Article) )/,
+    )
     return {
       key: `law:${c.source_id.split("/")[0]}`,
       kind: "law",
@@ -878,7 +952,7 @@ function sourceOf(c: ChatCitation): Omit<SourceGroup, "items"> & {
     return {
       key: "glossary",
       kind: "glossary",
-      title: "Từ điển nghiệp vụ",
+      title: tx("Banking Glossary", "Từ điển nghiệp vụ"),
       href: null,
       item: c.label,
     }
@@ -1167,16 +1241,31 @@ export async function retryOnConversationBusy<T>(
 export function chatFailureText(error: unknown): string {
   const status = isAxiosError(error) ? error.response?.status : undefined
   if (status === 401 || status === 403) {
-    return "Phiên đăng nhập đã hết hạn hoặc bạn không có quyền dùng Trợ lý AML."
+    return tx(
+      "Your session has expired or you do not have access to the AML Assistant.",
+      "Phiên đăng nhập đã hết hạn hoặc bạn không có quyền dùng Trợ lý AML.",
+    )
   }
   if (isConversationBusy(error)) {
-    return "Cuộc trò chuyện này đang được cập nhật ở tab khác. Vui lòng thử lại."
+    return tx(
+      "This conversation is being updated in another tab. Please try again.",
+      "Cuộc trò chuyện này đang được cập nhật ở tab khác. Vui lòng thử lại.",
+    )
   }
   if (status === 409) {
-    return "Một câu hỏi khác trong cuộc trò chuyện này vừa được xử lý. Vui lòng thử lại."
+    return tx(
+      "Another question in this conversation was just processed. Please try again.",
+      "Một câu hỏi khác trong cuộc trò chuyện này vừa được xử lý. Vui lòng thử lại.",
+    )
   }
   if (status === 422) {
-    return "Câu hỏi quá dài (tối đa 2.000 ký tự). Vui lòng rút ngắn rồi gửi lại."
+    return tx(
+      "Question is too long (maximum 2,000 characters). Please shorten it and try again.",
+      "Câu hỏi quá dài (tối đa 2.000 ký tự). Vui lòng rút ngắn rồi gửi lại.",
+    )
   }
-  return "Chưa trả lời được yêu cầu này. Vui lòng thử lại."
+  return tx(
+    "Could not answer this request. Please try again.",
+    "Chưa trả lời được yêu cầu này. Vui lòng thử lại.",
+  )
 }

@@ -1,5 +1,7 @@
 import { type RefObject, useEffect, useRef } from "react"
 
+import { tx } from "@/lib/i18n"
+
 import { DETAIL, type LandGrid, WORLD } from "./landMask"
 
 /* A dotted globe, drawn on a canvas: land as dots, money as arcs. What it shows follows the
@@ -121,23 +123,23 @@ const ISLANDS: LatLon[] = [
   [10.52, 108.94],
 ]
 
-const SAYS = [
-  "Lương tháng · 15 triệu",
-  "Tiền điện · 640 nghìn",
-  "Học phí · 8 triệu",
-  "Tiền thuê nhà · 6 triệu",
-  "Gửi tiết kiệm · 10 triệu",
-  "Thanh toán đơn hàng · 1,2 triệu",
-  "Hoàn tiền · 350 nghìn",
-  "Tiền nước · 180 nghìn",
+const SAYS: readonly [en: string, vi: string][] = [
+  ["Monthly salary · 15M VND", "Lương tháng · 15 triệu"],
+  ["Electricity bill · 640K VND", "Tiền điện · 640 nghìn"],
+  ["Tuition · 8M VND", "Học phí · 8 triệu"],
+  ["Rent · 6M VND", "Tiền thuê nhà · 6 triệu"],
+  ["Savings deposit · 10M VND", "Gửi tiết kiệm · 10 triệu"],
+  ["Order payment · 1.2M VND", "Thanh toán đơn hàng · 1,2 triệu"],
+  ["Refund · 350K VND", "Hoàn tiền · 350 nghìn"],
+  ["Water bill · 180K VND", "Tiền nước · 180 nghìn"],
 ]
-const AMOUNTS = [
-  "640 nghìn",
-  "1,5 triệu",
-  "3,2 triệu",
-  "8 triệu",
-  "12 triệu",
-  "450 nghìn",
+const AMOUNTS: readonly [en: string, vi: string][] = [
+  ["640K VND", "640 nghìn"],
+  ["1.5M VND", "1,5 triệu"],
+  ["3.2M VND", "3,2 triệu"],
+  ["8M VND", "8 triệu"],
+  ["12M VND", "12 triệu"],
+  ["450K VND", "450 nghìn"],
 ]
 
 const ORANGE = "232,89,12"
@@ -534,15 +536,16 @@ export function Globe({
           const from = pool[Math.floor(Math.random() * pool.length)]
           let to = from
           while (to === from) to = pool[Math.floor(Math.random() * pool.length)]
+          const pair = local
+            ? AMOUNTS[said++ % AMOUNTS.length]
+            : SAYS[said++ % SAYS.length]
           arcs.push({
             from,
             to,
             far: !local,
             born: now,
             hue: HUES[said % HUES.length],
-            label: local
-              ? AMOUNTS[said++ % AMOUNTS.length]
-              : SAYS[said++ % SAYS.length],
+            label: tx(pair[0], pair[1]),
           })
         }
         nextArc = now + (local ? 280 : 520)

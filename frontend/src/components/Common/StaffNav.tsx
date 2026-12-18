@@ -31,6 +31,7 @@ import { getOpenCounts } from "@/api/ekyc"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { useI18n } from "@/lib/i18n"
 import { MOCK } from "@/lib/role"
 import { cn } from "@/lib/utils"
 import { UserMenu } from "./UserMenu"
@@ -83,6 +84,7 @@ export interface Section {
 /** The staff app's sections, in order: the dashboard, the reviewer's work, then the models,
  * watching and admin. */
 export function useSections(): Section[] {
+  const { t } = useI18n()
   const counts = useOpenCounts().data
   const page = (to: StaffRoute, label: string, icon: LucideIcon): NavItem => ({
     to,
@@ -91,60 +93,62 @@ export function useSections(): Section[] {
   })
   return [
     {
-      label: "Tổng quan",
+      label: t("nav.overview"),
       icon: LayoutDashboard,
-      pages: [page("/overview", "Tổng quan", LayoutDashboard)],
+      pages: [page("/overview", t("nav.overview"), LayoutDashboard)],
     },
     {
-      label: "Mở tài khoản",
+      label: t("nav.onboarding"),
       icon: UserCheck,
       count: counts?.kyc,
-      pages: [page("/dashboard", "Mở tài khoản", UserCheck)],
+      pages: [page("/dashboard", t("nav.onboarding"), UserCheck)],
     },
     {
-      label: "Rửa tiền",
+      label: t("nav.aml"),
       icon: Network,
       count: counts?.aml,
       pages: [
-        page("/network", "Cảnh báo", Network),
-        page("/accounts", "Tài khoản", Landmark),
+        page("/network", t("nav.alerts"), Network),
+        page("/accounts", t("nav.accounts"), Landmark),
         // Transactions have no API yet: mock only.
-        ...(MOCK ? [page("/transactions", "Giao dịch", ArrowLeftRight)] : []),
-        page("/rules", "Quy chuẩn AML", BookText),
+        ...(MOCK
+          ? [page("/transactions", t("nav.transactions"), ArrowLeftRight)]
+          : []),
+        page("/rules", t("nav.aml_rules"), BookText),
       ],
     },
     {
-      label: "Trợ lý AML",
+      label: t("nav.aml_assistant"),
       icon: MessageSquare,
-      pages: [page("/assistant", "Trợ lý AML", MessageSquare)],
+      pages: [page("/assistant", t("nav.aml_assistant"), MessageSquare)],
     },
     {
-      label: "MLOps",
+      label: t("nav.models"),
       icon: Cpu,
       pages: [
-        page("/model", "Mô hình AML", Cpu),
-        page("/registry", "Kho mô hình", Boxes),
-        page("/evaluation", "Đánh giá", FlaskConical),
-        page("/guardrails", "Lớp bảo vệ AI", ShieldEllipsis),
-        page("/system", "Hệ thống", Server),
+        page("/model", t("nav.aml_model"), Cpu),
+        page("/registry", t("nav.model_catalog"), Boxes),
+        page("/evaluation", t("nav.evaluation"), FlaskConical),
+        page("/guardrails", t("nav.ai_safeguards"), ShieldEllipsis),
+        page("/system", t("nav.system"), Server),
       ],
     },
     {
-      label: "Giám sát",
+      label: t("nav.monitoring"),
       icon: Activity,
       pages: [
-        page("/ai-usage", "Hoạt động AI", ChartColumn),
-        page("/ai-log", "Nhật ký AI", Sparkles),
-        page("/log", "Nhật ký", ScrollText),
-        page("/users", "Người dùng", Users),
+        page("/ai-usage", t("nav.ai_activity"), ChartColumn),
+        page("/ai-log", t("nav.ai_log"), Sparkles),
+        page("/log", t("nav.activity_log"), ScrollText),
+        page("/users", t("nav.users"), Users),
       ],
     },
     {
-      label: "Quản trị",
+      label: t("nav.admin"),
       icon: ShieldCheck,
       pages: [
-        page("/pipeline", "Vận hành", Workflow),
-        page("/admin", "Nhân viên", UserCog),
+        page("/pipeline", t("nav.operations"), Workflow),
+        page("/admin", t("nav.staff"), UserCog),
       ],
     },
   ]
@@ -162,6 +166,7 @@ const tabHere =
   "font-medium text-foreground after:absolute after:inset-x-2.5 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary"
 
 function Count({ n, here }: { n?: number; here: boolean }) {
+  const { intlLocale } = useI18n()
   if (!n) return null
   return (
     <span
@@ -172,7 +177,7 @@ function Count({ n, here }: { n?: number; here: boolean }) {
           : "bg-muted text-muted-foreground",
       )}
     >
-      {n.toLocaleString("vi-VN")}
+      {n.toLocaleString(intlLocale)}
     </span>
   )
 }
@@ -221,6 +226,7 @@ function CommandMenu({
   onOpenChange: (open: boolean) => void
   items: (NavItem & { group: string })[]
 }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [q, setQ] = useState("")
   const [at, setAt] = useState(0)
@@ -250,7 +256,7 @@ function CommandMenu({
         showCloseButton={false}
         className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg"
       >
-        <DialogTitle className="sr-only">Đi tới trang</DialogTitle>
+        <DialogTitle className="sr-only">{t("nav.go_to_page")}</DialogTitle>
         <div className="flex items-center gap-2.5 border-b px-4">
           <Search className="size-4 text-muted-foreground" strokeWidth={1.75} />
           <input
@@ -271,7 +277,7 @@ function CommandMenu({
                 go(hits[at])
               }
             }}
-            placeholder="Đi tới trang…"
+            placeholder={t("nav.go_to_page_placeholder")}
             className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
         </div>
@@ -304,7 +310,7 @@ function CommandMenu({
           ))}
           {hits.length === 0 && (
             <li className="px-2.5 py-6 text-center text-sm text-muted-foreground">
-              Không có trang nào
+              {t("nav.no_pages_found")}
             </li>
           )}
         </ul>
@@ -316,6 +322,7 @@ function CommandMenu({
 /** The staff app's one bar: product, the sections, ⌘K, theme, account. A section's own pages
  * are tabs under it (`SectionTabs`), never in this bar. */
 export function StaffNav() {
+  const { t } = useI18n()
   const sections = useSections()
   // the bar's items wait for the counts, then come in together, so no badge pushes them along;
   // a second at most, so a stalled request never leaves the bar blank
@@ -358,7 +365,7 @@ export function StaffNav() {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Mở menu"
+          aria-label={t("nav.open_menu")}
           className="md:hidden"
           onClick={() => setSheet(true)}
         >
@@ -366,7 +373,7 @@ export function StaffNav() {
         </Button>
         <Wordmark className="mr-6 text-sm whitespace-nowrap" />
         <nav
-          aria-label="Điều hướng nhân viên"
+          aria-label={t("nav.staff_navigation")}
           className={cn(
             "hidden items-center gap-0.5 transition-opacity duration-300 md:flex",
             !ready && "opacity-0",
@@ -403,12 +410,12 @@ export function StaffNav() {
           <button
             type="button"
             data-tour="command-k"
-            aria-label="Đi tới trang"
+            aria-label={t("nav.go_to_page")}
             onClick={() => setPalette(true)}
             className="flex h-8 items-center gap-2 rounded-md border bg-card px-2 text-[13px] text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground xl:w-52 xl:px-2.5"
           >
             <Search className="size-3.5" strokeWidth={1.75} />
-            <span className="hidden xl:inline">Đi tới trang</span>
+            <span className="hidden xl:inline">{t("nav.go_to_page")}</span>
             <kbd className="hidden font-mono text-[11px] md:inline xl:ml-auto">
               ⌘K
             </kbd>

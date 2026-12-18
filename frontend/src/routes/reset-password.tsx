@@ -6,6 +6,7 @@ import {
   redirect,
   useNavigate,
 } from "@tanstack/react-router"
+import { useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
@@ -23,6 +24,7 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import { isLoggedIn } from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { type Locale, t as tLocale, tx as txLocale, useI18n } from "@/lib/i18n"
 import {
   MAX_PASSWORD_LENGTH,
   newPasswordSchema,
@@ -34,22 +36,38 @@ const searchSchema = z.object({
   token: z.string().catch(""),
 })
 
-const formSchema = z
-  .object({
-    new_password: newPasswordSchema(),
-    confirm_password: z
-      .string()
-      .min(1, { message: "Password confirmation is required" })
-      .max(MAX_PASSWORD_LENGTH, {
-        message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
-      }),
-  })
-  .refine((data) => data.new_password === data.confirm_password, {
-    message: "The passwords don't match",
-    path: ["confirm_password"],
-  })
+function buildFormSchema(locale: Locale) {
+  return z
+    .object({
+      new_password: newPasswordSchema(),
+      confirm_password: z
+        .string()
+        .min(1, {
+          message: txLocale(
+            "Password confirmation is required",
+            "Vui lòng nhập lại mật khẩu",
+            locale,
+          ),
+        })
+        .max(MAX_PASSWORD_LENGTH, {
+          message: tLocale(
+            "validation.password.too_long",
+            { max: MAX_PASSWORD_LENGTH },
+            locale,
+          ),
+        }),
+    })
+    .refine((data) => data.new_password === data.confirm_password, {
+      message: txLocale(
+        "Passwords do not match",
+        "Hai mật khẩu chưa khớp",
+        locale,
+      ),
+      path: ["confirm_password"],
+    })
+}
 
-type FormData = z.infer<typeof formSchema>
+type FormData = z.infer<ReturnType<typeof buildFormSchema>>
 
 export const Route = createFileRoute("/reset-password")({
   component: ResetPassword,
@@ -65,16 +83,21 @@ export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
       {
-        title: "Reset password · Adap SOC",
+        title: txLocale(
+          "Reset password · Adap SOC",
+          "Đặt lại mật khẩu · Adap SOC",
+        ),
       },
     ],
   }),
 })
 
 function ResetPassword() {
+  const { locale, tx } = useI18n()
   const { token } = Route.useSearch()
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const navigate = useNavigate()
+  const formSchema = useMemo(() => buildFormSchema(locale), [locale])
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -90,7 +113,9 @@ function ResetPassword() {
     mutationFn: (data: { new_password: string; token: string }) =>
       LoginService.resetPassword({ body: data }),
     onSuccess: () => {
-      showSuccessToast("Password updated successfully")
+      showSuccessToast(
+        tx("Password updated successfully", "Đã đặt lại mật khẩu thành công"),
+      )
       form.reset()
       navigate({ to: "/login" })
     },
@@ -111,10 +136,10 @@ function ResetPassword() {
         >
           <div className="flex flex-col gap-1.5">
             <h1 className="text-3xl font-semibold tracking-[-0.03em]">
-              Set a new password
+              {tx("Set a new password", "Đặt mật khẩu mới")}
             </h1>
             <p className="text-sm text-muted-foreground">
-              At least 8 characters.
+              {tx("At least 8 characters.", "Ít nhất 8 ký tự.")}
             </p>
           </div>
 
@@ -124,11 +149,11 @@ function ResetPassword() {
               name="new_password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>New Password</FormLabel>
+                  <FormLabel>{tx("New password", "Mật khẩu mới")}</FormLabel>
                   <FormControl>
                     <PasswordInput
                       data-testid="new-password-input"
-                      placeholder="New Password"
+                      placeholder={tx("New password", "Mật khẩu mới")}
                       {...field}
                     />
                   </FormControl>
@@ -142,11 +167,13 @@ function ResetPassword() {
               name="confirm_password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Confirm Password</FormLabel>
+                  <FormLabel>
+                    {tx("Confirm password", "Xác nhận mật khẩu")}
+                  </FormLabel>
                   <FormControl>
                     <PasswordInput
                       data-testid="confirm-password-input"
-                      placeholder="Confirm Password"
+                      placeholder={tx("Confirm password", "Xác nhận mật khẩu")}
                       {...field}
                     />
                   </FormControl>
@@ -160,17 +187,17 @@ function ResetPassword() {
               className="w-full"
               loading={mutation.isPending}
             >
-              Reset Password
+              {tx("Reset password", "Đặt lại mật khẩu")}
             </LoadingButton>
           </div>
 
           <div className="text-sm text-muted-foreground">
-            Remember your password?{" "}
+            {tx("Remember your password?", "Nhớ mật khẩu rồi?")}{" "}
             <RouterLink
               to="/login"
               className="font-medium text-foreground underline underline-offset-4"
             >
-              Log in
+              {tx("Sign in", "Đăng nhập")}
             </RouterLink>
           </div>
         </form>

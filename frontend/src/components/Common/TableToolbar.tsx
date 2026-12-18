@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 // The one bar above every staff list: search, the page's filters, sort, how many rows match
@@ -60,7 +61,7 @@ export interface TableToolbarProps {
 export function TableToolbar({
   search,
   onSearch,
-  searchHint = "Tìm",
+  searchHint,
   filters = [],
   selected,
   onFilter,
@@ -72,6 +73,8 @@ export function TableToolbar({
   actions,
   className,
 }: TableToolbarProps) {
+  const { tx, intlLocale } = useI18n()
+  const placeholder = searchHint ?? tx("Search", "Tìm")
   const filtered =
     search.trim() !== "" ||
     Object.values(selected).some((values) => values.length > 0)
@@ -84,8 +87,8 @@ export function TableToolbar({
           type="search"
           value={search}
           onChange={(e) => onSearch(e.target.value)}
-          placeholder={searchHint}
-          aria-label={searchHint}
+          placeholder={placeholder}
+          aria-label={placeholder}
           className="h-8 pl-8 text-[13px]"
         />
       </div>
@@ -107,14 +110,15 @@ export function TableToolbar({
             onClick={onClear}
             className="text-primary hover:text-primary-hover"
           >
-            Xoá lọc
+            {tx("Clear filters", "Xoá lọc")}
           </button>
         )}
         {count === null ? (
           <Skeleton className="h-3.5 w-14" />
         ) : (
           <span className="tabular-nums text-muted-foreground">
-            {count.toLocaleString("vi-VN")} dòng
+            {count.toLocaleString(intlLocale)}{" "}
+            {tx(count === 1 ? "row" : "rows", "dòng")}
           </span>
         )}
         {actions}
@@ -132,6 +136,7 @@ function FilterMenu({
   on: string[]
   onChange: (values: string[]) => void
 }) {
+  const { intlLocale } = useI18n()
   const picked =
     on.length === 1
       ? (facet.values.find((v) => v.value === on[0])?.label ?? on[0])
@@ -177,7 +182,7 @@ function FilterMenu({
             </span>
             {v.count !== null && (
               <span className="ml-4 tabular-nums text-muted-foreground">
-                {v.count.toLocaleString("vi-VN")}
+                {v.count.toLocaleString(intlLocale)}
               </span>
             )}
           </DropdownMenuCheckboxItem>
@@ -196,6 +201,7 @@ function SortMenu({
   sort: Sort | null
   onSort: (sort: Sort | null) => void
 }) {
+  const { tx } = useI18n()
   const field = fields.find((f) => f.id === sort?.id)
   const Arrow = sort?.desc ? ArrowDown : ArrowUp
   return (
@@ -208,7 +214,7 @@ function SortMenu({
               {field.label}
             </>
           ) : (
-            "Sắp xếp"
+            tx("Sort", "Sắp xếp")
           )}
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </Button>
@@ -234,10 +240,10 @@ function SortMenu({
               }
             >
               <DropdownMenuRadioItem value="desc">
-                Giảm dần
+                {tx("Descending", "Giảm dần")}
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="asc">
-                Tăng dần
+                {tx("Ascending", "Tăng dần")}
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </>

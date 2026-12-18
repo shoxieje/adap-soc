@@ -3,15 +3,17 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight } from "lucide-react"
 import type { MyTransaction } from "@/api/types"
 import { Skeleton } from "@/components/ui/skeleton"
 import { day, money, time } from "@/lib/format"
+import { tx, useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
-/** "Hôm nay", "Hôm qua", else "Thứ hai, 30/11". */
+/** "Today", "Yesterday", else locale weekday + date. */
 function dayLabel(iso: string, now = new Date()) {
   const d = new Date(iso)
   const yesterday = new Date(now)
   yesterday.setDate(now.getDate() - 1)
-  if (d.toDateString() === now.toDateString()) return "Hôm nay"
-  if (d.toDateString() === yesterday.toDateString()) return "Hôm qua"
+  if (d.toDateString() === now.toDateString()) return tx("Today", "Hôm nay")
+  if (d.toDateString() === yesterday.toDateString())
+    return tx("Yesterday", "Hôm qua")
   return day(iso)
 }
 
@@ -23,11 +25,12 @@ export function TransactionList({
 }: {
   items: MyTransaction[] | undefined
 }) {
+  const { tx: tr } = useI18n()
   if (!items)
     return (
       <ul
         aria-busy="true"
-        aria-label="Đang tải giao dịch"
+        aria-label={tr("Loading transactions", "Đang tải giao dịch")}
         className="flex flex-col"
       >
         {ROW_SKELETONS.map((w) => (
@@ -45,7 +48,7 @@ export function TransactionList({
   if (items.length === 0)
     return (
       <p className="py-10 text-center text-sm text-muted-foreground">
-        Chưa có giao dịch.
+        {tr("No transactions yet.", "Chưa có giao dịch.")}
       </p>
     )
 
@@ -79,6 +82,7 @@ export function TransactionList({
 }
 
 function TransactionRow({ t }: { t: MyTransaction }) {
+  const { tx: tr } = useI18n()
   return (
     <li className="flex items-center gap-3 py-2.5">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary">
@@ -92,7 +96,9 @@ function TransactionRow({ t }: { t: MyTransaction }) {
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">
-          {t.direction === "self" ? "Tự chuyển" : t.counterparty}
+          {t.direction === "self"
+            ? tr("Own account transfer", "Tự chuyển")
+            : t.counterparty}
         </span>
         <span className="truncate text-xs text-muted-foreground">
           {time(t.at)}

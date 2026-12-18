@@ -1,5 +1,6 @@
 import { useId, useState } from "react"
 
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 export interface AreaPoint {
@@ -24,6 +25,7 @@ export function SparkArea({
   stroke?: string
   className?: string
 }) {
+  const { tx } = useI18n()
   const gradId = useId()
   const [hovered, setHovered] = useState<number | null>(null)
 
@@ -35,7 +37,7 @@ export function SparkArea({
           className,
         )}
       >
-        Chưa có dữ liệu
+        {tx("No data yet", "Chưa có dữ liệu")}
       </div>
     )
   }

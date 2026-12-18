@@ -18,6 +18,7 @@ import type { CardCapturePublic } from "@/client"
 import { CapturesService } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { tx, useI18n } from "@/lib/i18n"
 import { sendOnce } from "@/lib/idempotent"
 import { MOCK } from "@/lib/role"
 import { cn } from "@/lib/utils"
@@ -61,8 +62,8 @@ import {
 } from "./camera/pixels"
 import { ClipRecorder, clipExtension } from "./camera/recorder"
 import {
-  CAMERA_TOO_SMALL,
-  CANNOT_RECORD,
+  cameraTooSmallMessage,
+  cannotRecordMessage,
   deviceProblem,
   rejectionCode,
   rejectionMessage,
@@ -125,12 +126,13 @@ export function CaptureStep(
 
 /** The bar over a full-bleed step: back, the step's name, the progress dots. */
 export function StepHeader({ title, progress, onBack }: CaptureStepProps) {
+  const { t } = useI18n()
   return (
     <header className="absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/70 to-transparent px-3 pt-[max(0.75rem,var(--safe-top))] pb-8">
       <Button
         variant="ghost"
         size="icon"
-        aria-label="Quay lại"
+        aria-label={t("common.back")}
         className="text-white hover:bg-white/15 hover:text-white"
         onClick={onBack}
       >
@@ -212,6 +214,7 @@ function CameraSurface({
   cover?: ReactNode // drawn over the live video; the video stays mounted under it
   bottom: ReactNode
 }) {
+  const { tx: tr } = useI18n()
   const failed =
     status === "denied" || status === "unavailable" || status === "error"
   return (
@@ -245,7 +248,7 @@ function CameraSurface({
       )}
       {status === "starting" && (
         <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm">
-          <Spinner /> Đang mở camera…
+          <Spinner /> {tr("Opening camera…", "Đang mở camera…")}
         </div>
       )}
       {busy && (
@@ -273,13 +276,19 @@ function CameraSurface({
           <div className="max-w-sm">
             <p className="font-medium">
               {status === "denied"
-                ? "Camera đang bị chặn"
-                : "Không tìm thấy camera"}
+                ? tr("Camera access is blocked", "Camera đang bị chặn")
+                : tr("No camera found", "Không tìm thấy camera")}
             </p>
             <p className="text-sm text-white/75">
               {status === "denied"
-                ? "Cho phép trang này dùng camera trong cài đặt trình duyệt, rồi tải lại trang."
-                : "Cần camera để xác minh danh tính. Hãy dùng điện thoại hoặc máy tính có camera."}
+                ? tr(
+                    "Allow camera access for this site in your browser settings, then reload the page.",
+                    "Cho phép trang này dùng camera trong cài đặt trình duyệt, rồi tải lại trang.",
+                  )
+                : tr(
+                    "A camera is required to verify your identity. Please use a phone or computer with a camera.",
+                    "Cần camera để xác minh danh tính. Hãy dùng điện thoại hoặc máy tính có camera.",
+                  )}
             </p>
           </div>
         ) : (
@@ -325,6 +334,7 @@ export function ShutterButton({
   onClick: () => void
   disabled: boolean
 }) {
+  const { tx: tr } = useI18n()
   return (
     <Button
       size="lg"
@@ -332,7 +342,7 @@ export function ShutterButton({
       onClick={onClick}
       disabled={disabled}
     >
-      <Camera /> Chụp
+      <Camera /> {tr("Take photo", "Chụp")}
     </Button>
   )
 }
@@ -436,6 +446,7 @@ function CardCamera({
   onDone: (captureId: string) => void
   onReview: (captureId: string) => void
 }) {
+  const { tx: tr } = useI18n()
   const { videoRef, status, stream } = useCamera("card")
   const viewRef = useRef<HTMLDivElement>(null)
   const view = useViewSize(viewRef)
@@ -757,8 +768,14 @@ function CardCamera({
       guide={view.w ? guideRect("card", view.w, view.h) : null}
       oval={false}
       met={hint === null}
-      message={hint ? cardHintText(hint, side) : "Bấm Chụp."}
-      busy={busy === "uploading" ? "Đang kiểm tra ảnh…" : null}
+      message={
+        hint ? cardHintText(hint, side) : tr("Tap Take photo.", "Bấm Chụp.")
+      }
+      busy={
+        busy === "uploading"
+          ? tr("Checking photo…", "Đang kiểm tra ảnh…")
+          : null
+      }
       bottom={
         <>
           {admission ? (
@@ -794,6 +811,7 @@ function CardCamera({
 type ModelState = "loading" | "running" | "timed"
 
 function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
+  const { t, tx: tr } = useI18n()
   const { videoRef, status, stream, lost } = useCamera("selfie")
   const viewRef = useRef<HTMLDivElement>(null)
   const view = useViewSize(viewRef)
@@ -803,13 +821,13 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
   viewSize.current = view
   const hasView = view.w > 0
   const [model, setModel] = useState<ModelState>("loading")
-  const [screen, setScreen] = useState<View>({
+  const [screen, setScreen] = useState<View>(() => ({
     phase: "preroll",
     step: null,
-    text: "Đang chuẩn bị…",
+    text: tx("Getting ready…", "Đang chuẩn bị…"),
     hint: null,
     arrow: null,
-  })
+  }))
   const [challenge, setChallenge] = useState<ChallengeStep[]>([])
   const [retake, setRetake] = useState<string | null>(null)
   const [blocked, setBlocked] = useState<string | null>(null) // e.g. the session limit
@@ -874,7 +892,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
       return
     // The server would refuse every clip from this camera: stop before spending a session.
     if (cameraTooSmall(video.videoWidth, video.videoHeight)) {
-      setBlocked(CAMERA_TOO_SMALL)
+      setBlocked(cameraTooSmallMessage())
       return
     }
     const timed = model === "timed"
@@ -895,7 +913,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
       try {
         recorder = new ClipRecorder(stream, video.videoHeight)
       } catch {
-        setBlocked(CANNOT_RECORD)
+        setBlocked(cannotRecordMessage())
         return
       }
       let r: Awaited<ReturnType<typeof CapturesService.openLivenessSession>>
@@ -921,7 +939,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
         t0 = await recorder.start()
       } catch {
         recorderRef.current = null
-        setBlocked(CANNOT_RECORD)
+        setBlocked(cannotRecordMessage())
         return
       }
       // Discarded while starting (page hidden, camera lost): the run already restarted.
@@ -960,7 +978,10 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
       setScreen({
         phase: "finishing",
         step: null,
-        text: "Giữ yên, nhìn vào màn hình.",
+        text: tx(
+          "Hold still and look at the screen.",
+          "Giữ yên, nhìn vào màn hình.",
+        ),
         hint: null,
         arrow: null,
       })
@@ -1131,14 +1152,34 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
   const tips =
     screen.phase === "tips" && !blocked ? (
       <>
-        <p className="text-lg font-medium">Vài lưu ý trước khi thử lại</p>
+        <p className="text-lg font-medium">
+          {tr("A few tips before trying again", "Vài lưu ý trước khi thử lại")}
+        </p>
         <ul className="max-w-sm list-disc space-y-1 text-left text-sm text-white/80">
-          <li>Quay mặt về phía cửa sổ hoặc đèn, không có đèn sáng sau lưng.</li>
           <li>
-            Cầm điện thoại ngang tầm mắt, chỉ để khuôn mặt bạn trong khung.
+            {tr(
+              "Face a window or lamp, with no bright light behind you.",
+              "Quay mặt về phía cửa sổ hoặc đèn, không có đèn sáng sau lưng.",
+            )}
           </li>
-          <li>Làm từ từ từng bước, quay theo hướng mũi tên.</li>
-          <li>Giữ trang này mở cho tới khi xong.</li>
+          <li>
+            {tr(
+              "Hold your phone at eye level with only your face in the frame.",
+              "Cầm điện thoại ngang tầm mắt, chỉ để khuôn mặt bạn trong khung.",
+            )}
+          </li>
+          <li>
+            {tr(
+              "Move slowly through each step, following the arrows.",
+              "Làm từ từ từng bước, quay theo hướng mũi tên.",
+            )}
+          </li>
+          <li>
+            {tr(
+              "Keep this page open until verification finishes.",
+              "Giữ trang này mở cho tới khi xong.",
+            )}
+          </li>
         </ul>
         <Button
           size="lg"
@@ -1148,7 +1189,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
             setScreen({ ...screen, phase: "preroll" })
           }}
         >
-          Thử lại
+          {t("common.retry")}
         </Button>
       </>
     ) : null
@@ -1166,7 +1207,7 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
         met={recording || (screen.phase === "armed" && !screen.hint)}
         message={blocked ?? hintText ?? screen.text}
         overlay={recording ? arrow : null}
-        busy={busy ? "Đang kiểm tra…" : null}
+        busy={busy ? tr("Checking…", "Đang kiểm tra…") : null}
         cover={tips}
         bottom={
           <>
@@ -1176,14 +1217,20 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
             {recording && (
               <p className="flex items-center gap-2 text-xs text-white/70">
                 <span className="size-2 animate-pulse rounded-full bg-white" />{" "}
-                Đang quay
+                {tr("Recording", "Đang quay")}
               </p>
             )}
             <Instruction
               text={
                 model === "timed"
-                  ? `Làm theo hướng dẫn trên màn hình. Video tự quay. ${FLASH_WARNING}`
-                  : `Đưa khuôn mặt vào khung, rồi làm theo hướng dẫn. Video tự quay. ${FLASH_WARNING}`
+                  ? tr(
+                      `Follow the on-screen prompts. Recording starts automatically. ${flashWarning()}`,
+                      `Làm theo hướng dẫn trên màn hình. Video tự quay. ${flashWarning()}`,
+                    )
+                  : tr(
+                      `Center your face in the frame and follow the prompts. Recording starts automatically. ${flashWarning()}`,
+                      `Đưa khuôn mặt vào khung, rồi làm theo hướng dẫn. Video tự quay. ${flashWarning()}`,
+                    )
               }
               retake={blocked ?? retake}
             />
@@ -1196,8 +1243,12 @@ function SelfieCamera({ onDone }: { onDone: (captureId: string) => void }) {
 }
 
 /** Shown on the face step before anything is recorded (D-045). */
-export const FLASH_WARNING =
-  "Cuối bước này, màn hình sẽ nháy màu. Hãy cẩn thận nếu bạn nhạy cảm với ánh sáng nhấp nháy."
+export function flashWarning(): string {
+  return tx(
+    "At the end of this step, your screen will flash colors. Please take care if you are sensitive to flashing lights.",
+    "Cuối bước này, màn hình sẽ nháy màu. Hãy cẩn thận nếu bạn nhạy cảm với ánh sáng nhấp nháy.",
+  )
+}
 
 /** One colour of the flash step (D-045) over the whole screen, faded in from the last. */
 export function FlashCover({
@@ -1207,6 +1258,7 @@ export function FlashCover({
   colour: string
   fadeMs: number
 }) {
+  const { tx: tr } = useI18n()
   return (
     <div
       aria-live="polite"
@@ -1217,17 +1269,18 @@ export function FlashCover({
         transition: `background-color ${fadeMs}ms linear`,
       }}
     >
-      Giữ yên…
+      {tr("Hold still…", "Giữ yên…")}
     </div>
   )
 }
 
 function StepDots({ at, of }: { at: number; of: number }) {
+  const { tx: tr } = useI18n()
   return (
     <div
       role="img"
       className="flex items-center gap-2"
-      aria-label={`Step ${at + 1} of ${of}`}
+      aria-label={tr(`Step ${at + 1} of ${of}`, `Bước ${at + 1} / ${of}`)}
     >
       {Array.from({ length: of }, (_, i) => i).map((i) => (
         <span

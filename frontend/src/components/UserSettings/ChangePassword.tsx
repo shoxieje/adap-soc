@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation } from "@tanstack/react-query"
+import { useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
@@ -15,6 +16,7 @@ import {
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useCustomToast from "@/hooks/useCustomToast"
+import { type Locale, t, tx, useI18n } from "@/lib/i18n"
 import {
   existingPasswordSchema,
   MAX_PASSWORD_LENGTH,
@@ -22,30 +24,48 @@ import {
 } from "@/lib/passwordValidation"
 import { handleError } from "@/utils"
 
-const formSchema = z
-  .object({
-    current_password: existingPasswordSchema(),
-    new_password: newPasswordSchema(),
-    confirm_password: z
-      .string()
-      .min(1, { message: "Nhập lại mật khẩu mới" })
-      .max(MAX_PASSWORD_LENGTH, {
-        message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
-      }),
-  })
-  .refine((data) => data.new_password !== data.current_password, {
-    message: "Mật khẩu mới phải khác mật khẩu hiện tại",
-    path: ["new_password"],
-  })
-  .refine((data) => data.new_password === data.confirm_password, {
-    message: "Hai mật khẩu chưa khớp",
-    path: ["confirm_password"],
-  })
+function buildFormSchema(locale: Locale) {
+  return z
+    .object({
+      current_password: existingPasswordSchema(),
+      new_password: newPasswordSchema(),
+      confirm_password: z
+        .string()
+        .min(1, {
+          message: tx(
+            "Confirm your new password",
+            "Nhập lại mật khẩu mới",
+            locale,
+          ),
+        })
+        .max(MAX_PASSWORD_LENGTH, {
+          message: t(
+            "validation.password.too_long",
+            { max: MAX_PASSWORD_LENGTH },
+            locale,
+          ),
+        }),
+    })
+    .refine((data) => data.new_password !== data.current_password, {
+      message: tx(
+        "New password must be different from your current password",
+        "Mật khẩu mới phải khác mật khẩu hiện tại",
+        locale,
+      ),
+      path: ["new_password"],
+    })
+    .refine((data) => data.new_password === data.confirm_password, {
+      message: tx("Passwords do not match", "Hai mật khẩu chưa khớp", locale),
+      path: ["confirm_password"],
+    })
+}
 
-type FormData = z.infer<typeof formSchema>
+type FormData = z.infer<ReturnType<typeof buildFormSchema>>
 
 const ChangePassword = () => {
+  const { locale, tx: txUi } = useI18n()
   const { showSuccessToast, showErrorToast } = useCustomToast()
+  const formSchema = useMemo(() => buildFormSchema(locale), [locale])
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     mode: "onSubmit",
@@ -61,7 +81,7 @@ const ChangePassword = () => {
     mutationFn: (data: UpdatePassword) =>
       UsersService.updatePasswordMe({ body: data }),
     onSuccess: () => {
-      showSuccessToast("Đã đổi mật khẩu")
+      showSuccessToast(txUi("Password updated", "Đã đổi mật khẩu"))
       form.reset()
     },
     onError: handleError.bind(showErrorToast),
@@ -75,7 +95,9 @@ const ChangePassword = () => {
 
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="text-base font-medium">Đổi mật khẩu</h2>
+      <h2 className="text-base font-medium">
+        {txUi("Change password", "Đổi mật khẩu")}
+      </h2>
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
@@ -86,7 +108,9 @@ const ChangePassword = () => {
             name="current_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>Mật khẩu hiện tại</FormLabel>
+                <FormLabel>
+                  {txUi("Current password", "Mật khẩu hiện tại")}
+                </FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="current-password-input"
@@ -105,7 +129,7 @@ const ChangePassword = () => {
             name="new_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>Mật khẩu mới</FormLabel>
+                <FormLabel>{txUi("New password", "Mật khẩu mới")}</FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="new-password-input"
@@ -124,7 +148,9 @@ const ChangePassword = () => {
             name="confirm_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>Nhập lại mật khẩu mới</FormLabel>
+                <FormLabel>
+                  {txUi("Confirm new password", "Nhập lại mật khẩu mới")}
+                </FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="confirm-password-input"
@@ -143,7 +169,7 @@ const ChangePassword = () => {
             loading={mutation.isPending}
             className="self-start"
           >
-            Đổi mật khẩu
+            {txUi("Change password", "Đổi mật khẩu")}
           </LoadingButton>
         </form>
       </Form>

@@ -24,6 +24,7 @@ import type {
 } from "@/api/types"
 import type { PipelineStatus } from "@/client"
 import { DEMO_FLASH } from "@/components/Onboarding/camera/liveness"
+import { t, tx } from "@/lib/i18n"
 import {
   mockAssistantContext,
   mockChatAnswer,
@@ -168,19 +169,19 @@ function reviewCase(s: MockState, a: MockApp): ReviewCase {
     opened_at: iso(a.submitted_at ?? a.opened_at),
     images: [
       {
-        label: "Mặt trước CCCD",
+        label: t("api.card_front"),
         src:
           getImage(a.images.front) ??
           specimen(`${a.id}-f`, "front", a.fields ?? []),
       },
       {
-        label: "Mặt sau CCCD",
+        label: t("api.card_back"),
         src:
           getImage(a.images.back) ??
           specimen(`${a.id}-b`, "back", a.fields ?? []),
       },
       {
-        label: "Ảnh khuôn mặt",
+        label: t("api.face_photo"),
         src: getImage(a.images.selfie) ?? specimen(`${a.id}-s`, "selfie", []),
       },
     ],
@@ -606,7 +607,10 @@ const routes: [string, string, Handler][] = [
         log(
           s,
           "applicant",
-          `${u.full_name || email} tạo tài khoản và đồng ý điều khoản.`,
+          tx(
+            `${u.full_name || email} created an account and accepted the terms.`,
+            `${u.full_name || email} tạo tài khoản và đồng ý điều khoản.`,
+          ),
         )
         return publicUser(u)
       }),
@@ -789,7 +793,9 @@ const routes: [string, string, Handler][] = [
             direction: inbound ? "in" : "out",
             counterparty:
               other?.holder ??
-              (inbound ? "Nạp từ ngân hàng khác" : "Chuyển ra ngân hàng khác"),
+              (inbound
+                ? tx("Deposit from external bank", "Nạp từ ngân hàng khác")
+                : tx("Transfer to external bank", "Chuyển ra ngân hàng khác")),
           }
         })
     },
@@ -853,7 +859,7 @@ const routes: [string, string, Handler][] = [
             kind: "kyc",
             id: a.id,
             title: u?.full_name ?? a.id,
-            subtitle: a.decision?.label ?? "Mở tài khoản",
+            subtitle: a.decision?.label ?? t("api.onboarding"),
             outcome: a.decision?.outcome ?? null,
             decided_by: a.reviewer ? "reviewer" : "policy",
             reasons: a.decision?.flags.length ?? 0,
@@ -873,7 +879,7 @@ const routes: [string, string, Handler][] = [
           kind: "aml",
           id: a.id,
           title: acc?.holder ?? a.account,
-          subtitle: "Cảnh báo rửa tiền",
+          subtitle: t("api.aml_alert"),
           outcome: null,
           decided_by: null,
           reasons: 0,
@@ -1032,10 +1038,15 @@ const routes: [string, string, Handler][] = [
           s.accounts.find((x) => x.id === r.params.id) ??
           fail(404, "Account not found")
         a.status = "active"
-        log(s, "reviewer", `Mở khoá tài khoản ${a.number}.`, {
-          kind: "account",
-          id: a.id,
-        })
+        log(
+          s,
+          "reviewer",
+          tx(`Unlocked account ${a.number}.`, `Mở khoá tài khoản ${a.number}.`),
+          {
+            kind: "account",
+            id: a.id,
+          },
+        )
         return summary(s, a)
       }),
   ],
@@ -1051,7 +1062,7 @@ const routes: [string, string, Handler][] = [
       const holder = (id: string | null) =>
         (id
           ? (s.accounts.find((a) => a.id === id)?.holder ?? "")
-          : "ngân hàng khác"
+          : tx("external bank", "ngân hàng khác")
         ).toLowerCase()
       let items = s.txns.map((t) => ({
         ...txn(t),
@@ -1215,7 +1226,10 @@ const routes: [string, string, Handler][] = [
       needStaff(r)
       return (
         mockLawReader(r.params.doc_id) ??
-        fail(404, "Không tìm thấy văn bản pháp luật.")
+        fail(
+          404,
+          tx("Legal document not found.", "Không tìm thấy văn bản pháp luật."),
+        )
       )
     },
   ],

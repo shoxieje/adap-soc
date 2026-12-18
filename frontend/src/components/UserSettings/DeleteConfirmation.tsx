@@ -16,9 +16,11 @@ import {
 import { LoadingButton } from "@/components/ui/loading-button"
 import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { useI18n } from "@/lib/i18n"
 import { handleError } from "@/utils"
 
 const DeleteConfirmation = () => {
+  const { locale, t, tx } = useI18n()
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const { handleSubmit } = useForm()
@@ -27,7 +29,7 @@ const DeleteConfirmation = () => {
   const mutation = useMutation({
     mutationFn: () => UsersService.deleteUserMe(),
     onSuccess: () => {
-      showSuccessToast("Đã xoá tài khoản")
+      showSuccessToast(tx("Account deleted", "Đã xoá tài khoản"))
       logout()
     },
     onError: handleError.bind(showErrorToast),
@@ -45,23 +47,34 @@ const DeleteConfirmation = () => {
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="destructive" className="mt-3">
-          Xoá tài khoản
+          {tx("Delete account", "Xoá tài khoản")}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={handleSubmit(onSubmit)}>
           <DialogHeader>
-            <DialogTitle>Xoá tài khoản này?</DialogTitle>
+            <DialogTitle>
+              {tx("Delete this account?", "Xoá tài khoản này?")}
+            </DialogTitle>
             <DialogDescription>
-              Toàn bộ dữ liệu của tài khoản sẽ bị <strong>xoá vĩnh viễn</strong>
-              và không khôi phục được.
+              {locale === "vi" ? (
+                <>
+                  Toàn bộ dữ liệu của tài khoản sẽ bị{" "}
+                  <strong>xoá vĩnh viễn</strong> và không khôi phục được.
+                </>
+              ) : (
+                <>
+                  All data associated with this account will be{" "}
+                  <strong>permanently deleted</strong> and cannot be recovered.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
 
           <DialogFooter className="mt-4">
             <DialogClose asChild>
               <Button variant="outline" disabled={mutation.isPending}>
-                Huỷ
+                {t("common.cancel")}
               </Button>
             </DialogClose>
             <LoadingButton
@@ -69,7 +82,7 @@ const DeleteConfirmation = () => {
               type="submit"
               loading={mutation.isPending}
             >
-              Xoá
+              {t("common.delete")}
             </LoadingButton>
           </DialogFooter>
         </form>

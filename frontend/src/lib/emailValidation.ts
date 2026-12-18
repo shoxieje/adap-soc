@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { t } from "./i18n"
+
 export const MAX_EMAIL_LENGTH = 255
 export const MAX_LOCAL_LENGTH = 64
 
@@ -153,13 +155,15 @@ export type EmailErrorCode =
   | "invalid_tld"
   | "invalid_domain"
 
-const DEFAULT_MESSAGES: Record<EmailErrorCode, string> = {
-  invalid_format: "Email chưa đúng định dạng",
-  too_long: "Email tối đa 255 ký tự",
-  typo_domain: "Tên miền email có thể bị gõ nhầm, vui lòng kiểm tra lại",
-  disposable_domain: "Không hỗ trợ địa chỉ email tạm thời",
-  invalid_tld: "Đuôi tên miền email không hợp lệ",
-  invalid_domain: "Tên miền email không hợp lệ",
+function defaultMessages(): Record<EmailErrorCode, string> {
+  return {
+    invalid_format: t("validation.email.invalid_format"),
+    too_long: t("validation.email.too_long"),
+    typo_domain: t("validation.email.typo_domain"),
+    disposable_domain: t("validation.email.disposable_domain"),
+    invalid_tld: t("validation.email.invalid_tld"),
+    invalid_domain: t("validation.email.invalid_domain"),
+  }
 }
 
 function registrableLabel(labels: string[]): string {
@@ -219,14 +223,13 @@ export function loginEmailSchema() {
     .string()
     .trim()
     .toLowerCase()
-    .pipe(z.email({ message: DEFAULT_MESSAGES.invalid_format }))
+    .pipe(z.email({ message: defaultMessages().invalid_format }))
 }
 
 /** Strict email Zod schema: trims, lowercases, checks syntax, length, TLD and typo domains. */
 export function emailSchema(
   messages: Partial<Record<EmailErrorCode, string>> = {},
 ) {
-  const text = { ...DEFAULT_MESSAGES, ...messages }
   return z
     .string()
     .trim()
@@ -234,6 +237,7 @@ export function emailSchema(
     .superRefine((value, ctx) => {
       const err = checkEmail(value)
       if (err) {
+        const text = { ...defaultMessages(), ...messages }
         ctx.addIssue({ code: "custom", message: text[err] })
       }
     })

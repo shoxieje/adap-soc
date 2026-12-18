@@ -1,8 +1,11 @@
 /// <reference types="bun" />
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 
 import type { Span } from "@/api/types"
+import { setLocale } from "@/lib/i18n"
 import { agentLoopSummary, sumSpanMsByKind, traceShares } from "./Trace"
+
+afterEach(() => setLocale("en"))
 
 const sp = (
   id: string,
@@ -45,13 +48,20 @@ describe("agentLoopSummary", () => {
     const out = agentLoopSummary(spans, 1000)
     expect(out).not.toBeNull()
     expect(out?.steps.map((s) => s.label)).toEqual([
-      "Lập kế hoạch kiểm tra",
-      "Công cụ: khung thời gian",
-      "AI tóm tắt ghi chú",
+      "Plan verification checks",
+      "Tool: time window",
+      "AI summary note",
     ])
     expect(out?.steps.map((s) => s.kind)).toEqual(["llm", "tool", "llm"])
     expect(out?.llmCalls).toBe(2)
     expect(out?.llmPct).toBe(64)
+
+    setLocale("vi")
+    expect(agentLoopSummary(spans, 1000)?.steps.map((s) => s.label)).toEqual([
+      "Lập kế hoạch kiểm tra",
+      "Công cụ: khung thời gian",
+      "AI tóm tắt ghi chú",
+    ])
   })
 
   test("uses llm_ms override when provided by backend TraceRow", () => {

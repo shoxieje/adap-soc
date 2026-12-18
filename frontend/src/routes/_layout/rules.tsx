@@ -16,6 +16,7 @@ import { formatRuleParameters } from "@/components/Staff/ruleParameters"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { t, useI18n } from "@/lib/i18n"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -24,7 +25,7 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_layout/rules")({
   component: Rules,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Quy chuẩn AML · Adap SOC" }] }),
+  head: () => ({ meta: [{ title: `${t("nav.aml_rules")} · Adap SOC` }] }),
 })
 
 type CategoryKey = RuleDetail["category"]
@@ -38,6 +39,7 @@ const CATEGORIES: CategoryKey[] = [
 ]
 
 function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
+  const { tx } = useI18n()
   const params = formatRuleParameters(rule.parameters)
   const citedRules = buildRuleMap([
     { ruleId: rule.rule_id, nameVi: rule.name_vi },
@@ -68,10 +70,15 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
           <span>{RULE_ROLE_LABEL[rule.role] ?? rule.role}</span>
           <Link
             to="/assistant"
-            search={{ q: `Giải thích quy chuẩn ${rule.rule_id}` }}
+            search={{
+              q: tx(
+                `Explain AML rule ${rule.rule_id}`,
+                `Giải thích quy chuẩn ${rule.rule_id}`,
+              ),
+            }}
             className="font-medium text-foreground hover:text-primary"
           >
-            Hỏi Trợ lý
+            {tx("Ask Assistant", "Hỏi Trợ lý")}
           </Link>
         </div>
       </div>
@@ -104,7 +111,9 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-xs">
           {citedLegal.size > 0 && (
             <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-muted-foreground">Căn cứ pháp lý:</span>
+              <span className="text-muted-foreground">
+                {tx("Legal basis:", "Căn cứ pháp lý:")}
+              </span>
               {[...citedLegal.values()].map((legal) => (
                 <span key={legal.ref}>
                   <LegalRef legal={legal} />
@@ -114,7 +123,9 @@ function RuleCard({ rule, targeted }: { rule: RuleDetail; targeted: boolean }) {
           )}
           {rule.references && rule.references.length > 0 && (
             <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-muted-foreground">Đọc thêm:</span>
+              <span className="text-muted-foreground">
+                {tx("Further reading:", "Đọc thêm:")}
+              </span>
               {rule.references.map((ref) => (
                 <a
                   key={ref.url}
@@ -222,6 +233,7 @@ function RuleCardSkeleton({
 }
 
 function Rules() {
+  const { tx, t } = useI18n()
   const targetId = useLocation({ select: (location) => location.hash })
   const rulesQuery = useQuery({ queryKey: ["aml-rules"], queryFn: getAmlRules })
   const [search, setSearch] = useState("")
@@ -268,12 +280,15 @@ function Rules() {
   return (
     <div className="flex flex-col pb-8">
       <PageHeader
-        title="Quy chuẩn AML"
-        description="Danh mục quy tắc, ngưỡng mô hình và chỉ số giám sát."
+        title={t("nav.aml_rules")}
+        description={tx(
+          "Catalog of AML rules, model thresholds, and monitoring metrics.",
+          "Danh mục quy tắc, ngưỡng mô hình và chỉ số giám sát.",
+        )}
         actions={
           <Button variant="outline" size="sm" asChild>
             <Link to="/assistant" search={{}}>
-              Mở Trợ lý AML
+              {tx("Open AML Assistant", "Mở Trợ lý AML")}
             </Link>
           </Button>
         }
@@ -286,16 +301,25 @@ function Rules() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm mã, tên hoặc logic"
-              aria-label="Tìm theo mã quy chuẩn (vd: PASS_THROUGH, T1), tên hoặc logic"
+              placeholder={tx(
+                "Search code, name, or logic",
+                "Tìm mã, tên hoặc logic",
+              )}
+              aria-label={tx(
+                "Search by rule code (e.g. PASS_THROUGH, T1), name, or logic",
+                "Tìm theo mã quy chuẩn (vd: PASS_THROUGH, T1), tên hoặc logic",
+              )}
               className="h-8 pl-8 text-[13px]"
             />
           </div>
 
-          <nav aria-label="Nhóm quy chuẩn" className="flex flex-col gap-0.5">
+          <nav
+            aria-label={tx("Rule categories", "Nhóm quy chuẩn")}
+            className="flex flex-col gap-0.5"
+          >
             <RailItem
               active={category === "all"}
-              label="Tất cả"
+              label={t("common.all")}
               count={
                 rulesQuery.isPending ? (
                   <Skeleton className="h-3.5 w-6" />
@@ -383,20 +407,28 @@ function Rules() {
 
           {rulesQuery.isError && (
             <div className="flex items-center gap-3 rounded-lg border bg-card px-5 py-4 text-sm text-muted-foreground">
-              <span>Không tải được danh mục quy chuẩn.</span>
+              <span>
+                {tx(
+                  "Could not load AML rules.",
+                  "Không tải được danh mục quy chuẩn.",
+                )}
+              </span>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => void rulesQuery.refetch()}
               >
-                Thử lại
+                {t("common.retry")}
               </Button>
             </div>
           )}
 
           {rulesQuery.isSuccess && filtered.length === 0 && (
             <p className="py-10 text-center text-sm text-muted-foreground">
-              Không tìm thấy quy chuẩn nào phù hợp.
+              {tx(
+                "No matching AML rules found.",
+                "Không tìm thấy quy chuẩn nào phù hợp.",
+              )}
             </p>
           )}
 
@@ -409,7 +441,10 @@ function Rules() {
                 padded={false}
                 className="overflow-hidden"
                 title={RULE_CATEGORY_LABEL[key] ?? key}
-                note={`${inCategory.length} mã`}
+                note={tx(
+                  `${inCategory.length} rules`,
+                  `${inCategory.length} mã`,
+                )}
               >
                 <div className="divide-y divide-border-subtle">
                   {inCategory.map((rule) => (

@@ -14,13 +14,14 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useTableQuery } from "@/hooks/useTableQuery"
 import { ago, dateTime } from "@/lib/format"
+import { localizedRecord, t, useI18n } from "@/lib/i18n"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/dashboard/")({
   component: Queue,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Mở tài khoản · Adap SOC" }] }),
+  head: () => ({ meta: [{ title: `${t("nav.onboarding")} · Adap SOC` }] }),
 })
 
 const ROW_GRID =
@@ -34,31 +35,38 @@ const SKELETON_ROWS = [
   { id: "r5", title: "w-44", sub: "w-56" },
 ]
 
-const OUTCOME_LABEL: Record<Outcome, string> = {
-  RED: "Đỏ",
-  AMBER: "Vàng",
-  GREEN: "Xanh",
-}
+const OUTCOME_LABEL: Record<Outcome, string> = localizedRecord<Outcome>({
+  RED: ["Red", "Đỏ"],
+  AMBER: ["Amber", "Vàng"],
+  GREEN: ["Green", "Xanh"],
+})
 const SEVERITY: Record<Outcome, number> = { GREEN: 0, AMBER: 1, RED: 2 }
-const DECIDER = { policy: "Tự động", reviewer: "Người duyệt" } as const
+const DECIDER = localizedRecord({
+  policy: ["Automated", "Tự động"],
+  reviewer: ["Staff review", "Người duyệt"],
+})
 
 function Queue() {
+  const { tx, t } = useI18n()
   const [open, setOpen] = useState(true)
   const queue = useQuery({ queryKey: ["queue"], queryFn: getQueue })
-  // Account openings only: AML alerts are decided by cluster on Rửa tiền (/network).
+  // Account openings only: AML alerts are decided by cluster on AML (/network).
   const kyc = (queue.data ?? []).filter((q) => q.kind === "kyc")
   const items = kyc.filter((q) => (q.status === "open") === open)
   const waiting = kyc.filter((q) => q.status === "open").length
 
   const { rows, toolbar } = useTableQuery(items, {
-    searchHint: "Tìm theo tên, lý do hoặc mã hồ sơ",
+    searchHint: tx(
+      "Search by name, reason, or case ID",
+      "Tìm theo tên, lý do hoặc mã hồ sơ",
+    ),
     text: (q) => `${q.title} ${q.subtitle} ${q.id}`,
     facets: [
       {
         id: "outcome",
-        label: "Kết quả",
+        label: tx("Outcome", "Kết quả"),
         value: (q) => q.outcome ?? "",
-        labelOf: (v) => OUTCOME_LABEL[v as Outcome] ?? "Chưa có",
+        labelOf: (v) => OUTCOME_LABEL[v as Outcome] ?? tx("Pending", "Chưa có"),
         order: ["RED", "AMBER", "GREEN"],
       },
       ...(open
@@ -66,24 +74,28 @@ function Queue() {
         : [
             {
               id: "decided_by",
-              label: "Quyết định",
+              label: tx("Decision", "Quyết định"),
               value: (q: QueueItem) => q.decided_by ?? "",
               labelOf: (v: string) =>
-                DECIDER[v as keyof typeof DECIDER] ?? "Chưa có",
+                DECIDER[v as keyof typeof DECIDER] ?? tx("Pending", "Chưa có"),
               order: ["reviewer", "policy"],
             },
           ]),
     ],
     sort: [
-      { id: "opened_at", label: "Thời gian nộp", key: (q) => q.opened_at },
+      {
+        id: "opened_at",
+        label: tx("Submitted", "Thời gian nộp"),
+        key: (q) => q.opened_at,
+      },
       {
         id: "outcome",
-        label: "Mức rủi ro",
+        label: tx("Risk level", "Mức rủi ro"),
         key: (q) => (q.outcome ? SEVERITY[q.outcome] : -1),
       },
       {
         id: "checks",
-        label: "Kiểm tra đạt",
+        label: tx("Checks passed", "Kiểm tra đạt"),
         key: (q) => (q.checks?.total ? q.checks.passed / q.checks.total : -1),
       },
     ],
@@ -93,16 +105,20 @@ function Queue() {
   if (queue.isSuccess && kyc.length === 0)
     return (
       <div className="flex min-h-[60svh] flex-col items-center justify-center gap-4 text-center">
-        <h1 className="text-xl font-medium">Chưa có hồ sơ nào</h1>
+        <h1 className="text-xl font-medium">
+          {tx("No applications yet", "Chưa có hồ sơ nào")}
+        </h1>
         <Button asChild>
-          <Link to="/pipeline">Mở trang Vận hành</Link>
+          <Link to="/pipeline">
+            {tx("Open Operations", "Mở trang Vận hành")}
+          </Link>
         </Button>
       </div>
     )
 
   return (
     <div className="flex flex-col">
-      <PageHeader title="Mở tài khoản" />
+      <PageHeader title={t("nav.onboarding")} />
       <div className="flex gap-6 border-b text-[13px]">
         {[true, false].map((o) => (
           <button
@@ -116,7 +132,7 @@ function Queue() {
                 : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
-            {o ? "Đang chờ" : "Đã xử lý"}
+            {o ? t("common.open") : t("common.decided")}
             {queue.isPending ? (
               <Skeleton className="h-3.5 w-5 rounded-sm" />
             ) : (
@@ -155,23 +171,25 @@ function Queue() {
           ))}
         {queue.isError && (
           <li className="py-12 text-center text-sm text-muted-foreground">
-            <span>Không tải được dữ liệu. </span>
+            <span>
+              {tx("Could not load data.", "Không tải được dữ liệu.")}{" "}
+            </span>
             <button
               type="button"
               onClick={() => queue.refetch()}
               className="text-primary underline underline-offset-4 hover:text-primary-hover"
             >
-              Thử lại
+              {t("common.retry")}
             </button>
           </li>
         )}
         {queue.isSuccess && rows.length === 0 && (
           <li className="py-16 text-center text-sm text-muted-foreground">
             {items.length > 0
-              ? "Không có hồ sơ khớp"
+              ? tx("No matching applications", "Không có hồ sơ khớp")
               : open
-                ? "Không có hồ sơ chờ"
-                : "Chưa xử lý hồ sơ nào"}
+                ? tx("No applications waiting", "Không có hồ sơ chờ")
+                : tx("No decided applications yet", "Chưa xử lý hồ sơ nào")}
           </li>
         )}
         {rows.map((q) => (
@@ -185,6 +203,7 @@ function Queue() {
 }
 
 function Row({ q }: { q: QueueItem }) {
+  const { tx } = useI18n()
   const queryClient = useQueryClient()
   const prefetch = () => {
     void queryClient.prefetchQuery({
@@ -215,7 +234,8 @@ function Row({ q }: { q: QueueItem }) {
         </span>
         <span className="truncate text-[13px] text-muted-foreground">
           {q.subtitle}
-          {q.reasons > 1 && ` · +${q.reasons - 1} lý do`}
+          {q.reasons > 1 &&
+            tx(` · +${q.reasons - 1} more`, ` · +${q.reasons - 1} lý do`)}
         </span>
       </span>
       <span
@@ -223,9 +243,14 @@ function Row({ q }: { q: QueueItem }) {
           "hidden text-[13px] tabular-nums sm:block",
           failed > 0 ? "text-foreground" : "text-muted-foreground",
         )}
-        title="Kiểm tra đạt / đã chạy"
+        title={tx("Checks passed / run", "Kiểm tra đạt / đã chạy")}
       >
-        {q.checks ? `${q.checks.passed}/${q.checks.total} đạt` : "—"}
+        {q.checks
+          ? tx(
+              `${q.checks.passed}/${q.checks.total} passed`,
+              `${q.checks.passed}/${q.checks.total} đạt`,
+            )
+          : "—"}
       </span>
       {q.outcome ? <OutcomeBadge outcome={q.outcome} /> : <span />}
       <span className="flex flex-col items-end gap-0.5 text-right tabular-nums">
@@ -256,18 +281,23 @@ const DATA = [
   "var(--data-4)",
 ]
 
-/** Hours since opening, as the waiting-time buckets. */
-const WAIT = [
-  { key: "1h", label: "< 1 giờ", max: 1 },
-  { key: "8h", label: "1–8 giờ", max: 8 },
-  { key: "24h", label: "8–24 giờ", max: 24 },
-  { key: "3d", label: "1–3 ngày", max: 72 },
-  { key: "more", label: "> 3 ngày", max: Number.POSITIVE_INFINITY },
-]
-
 /** The tab's cases at a glance: by outcome, by reason, and how long the open ones have waited
  * (or who decided the closed ones). */
 function Strip({ items, open }: { items: QueueItem[]; open: boolean }) {
+  const { tx } = useI18n()
+  /** Hours since opening, as the waiting-time buckets. */
+  const waitBuckets = [
+    { key: "1h", label: tx("< 1 hr", "< 1 giờ"), max: 1 },
+    { key: "8h", label: tx("1–8 hr", "1–8 giờ"), max: 8 },
+    { key: "24h", label: tx("8–24 hr", "8–24 giờ"), max: 24 },
+    { key: "3d", label: tx("1–3 days", "1–3 ngày"), max: 72 },
+    {
+      key: "more",
+      label: tx("> 3 days", "> 3 ngày"),
+      max: Number.POSITIVE_INFINITY,
+    },
+  ]
+
   const outcomes: DonutSegment[] = [
     ...(["RED", "AMBER", "GREEN"] as const).map((o) => ({
       id: o,
@@ -277,7 +307,7 @@ function Strip({ items, open }: { items: QueueItem[]; open: boolean }) {
     })),
     {
       id: "none",
-      name: "Chưa có",
+      name: tx("Pending", "Chưa có"),
       value: items.filter((q) => !q.outcome).length,
       color: "var(--data-other)",
     },
@@ -293,18 +323,23 @@ function Strip({ items, open }: { items: QueueItem[]; open: boolean }) {
   if (rest > 0)
     reasons.push({
       id: "other",
-      name: "Khác",
+      name: tx("Other", "Khác"),
       value: rest,
       color: "var(--data-other)",
     })
 
   const now = Date.now()
   const hours = items.map((q) => (now - Date.parse(q.opened_at)) / 3600_000)
-  const waits = WAIT.map((b, i) => {
+  const waits = waitBuckets.map((b, i) => {
     const n = hours.filter(
-      (h) => h < b.max && (i === 0 || h >= WAIT[i - 1].max),
+      (h) => h < b.max && (i === 0 || h >= waitBuckets[i - 1].max),
     ).length
-    return { key: b.key, label: b.label, value: n, shown: `${n} hồ sơ` }
+    return {
+      key: b.key,
+      label: b.label,
+      value: n,
+      shown: tx(`${n} cases`, `${n} hồ sơ`),
+    }
   })
 
   const deciders: DonutSegment[] = (["reviewer", "policy"] as const).map(
@@ -318,23 +353,35 @@ function Strip({ items, open }: { items: QueueItem[]; open: boolean }) {
 
   return (
     <div className="mt-4 grid gap-6 rounded-lg border bg-card p-5 md:grid-cols-3 md:gap-0 md:divide-x">
-      <StripCell title="Kết quả">
-        <ShareBar label="Hồ sơ theo kết quả" segments={outcomes} />
+      <StripCell title={tx("Outcome", "Kết quả")}>
+        <ShareBar
+          label={tx("Applications by outcome", "Hồ sơ theo kết quả")}
+          segments={outcomes}
+        />
       </StripCell>
-      <StripCell title="Lý do">
-        <ShareBar label="Hồ sơ theo lý do" segments={reasons} />
+      <StripCell title={tx("Reason", "Lý do")}>
+        <ShareBar
+          label={tx("Applications by reason", "Hồ sơ theo lý do")}
+          segments={reasons}
+        />
       </StripCell>
       {open ? (
-        <StripCell title="Thời gian chờ">
+        <StripCell title={tx("Waiting time", "Thời gian chờ")}>
           <Bars
-            label="Hồ sơ theo thời gian chờ"
+            label={tx(
+              "Applications by waiting time",
+              "Hồ sơ theo thời gian chờ",
+            )}
             bars={waits}
             className="h-16"
           />
         </StripCell>
       ) : (
-        <StripCell title="Quyết định">
-          <ShareBar label="Hồ sơ theo người quyết định" segments={deciders} />
+        <StripCell title={tx("Decided by", "Quyết định")}>
+          <ShareBar
+            label={tx("Applications by decider", "Hồ sơ theo người quyết định")}
+            segments={deciders}
+          />
         </StripCell>
       )}
     </div>

@@ -1,4 +1,5 @@
 import type { ChatCitation, ChatResponse, LegalRefOut } from "@/client"
+import { getLocale, localizedRecord, tx } from "@/lib/i18n"
 
 /**
  * Link only references vouched for by this object's server data: the assistant's
@@ -107,17 +108,19 @@ const LEGAL_PATH = String.raw`(?:C[IVXLCDM]+(?:\/M\d+)?|D\d+[a-z]?(?:\/K\d+[a-z]
 const LEGAL_ID = new RegExp(String.raw`^[A-Z][A-Z0-9_]+(?:\/${LEGAL_PATH})?$`)
 const PDF_HOSTS = new Set(["datafiles.chinhphu.vn", "congbaocdn.chinhphu.vn"])
 const RAW_LEGAL = String.raw`(?:[A-Z][A-Z0-9_]+\/${LEGAL_PATH}|LPCRT_2022|TT27_2025|QD11_2023)`
-const DOC_NAME = String.raw`(?:Luật\s+(?:PCRT(?:\s+2022)?|Phòng,?\s+chống\s+rửa\s+tiền)|14/2022/QH15|(?:Thông\s+tư\s+|TT\s+)?27/2025(?:/TT-NHNN)?|(?:Quyết\s+định\s+|QĐ\s+)?11/2023(?:/QĐ-TTg)?)`
+const DOC_NAME = String.raw`(?:Luật\s+(?:PCRT(?:\s+2022)?|Phòng,?\s+chống\s+rửa\s+tiền)|AML\s+Law(?:\s+2022)?|14/2022/QH15|(?:Thông\s+tư\s+|TT\s+|Circular\s+)?27/2025(?:/TT-NHNN)?|(?:Quyết\s+định\s+|QĐ\s+|Decision\s+)?11/2023(?:/QĐ-TTg)?)`
 const PROVISION = [
-  // Point and clause before the article, as in "điểm a khoản 1 Điều 28".
+  // Point and clause before the article, as in "điểm a khoản 1 Điều 28" or "Point a, Clause 1, Article 28".
   String.raw`(?:điểm\s+(?<rp>[a-zđ])[\s,]+)?khoản\s+(?<rk>\d+[a-z]?)[\s,]+điều\s+(?<rd>\d+[a-z]?)`,
   String.raw`điều\s+(?<d>\d+[a-z]?)(?:[\s,]+khoản\s+(?<k>\d+[a-z]?))?(?:[\s,]+điểm\s+(?<p>[a-zđ]))?`,
+  String.raw`(?:point\s+(?<erp>[a-zđ])[\s,]+)?clause\s+(?<erk>\d+[a-z]?)[\s,]+article\s+(?<erd>\d+[a-z]?)`,
+  String.raw`article\s+(?<ed>\d+[a-z]?)(?:[\s,]+clause\s+(?<ek>\d+[a-z]?))?(?:[\s,]+point\s+(?<ep>[a-zđ]))?`,
   // A relative reference needs a unique exact match in the object's citations.
   String.raw`điểm\s+(?<sp>[a-zđ])(?:[\s,]+khoản\s+(?<sk>\d+[a-z]?))?`,
   String.raw`khoản\s+(?<ck>\d+[a-z]?)`,
 ].join("|")
 const LEGAL_MENTION = new RegExp(
-  String.raw`(?<![\p{L}\p{M}\p{N}_/])(?:(?<raw>${RAW_LEGAL})|(?:(?<before>${DOC_NAME})[\s,]+)?(?:${PROVISION})(?:[\s,]+(?:của\s+)?(?<after>${DOC_NAME}))?|(?<document>${DOC_NAME}))(?![\p{L}\p{M}\p{N}_/])`,
+  String.raw`(?<![\p{L}\p{M}\p{N}_/])(?:(?<raw>${RAW_LEGAL})|(?:(?<before>${DOC_NAME})[\s,]+)?(?:${PROVISION})(?:[\s,]+(?:(?:của|of)\s+)?(?<after>${DOC_NAME}))?|(?<document>${DOC_NAME}))(?![\p{L}\p{M}\p{N}_/])`,
   "giu",
 )
 
@@ -197,8 +200,27 @@ export function tokenizeLegalRefs(
   let cursor = 0
   if (citedLegal?.size) {
     for (const match of text.matchAll(LEGAL_MENTION)) {
-      const { raw, before, after, document, rd, rk, rp, d, k, p, sp, sk, ck } =
-        match.groups ?? {}
+      const {
+        raw,
+        before,
+        after,
+        document,
+        rd,
+        rk,
+        rp,
+        d,
+        k,
+        p,
+        erd,
+        erk,
+        erp,
+        ed,
+        ek,
+        ep,
+        sp,
+        sk,
+        ck,
+      } = match.groups ?? {}
       let legal: CitedLegalInfo | undefined
       if (raw) {
         legal = citedLegal.get(raw.toLowerCase())
@@ -212,15 +234,15 @@ export function tokenizeLegalRefs(
         const doc = firstDoc ?? lastDoc
         if (
           !doc &&
-          /^[\s,]+(?:của\s+)?(?:Bộ luật|Luật|Thông tư|Quyết định|Nghị quyết|Nghị định)(?![\p{L}\p{M}\p{N}_])/iu.test(
+          /^[\s,]+(?:(?:của|of)\s+)?(?:Bộ luật|Luật|Thông tư|Quyết định|Nghị quyết|Nghị định|Law|Circular|Decision|Decree|Resolution)(?![\p{L}\p{M}\p{N}_])/iu.test(
             text.slice(match.index + match[0].length),
           )
         ) {
           continue
         }
-        const article = rd ?? d
-        const clause = rk ?? k ?? sk ?? ck
-        const point = (rp ?? p ?? sp)?.toLowerCase()
+        const article = rd ?? d ?? erd ?? ed
+        const clause = rk ?? k ?? erk ?? ek ?? sk ?? ck
+        const point = (rp ?? p ?? erp ?? ep ?? sp)?.toLowerCase()
         const suffix = [
           article && `/d${article}`,
           clause && `/k${clause}`,
@@ -271,29 +293,33 @@ export function tokenizeRefs(text: string, refs?: References): RefSegment[] {
   )
 }
 
-const DOC_LABEL = new Map([
-  ["LPCRT_2022", "Luật PCRT 2022"],
-  ["TT27_2025", "Thông tư 27/2025"],
-  ["QD11_2023", "Quyết định 11/2023"],
-])
+const DOC_LABEL: Record<string, string> = localizedRecord({
+  LPCRT_2022: ["AML Law 2022", "Luật PCRT 2022"],
+  TT27_2025: ["Circular 27/2025", "Thông tư 27/2025"],
+  QD11_2023: ["Decision 11/2023", "Quyết định 11/2023"],
+})
 
-/** Humanize an internal legal ref (`LPCRT_2022/D28/K1`) into readable Vietnamese. */
+/** Humanize an internal legal ref (`LPCRT_2022/D28/K1`) into the active locale. */
 export function humanizeLegalRef(ref: string): string {
   const m = ref.match(
     /^([A-Z0-9_]+)\/D(\d+[A-Za-z]?)(?:\/K(\d+[A-Za-z]?))?(?:\/P([A-Za-z0-9]+))?$/,
   )
-  if (!m) return DOC_LABEL.get(ref) ?? ref
-  const doc = DOC_LABEL.get(m[1]) ?? "Văn bản pháp lý"
-  const parts = [`Điều ${m[2]}`]
-  if (m[3]) parts.push(`Khoản ${m[3]}`)
-  if (m[4]) parts.push(`Điểm ${m[4] === "dd" ? "đ" : m[4]}`)
+  if (!m) return DOC_LABEL[ref] ?? ref
+  const doc = DOC_LABEL[m[1]] ?? tx("Legal document", "Văn bản pháp lý")
+  const parts = [`${tx("Article", "Điều")} ${m[2]}`]
+  if (m[3]) parts.push(`${tx("Clause", "Khoản")} ${m[3]}`)
+  if (m[4]) parts.push(`${tx("Point", "Điểm")} ${m[4] === "dd" ? "đ" : m[4]}`)
   return `${doc}, ${parts.join(", ")}`
 }
 
 /** Label for a provision displayed on its own. */
 export function legalRefLabel(ref: string): string {
-  const [doc, provision] = humanizeLegalRef(ref).split(/, (?=Điều )/)
-  return provision
-    ? `${provision.replace(/, (Khoản|Điểm)/g, (_, part: string) => ` ${part.toLowerCase()}`)} ${doc}`
-    : doc
+  const [doc, provision] = humanizeLegalRef(ref).split(
+    /, (?=(?:Điều|Article) )/,
+  )
+  if (!provision) return doc
+  if (getLocale() === "vi") {
+    return `${provision.replace(/, (Khoản|Điểm)/g, (_, part: string) => ` ${part.toLowerCase()}`)} ${doc}`
+  }
+  return `${provision}, ${doc}`
 }

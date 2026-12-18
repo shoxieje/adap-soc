@@ -47,6 +47,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { accountNumber, dateTime, money, score, time, vnd } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 import { MOCK, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -59,6 +60,7 @@ export const Route = createFileRoute("/_layout/network_/alerts/$alertId")({
 })
 
 function AlertView() {
+  const { tx, t } = useI18n()
   const { alertId } = Route.useParams()
   const queryClient = useQueryClient()
   const { next } = useNeighbours(alertId)
@@ -83,13 +85,23 @@ function AlertView() {
       queryClient.invalidateQueries({ queryKey: ["queue"] })
       queryClient.invalidateQueries({ queryKey: ["network"] })
       queryClient.invalidateQueries({ queryKey: ["view", "aml-clusters"] })
-      toast.success(`Đã ghi: ${ALERT_ACTION[b.action]}`)
+      toast.success(
+        tx(
+          `Recorded: ${ALERT_ACTION[b.action]}`,
+          `Đã ghi: ${ALERT_ACTION[b.action]}`,
+        ),
+      )
     },
   })
   const runAgent = useMutation({
     mutationFn: () => investigateAlert(alertId),
     onSuccess: () => {
-      toast.success("Đã gửi cảnh báo cho Trợ lý AI điều tra.")
+      toast.success(
+        tx(
+          "Alert sent to the AI Assistant for investigation.",
+          "Đã gửi cảnh báo cho Trợ lý AI điều tra.",
+        ),
+      )
       for (const delay of [1500, 3500, 6500]) {
         setTimeout(() => {
           queryClient.invalidateQueries({ queryKey: ["alert", alertId] })
@@ -104,13 +116,13 @@ function AlertView() {
       <div className="flex flex-col gap-6">
         <AlertNav alertId={alertId} />
         <p className="py-12 text-center text-sm text-muted-foreground">
-          <span>Không tải được dữ liệu. </span>
+          <span>{tx("Could not load data.", "Không tải được dữ liệu.")} </span>
           <button
             type="button"
             onClick={() => query.refetch()}
             className="text-primary underline underline-offset-4 hover:text-primary-hover"
           >
-            Thử lại
+            {t("common.retry")}
           </button>
         </p>
       </div>
@@ -121,7 +133,9 @@ function AlertView() {
   const spans = a.trace.length > 0 ? a.trace : (traceQuery.data?.spans ?? [])
   const traceDuration = traceQuery.data?.trace.duration_ms ?? traceEnd(spans)
   const who = (id: string | null) =>
-    id ? (names.data?.[id]?.holder ?? id) : "Ngân hàng khác"
+    id
+      ? (names.data?.[id]?.holder ?? id)
+      : tx("External bank", "Ngân hàng khác")
 
   return (
     <div className="flex flex-col gap-6">
@@ -136,7 +150,7 @@ function AlertView() {
             onClick={() => runAgent.mutate()}
           >
             <Sparkles className="size-3.5" />
-            Chạy Trợ lý AI điều tra
+            {tx("Run AI investigation", "Chạy Trợ lý AI điều tra")}
           </LoadingButton>
         </div>
       </div>
@@ -145,7 +159,7 @@ function AlertView() {
         <div className="flex min-w-0 flex-col gap-6">
           {a.note && <InvestigationNotePanel note={a.note} refs={refs} />}
           <Section
-            title="Dòng tiền"
+            title={tx("Money flow", "Dòng tiền")}
             note={`${dateTime(a.window.from)} – ${time(a.window.to)}`}
           >
             <div>
@@ -158,8 +172,11 @@ function AlertView() {
           </Section>
           {a.onward.length > 0 && (
             <Section
-              title="Người nhận chuyển tiếp cho ai"
-              note="trong 6 giờ sau"
+              title={tx(
+                "Where recipients forwarded funds",
+                "Người nhận chuyển tiếp cho ai",
+              )}
+              note={tx("within 6 hours", "trong 6 giờ sau")}
             >
               <MoneyTrail
                 center={a.account.id}
@@ -170,41 +187,48 @@ function AlertView() {
             </Section>
           )}
           <Section
-            title="Giao dịch trong cảnh báo"
-            note={`${a.transactions.length} giao dịch`}
+            title={tx("Transactions in alert", "Giao dịch trong cảnh báo")}
+            note={tx(
+              `${a.transactions.length} transactions`,
+              `${a.transactions.length} giao dịch`,
+            )}
           >
             <div className="max-h-80 overflow-y-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead>Giờ</TableHead>
-                    <TableHead>Từ</TableHead>
-                    <TableHead>Đến</TableHead>
-                    <TableHead>Kênh</TableHead>
-                    <TableHead className="text-right">Số tiền</TableHead>
+                    <TableHead>{tx("Time", "Giờ")}</TableHead>
+                    <TableHead>{tx("From", "Từ")}</TableHead>
+                    <TableHead>{tx("To", "Đến")}</TableHead>
+                    <TableHead>{tx("Channel", "Kênh")}</TableHead>
+                    <TableHead className="text-right">
+                      {tx("Amount", "Số tiền")}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {a.transactions.map((t) => (
-                    <TableRow key={t.id} className="hover:bg-transparent">
+                  {a.transactions.map((txn) => (
+                    <TableRow key={txn.id} className="hover:bg-transparent">
                       <TableCell className="tabular-nums text-muted-foreground">
-                        {time(t.at)}
+                        {time(txn.at)}
                       </TableCell>
                       <TableCell
-                        className={cn(t.from === a.account.id && "font-medium")}
+                        className={cn(
+                          txn.from === a.account.id && "font-medium",
+                        )}
                       >
-                        {who(t.from)}
+                        {who(txn.from)}
                       </TableCell>
                       <TableCell
-                        className={cn(t.to === a.account.id && "font-medium")}
+                        className={cn(txn.to === a.account.id && "font-medium")}
                       >
-                        {who(t.to)}
+                        {who(txn.to)}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {CHANNEL[t.channel]}
+                        {CHANNEL[txn.channel]}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {money(t.amount, t.currency)}
+                        {money(txn.amount, txn.currency)}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -215,7 +239,7 @@ function AlertView() {
           {spans.length > 0 && (
             <details className="group border-t pt-4">
               <summary className="flex cursor-pointer list-none items-baseline gap-2 text-base font-medium">
-                Các bước xử lý
+                {tx("Processing steps", "Các bước xử lý")}
                 <span className="text-xs font-normal tabular-nums text-muted-foreground">
                   {duration(traceDuration)}
                 </span>
@@ -236,7 +260,7 @@ function AlertView() {
         <aside className="flex flex-col gap-6 xl:self-stretch">
           {/* Only the decision stays in view; the evidence under it scrolls with the page. */}
           <div className="z-10 bg-background xl:sticky xl:top-13 xl:-mt-5 xl:pt-5">
-            <Section title="Quyết định">
+            <Section title={tx("Decision", "Quyết định")}>
               {a.decision ? (
                 <div className="flex flex-col gap-3">
                   <DecisionRecord
@@ -251,13 +275,13 @@ function AlertView() {
                         to="/network/alerts/$alertId"
                         params={{ alertId: next }}
                       >
-                        Cảnh báo tiếp
+                        {tx("Next alert", "Cảnh báo tiếp")}
                         <ArrowRight />
                       </Link>
                     </Button>
                   ) : (
                     <p className="text-center text-xs text-muted-foreground">
-                      Không còn cảnh báo chờ
+                      {tx("No more alerts waiting", "Không còn cảnh báo chờ")}
                     </p>
                   )}
                 </div>
@@ -275,10 +299,16 @@ function AlertView() {
               )}
             </Section>
           </div>
-          <Section title="Quy tắc bị chạm" variant="plain">
+          <Section
+            title={tx("Triggered rules", "Quy tắc bị chạm")}
+            variant="plain"
+          >
             {a.rules.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Không quy tắc nào. Chỉ mô hình báo.
+                {tx(
+                  "No rules triggered — flagged by the risk model only.",
+                  "Không quy tắc nào. Chỉ mô hình báo.",
+                )}
               </p>
             ) : (
               <ul className="flex flex-col divide-y border-y">
@@ -302,7 +332,10 @@ function AlertView() {
               </ul>
             )}
           </Section>
-          <Section title="Mô hình dựa vào" variant="plain">
+          <Section
+            title={tx("Risk factors", "Mô hình dựa vào")}
+            variant="plain"
+          >
             <Shap items={a.shap} />
           </Section>
         </aside>
@@ -312,6 +345,7 @@ function AlertView() {
 }
 
 function AlertSkeleton({ alertId }: { alertId: string }) {
+  const { tx } = useI18n()
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
@@ -331,7 +365,7 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
           </div>
           <LoadingButton size="sm" variant="outline" disabled>
             <Sparkles className="size-3.5" />
-            Chạy Trợ lý AI điều tra
+            {tx("Run AI investigation", "Chạy Trợ lý AI điều tra")}
           </LoadingButton>
         </div>
       </div>
@@ -342,7 +376,10 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
             <Skeleton className="h-4 w-4/5 max-w-2xl" />
             <Skeleton className="h-4 w-3/5 max-w-xl" />
           </div>
-          <Section title="Dòng tiền" note={<Skeleton className="h-3.5 w-36" />}>
+          <Section
+            title={tx("Money flow", "Dòng tiền")}
+            note={<Skeleton className="h-3.5 w-36" />}
+          >
             <div className="grid aspect-[720/220] grid-cols-[1fr_auto_1fr] items-center gap-8 px-10 py-6">
               <div className="flex flex-col items-end gap-4">
                 <Skeleton className="h-3.5 w-28" />
@@ -362,17 +399,19 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
           </Section>
 
           <Section
-            title="Giao dịch trong cảnh báo"
+            title={tx("Transactions in alert", "Giao dịch trong cảnh báo")}
             note={<Skeleton className="h-3.5 w-20" />}
           >
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>Giờ</TableHead>
-                  <TableHead>Từ</TableHead>
-                  <TableHead>Đến</TableHead>
-                  <TableHead>Kênh</TableHead>
-                  <TableHead className="text-right">Số tiền</TableHead>
+                  <TableHead>{tx("Time", "Giờ")}</TableHead>
+                  <TableHead>{tx("From", "Từ")}</TableHead>
+                  <TableHead>{tx("To", "Đến")}</TableHead>
+                  <TableHead>{tx("Channel", "Kênh")}</TableHead>
+                  <TableHead className="text-right">
+                    {tx("Amount", "Số tiền")}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -407,7 +446,7 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
         </div>
 
         <aside className="flex flex-col gap-6">
-          <Section title="Quyết định">
+          <Section title={tx("Decision", "Quyết định")}>
             <div className="flex flex-col gap-3.5">
               <div className="flex flex-col gap-1.5">
                 {["o1", "o2", "o3"].map((k) => (
@@ -431,7 +470,10 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
             </div>
           </Section>
 
-          <Section title="Quy tắc bị chạm" variant="plain">
+          <Section
+            title={tx("Triggered rules", "Quy tắc bị chạm")}
+            variant="plain"
+          >
             <ul className="flex flex-col divide-y border-y">
               {[
                 { id: "r1", t: "w-40", d: "w-56" },
@@ -446,7 +488,10 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
             </ul>
           </Section>
 
-          <Section title="Mô hình dựa vào" variant="plain">
+          <Section
+            title={tx("Risk factors", "Mô hình dựa vào")}
+            variant="plain"
+          >
             <ul className="flex flex-col divide-y border-y">
               {[
                 { id: "s1", l: "w-36", b: "w-4/5" },
@@ -472,9 +517,10 @@ function AlertSkeleton({ alertId }: { alertId: string }) {
   )
 }
 
-/** Back to the list, and previous / next in the order of the list on Rửa tiền: clusters by
+/** Back to the list, and previous / next in the order of the list on AML: clusters by
  * risk, each cluster's alerts in turn. */
 function AlertNav({ alertId }: { alertId: string }) {
+  const { tx, t, intlLocale: localeTag } = useI18n()
   const queryClient = useQueryClient()
   const { open, at, prev, next } = useNeighbours(alertId)
   const prefetch = (id: string) => {
@@ -516,23 +562,24 @@ function AlertNav({ alertId }: { alertId: string }) {
         to="/network"
         className="inline-flex w-fit items-center gap-1.5 text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft className="size-3.5" /> Rửa tiền
+        <ArrowLeft className="size-3.5" /> {t("nav.aml")}
       </Link>
       <span className="flex items-center gap-2">
         {at >= 0 && (
           <span className="tabular-nums text-muted-foreground">
-            {(at + 1).toLocaleString("vi-VN")} /{" "}
-            {open.length.toLocaleString("vi-VN")} đang chờ
+            {(at + 1).toLocaleString(localeTag)} /{" "}
+            {open.length.toLocaleString(localeTag)} {tx("waiting", "đang chờ")}
           </span>
         )}
-        {step(prev, "Cảnh báo trước", true)}
-        {step(next, "Cảnh báo tiếp", false)}
+        {step(prev, tx("Previous alert", "Cảnh báo trước"), true)}
+        {step(next, tx("Next alert", "Cảnh báo tiếp"), false)}
       </span>
     </nav>
   )
 }
 
 function Header({ a }: { a: AmlAlert }) {
+  const { tx } = useI18n()
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2.5">
@@ -542,7 +589,7 @@ function Header({ a }: { a: AmlAlert }) {
         <ScoreDot score={a.score} threshold={a.threshold} />
         {a.account.status === "locked" && (
           <span className="inline-flex items-center gap-1 rounded-full border border-foreground px-2.5 py-0.5 text-xs font-medium">
-            <Lock className="size-3" /> Đã khoá
+            <Lock className="size-3" /> {tx("Locked", "Đã khoá")}
           </span>
         )}
       </div>
@@ -555,10 +602,14 @@ function Header({ a }: { a: AmlAlert }) {
         >
           {accountNumber(a.account.number)}
         </Link>
-        {MOCK && <span>Số dư {vnd(a.account.balance ?? 0)}</span>}
+        {MOCK && (
+          <span>
+            {tx("Balance", "Số dư")} {vnd(a.account.balance ?? 0)}
+          </span>
+        )}
         <span className="tabular-nums">{dateTime(a.opened_at)}</span>
         <span>
-          Ngưỡng cảnh báo{" "}
+          {tx("Alert threshold", "Ngưỡng cảnh báo")}{" "}
           <span className="font-mono text-xs">{score(a.threshold, 3)}</span>
         </span>
         {a.trace_id && (
@@ -567,7 +618,7 @@ function Header({ a }: { a: AmlAlert }) {
             search={{ trace: a.trace_id }}
             className="text-foreground underline-offset-4 hover:text-primary hover:underline"
           >
-            Xem lượt chạy
+            {tx("View run", "Xem lượt chạy")}
           </Link>
         )}
       </p>
@@ -576,6 +627,7 @@ function Header({ a }: { a: AmlAlert }) {
 }
 
 function Shap({ items }: { items: AmlAlert["shap"] }) {
+  const { tx } = useI18n()
   const max = Math.max(0.01, ...items.map((s) => Math.abs(s.value)))
   const rules = buildRuleMap(
     items.flatMap((item) =>
@@ -593,7 +645,9 @@ function Shap({ items }: { items: AmlAlert["shap"] }) {
                 {rule ? <RuleRef rule={rule} label={s.label} /> : s.label}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">
-                {s.value >= 0 ? "tăng điểm" : "giảm điểm"}
+                {s.value >= 0
+                  ? tx("increases risk", "tăng điểm")
+                  : tx("lowers risk", "giảm điểm")}
               </span>
             </span>
             <span className="h-1 rounded-full bg-muted">

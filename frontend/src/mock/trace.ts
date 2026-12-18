@@ -17,6 +17,7 @@ import type {
   TraceRow,
   TraceUser,
 } from "@/api/types"
+import { intlLocale, tx } from "@/lib/i18n"
 import { unionMs } from "@/lib/spans"
 
 export const MOCK_LLM_MODEL = "gemini-3.1-flash-lite"
@@ -96,12 +97,17 @@ function builder() {
   return { spans, add }
 }
 
-const comma = (n: number) => n.toFixed(2).replace(".", ",")
+const dec2 = (n: number) =>
+  n.toLocaleString(intlLocale(), {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
 
 function checkAttrs(name: string, r?: CheckResult): Span["attrs"] {
   const a: Span["attrs"] = { check: name }
-  if (r && r.score !== null) a.điểm = comma(r.score)
-  if (r && r.threshold !== null) a.ngưỡng = comma(r.threshold)
+  if (r && r.score !== null) a.score = dec2(r.score)
+  if (r && r.threshold !== null)
+    a[tx("threshold", "ngưỡng")] = dec2(r.threshold)
   return a
 }
 
@@ -123,7 +129,9 @@ export function kycTrace(
   const n = seeded(id)
   const { spans, add } = builder()
   const by = Object.fromEntries(results.map((r) => [r.check, r]))
-  const root = add("onboarding.run", "step", null, 0, 0, { "hồ sơ": id })
+  const root = add("onboarding.run", "step", null, 0, 0, {
+    [tx("application", "hồ sơ")]: id,
+  })
   const check = (name: string, start: number, a: number, b: number) => {
     const r = by[name]
     return add(
@@ -179,7 +187,7 @@ export function kycTrace(
     root.id,
     checksDone,
     n(3, 8),
-    rule ? { "quy tắc": rule, "kết quả": outcome } : { "kết quả": outcome },
+    rule ? { [tx("rule", "quy tắc")]: rule, outcome } : { outcome },
     outcome === "GREEN" ? "ok" : "flag",
   )
 
@@ -188,7 +196,7 @@ export function kycTrace(
     const p1 = planStep(agent.id, end(policy) + 2)
     const read = add("tool.call", "tool", agent.id, end(p1) + 2, n(20, 50), {
       tool: "read_checks",
-      "kiểm tra": results.length,
+      [tx("checks", "kiểm tra")]: results.length,
     })
     const p2 = planStep(agent.id, end(read) + 2)
     const wording = add(
@@ -210,7 +218,7 @@ export function kycTrace(
       end(wording) + 2,
       n(5, 15),
       {
-        "kết quả": "giữ bản viết",
+        outcome: tx("keep draft", "giữ bản viết"),
       },
     )
     agent.dur_ms = end(guard) - agent.start_ms
@@ -236,17 +244,17 @@ function appendInvestigator(
 ) {
   const n = seeded(alert.id)
   const inv = add("investigator.run", "step", parent, start, 0, {
-    "cảnh báo": alert.id,
-    điểm: comma(alert.score),
-    ngưỡng: comma(alert.threshold),
+    [tx("alert", "cảnh báo")]: alert.id,
+    score: dec2(alert.score),
+    [tx("threshold", "ngưỡng")]: dec2(alert.threshold),
   })
   let cur = start + 4
   const tools: [string, Span["attrs"], [number, number]][] = [
-    ["window", { "giao dịch": alert.txns }, [25, 60]],
+    ["window", { [tx("transactions", "giao dịch")]: alert.txns }, [25, 60]],
     ["account_summary", {}, [30, 70]],
     ["amount_totals", {}, [20, 50]],
     ["related_accounts", {}, [45, 110]],
-    ["reasons", { chạm: alert.rules.length }, [15, 35]],
+    ["reasons", { [tx("triggered", "chạm")]: alert.rules.length }, [15, 35]],
   ]
   for (const [tool, extra, [lo, hi]] of tools) {
     const s = add("tool.call", "tool", inv.id, cur, n(lo, hi), {
@@ -291,7 +299,7 @@ export function replayDayTrace(
   const n = seeded(`day:${day}`)
   const { spans, add } = builder()
   const root = add("replay.day", "step", null, 0, 0, {
-    ngày: day,
+    day,
     alerts: alerts.length,
   })
   const win = add("replay.window", "step", root.id, 4, n(140, 280), {

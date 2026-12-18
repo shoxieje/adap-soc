@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Plus } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
 import { emailSchema } from "@/lib/emailValidation"
+import { type Locale, t as tLocale, tx as txLocale, useI18n } from "@/lib/i18n"
 import {
   fullNameSchema,
   MAX_PASSWORD_LENGTH,
@@ -38,31 +39,49 @@ import {
 import { handleError } from "@/utils"
 import { AccessField, fromAccess } from "./access"
 
-const formSchema = z
-  .object({
-    email: emailSchema(),
-    full_name: fullNameSchema({ required: false }),
-    password: newPasswordSchema(),
-    confirm_password: z
-      .string()
-      .min(1, { message: "Please confirm your password" })
-      .max(MAX_PASSWORD_LENGTH, {
-        message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
-      }),
-    access: z.enum(["applicant", "reviewer"]),
-    is_active: z.boolean(),
-  })
-  .refine((data) => data.password === data.confirm_password, {
-    message: "The passwords don't match",
-    path: ["confirm_password"],
-  })
+function buildFormSchema(locale: Locale) {
+  return z
+    .object({
+      email: emailSchema(),
+      full_name: fullNameSchema({ required: false }),
+      password: newPasswordSchema(),
+      confirm_password: z
+        .string()
+        .min(1, {
+          message: txLocale(
+            "Please confirm your password",
+            "Nhập lại mật khẩu",
+            locale,
+          ),
+        })
+        .max(MAX_PASSWORD_LENGTH, {
+          message: tLocale(
+            "validation.password.too_long",
+            { max: MAX_PASSWORD_LENGTH },
+            locale,
+          ),
+        }),
+      access: z.enum(["applicant", "reviewer"]),
+      is_active: z.boolean(),
+    })
+    .refine((data) => data.password === data.confirm_password, {
+      message: txLocale(
+        "Passwords do not match",
+        "Hai mật khẩu chưa khớp",
+        locale,
+      ),
+      path: ["confirm_password"],
+    })
+}
 
-type FormData = z.infer<typeof formSchema>
+type FormData = z.infer<ReturnType<typeof buildFormSchema>>
 
 const AddUser = () => {
+  const { locale, t, tx } = useI18n()
   const [isOpen, setIsOpen] = useState(false)
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
+  const formSchema = useMemo(() => buildFormSchema(locale), [locale])
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -81,7 +100,9 @@ const AddUser = () => {
   const mutation = useMutation({
     mutationFn: (data: UserCreate) => UsersService.createUser({ body: data }),
     onSuccess: () => {
-      showSuccessToast("User created successfully")
+      showSuccessToast(
+        tx("User created successfully", "Đã tạo người dùng thành công"),
+      )
       form.reset()
       setIsOpen(false)
     },
@@ -102,14 +123,17 @@ const AddUser = () => {
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus className="size-4" />
-          Thêm nhân viên
+          {tx("Add staff", "Thêm nhân viên")}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add User</DialogTitle>
+          <DialogTitle>{tx("Add user", "Thêm người dùng")}</DialogTitle>
           <DialogDescription>
-            Fill in the form below to add a new user to the system.
+            {tx(
+              "Fill in the form below to add a new user to the system.",
+              "Điền thông tin bên dưới để thêm người dùng mới vào hệ thống.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -141,9 +165,13 @@ const AddUser = () => {
                 name="full_name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Full Name</FormLabel>
+                    <FormLabel>{tx("Full name", "Họ và tên")}</FormLabel>
                     <FormControl>
-                      <Input placeholder="Full name" type="text" {...field} />
+                      <Input
+                        placeholder={tx("Full name", "Họ và tên")}
+                        type="text"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -156,11 +184,12 @@ const AddUser = () => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Set Password <span className="text-destructive">*</span>
+                      {tx("Set password", "Đặt mật khẩu")}{" "}
+                      <span className="text-destructive">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Password"
+                        placeholder={tx("Password", "Mật khẩu")}
                         type="password"
                         {...field}
                         required
@@ -177,12 +206,12 @@ const AddUser = () => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Confirm Password{" "}
+                      {tx("Confirm password", "Xác nhận mật khẩu")}{" "}
                       <span className="text-destructive">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Password"
+                        placeholder={tx("Password", "Mật khẩu")}
                         type="password"
                         {...field}
                         required
@@ -206,7 +235,9 @@ const AddUser = () => {
                         onCheckedChange={field.onChange}
                       />
                     </FormControl>
-                    <FormLabel className="font-normal">Is active?</FormLabel>
+                    <FormLabel className="font-normal">
+                      {tx("Active account", "Đang hoạt động")}
+                    </FormLabel>
                   </FormItem>
                 )}
               />
@@ -215,11 +246,11 @@ const AddUser = () => {
             <DialogFooter>
               <DialogClose asChild>
                 <Button variant="outline" disabled={mutation.isPending}>
-                  Cancel
+                  {t("common.cancel")}
                 </Button>
               </DialogClose>
               <LoadingButton type="submit" loading={mutation.isPending}>
-                Save
+                {t("common.save")}
               </LoadingButton>
             </DialogFooter>
           </form>

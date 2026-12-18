@@ -5,6 +5,7 @@ import { useState } from "react"
 import { chooseSample, getSamples, pickSample } from "@/api/ekyc"
 import { Sheet } from "@/components/Home/Sheet"
 import { Button } from "@/components/ui/button"
+import { useI18n } from "@/lib/i18n"
 import { MOCK } from "@/lib/role"
 import { startAutoplay } from "./autoplay"
 
@@ -14,6 +15,7 @@ import { startAutoplay } from "./autoplay"
  * offers no samples. The list is a sheet inside the app, so it stays in the drawn phone.
  */
 export function SamplePicker() {
+  const { tx } = useI18n()
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -42,18 +44,21 @@ export function SamplePicker() {
         className="self-center text-muted-foreground"
         onClick={() => setOpen(true)}
       >
-        Dùng hồ sơ mẫu
+        {tx("Use a sample profile", "Dùng hồ sơ mẫu")}
       </Button>
       {open && (
         <Sheet
           variant="sheet"
-          title="Hồ sơ mẫu"
+          title={tx("Sample profiles", "Hồ sơ mẫu")}
           onBack={() => setOpen(false)}
           footer={
             <>
               {(pick.isError || run.isError) && (
                 <p role="alert" className="text-sm text-destructive">
-                  Chưa gửi được. Thử lại sau giây lát.
+                  {tx(
+                    "Couldn't submit. Please try again in a moment.",
+                    "Chưa gửi được. Thử lại sau giây lát.",
+                  )}
                 </p>
               )}
               {!MOCK && (
@@ -62,7 +67,10 @@ export function SamplePicker() {
                   disabled={run.isPending}
                   onClick={() => run.mutate(list)}
                 >
-                  Chạy tự động {list.length} ca
+                  {tx(
+                    `Auto-run ${list.length} cases`,
+                    `Chạy tự động ${list.length} ca`,
+                  )}
                 </Button>
               )}
             </>

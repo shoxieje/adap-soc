@@ -16,6 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import {
   groupSources,
@@ -73,9 +74,13 @@ export function AssistantSources({
 }: {
   citations: readonly ChatCitation[]
 }) {
+  const { tx } = useI18n()
   const groups = groupSources(citations)
   if (groups.length === 0) return null
-  const label = `${groups.length} nguồn`
+  const label = tx(
+    `${groups.length} ${groups.length === 1 ? "source" : "sources"}`,
+    `${groups.length} nguồn`,
+  )
 
   return (
     <DropdownMenu>

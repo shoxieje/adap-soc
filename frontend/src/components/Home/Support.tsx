@@ -1,26 +1,29 @@
 import { ChevronRight, Headset, Mail } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { useI18n } from "@/lib/i18n"
+
 // Placeholder contact details until the bank's own are known.
 export const HOTLINE = "1900 1234"
 export const HOTLINE_HREF = `tel:${HOTLINE.replace(/\s/g, "")}`
-const SUPPORT_EMAIL = "hotro@example.com"
 
 /** The two ways to reach the bank, each a row that calls or writes. */
 export function ContactList() {
+  const { tx } = useI18n()
+  const supportEmail = tx("support@example.com", "hotro@example.com")
   return (
     <ul className="flex flex-col divide-y rounded-lg border">
       <ContactRow
         href={HOTLINE_HREF}
         icon={<Headset className="size-5" />}
-        label="Tổng đài"
+        label={tx("Support line", "Tổng đài")}
         value={HOTLINE}
       />
       <ContactRow
-        href={`mailto:${SUPPORT_EMAIL}`}
+        href={`mailto:${supportEmail}`}
         icon={<Mail className="size-5" />}
         label="Email"
-        value={SUPPORT_EMAIL}
+        value={supportEmail}
       />
     </ul>
   )

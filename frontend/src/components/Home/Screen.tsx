@@ -2,12 +2,14 @@ import type { ReactNode } from "react"
 
 import { UserMenu } from "@/components/Common/UserMenu"
 import useAuth from "@/hooks/useAuth"
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 /** The top of the applicant's screens: their initials (the account menu) and a greeting, or a
  * tab's title. Opaque and held at the top, so nothing scrolls under the status bar. */
 export function AppHeader({ title }: { title?: string }) {
   const { user } = useAuth()
+  const { tx } = useI18n()
   return (
     <header className="sticky top-0 z-20 bg-background pt-(--safe-top)">
       <div className="flex h-16 items-center gap-3 px-5">
@@ -15,7 +17,9 @@ export function AppHeader({ title }: { title?: string }) {
           <h1 className="flex-1 text-xl font-semibold">{title}</h1>
         ) : (
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="text-xs text-muted-foreground">Xin chào</span>
+            <span className="text-xs text-muted-foreground">
+              {tx("Hello", "Xin chào")}
+            </span>
             <span className="truncate font-medium">
               {user?.full_name || user?.email}
             </span>

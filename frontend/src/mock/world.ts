@@ -18,6 +18,7 @@ import type {
 } from "@/api/types"
 import type { InvestigationNote } from "@/client"
 import { FLAG_LABEL } from "@/components/Staff/labels"
+import { intlLocale, t, tx } from "@/lib/i18n"
 import { kycTrace, traceEnd } from "./trace"
 
 // ------------------------------------------------------------------ state
@@ -203,12 +204,14 @@ const gauss = () => {
 }
 export const nextId = (s: MockState, prefix: string, width = 4) =>
   `${prefix}${String(++s.seq).padStart(width, "0")}`
-const vndShort = (n: number) =>
-  n >= 1e9
-    ? `${(n / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tỷ`
+const vndShort = (n: number) => {
+  const loc = intlLocale()
+  return n >= 1e9
+    ? `${(n / 1e9).toLocaleString(loc, { maximumFractionDigits: 1 })} ${tx("B", "tỷ")}`
     : n >= 1e6
-      ? `${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} triệu`
-      : `${Math.round(n / 1e3).toLocaleString("vi-VN")} nghìn`
+      ? `${(n / 1e6).toLocaleString(loc, { maximumFractionDigits: 1 })} ${tx("M", "triệu")}`
+      : `${Math.round(n / 1e3).toLocaleString(loc)} ${tx("K", "nghìn")}`
+}
 export function log(
   s: MockState,
   actor: LogEntry["actor"],
@@ -324,35 +327,110 @@ function readFields(fullName: string, idNumber: string): CardField[] {
     value: v,
   })
   return [
-    f("id_number", "Số CCCD", idNumber),
-    f("full_name", "Họ và tên", fullName.toUpperCase()),
+    f("id_number", tx("ID number", "Số CCCD"), idNumber),
+    f("full_name", tx("Full name", "Họ và tên"), fullName.toUpperCase()),
     f(
       "date_of_birth",
-      "Ngày sinh",
+      tx("Date of birth", "Ngày sinh"),
       `${String(ri(1, 28)).padStart(2, "0")}/${String(ri(1, 12)).padStart(2, "0")}/${year}`,
     ),
-    f("sex", "Giới tính", R() < 0.5 ? "Nam" : "Nữ"),
-    f("home", "Quê quán", pick(PLACES)),
-    f("address", "Nơi thường trú", `${ri(1, 200)} đường Mẫu, ${pick(PLACES)}`),
-    f("expiry", "Có giá trị đến", `01/01/${2031 + ri(0, 14)}`),
+    f(
+      "sex",
+      tx("Sex", "Giới tính"),
+      R() < 0.5 ? tx("Male", "Nam") : tx("Female", "Nữ"),
+    ),
+    f("home", tx("Place of origin", "Quê quán"), pick(PLACES)),
+    f(
+      "address",
+      tx("Permanent address", "Nơi thường trú"),
+      tx(
+        `${ri(1, 200)} Sample Street, ${pick(PLACES)}`,
+        `${ri(1, 200)} đường Mẫu, ${pick(PLACES)}`,
+      ),
+    ),
+    f(
+      "expiry",
+      tx("Expiry date", "Có giá trị đến"),
+      `01/01/${2031 + ri(0, 14)}`,
+    ),
   ]
 }
 
 // ------------------------------------------------------------------ onboarding policy (stand-in)
 
 export const CHECKS: { name: string; label: string }[] = [
-  { name: "capture_quality", label: "Khung hình đủ rõ" },
-  { name: "document_type", label: "Đúng loại và mặt giấy tờ" },
-  { name: "quality_gate", label: "Giấy tờ đạt chất lượng" },
-  { name: "ocr", label: "Đọc chữ trên thẻ (OCR)" },
-  { name: "cccd_rules", label: "Quy tắc số CCCD" },
-  { name: "forgery", label: "Giả mạo giấy tờ" },
-  { name: "blacklist", label: "Danh sách đen" },
-  { name: "face_match", label: "Khớp khuôn mặt" },
-  { name: "liveness", label: "Người thật" },
-  { name: "deepfake", label: "Video giả (deepfake)" },
-  { name: "duplicate_face", label: "Khuôn mặt trùng hồ sơ khác" },
-  { name: "attempt_pattern", label: "Số lần thử bất thường" },
+  {
+    name: "capture_quality",
+    get label() {
+      return tx("Image sharpness", "Khung hình đủ rõ")
+    },
+  },
+  {
+    name: "document_type",
+    get label() {
+      return tx("Document type & side", "Đúng loại và mặt giấy tờ")
+    },
+  },
+  {
+    name: "quality_gate",
+    get label() {
+      return tx("Document quality", "Giấy tờ đạt chất lượng")
+    },
+  },
+  {
+    name: "ocr",
+    get label() {
+      return tx("Card text reading", "Đọc chữ trên thẻ (OCR)")
+    },
+  },
+  {
+    name: "cccd_rules",
+    get label() {
+      return tx("ID number rules", "Quy tắc số CCCD")
+    },
+  },
+  {
+    name: "forgery",
+    get label() {
+      return tx("Document forgery", "Giả mạo giấy tờ")
+    },
+  },
+  {
+    name: "blacklist",
+    get label() {
+      return tx("Watchlist", "Danh sách đen")
+    },
+  },
+  {
+    name: "face_match",
+    get label() {
+      return tx("Face match", "Khớp khuôn mặt")
+    },
+  },
+  {
+    name: "liveness",
+    get label() {
+      return tx("Live person check", "Người thật")
+    },
+  },
+  {
+    name: "deepfake",
+    get label() {
+      return tx("Altered video check", "Video giả (deepfake)")
+    },
+  },
+  {
+    name: "duplicate_face",
+    get label() {
+      return tx("Face on another application", "Khuôn mặt trùng hồ sơ khác")
+    },
+  },
+  {
+    name: "attempt_pattern",
+    get label() {
+      return tx("Unusual retry pattern", "Số lần thử bất thường")
+    },
+  },
 ]
 
 const PASSING: Record<
@@ -444,64 +522,75 @@ interface Scenario {
   explanation: string
 }
 
-const SCENARIOS: Scenario[] = [
-  {
-    outcome: "AMBER",
-    check: "face_match",
-    score: 0.58,
-    status: "grey",
-    reason: "FACE_SCORE_IN_GREY_ZONE",
-    rule: "R3",
-    flag: "FACE_MISMATCH",
-    explanation:
-      "Khuôn mặt khớp 0,58, sát ngưỡng 0,60 nên máy không tự quyết được. Chín kiểm tra còn lại đều đạt. Hãy so ảnh khuôn mặt với ảnh trên thẻ bằng mắt.",
-  },
-  {
-    outcome: "AMBER",
-    check: "deepfake",
-    score: 0.57,
-    status: "grey",
-    reason: "DEEPFAKE_SCORE_IN_GREY_ZONE",
-    rule: "R2b",
-    flag: "DEEPFAKE_SUSPECTED",
-    explanation:
-      "Điểm video giả là 0,57, sát ngưỡng 0,50. Các kiểm tra khác đều đạt. Hãy xem lại video khuôn mặt trước khi duyệt.",
-  },
-  {
-    outcome: "RED",
-    check: "forgery",
-    score: 0.92,
-    status: "hard_fail",
-    reason: "RECAPTURE_SUSPECTED",
-    rule: "R1",
-    flag: "FORGED_DOCUMENT",
-    explanation:
-      "Mặt trước thẻ có dấu hiệu chụp lại từ màn hình hoặc bản in (điểm 0,92, ngưỡng 0,50). Khuôn mặt đều đạt, nên vấn đề nằm ở giấy tờ.",
-  },
-  {
-    outcome: "RED",
-    check: "duplicate_face",
-    score: 0.91,
-    status: "hard_fail",
-    reason: "FACE_ON_OTHER_ID",
-    rule: "R1",
-    flag: "DUPLICATE_IDENTITY",
-    explanation:
-      "Khuôn mặt này khớp 0,91 với một hồ sơ khác mở bằng số CCCD khác. Có thể một người dùng nhiều giấy tờ. Hãy mở hồ sơ kia để so.",
-  },
-]
+function getScenarios(): Scenario[] {
+  return [
+    {
+      outcome: "AMBER",
+      check: "face_match",
+      score: 0.58,
+      status: "grey",
+      reason: "FACE_SCORE_IN_GREY_ZONE",
+      rule: "R3",
+      flag: "FACE_MISMATCH",
+      explanation: tx(
+        "Face match scored 0.58, close to the 0.60 threshold, so automatic approval did not trigger. The other nine checks passed. Compare the selfie with the ID photo visually.",
+        "Khuôn mặt khớp 0,58, sát ngưỡng 0,60 nên máy không tự quyết được. Chín kiểm tra còn lại đều đạt. Hãy so ảnh khuôn mặt với ảnh trên thẻ bằng mắt.",
+      ),
+    },
+    {
+      outcome: "AMBER",
+      check: "deepfake",
+      score: 0.57,
+      status: "grey",
+      reason: "DEEPFAKE_SCORE_IN_GREY_ZONE",
+      rule: "R2b",
+      flag: "DEEPFAKE_SUSPECTED",
+      explanation: tx(
+        "Altered video risk scored 0.57, close to the 0.50 threshold. All other checks passed. Review the face recording before approving.",
+        "Điểm video giả là 0,57, sát ngưỡng 0,50. Các kiểm tra khác đều đạt. Hãy xem lại video khuôn mặt trước khi duyệt.",
+      ),
+    },
+    {
+      outcome: "RED",
+      check: "forgery",
+      score: 0.92,
+      status: "hard_fail",
+      reason: "RECAPTURE_SUSPECTED",
+      rule: "R1",
+      flag: "FORGED_DOCUMENT",
+      explanation: tx(
+        "The front of the ID shows signs of being photographed from a screen or printout (score 0.92, threshold 0.50). Face checks passed, so the issue is with the document.",
+        "Mặt trước thẻ có dấu hiệu chụp lại từ màn hình hoặc bản in (điểm 0,92, ngưỡng 0,50). Khuôn mặt đều đạt, nên vấn đề nằm ở giấy tờ.",
+      ),
+    },
+    {
+      outcome: "RED",
+      check: "duplicate_face",
+      score: 0.91,
+      status: "hard_fail",
+      reason: "FACE_ON_OTHER_ID",
+      rule: "R1",
+      flag: "DUPLICATE_IDENTITY",
+      explanation: tx(
+        "This face matches another application under a different ID number (score 0.91). One person may be using multiple IDs. Open the other case to compare.",
+        "Khuôn mặt này khớp 0,91 với một hồ sơ khác mở bằng số CCCD khác. Có thể một người dùng nhiều giấy tờ. Hãy mở hồ sơ kia để so.",
+      ),
+    },
+  ]
+}
 
 function runPolicy(
   forced?: Outcome,
   check?: string,
 ): Pick<MockApp, "results" | "decision" | "explanation"> {
+  const scenarios = getScenarios()
   const outcome: Outcome =
     forced ?? (R() < 0.55 ? "GREEN" : R() < 0.65 ? "AMBER" : "RED")
   const sc =
     outcome === "GREEN"
       ? null
-      : (SCENARIOS.find((x) => x.outcome === outcome && x.check === check) ??
-        pick(SCENARIOS.filter((x) => x.outcome === outcome)))
+      : (scenarios.find((x) => x.outcome === outcome && x.check === check) ??
+        pick(scenarios.filter((x) => x.outcome === outcome)))
   const results: CheckResult[] = CHECKS.map(({ name }) => ({
     check: name,
     ...PASSING[name],
@@ -525,7 +614,9 @@ function runPolicy(
     results,
     decision: {
       outcome,
-      label: sc ? FLAG_LABEL[sc.flag] : "Tất cả kiểm tra đều đạt",
+      label: sc
+        ? FLAG_LABEL[sc.flag]
+        : tx("All checks passed", "Tất cả kiểm tra đều đạt"),
       decided_by: "policy",
       rule_trace: trace,
       flags: sc ? [sc.flag] : [],
@@ -533,7 +624,10 @@ function runPolicy(
     },
     explanation: sc
       ? sc.explanation
-      : "Mười bước kiểm tra đều đạt. Chính sách tự duyệt hồ sơ (GREEN).",
+      : tx(
+          "All ten checks passed. Policy approved the application automatically (GREEN).",
+          "Mười bước kiểm tra đều đạt. Chính sách tự duyệt hồ sơ (GREEN).",
+        ),
   }
 }
 
@@ -591,28 +685,50 @@ export const SAMPLES: {
 }[] = [
   {
     id: "ok",
-    label: "Hồ sơ hợp lệ",
-    hint: "Mọi kiểm tra đều đạt",
+    get label() {
+      return tx("Valid application", "Hồ sơ hợp lệ")
+    },
+    get hint() {
+      return tx("All checks pass", "Mọi kiểm tra đều đạt")
+    },
     outcome: "GREEN",
   },
   {
     id: "face",
-    label: "Khuôn mặt hơi khác ảnh thẻ",
-    hint: "Cần người duyệt xem lại",
+    get label() {
+      return tx(
+        "Face slightly differs from ID photo",
+        "Khuôn mặt hơi khác ảnh thẻ",
+      )
+    },
+    get hint() {
+      return tx("Routed to manual review", "Cần người duyệt xem lại")
+    },
     outcome: "AMBER",
     check: "face_match",
   },
   {
     id: "forged",
-    label: "Thẻ bị sửa thông tin",
-    hint: "Bị chặn vì giấy tờ giả",
+    get label() {
+      return tx("Tampered ID card", "Thẻ bị sửa thông tin")
+    },
+    get hint() {
+      return tx("Blocked for document forgery", "Bị chặn vì giấy tờ giả")
+    },
     outcome: "RED",
     check: "forgery",
   },
   {
     id: "duplicate",
-    label: "Khuôn mặt đã có ở hồ sơ khác",
-    hint: "Bị chặn vì trùng danh tính",
+    get label() {
+      return tx(
+        "Face already on another application",
+        "Khuôn mặt đã có ở hồ sơ khác",
+      )
+    },
+    get hint() {
+      return tx("Blocked for duplicate identity", "Bị chặn vì trùng danh tính")
+    },
     outcome: "RED",
     check: "duplicate_face",
   },
@@ -655,7 +771,10 @@ function finish(s: MockState, app: MockApp) {
   log(
     s,
     "policy",
-    `Hồ sơ ${app.id} (${user?.full_name}): ${outcome}${app.decision?.flags.length ? `, ${app.decision.flags.join(", ")}` : ""}.`,
+    tx(
+      `Application ${app.id} (${user?.full_name}): ${outcome}${app.decision?.flags.length ? `, ${app.decision.flags.join(", ")}` : ""}.`,
+      `Hồ sơ ${app.id} (${user?.full_name}): ${outcome}${app.decision?.flags.length ? `, ${app.decision.flags.join(", ")}` : ""}.`,
+    ),
     { kind: "kyc", id: app.id },
   )
   if (outcome === "GREEN") {
@@ -663,10 +782,18 @@ function finish(s: MockState, app: MockApp) {
     openAccount(s, app)
   } else {
     app.status = "in_review"
-    log(s, "agent", `Đã viết ghi chú cho ${app.id}. Chờ người duyệt.`, {
-      kind: "kyc",
-      id: app.id,
-    })
+    log(
+      s,
+      "agent",
+      tx(
+        `Summary note drafted for ${app.id}. Waiting for manual review.`,
+        `Đã viết ghi chú cho ${app.id}. Chờ người duyệt.`,
+      ),
+      {
+        kind: "kyc",
+        id: app.id,
+      },
+    )
   }
 }
 
@@ -691,17 +818,48 @@ function openAccount(s: MockState, app: MockApp) {
     to: acc.id,
     amount: 5_000_000,
     channel: "deposit",
-    note: "Nạp tiền lần đầu",
+    note: tx("Initial deposit", "Nạp tiền lần đầu"),
   })
-  log(s, "system", `Mở tài khoản ${acc.number} cho ${user.full_name}.`, {
-    kind: "account",
-    id: acc.id,
-  })
+  log(
+    s,
+    "system",
+    tx(
+      `Opened account ${acc.number} for ${user.full_name}.`,
+      `Mở tài khoản ${acc.number} cho ${user.full_name}.`,
+    ),
+    {
+      kind: "account",
+      id: acc.id,
+    },
+  )
 }
 
-const REJECT_MESSAGE: Record<string, string> = {
-  "Ảnh không rõ": "Ảnh giấy tờ chưa đủ rõ để đọc thông tin.",
-  "Khuôn mặt không khớp": "Khuôn mặt chưa khớp với ảnh trên thẻ.",
+function rejectMessage(reason: string | null): string {
+  const map: Record<string, string> = {
+    "Ảnh không rõ": tx(
+      "The document photo was not clear enough to read.",
+      "Ảnh giấy tờ chưa đủ rõ để đọc thông tin.",
+    ),
+    "Blurry photo": tx(
+      "The document photo was not clear enough to read.",
+      "Ảnh giấy tờ chưa đủ rõ để đọc thông tin.",
+    ),
+    "Khuôn mặt không khớp": tx(
+      "Your face did not match the photo on the ID card.",
+      "Khuôn mặt chưa khớp với ảnh trên thẻ.",
+    ),
+    "Face mismatch": tx(
+      "Your face did not match the photo on the ID card.",
+      "Khuôn mặt chưa khớp với ảnh trên thẻ.",
+    ),
+  }
+  return (
+    (reason && map[reason]) ||
+    tx(
+      "This application did not meet the requirements to open an account.",
+      "Hồ sơ chưa đáp ứng điều kiện mở tài khoản.",
+    )
+  )
 }
 
 export function decideApp(
@@ -719,22 +877,26 @@ export function decideApp(
   } else if (action === "reject") {
     app.status = "rejected"
     // Generic on purpose: never say which risk check failed (FR-6, S-9).
-    app.message =
-      (reason && REJECT_MESSAGE[reason]) ??
-      "Hồ sơ chưa đáp ứng điều kiện mở tài khoản."
+    app.message = rejectMessage(reason)
   } else {
     app.status = "rejected"
-    app.message = "Chúng tôi cần ảnh giấy tờ rõ hơn. Bạn hãy chụp lại."
+    app.message = tx(
+      "We need clearer document photos. Please retake them.",
+      "Chúng tôi cần ảnh giấy tờ rõ hơn. Bạn hãy chụp lại.",
+    )
   }
   const label = {
-    approve: "Duyệt",
-    reject: "Từ chối",
-    request_documents: "Yêu cầu thêm giấy tờ",
+    approve: t("action.approve"),
+    reject: t("action.reject"),
+    request_documents: t("action.request_documents"),
   }[action]
   log(
     s,
     "reviewer",
-    `${label} hồ sơ ${app.id}${reason ? `: ${reason}` : ""}.`,
+    tx(
+      `${label} application ${app.id}${reason ? `: ${reason}` : ""}.`,
+      `${label} hồ sơ ${app.id}${reason ? `: ${reason}` : ""}.`,
+    ),
     { kind: "kyc", id: app.id },
   )
 }
@@ -756,20 +918,24 @@ export function pushTxn(s: MockState, t: Pending) {
   return txn
 }
 
-const NOTES = [
-  "tiền ăn trưa",
-  "trả tiền nhà",
-  "gửi mẹ",
-  "tiền điện",
-  "mua hàng online",
-  "cà phê",
-  "góp quỹ lớp",
-  "trả nợ",
-  "tiền học",
-  "đi chợ",
-  "chia tiền ăn",
-  "quà sinh nhật",
+const NOTES_PAIRS: readonly (readonly [en: string, vi: string])[] = [
+  ["lunch", "tiền ăn trưa"],
+  ["rent payment", "trả tiền nhà"],
+  ["family support", "gửi mẹ"],
+  ["electricity bill", "tiền điện"],
+  ["online shopping", "mua hàng online"],
+  ["coffee", "cà phê"],
+  ["class fund", "góp quỹ lớp"],
+  ["repayment", "trả nợ"],
+  ["tuition", "tiền học"],
+  ["groceries", "đi chợ"],
+  ["split dinner", "chia tiền ăn"],
+  ["birthday gift", "quà sinh nhật"],
 ]
+const randomNote = () => {
+  const [en, vi] = pick(NOTES_PAIRS)
+  return tx(en, vi)
+}
 const CHANNELS: Transaction["channel"][] = [
   "transfer",
   "transfer",
@@ -969,7 +1135,7 @@ export function simulate(s: MockState, hours: number) {
         to: b.id,
         amount: amt,
         channel: pick(CHANNELS),
-        note: pick(NOTES),
+        note: randomNote(),
       })
     }
   }
@@ -981,7 +1147,10 @@ export function simulate(s: MockState, hours: number) {
       log(
         s,
         "system",
-        `Chặn lệnh chuyển ${vndShort(p.amount)} từ tài khoản đang khoá ${from.number}.`,
+        tx(
+          `Blocked transfer of ${vndShort(p.amount)} from locked account ${from.number}.`,
+          `Chặn lệnh chuyển ${vndShort(p.amount)} từ tài khoản đang khoá ${from.number}.`,
+        ),
         { kind: "account", id: from.id },
         p.at,
       )
@@ -996,35 +1165,58 @@ export function simulate(s: MockState, hours: number) {
   }
 }
 
-const FEATURES: Record<string, { label: string; description: string }> = {
-  in_n: {
-    label: "Số tài khoản gửi đến",
-    description: "Số tài khoản chuyển tiền vào trong một giờ.",
-  },
-  out_n: {
-    label: "Số tài khoản nhận",
-    description: "Số tài khoản nhận tiền trong một giờ.",
-  },
-  n_out: {
-    label: "Số lần chuyển đi",
-    description: "Số giao dịch gửi trong một giờ.",
-  },
-  pass: {
-    label: "Tỷ lệ chuyển tiếp",
-    description: "Tỷ lệ tiền gửi đi so với tiền nhận trong cùng giờ.",
-  },
-  night: {
-    label: "Giao dịch ban đêm",
-    description: "Có giao dịch từ nửa đêm đến 5 giờ sáng.",
-  },
-  fresh: {
-    label: "Tuổi tài khoản",
-    description: "Tài khoản mở chưa đến 7 ngày.",
-  },
-  round: {
-    label: "Số tiền tròn",
-    description: "Tỷ lệ giao dịch gửi có số tiền là bội của một triệu đồng.",
-  },
+function getFeatures(): Record<string, { label: string; description: string }> {
+  return {
+    in_n: {
+      label: tx("Unique senders", "Số tài khoản gửi đến"),
+      description: tx(
+        "Number of distinct accounts sending funds within one hour.",
+        "Số tài khoản chuyển tiền vào trong một giờ.",
+      ),
+    },
+    out_n: {
+      label: tx("Unique recipients", "Số tài khoản nhận"),
+      description: tx(
+        "Number of distinct accounts receiving funds within one hour.",
+        "Số tài khoản nhận tiền trong một giờ.",
+      ),
+    },
+    n_out: {
+      label: tx("Outgoing transfers", "Số lần chuyển đi"),
+      description: tx(
+        "Number of outgoing transactions within one hour.",
+        "Số giao dịch gửi trong một giờ.",
+      ),
+    },
+    pass: {
+      label: tx("Pass-through ratio", "Tỷ lệ chuyển tiếp"),
+      description: tx(
+        "Ratio of outgoing to incoming funds within the same hour.",
+        "Tỷ lệ tiền gửi đi so với tiền nhận trong cùng giờ.",
+      ),
+    },
+    night: {
+      label: tx("Late-night activity", "Giao dịch ban đêm"),
+      description: tx(
+        "Transactions made between midnight and 5:00 AM.",
+        "Có giao dịch từ nửa đêm đến 5 giờ sáng.",
+      ),
+    },
+    fresh: {
+      label: tx("Account age", "Tuổi tài khoản"),
+      description: tx(
+        "Account opened less than 7 days ago.",
+        "Tài khoản mở chưa đến 7 ngày.",
+      ),
+    },
+    round: {
+      label: tx("Round amounts", "Số tiền tròn"),
+      description: tx(
+        "Share of outgoing transfers in exact multiples of one million VND.",
+        "Tỷ lệ giao dịch gửi có số tiền là bội của một triệu đồng.",
+      ),
+    },
+  }
 }
 
 /** The four hard rules and the score for one account over [t0, t1). */
@@ -1039,9 +1231,9 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
     if (only && id !== only) continue
     const acc = s.accounts.find((a) => a.id === id)
     if (!acc) continue
-    const tx = window.filter((x) => x.from === id || x.to === id)
-    const ins = tx.filter((x) => x.to === id)
-    const outs = tx.filter((x) => x.from === id)
+    const accTxns = window.filter((x) => x.from === id || x.to === id)
+    const ins = accTxns.filter((x) => x.to === id)
+    const outs = accTxns.filter((x) => x.from === id)
     const sumIn = ins.reduce((a, x) => a + x.amount, 0)
     const sumOut = outs.reduce((a, x) => a + x.amount, 0)
     const ratio = sumIn ? sumOut / sumIn : 0
@@ -1050,7 +1242,7 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
       out_n: new Set(outs.map((x) => x.to ?? "ext")).size,
       n_out: outs.length,
       pass: sumIn >= 10e6 && ratio >= 0.9 && ratio <= 1.1 ? 1 : 0,
-      night: tx.some((x) => new Date(x.at).getHours() < 5) ? 1 : 0,
+      night: accTxns.some((x) => new Date(x.at).getHours() < 5) ? 1 : 0,
       fresh: s.clock - acc.opened_at < 7 * 24 * HOUR ? 1 : 0,
       round:
         outs.length >= 3 &&
@@ -1062,26 +1254,38 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
     if (f.in_n >= 3)
       rules.push({
         code: "RAPID_FAN_IN",
-        label: "Gom tiền",
-        detail: `${f.in_n} tài khoản chuyển vào trong 1 giờ`,
+        label: tx("Rapid fan-in", "Gom tiền"),
+        detail: tx(
+          `${f.in_n} accounts sent money within 1 hour`,
+          `${f.in_n} tài khoản chuyển vào trong 1 giờ`,
+        ),
       })
     if (f.out_n >= 5)
       rules.push({
         code: "RAPID_FAN_OUT",
-        label: "Phân tán tiền nhanh",
-        detail: `chuyển cho ${f.out_n} tài khoản trong 1 giờ`,
+        label: tx("Rapid fan-out", "Phân tán tiền nhanh"),
+        detail: tx(
+          `transferred to ${f.out_n} accounts within 1 hour`,
+          `chuyển cho ${f.out_n} tài khoản trong 1 giờ`,
+        ),
       })
     if (f.n_out >= 10)
       rules.push({
         code: "BURST_OUT",
-        label: "Chuyển dồn dập",
-        detail: `${f.n_out} lần chuyển trong 1 giờ`,
+        label: tx("Rapid burst out", "Chuyển dồn dập"),
+        detail: tx(
+          `${f.n_out} transfers within 1 hour`,
+          `${f.n_out} lần chuyển trong 1 giờ`,
+        ),
       })
     if (f.pass)
       rules.push({
         code: "PASS_THROUGH",
-        label: "Chuyển tiếp",
-        detail: `nhận ${vndShort(sumIn)}, chuyển đi ${vndShort(sumOut)} (${Math.round(ratio * 100)}%) trong cùng giờ`,
+        label: tx("Pass-through", "Chuyển tiếp"),
+        detail: tx(
+          `received ${vndShort(sumIn)}, sent ${vndShort(sumOut)} (${Math.round(ratio * 100)}%) within the same hour`,
+          `nhận ${vndShort(sumIn)}, chuyển đi ${vndShort(sumOut)} (${Math.round(ratio * 100)}%) trong cùng giờ`,
+        ),
       })
     const interesting =
       rules.length > 0 || f.in_n >= 2 || f.out_n >= 3 || f.n_out >= 4
@@ -1090,7 +1294,10 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
       log(
         s,
         "rule",
-        `${rules.map((r) => r.label).join(", ")}: tài khoản ${acc.number} (${rules.map((r) => r.detail).join("; ")}).`,
+        tx(
+          `${rules.map((r) => r.label).join(", ")}: account ${acc.number} (${rules.map((r) => r.detail).join("; ")}).`,
+          `${rules.map((r) => r.label).join(", ")}: tài khoản ${acc.number} (${rules.map((r) => r.detail).join("; ")}).`,
+        ),
         { kind: "account", id },
         t1,
       )
@@ -1105,22 +1312,30 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
     }
     const z = -4 + Object.values(c).reduce((a, b) => a + b, 0) + gauss() * 0.5
     const score = 1 / (1 + Math.exp(-z))
+    const scoreText = score.toLocaleString(intlLocale(), {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
     acc.max_score = Math.max(acc.max_score ?? 0, score)
     log(
       s,
       "model",
-      `Điểm ${score.toFixed(2).replace(".", ",")} cho tài khoản ${acc.number}${score >= THRESHOLD ? " (vượt ngưỡng)" : ""}.`,
+      tx(
+        `Score ${scoreText} for account ${acc.number}${score >= THRESHOLD ? " (above threshold)" : ""}.`,
+        `Điểm ${scoreText} cho tài khoản ${acc.number}${score >= THRESHOLD ? " (vượt ngưỡng)" : ""}.`,
+      ),
       { kind: "account", id },
       t1,
     )
     if (score < THRESHOLD) continue
+    const features = getFeatures()
     const shap: MockAlert["shap"] = Object.entries(c)
       .filter(([, v]) => v > 0)
-      .map(([k, v]) => ({ feature: k, label: FEATURES[k].label, value: v / 8 }))
+      .map(([k, v]) => ({ feature: k, label: features[k].label, value: v / 8 }))
       .sort((a, b) => b.value - a.value)
     const open = s.alerts.find((a) => a.account === id && a.status === "open")
     if (open) {
-      const fresh = tx.filter((x) => !open.txns.includes(x.id))
+      const fresh = accTxns.filter((x) => !open.txns.includes(x.id))
       if (!fresh.length) continue
       open.txns.push(...fresh.map((x) => x.id))
       open.score = Math.max(open.score, score)
@@ -1138,7 +1353,10 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
       log(
         s,
         "agent",
-        `Cập nhật ghi chú ${open.id}: thêm ${fresh.length} giao dịch.`,
+        tx(
+          `Updated note for ${open.id}: added ${fresh.length} transactions.`,
+          `Cập nhật ghi chú ${open.id}: thêm ${fresh.length} giao dịch.`,
+        ),
         { kind: "aml", id: open.id },
         t1,
       )
@@ -1152,22 +1370,28 @@ export function evaluate(s: MockState, t0: number, t1: number, only?: string) {
         to: t1,
         rules,
         shap,
-        txns: tx.map((x) => x.id),
+        txns: accTxns.map((x) => x.id),
         status: "open",
         decision: null,
       }
-      s.alerts.push({ ...alert, note: investigatorNote(alert, tx, f) })
+      s.alerts.push({ ...alert, note: investigatorNote(alert, accTxns, f) })
       log(
         s,
         "model",
-        `Mở cảnh báo ${alert.id} cho tài khoản ${acc.number}, điểm ${score.toFixed(2).replace(".", ",")}.`,
+        tx(
+          `Opened alert ${alert.id} for account ${acc.number}, score ${scoreText}.`,
+          `Mở cảnh báo ${alert.id} cho tài khoản ${acc.number}, điểm ${scoreText}.`,
+        ),
         { kind: "aml", id: alert.id },
         t1,
       )
       log(
         s,
         "agent",
-        `Đã đọc ${tx.length} giao dịch và viết ghi chú cho ${alert.id}.`,
+        tx(
+          `Reviewed ${accTxns.length} transactions and drafted a note for ${alert.id}.`,
+          `Đã đọc ${accTxns.length} giao dịch và viết ghi chú cho ${alert.id}.`,
+        ),
         { kind: "aml", id: alert.id },
         t1,
       )
@@ -1203,6 +1427,7 @@ function investigatorNote(
   ]
   const lead = alert.shap[0]
   const noteId = `${alert.id}-${alert.to}`
+  const featureMeta = getFeatures()
   return {
     note_id: noteId,
     alert_id: alert.id,
@@ -1221,14 +1446,14 @@ function investigatorNote(
         reason_code: rule.code,
         label: rule.label,
         description: rule.detail,
-        value: "kích hoạt",
+        value: tx("triggered", "kích hoạt"),
         direction: null,
         merged: 1,
       })),
       ...alert.shap.map(({ feature, label }) => ({
         reason_code: feature.toUpperCase(),
         label,
-        description: FEATURES[feature].description,
+        description: featureMeta[feature].description,
         value: ["in_n", "out_n", "n_out"].includes(feature)
           ? String(features[feature])
           : null,
@@ -1237,7 +1462,10 @@ function investigatorNote(
       })),
     ],
     summary: lead
-      ? `Mô hình ghi nhận ${lead.label.toLocaleLowerCase("vi-VN")} là một yếu tố làm tăng điểm rủi ro.`
+      ? tx(
+          `The model noted ${lead.label.toLocaleLowerCase(intlLocale())} as a factor increasing the risk score.`,
+          `Mô hình ghi nhận ${lead.label.toLocaleLowerCase(intlLocale())} là một yếu tố làm tăng điểm rủi ro.`,
+        )
       : null,
     tool_call_ids: [
       "account_summary",
@@ -1262,14 +1490,17 @@ export function decideAlert(
   const acc = s.accounts.find((a) => a.id === alert.account)
   if (acc && action === "lock") acc.status = "locked"
   const label = {
-    dismiss: "Bỏ qua",
-    watch: "Theo dõi",
-    lock: "Khoá tài khoản",
+    dismiss: t("action.dismiss"),
+    watch: t("action.watch"),
+    lock: t("action.lock"),
   }[action]
   log(
     s,
     "reviewer",
-    `${label} theo cảnh báo ${alert.id}${acc ? ` (${acc.number})` : ""}. Quyết định được ghi làm nhãn cho lần học sau.`,
+    tx(
+      `${label} on alert ${alert.id}${acc ? ` (${acc.number})` : ""}. Decision recorded as a label for future training.`,
+      `${label} theo cảnh báo ${alert.id}${acc ? ` (${acc.number})` : ""}. Quyết định được ghi làm nhãn cho lần học sau.`,
+    ),
     { kind: "aml", id: alert.id },
   )
 }
@@ -1296,7 +1527,7 @@ function seed(): MockState {
   s.users.push({
     id: "u-reviewer",
     email: "reviewer@example.com",
-    full_name: "Thẩm định viên Mẫu",
+    full_name: tx("Sample Reviewer", "Thẩm định viên Mẫu"),
     role: "reviewer",
     created_at: iso(now),
   })
@@ -1375,7 +1606,10 @@ function seed(): MockState {
     log(
       s,
       "policy",
-      `Hồ sơ ${app.id} (${full_name}): ${outcome}.`,
+      tx(
+        `Application ${app.id} (${full_name}): ${outcome}.`,
+        `Hồ sơ ${app.id} (${full_name}): ${outcome}.`,
+      ),
       { kind: "kyc", id: app.id },
       app.submitted_at,
     )
@@ -1400,7 +1634,10 @@ function seed(): MockState {
     log(
       s,
       "policy",
-      `Hồ sơ ${app.id} (${full_name}): ${outcome}.`,
+      tx(
+        `Application ${app.id} (${full_name}): ${outcome}.`,
+        `Hồ sơ ${app.id} (${full_name}): ${outcome}.`,
+      ),
       { kind: "kyc", id: app.id },
       app.submitted_at,
     )

@@ -6,6 +6,7 @@
 //
 // Pure: the component feeds samples and the times, this returns what to show and do.
 
+import { localizedRecord, tx } from "@/lib/i18n"
 import {
   FACE_THRESHOLDS,
   type FaceHint,
@@ -68,13 +69,16 @@ export interface View {
   arrow: "left" | "right" | "up" | null
 }
 
-export const ACTION_TEXT: Record<string, string> = {
-  turn_left: "Từ từ quay đầu sang trái.",
-  turn_right: "Từ từ quay đầu sang phải.",
-  look_up: "Từ từ ngước lên.",
-  near: "Đưa điện thoại lại gần.",
-  straight: "Nhìn thẳng vào camera và giữ yên.",
-}
+export const ACTION_TEXT: Record<string, string> = localizedRecord({
+  turn_left: ["Slowly turn your head left.", "Từ từ quay đầu sang trái."],
+  turn_right: ["Slowly turn your head right.", "Từ từ quay đầu sang phải."],
+  look_up: ["Slowly look up.", "Từ từ ngước lên."],
+  near: ["Move the phone closer.", "Đưa điện thoại lại gần."],
+  straight: [
+    "Look straight ahead and hold still.",
+    "Nhìn thẳng vào camera và giữ yên.",
+  ],
+})
 
 export const LIVENESS = {
   armSamples: 6, // good framing samples before the session opens (~0.75 s)
@@ -219,7 +223,7 @@ export class LivenessRun {
       return this.out({
         phase: "finishing",
         step: null,
-        text: "Đang kiểm tra…",
+        text: tx("Checking…", "Đang kiểm tra…"),
         hint: null,
         arrow: null,
       })
@@ -241,7 +245,7 @@ export class LivenessRun {
       return this.out({
         phase: "armed",
         step: null,
-        text: "Chuẩn bị…",
+        text: tx("Get ready…", "Chuẩn bị…"),
         hint: null,
         arrow: null,
       })
@@ -249,7 +253,7 @@ export class LivenessRun {
       return this.out({
         phase: "preroll",
         step: null,
-        text: "Chuẩn bị…",
+        text: tx("Get ready…", "Chuẩn bị…"),
         hint: null,
         arrow: null,
       })
@@ -258,7 +262,11 @@ export class LivenessRun {
       this.prerollStarted ??= now
       const left = LIVENESS.countdownMs - (now - this.prerollStarted)
       if (left > 0) {
-        const text = `Fit your face in the oval and look at the camera. Starting in ${Math.ceil(left / 1000)}…`
+        const secs = Math.ceil(left / 1000)
+        const text = tx(
+          `Center your face in the oval. Starting in ${secs}…`,
+          `Đưa khuôn mặt vào khung và nhìn camera. Bắt đầu sau ${secs}…`,
+        )
         return this.out({
           phase: "preroll",
           step: null,
@@ -272,7 +280,7 @@ export class LivenessRun {
         {
           phase: "armed",
           step: null,
-          text: "Chuẩn bị…",
+          text: tx("Get ready…", "Chuẩn bị…"),
           hint: null,
           arrow: null,
         },
@@ -294,7 +302,7 @@ export class LivenessRun {
       return this.out({
         phase: "preroll",
         step: null,
-        text: "Chuẩn bị…",
+        text: tx("Get ready…", "Chuẩn bị…"),
         hint,
         arrow: null,
       })
@@ -305,7 +313,7 @@ export class LivenessRun {
       return this.out({
         phase: "preroll",
         step: null,
-        text: "Chuẩn bị…",
+        text: tx("Get ready…", "Chuẩn bị…"),
         hint: null,
         arrow: null,
       })
@@ -322,7 +330,7 @@ export class LivenessRun {
       {
         phase: "armed",
         step: null,
-        text: "Chuẩn bị…",
+        text: tx("Get ready…", "Chuẩn bị…"),
         hint: null,
         arrow: null,
       },
@@ -363,15 +371,20 @@ export class LivenessRun {
       arrow,
     }
     if (now < this.shownAt)
-      return this.out({ ...base, text: "Chuẩn bị…", arrow: null })
+      return this.out({
+        ...base,
+        text: tx("Get ready…", "Chuẩn bị…"),
+        arrow: null,
+      })
     if (now < this.gapUntil)
       return this.out({ ...base, text: "…", arrow: null })
 
     const shownFor = now - this.shownAt
+    const actionText = ACTION_TEXT[step.action] ?? step.action
     const text =
       shownFor > LIVENESS.repeatAfterMs
-        ? `Keep going. ${ACTION_TEXT[step.action] ?? step.action}`
-        : (ACTION_TEXT[step.action] ?? step.action)
+        ? tx(`Keep going. ${actionText}`, `Tiếp tục nhé. ${actionText}`)
+        : actionText
 
     // Timed mode: the step ends by the clock.
     if (this.timed) {
@@ -447,7 +460,7 @@ export class LivenessRun {
         {
           phase: "finishing",
           step: this.index,
-          text: "Đang kiểm tra…",
+          text: tx("Checking…", "Đang kiểm tra…"),
           hint: null,
           arrow: null,
         },
@@ -462,7 +475,12 @@ export class LivenessRun {
     if (this.index === this.challenge.length - 1) {
       this.phase = "finishing"
       return this.out(
-        { ...base, phase: "finishing", text: "Đang kiểm tra…", arrow: null },
+        {
+          ...base,
+          phase: "finishing",
+          text: tx("Checking…", "Đang kiểm tra…"),
+          arrow: null,
+        },
         ["flash"],
       )
     }
@@ -479,7 +497,7 @@ export class LivenessRun {
       {
         phase: this.phase,
         step: null,
-        text: "Làm lại từ đầu nhé.",
+        text: tx("Let's start over.", "Làm lại từ đầu nhé."),
         hint: null,
         arrow: null,
       },

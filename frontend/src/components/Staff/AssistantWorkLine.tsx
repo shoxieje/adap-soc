@@ -15,6 +15,7 @@ import { useEffect, useState } from "react"
 import type { ChatToolCall } from "@/client"
 import { RefText } from "@/components/References/RefText"
 import type { References } from "@/components/References/references"
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { describeToolStep } from "./assistantState"
 
@@ -46,25 +47,23 @@ function ToolIcon({ name }: { name: string }) {
 }
 
 function ElapsedSeconds({ since }: { since: number }) {
+  const { tx } = useI18n()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const tick = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(tick)
   }, [])
-  const seconds = Math.max(0, Math.floor((now - since) / 1000))
+  const secs = Math.max(0, Math.floor((now - since) / 1000))
   return (
     <span aria-live="off" className="tabular-nums text-muted-foreground">
-      {seconds} giây
+      {tx(`${secs}s`, `${secs} giây`)}
     </span>
   )
 }
 
-const seconds = (ms: number) =>
-  `${(ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} giây`
-
 /**
  * The assistant's work, as one line (Claude's and Linear's chat).
- * - Working: "Đang suy nghĩ" shimmering and the seconds counting; the answer comes in one
+ * - Working: "Thinking" shimmering and the seconds counting; the answer comes in one
  *   piece, so no step is shown before it is done.
  * - Done: the one step, or how many there were, and how long they took; opened, every step
  *   on its own line with what it looked at and how it went.
@@ -78,13 +77,21 @@ export function AssistantWorkLine({
   pendingSince?: number | null
   refs?: References
 }) {
+  const { tx, intlLocale } = useI18n()
   const [open, setOpen] = useState(false)
+
+  const formatSeconds = (ms: number) => {
+    const formatted = (ms / 1000).toLocaleString(intlLocale, {
+      maximumFractionDigits: 1,
+    })
+    return tx(`${formatted}s`, `${formatted} giây`)
+  }
 
   if (pendingSince !== null && pendingSince !== undefined) {
     return (
       <div className="flex items-center gap-2 text-[13px]">
         <span className="animate-shimmer bg-[linear-gradient(90deg,var(--muted-foreground)_30%,var(--foreground)_50%,var(--muted-foreground)_70%)] bg-[length:200%_100%] bg-clip-text text-transparent">
-          Đang suy nghĩ
+          {tx("Thinking", "Đang suy nghĩ")}
         </span>
         <ElapsedSeconds since={pendingSince} />
       </div>
@@ -109,14 +116,19 @@ export function AssistantWorkLine({
       >
         {only && <ToolIcon name={only.name} />}
         <span className="truncate">
-          {only ? steps[0].label : `Đã tra cứu ${steps.length} nguồn`}
+          {only
+            ? steps[0].label
+            : tx(
+                `Checked ${steps.length} sources`,
+                `Đã tra cứu ${steps.length} nguồn`,
+              )}
           {issue && (
             <span className="text-outcome-amber-fg">
               {" "}
               · {issue.status.label.toLowerCase()}
             </span>
           )}
-          {took >= 100 && <span> · {seconds(took)}</span>}
+          {took >= 100 && <span> · {formatSeconds(took)}</span>}
         </span>
         <Caret aria-hidden="true" className="size-3.5 shrink-0" />
       </button>
@@ -152,7 +164,7 @@ export function AssistantWorkLine({
                 {step.status.tone !== "ok"
                   ? step.status.label
                   : (tools[idx]?.latency_ms ?? 0) >= 100
-                    ? seconds(tools[idx]?.latency_ms ?? 0)
+                    ? formatSeconds(tools[idx]?.latency_ms ?? 0)
                     : ""}
               </span>
             </li>

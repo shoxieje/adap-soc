@@ -1,5 +1,6 @@
 import type { Transaction } from "@/api/types"
 import { moneyShort } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 
 type Names = Record<string, { holder: string; number: string }>
 
@@ -20,6 +21,7 @@ export function MoneyTrail({
   onward: Transaction[]
   names: Names
 }) {
+  const { tx } = useI18n()
   const sum = (list: Transaction[], key: (t: Transaction) => string) => {
     const m = new Map<string, number>()
     for (const t of list) m.set(key(t), (m.get(key(t)) ?? 0) + t.amount)
@@ -50,7 +52,9 @@ export function MoneyTrail({
   const currency = transactions[0]?.currency
   const width = (a: number) => 1 + (a / max) * 5
   const label = (id: string) =>
-    id === "ext" ? "Ngân hàng khác" : (names[id]?.holder ?? id)
+    id === "ext"
+      ? tx("External bank", "Ngân hàng khác")
+      : (names[id]?.holder ?? id)
 
   const ROW = 26
   const leaves = tree.map((n) =>
@@ -75,7 +79,10 @@ export function MoneyTrail({
       viewBox={`0 0 ${W} ${H}`}
       className="w-full text-foreground"
       role="img"
-      aria-label="Tiền đi đâu, hai bước"
+      aria-label={tx(
+        "Where the money went, two steps out",
+        "Tiền đi đâu, hai bước",
+      )}
     >
       <circle cx={X0 + 4} cy={cy} r={6} className="fill-foreground" />
       <text
@@ -151,7 +158,7 @@ export function MoneyTrail({
               dy="0.35em"
               className="fill-muted-foreground text-[11px]"
             >
-              +{n.more} người khác
+              {tx(`+${n.more} more`, `+${n.more} người khác`)}
             </text>
           )}
         </g>

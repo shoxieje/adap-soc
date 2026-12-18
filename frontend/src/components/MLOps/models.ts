@@ -13,6 +13,8 @@
 //   ocr-1               ekyc/checks/document/ocr.py                          #2
 // Check numbers and names: docs/tech/architecture.md §4, backend/ekyc/README.md.
 
+import { getLocale, localizedRecord } from "@/lib/i18n"
+
 export interface ModelCard {
   /** What it does, in the reviewer's words. */
   name: string
@@ -26,59 +28,111 @@ export interface ModelCard {
   baseline?: true
 }
 
-export const CHECK_NAME: Record<string, string> = {
-  "#2": "Đọc chữ trên thẻ",
-  "#4": "Giấy tờ giả",
-  "#5": "Khớp khuôn mặt",
-  "#6": "Người thật",
-  "#7": "Ảnh do AI tạo",
-  "#9": "Khuôn mặt trùng",
-  "#12": "Rửa tiền",
-  "#13": "Loại và mặt giấy tờ",
+export const CHECK_NAME: Record<string, string> = localizedRecord({
+  "#2": ["Card text reading", "Đọc chữ trên thẻ"],
+  "#4": ["Document forgery", "Giấy tờ giả"],
+  "#5": ["Face match", "Khớp khuôn mặt"],
+  "#6": ["Live person check", "Người thật"],
+  "#7": ["AI-generated photo", "Ảnh do AI tạo"],
+  "#9": ["Duplicate face", "Khuôn mặt trùng"],
+  "#12": ["Money laundering (AML)", "Rửa tiền"],
+  "#13": ["Document type & side", "Loại và mặt giấy tờ"],
+})
+
+interface LocalizedModelCard {
+  name: readonly [en: string, vi: string]
+  arch: readonly [en: string, vi: string]
+  checks: string[]
+  note?: readonly [en: string, vi: string]
+  baseline?: true
 }
 
-export const MODEL_CARD: Record<string, ModelCard> = {
+const MODEL_CARD_ENTRIES: Record<string, LocalizedModelCard> = {
   "DOC-1": {
-    name: "Loại và mặt giấy tờ",
-    arch: "EfficientNet-B0 tinh chỉnh",
+    name: ["Document type & side", "Loại và mặt giấy tờ"],
+    arch: ["Fine-tuned EfficientNet-B0", "EfficientNet-B0 tinh chỉnh"],
     checks: ["#13"],
-    note: "Nhận diện mẫu tổng hợp, không xác nhận tính thật",
+    note: [
+      "Trained on sample templates; does not verify authenticity",
+      "Nhận diện mẫu tổng hợp, không xác nhận tính thật",
+    ],
   },
   "aml-1": {
-    name: "Phát hiện rửa tiền",
-    arch: "XGBoost · cửa sổ 3 ngày + đồ thị",
+    name: ["AML risk detection", "Phát hiện rửa tiền"],
+    arch: [
+      "XGBoost · 3-day window + network graph",
+      "XGBoost · cửa sổ 3 ngày + đồ thị",
+    ],
     checks: ["#12"],
   },
   "FRG-1": {
-    name: "Giấy tờ giả, chụp lại",
-    arch: "EfficientNet-B0 tinh chỉnh",
+    name: ["Document forgery & recapture", "Giấy tờ giả, chụp lại"],
+    arch: ["Fine-tuned EfficientNet-B0", "EfficientNet-B0 tinh chỉnh"],
     checks: ["#4"],
   },
   insightface: {
-    name: "Tìm và nhúng khuôn mặt",
-    arch: "SCRFD + ArcFace (buffalo_l)",
+    name: ["Face detection & matching", "Tìm và nhúng khuôn mặt"],
+    arch: ["SCRFD + ArcFace (buffalo_l)", "SCRFD + ArcFace (buffalo_l)"],
     checks: ["#5", "#6", "#9"],
   },
   "LIVE-1": {
-    name: "Chống giả mạo thụ động",
-    arch: "EfficientNet-B0 tinh chỉnh",
+    name: ["Live person check from video frames", "Chống giả mạo thụ động"],
+    arch: ["Fine-tuned EfficientNet-B0", "EfficientNet-B0 tinh chỉnh"],
     checks: ["#6"],
   },
   minifasnet: {
-    name: "Chống giả mạo thụ động",
-    arch: "Silent-Face MiniFASNetV2",
+    name: ["Live person check from video frames", "Chống giả mạo thụ động"],
+    arch: ["Silent-Face MiniFASNetV2", "Silent-Face MiniFASNetV2"],
     checks: ["#6"],
     baseline: true,
   },
   communityforensics: {
-    name: "Ảnh do AI tạo",
-    arch: "CommunityForensics ViT-S",
+    name: ["AI-generated photo detection", "Ảnh do AI tạo"],
+    arch: ["CommunityForensics ViT-S", "CommunityForensics ViT-S"],
     checks: ["#7"],
-    note: "Chỉ cảnh báo",
+    note: ["Advisory flag only", "Chỉ cảnh báo"],
   },
   "ocr-1": {
-    name: "Đọc chữ trên thẻ",
-    arch: "PP-OCRv3 + VieSVTR v7",
+    name: ["Card text reading", "Đọc chữ trên thẻ"],
+    arch: ["PP-OCRv3 + VieSVTR v7", "PP-OCRv3 + VieSVTR v7"],
     checks: ["#2"],
   },
 }
+
+function resolveModelCard(entry: LocalizedModelCard): ModelCard {
+  const i = getLocale() === "vi" ? 1 : 0
+  return {
+    name: entry.name[i],
+    arch: entry.arch[i],
+    checks: entry.checks,
+    ...(entry.note ? { note: entry.note[i] } : {}),
+    ...(entry.baseline ? { baseline: true } : {}),
+  }
+}
+
+export const MODEL_CARD: Record<string, ModelCard> = new Proxy(
+  {} as Record<string, ModelCard>,
+  {
+    get(_t, prop) {
+      if (typeof prop !== "string") return undefined
+      const entry = MODEL_CARD_ENTRIES[prop]
+      return entry ? resolveModelCard(entry) : undefined
+    },
+    has(_t, prop) {
+      return typeof prop === "string" && prop in MODEL_CARD_ENTRIES
+    },
+    ownKeys() {
+      return Object.keys(MODEL_CARD_ENTRIES)
+    },
+    getOwnPropertyDescriptor(_t, prop) {
+      if (typeof prop === "string" && prop in MODEL_CARD_ENTRIES) {
+        return {
+          enumerable: true,
+          configurable: true,
+          value: resolveModelCard(MODEL_CARD_ENTRIES[prop]),
+        }
+      }
+      return undefined
+    },
+  },
+)

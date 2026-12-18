@@ -20,6 +20,7 @@ import { buildLegalMap, buildRuleMap } from "@/components/References/references"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatIsoDay } from "@/lib/format"
+import { tx as txLocale, useI18n } from "@/lib/i18n"
 import { requireAccount, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -33,17 +34,27 @@ export const Route = createFileRoute("/laws/$docId")({
       <LawReader />
     </main>
   ),
-  head: () => ({ meta: [{ title: "Văn bản pháp lý · Adap SOC" }] }),
+  head: () => ({
+    meta: [
+      {
+        title: txLocale(
+          "Legal document · Adap SOC",
+          "Văn bản pháp lý · Adap SOC",
+        ),
+      },
+    ],
+  }),
 })
 
-function nodeTitle(node: LegalNode) {
-  if (node.kind === "document") return "Lời dẫn"
+function nodeTitle(node: LegalNode, tx: (en: string, vi: string) => string) {
+  if (node.kind === "document") return tx("Preamble", "Lời dẫn")
   return node.heading === node.label
     ? node.label
     : `${node.label} · ${node.heading}`
 }
 
 function Backlinks({ entries }: { entries: LawBacklink[] }) {
+  const { tx } = useI18n()
   const rules = buildRuleMap(
     entries
       .filter((entry) => entry.kind === "rule")
@@ -51,7 +62,9 @@ function Backlinks({ entries }: { entries: LawBacklink[] }) {
   )
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
-      <span className="text-muted-foreground">Được dẫn bởi</span>
+      <span className="text-muted-foreground">
+        {tx("Cited by", "Được dẫn bởi")}
+      </span>
       <ul className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         {entries.map((entry) => {
           const rule = rules.get(entry.id)
@@ -60,9 +73,17 @@ function Backlinks({ entries }: { entries: LawBacklink[] }) {
               {entry.kind === "glossary" ? (
                 <Link
                   to="/assistant"
-                  search={{ q: `Thuật ngữ ${entry.label} nghĩa là gì?` }}
+                  search={{
+                    q: tx(
+                      `What does the term ${entry.label} mean?`,
+                      `Thuật ngữ ${entry.label} nghĩa là gì?`,
+                    ),
+                  }}
                   className={REFERENCE_LINK_CLASS}
-                  aria-label={`Tra từ điển: ${entry.label}`}
+                  aria-label={tx(
+                    `Look up glossary term: ${entry.label}`,
+                    `Tra từ điển: ${entry.label}`,
+                  )}
                 >
                   {entry.label}
                 </Link>
@@ -92,6 +113,7 @@ function Provision({
   citedBy?: Record<string, LawBacklink[]>
   articlePage?: number
 }) {
+  const { tx } = useI18n()
   const children = childrenByRef.get(node.ref) ?? []
   const text = provisionOpening(node, children)
   const backlinks = citedBy?.[node.ref]
@@ -119,7 +141,7 @@ function Provision({
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <Heading className="font-medium text-foreground">
-            {nodeTitle(node)}
+            {nodeTitle(node, tx)}
           </Heading>
           {legal && showProvisionSource(node, articlePage) && (
             <LegalSourceLink legal={legal} className="text-xs" />
@@ -127,8 +149,15 @@ function Provision({
         </div>
         {targeted && (
           <p className="text-xs text-muted-foreground">
-            Hiệu lực từ {formatIsoDay(node.effective_from)}
-            {node.effective_to && ` đến ${formatIsoDay(node.effective_to)}`}
+            {tx(
+              `Effective from ${formatIsoDay(node.effective_from)}`,
+              `Hiệu lực từ ${formatIsoDay(node.effective_from)}`,
+            )}
+            {node.effective_to &&
+              tx(
+                ` to ${formatIsoDay(node.effective_to)}`,
+                ` đến ${formatIsoDay(node.effective_to)}`,
+              )}
           </p>
         )}
         {text && text !== node.heading && (
@@ -178,19 +207,20 @@ const ARTICLE_SKELETONS = [
 ]
 
 function LawReaderSkeleton() {
+  const { tx } = useI18n()
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Đang tải văn bản pháp lý"
+      aria-label={tx("Loading legal document", "Đang tải văn bản pháp lý")}
       className="grid items-start gap-6 lg:grid-cols-[minmax(13rem,17rem)_minmax(0,1fr)]"
     >
       <nav
-        aria-label="Mục lục"
+        aria-label={tx("Contents", "Mục lục")}
         className="max-h-72 overflow-y-auto rounded-lg border bg-card p-3 lg:sticky lg:top-4 lg:max-h-[75vh]"
       >
         <h2 className="px-2 pb-2 text-xs font-medium text-muted-foreground">
-          Mục lục
+          {tx("Contents", "Mục lục")}
         </h2>
         <ul className="space-y-1.5">
           {OUTLINE_SKELETONS.map((item, i) => (
@@ -222,6 +252,7 @@ function LawReaderSkeleton() {
 }
 
 function LawReader() {
+  const { t, tx } = useI18n()
   const { docId } = Route.useParams()
   const hash = useLocation({ select: (location) => location.hash })
   const query = useQuery(lawDocumentQuery(docId))
@@ -248,7 +279,7 @@ function LawReader() {
     <Button asChild variant="outline" size="sm">
       <Link to="/assistant">
         <ArrowLeft aria-hidden="true" className="size-4" />
-        Trợ lý AML
+        {t("nav.aml_assistant")}
       </Link>
     </Button>
   )
@@ -270,15 +301,23 @@ function LawReader() {
   if (!tree || query.isError) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Văn bản pháp lý" actions={backAction} />
+        <PageHeader
+          title={tx("Legal document", "Văn bản pháp lý")}
+          actions={backAction}
+        />
         <div className="flex items-center gap-3 rounded-lg border bg-card px-5 py-4 text-sm text-muted-foreground">
-          <p role="alert">Không tải được văn bản pháp lý.</p>
+          <p role="alert">
+            {tx(
+              "Could not load the legal document.",
+              "Không tải được văn bản pháp lý.",
+            )}
+          </p>
           <Button
             variant="outline"
             size="sm"
             onClick={() => void query.refetch()}
           >
-            Thử lại
+            {t("common.retry")}
           </Button>
         </div>
       </div>
@@ -301,17 +340,20 @@ function LawReader() {
       )}
       {hash && !tree.nodes.some((node) => node.ref === hash) && (
         <p role="status" className="text-sm text-muted-foreground">
-          Không tìm thấy mục được trích dẫn trong văn bản này.
+          {tx(
+            "The cited section could not be found in this document.",
+            "Không tìm thấy mục được trích dẫn trong văn bản này.",
+          )}
         </p>
       )}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(13rem,17rem)_minmax(0,1fr)]">
         <nav
           ref={outline}
-          aria-label="Mục lục"
+          aria-label={tx("Contents", "Mục lục")}
           className="max-h-72 overflow-y-auto rounded-lg border bg-card p-3 lg:sticky lg:top-4 lg:max-h-[75vh]"
         >
           <h2 className="px-2 pb-2 text-xs font-medium text-muted-foreground">
-            Mục lục
+            {tx("Contents", "Mục lục")}
           </h2>
           <ul className="space-y-1">
             {tree.nodes
@@ -331,7 +373,9 @@ function LawReader() {
                       node.kind === "article" && "pl-5",
                     )}
                   >
-                    {node.kind === "document" ? "Toàn văn" : nodeTitle(node)}
+                    {node.kind === "document"
+                      ? tx("Full text", "Toàn văn")
+                      : nodeTitle(node, tx)}
                   </a>
                 </li>
               ))}

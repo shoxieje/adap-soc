@@ -52,6 +52,13 @@ import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ago, day, formatIsoDay, moneyShort, score } from "@/lib/format"
+import {
+  intlLocale,
+  localizedRecord,
+  t,
+  tx as txStatic,
+  useI18n,
+} from "@/lib/i18n"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -59,10 +66,8 @@ export const Route = createFileRoute("/_layout/network")({
   component: Network,
   beforeLoad: requireApp("staff"),
   validateSearch: z.object({ group: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Rửa tiền · Adap SOC" }] }),
+  head: () => ({ meta: [{ title: `${t("nav.aml")} · Adap SOC` }] }),
 })
-
-const CLUSTER_FILTERS = ["Kiểu", "Cỡ"]
 
 const MAP_SKELETON_DOTS = [
   { id: "m1", cls: "top-[28%] left-[22%] size-16 opacity-40" },
@@ -81,7 +86,7 @@ const MAP_SKELETON_DOTS = [
   { id: "m14", cls: "top-[67%] left-[71%] size-4" },
 ]
 
-const n = (x: number) => x.toLocaleString("vi-VN")
+const n = (x: number) => x.toLocaleString(intlLocale())
 
 /** The cluster's accounts, strongest first, each once (an account can carry several alerts). */
 const accountsOf = (c: Cluster) => [
@@ -103,63 +108,85 @@ function holders(c: Cluster) {
     const h = holderOf(c, id)
     count.set(h, (count.get(h) ?? 0) + 1)
   }
-  const names = [...count].map(([h, k]) => (k > 1 ? `${h} (${k} TK)` : h))
+  const names = [...count].map(([h, k]) =>
+    k > 1 ? `${h} (${k} ${txStatic("accts", "TK")})` : h,
+  )
   const more = names.length - 3
   return (
-    names.slice(0, 3).join(", ") + (more > 0 ? ` và ${more} người khác` : "")
+    names.slice(0, 3).join(", ") +
+    (more > 0 ? txStatic(` and ${more} more`, ` và ${more} người khác`) : "")
   )
 }
 /** The panel's title: the holder of a one-account cluster, else the group's size. */
 const title = (c: Cluster) =>
   accountsOf(c).length === 1
     ? lead(c)
-    : `Nhóm ${n(accountsOf(c).length)} tài khoản`
+    : txStatic(
+        `Group of ${n(accountsOf(c).length)} accounts`,
+        `Nhóm ${n(accountsOf(c).length)} tài khoản`,
+      )
 
 /** A reason's name, short enough to tell the kinds apart in a table cell and a filter. The
  * full label (with the side and the window) stays in the cell's title. */
-const SHORT: Record<string, string> = {
-  AMOUNT_THIS_TXN: "Số tiền giao dịch",
-  TXN_COUNT: "Số giao dịch gửi",
-  TXN_COUNT_DAYS: "Số giao dịch gửi",
-  FAN_OUT_COUNTERPARTIES: "Chuyển đến nhiều TK",
-  FAN_OUT_DAYS: "Chuyển đến nhiều TK",
-  FAN_IN_COUNTERPARTIES: "Nhận từ nhiều TK",
-  FAN_IN_DAYS: "Nhận từ nhiều TK",
-  MANY_COUNTERPARTIES: "Nhiều đối tác",
-  COUNTERPARTIES_DAYS: "Nhiều đối tác",
-  MULTI_CURRENCY: "Nhiều loại tiền",
-  CROSS_CURRENCY: "Đổi tiền tệ",
-  MULTI_PAYMENT_FORMAT: "Nhiều hình thức TT",
-  AMOUNT_SENT: "Số tiền đã gửi",
-  AMOUNT_SENT_DAYS: "Số tiền đã gửi",
-  AMOUNT_RECEIVED: "Số tiền đã nhận",
-  AMOUNT_RECEIVED_DAYS: "Số tiền đã nhận",
-  REACH_IN_TWO_STEPS: "Tiền vào qua 2 bước",
-  REACH_OUT_TWO_STEPS: "Tiền ra qua 2 bước",
-  MANY_PATHS_IN: "Trung gian, chiều vào",
-  MANY_PATHS_OUT: "Trung gian, chiều ra",
-  ACTIVE_DAYS: "Số ngày giao dịch",
-  PASS_THROUGH_DAYS: "Tiền vào rồi ra",
-  SENT_TODAY_SHARE: "Gửi dồn trong ngày",
-  SHORT_CYCLE: "Vòng chuyển tiền",
-}
+const SHORT: Record<string, string> = localizedRecord({
+  AMOUNT_THIS_TXN: ["Transaction amount", "Số tiền giao dịch"],
+  TXN_COUNT: ["Outgoing count", "Số giao dịch gửi"],
+  TXN_COUNT_DAYS: ["Outgoing count", "Số giao dịch gửi"],
+  FAN_OUT_COUNTERPARTIES: ["Sent to many accounts", "Chuyển đến nhiều TK"],
+  FAN_OUT_DAYS: ["Sent to many accounts", "Chuyển đến nhiều TK"],
+  FAN_IN_COUNTERPARTIES: ["Received from many accounts", "Nhận từ nhiều TK"],
+  FAN_IN_DAYS: ["Received from many accounts", "Nhận từ nhiều TK"],
+  MANY_COUNTERPARTIES: ["Many counterparties", "Nhiều đối tác"],
+  COUNTERPARTIES_DAYS: ["Many counterparties", "Nhiều đối tác"],
+  MULTI_CURRENCY: ["Multiple currencies", "Nhiều loại tiền"],
+  CROSS_CURRENCY: ["Currency conversion", "Đổi tiền tệ"],
+  MULTI_PAYMENT_FORMAT: ["Multiple payment methods", "Nhiều hình thức TT"],
+  AMOUNT_SENT: ["Total sent", "Số tiền đã gửi"],
+  AMOUNT_SENT_DAYS: ["Total sent", "Số tiền đã gửi"],
+  AMOUNT_RECEIVED: ["Total received", "Số tiền đã nhận"],
+  AMOUNT_RECEIVED_DAYS: ["Total received", "Số tiền đã nhận"],
+  REACH_IN_TWO_STEPS: [
+    "Inflows via one middle account",
+    "Tiền vào qua một tài khoản trung gian",
+  ],
+  REACH_OUT_TWO_STEPS: [
+    "Outflows via one middle account",
+    "Tiền ra qua một tài khoản trung gian",
+  ],
+  MANY_PATHS_IN: ["Intermediary, inbound", "Trung gian, chiều vào"],
+  MANY_PATHS_OUT: ["Intermediary, outbound", "Trung gian, chiều ra"],
+  ACTIVE_DAYS: ["Active days", "Số ngày giao dịch"],
+  PASS_THROUGH_DAYS: ["Pass-through funds", "Tiền vào rồi ra"],
+  SENT_TODAY_SHARE: ["Heavy same-day outflow", "Gửi dồn trong ngày"],
+  SHORT_CYCLE: ["Circular transfer", "Vòng chuyển tiền"],
+})
 const DAYS: Record<string, number> = { ba: 3, năm: 5 }
 function shortReason(r: Cluster["reasons"][number]) {
   if (r.code === "PAYMENT_FORMAT") {
-    // "Hình thức thanh toán: chuyển khoản ngân hàng (wire)" → "Thanh toán wire"
+    // "Hình thức thanh toán: chuyển khoản ngân hàng (wire)" → "wire payment" / "Thanh toán wire"
     const format = r.label.split(": ")[1] ?? r.label
     const m = format.match(/^(.*) \((.*)\)$/)
-    return `Thanh toán ${m ? (m[2].length < m[1].length ? m[2] : m[1]) : format}`
+    const name = m ? (m[2].length < m[1].length ? m[2] : m[1]) : format
+    return txStatic(`Payment: ${name}`, `Thanh toán ${name}`)
   }
   const base = SHORT[r.code]
   if (!base) return r.label.replace(/ \(tài khoản (gửi|nhận)\)$/, "")
   const span = r.label.match(/trong (\S+) ngày/)?.[1]
-  return span ? `${base}, ${DAYS[span] ?? span} ngày` : base
+  return span
+    ? txStatic(
+        `${base}, ${DAYS[span] ?? span}d`,
+        `${base}, ${DAYS[span] ?? span} ngày`,
+      )
+    : base
 }
 const kind = (c: Cluster) =>
-  c.reasons[0] ? shortReason(c.reasons[0]) : "Điểm mô hình cao"
+  c.reasons[0]
+    ? shortReason(c.reasons[0])
+    : txStatic("High model score", "Điểm mô hình cao")
 const size = (c: Cluster) =>
-  accountsOf(c).length > 1 ? "Từ 2 tài khoản" : "1 tài khoản"
+  accountsOf(c).length > 1
+    ? txStatic("2+ accounts", "Từ 2 tài khoản")
+    : txStatic("1 account", "1 tài khoản")
 /** When the cluster's oldest open alert came in: how long it has waited. */
 const oldest = (c: Cluster) => c.alerts.map((x) => x.opened_at).sort()[0] ?? ""
 
@@ -185,8 +212,14 @@ function replayAge(openedAt: string, clock: Clock) {
     Date.parse(clock.business_date) - days * DAY_MS,
   ).toISOString()
   return {
-    label: days === 0 ? "Trong ngày" : `${days} ngày`,
-    title: `Mở ngày ${formatIsoDay(business.slice(0, 10))} (ngày nghiệp vụ)`,
+    label:
+      days === 0
+        ? txStatic("Same day", "Trong ngày")
+        : txStatic(`${days}d`, `${days} ngày`),
+    title: txStatic(
+      `Opened ${formatIsoDay(business.slice(0, 10))} (business date)`,
+      `Mở ngày ${formatIsoDay(business.slice(0, 10))} (ngày nghiệp vụ)`,
+    ),
   }
 }
 
@@ -199,9 +232,17 @@ interface Decided {
 }
 
 function Network() {
+  const { tx, t, locale } = useI18n()
   const { group } = Route.useSearch()
   const navigate = Route.useNavigate()
   const queryClient = useQueryClient()
+  const prevLocale = useRef(locale)
+  useEffect(() => {
+    if (prevLocale.current !== locale) {
+      prevLocale.current = locale
+      void queryClient.invalidateQueries({ queryKey: ["view", "aml-clusters"] })
+    }
+  }, [locale, queryClient])
   const net = useQuery({ queryKey: ["network"], queryFn: getNetwork })
   const replay = useQuery({
     queryKey: ["replay-clock"],
@@ -242,8 +283,16 @@ function Network() {
         {
           text: (c) => c.nodes.map((x) => `${x.holder} ${x.id}`).join(" "),
           facets: [
-            { id: "kind", label: "Kiểu", value: kind },
-            { id: "size", label: "Cỡ", value: size },
+            {
+              id: "kind",
+              label: txStatic("Pattern", "Kiểu", locale),
+              value: kind,
+            },
+            {
+              id: "size",
+              label: txStatic("Size", "Cỡ", locale),
+              value: size,
+            },
           ],
           sort: {
             score: (c) => c.score ?? 0,
@@ -253,12 +302,13 @@ function Network() {
           },
         },
       ),
-    [queryClient],
+    [queryClient, locale],
   )
+  const clusterFilters = [tx("Pattern", "Kiểu"), tx("Size", "Cỡ")]
   const columns: Column<Cluster>[] = [
     {
       id: "score",
-      label: "Rủi ro",
+      label: tx("Risk", "Rủi ro"),
       sortable: true,
       cell: (c) => (
         <span className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums">
@@ -273,7 +323,7 @@ function Network() {
     },
     {
       id: "lead",
-      label: "Tài khoản",
+      label: tx("Account", "Tài khoản"),
       cell: (c) => (
         <span
           className="block max-w-[11rem] truncate font-medium"
@@ -285,7 +335,7 @@ function Network() {
     },
     {
       id: "accounts",
-      label: "Số TK",
+      label: tx("Accounts", "Số TK"),
       sortable: true,
       align: "right",
       hidden: true, // the panel names the group's size; the table fits beside it at 1280
@@ -294,7 +344,7 @@ function Network() {
     },
     {
       id: "kind",
-      label: "Kiểu",
+      label: tx("Pattern", "Kiểu"),
       // plain text: a click on the row opens the cluster; the rule's link is in the panel
       cell: (c) => (
         <span
@@ -307,14 +357,14 @@ function Network() {
     },
     {
       id: "amount",
-      label: "Số tiền",
+      label: tx("Amount", "Số tiền"),
       sortable: true,
       align: "right",
       cell: (c) => moneyShort(c.amount_usd, c.currency ?? "USD"),
     },
     {
       id: "waited",
-      label: "Chờ",
+      label: tx("Wait", "Chờ"),
       sortable: true,
       align: "right",
       cell: (c) => {
@@ -329,24 +379,26 @@ function Network() {
   return (
     <div className="flex flex-col">
       <PageHeader
-        title="Rửa tiền"
+        title={t("nav.aml")}
         meta={
           net.isPending ? (
             <Skeleton className="h-4 w-64" />
           ) : net.data ? (
             <span className="text-[13px] tabular-nums text-muted-foreground">
-              {n(net.data.alerts)} cảnh báo · {n(all.length)} nhóm ·{" "}
-              {moneyShort(total, all[0]?.currency ?? "USD")} qua lại
+              {tx(
+                `${n(net.data.alerts)} alerts · ${n(all.length)} groups · ${moneyShort(total, all[0]?.currency ?? "USD")} volume`,
+                `${n(net.data.alerts)} cảnh báo · ${n(all.length)} nhóm · ${moneyShort(total, all[0]?.currency ?? "USD")} qua lại`,
+              )}
             </span>
           ) : null
         }
         actions={
           <>
-            <ButtonGroup aria-label="Cách xem">
+            <ButtonGroup aria-label={tx("View mode", "Cách xem")}>
               {(
                 [
-                  ["queue", "Hàng đợi"],
-                  ["map", "Toàn mạng lưới"],
+                  ["queue", tx("Queue", "Hàng đợi")],
+                  ["map", tx("Full network", "Toàn mạng lưới")],
                 ] as const
               ).map(([v, label]) => (
                 <Button
@@ -365,10 +417,13 @@ function Network() {
               <Link
                 to="/assistant"
                 search={{
-                  q: "Kiểm tra độ trôi mô hình (PSI > 0.2) và các cụm mạng lưới đang mở",
+                  q: tx(
+                    "Check score shift and open alert groups",
+                    "Kiểm tra độ lệch điểm (trên 0,2) và các nhóm cảnh báo đang mở",
+                  ),
                 }}
               >
-                Hỏi Trợ lý AML
+                {tx("Ask AML Assistant", "Hỏi Trợ lý AML")}
               </Link>
             </Button>
           </>
@@ -378,19 +433,21 @@ function Network() {
       {net.isError ? (
         <div className="flex flex-col items-center justify-center rounded-lg border bg-card py-24 text-center text-sm text-muted-foreground">
           <p>
-            <span>Không tải được dữ liệu. </span>
+            <span>
+              {tx("Could not load data.", "Không tải được dữ liệu.")}{" "}
+            </span>
             <button
               type="button"
               onClick={() => net.refetch()}
               className="text-primary underline underline-offset-4 hover:text-primary-hover"
             >
-              Thử lại
+              {t("common.retry")}
             </button>
           </p>
         </div>
       ) : net.isSuccess && all.length === 0 && !done ? (
         <p className="py-24 text-center text-lg font-medium">
-          Không còn cảnh báo nào
+          {tx("No alerts remaining", "Không còn cảnh báo nào")}
         </p>
       ) : (
         <div className="flex flex-col gap-5">
@@ -427,9 +484,12 @@ function Network() {
                   columns={columns}
                   source={source}
                   rowId={(c) => c.id}
-                  searchHint="Tìm chủ tài khoản hoặc số tài khoản"
+                  searchHint={tx(
+                    "Search account holder or account number",
+                    "Tìm chủ tài khoản hoặc số tài khoản",
+                  )}
                   initialSort={{ id: "score", desc: true }}
-                  filterLabels={CLUSTER_FILTERS}
+                  filterLabels={clusterFilters}
                   openId={done ? done.cluster.id : (selected?.id ?? null)}
                   onOpenChange={(id) => id && select(id)}
                   // The cluster opens in the panel beside the table, not in the table's drawer.
@@ -491,7 +551,12 @@ function kindSegments(clusters: Cluster[]): DonutSegment[] {
   return rest > 0
     ? [
         ...top,
-        { id: "other", name: "Khác", value: rest, color: "var(--data-other)" },
+        {
+          id: "other",
+          name: txStatic("Other", "Khác"),
+          value: rest,
+          color: "var(--data-other)",
+        },
       ]
     : top
 }
@@ -506,7 +571,10 @@ function scoreBars(clusters: Cluster[]): Bar[] {
     key: String(i),
     label: score(i / 10, 1),
     value: k,
-    shown: `${n(k)} cảnh báo · ${score(i / 10, 1)}–${score((i + 1) / 10, 1)}`,
+    shown: txStatic(
+      `${n(k)} alerts · ${score(i / 10, 1)}–${score((i + 1) / 10, 1)}`,
+      `${n(k)} cảnh báo · ${score(i / 10, 1)}–${score((i + 1) / 10, 1)}`,
+    ),
   }))
 }
 
@@ -529,7 +597,7 @@ function waitBars(clusters: Cluster[], clock: Clock): Bar[] {
     key: w.label,
     label: w.label,
     value: bins[i],
-    shown: `${n(bins[i])} nhóm`,
+    shown: txStatic(`${n(bins[i])} groups`, `${n(bins[i])} nhóm`),
   }))
 }
 
@@ -541,6 +609,7 @@ function QueueSummary({
   clusters?: Cluster[]
   clock: Clock
 }) {
+  const { tx } = useI18n()
   const highRisk = clusters
     ? clusters.reduce(
         (sum, c) =>
@@ -557,10 +626,13 @@ function QueueSummary({
     <Panel className="p-4 sm:p-5">
       <div className="grid gap-y-6 md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_minmax(0,0.9fr)] md:divide-x md:divide-border-subtle">
         <SummaryPart
-          title="Kiểu cảnh báo"
+          title={tx("Alert patterns", "Kiểu cảnh báo")}
           meta={
             multiAccount !== null
-              ? `${n(multiAccount)} cụm nhiều TK`
+              ? tx(
+                  `${n(multiAccount)} multi-account groups`,
+                  `${n(multiAccount)} cụm nhiều TK`,
+                )
               : undefined
           }
           className="md:pr-6"
@@ -568,23 +640,25 @@ function QueueSummary({
           {clusters ? (
             <Donut
               compact
-              label="Cảnh báo đang mở theo kiểu"
+              label={tx("Open alerts by pattern", "Cảnh báo đang mở theo kiểu")}
               segments={kindSegments(clusters)}
-              totalLabel="cảnh báo"
-              empty="Không có cảnh báo đang mở"
+              totalLabel={tx("alerts", "cảnh báo")}
+              empty={tx("No open alerts", "Không có cảnh báo đang mở")}
             />
           ) : (
             <Skeleton className="h-32 w-full" />
           )}
         </SummaryPart>
         <SummaryPart
-          title="Phân bố điểm rủi ro"
-          meta={highRisk !== null ? `≥ 0,9: ${n(highRisk)}` : undefined}
+          title={tx("Risk score distribution", "Phân bố điểm rủi ro")}
+          meta={
+            highRisk !== null ? `≥ ${score(0.9, 1)}: ${n(highRisk)}` : undefined
+          }
           className="md:px-6"
         >
           {clusters ? (
             <Bars
-              label="Cảnh báo theo điểm rủi ro"
+              label={tx("Alerts by risk score", "Cảnh báo theo điểm rủi ro")}
               bars={scoreBars(clusters)}
               maxBarWidth={26}
               className="h-32"
@@ -594,13 +668,13 @@ function QueueSummary({
           )}
         </SummaryPart>
         <SummaryPart
-          title="Thời gian chờ · ngày"
+          title={tx("Waiting time · days", "Thời gian chờ · ngày")}
           meta={clock ? formatIsoDay(clock.business_date) : undefined}
           className="md:pl-6"
         >
           {clusters ? (
             <Bars
-              label="Nhóm theo số ngày chờ"
+              label={tx("Groups by days waiting", "Nhóm theo số ngày chờ")}
               bars={waitBars(clusters, clock)}
               maxBarWidth={30}
               className="h-32"
@@ -643,44 +717,48 @@ function SummaryPart({
 }
 
 function Legend() {
+  const { tx } = useI18n()
   return (
     <p className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-md bg-card/90 px-2.5 py-1.5 text-xs text-muted-foreground">
       <span className="inline-flex items-center gap-1.5">
-        Điểm thấp
+        {tx("Low score", "Điểm thấp")}
         <span
           className="h-2 w-16 rounded-full"
           style={{
             background: `linear-gradient(to right, ${tone(0)}, ${tone(1)})`,
           }}
         />
-        cao
+        {tx("high", "cao")}
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span className="size-2 rounded-full border border-muted-foreground" />
-        Tài khoản giao dịch cùng
+        {tx("Connected counterparty", "Tài khoản giao dịch cùng")}
       </span>
     </p>
   )
 }
 
 function ClusterPanelSkeleton() {
+  const { tx } = useI18n()
   return (
     <div className="flex min-h-0 flex-col gap-5 p-5">
       <Skeleton className="h-5 w-40" />
       <dl className="grid grid-cols-3 gap-3 border-y py-3">
-        <Figure label="Điểm cao nhất">
+        <Figure label={tx("Top score", "Điểm cao nhất")}>
           <Skeleton className="h-5 w-14" />
         </Figure>
-        <Figure label="Cảnh báo">
+        <Figure label={tx("Alerts", "Cảnh báo")}>
           <Skeleton className="h-5 w-10" />
         </Figure>
-        <Figure label="Tiền qua lại">
+        <Figure label={tx("Money flow", "Tiền qua lại")}>
           <Skeleton className="h-5 w-16" />
         </Figure>
       </dl>
       <Skeleton className="aspect-[1/0.45] w-full rounded-lg" />
       <div className="flex flex-col gap-2">
-        <h3 className="text-xs text-muted-foreground">Vì sao</h3>
+        <h3 className="text-xs text-muted-foreground">
+          {tx("Why flagged", "Vì sao")}
+        </h3>
         <div className="flex flex-wrap gap-1.5">
           <Skeleton className="h-6 w-28 rounded-md" />
           <Skeleton className="h-6 w-36 rounded-md" />
@@ -700,23 +778,27 @@ function DecidedPanel({
   hasNext: boolean
   onNext: () => void
 }) {
+  const { tx } = useI18n()
   return (
     <div className="flex flex-col gap-4 p-5">
       <h2 className="truncate text-base font-semibold">{title(d.cluster)}</h2>
       <DecisionRecord
-        label={`${ALERT_ACTION[d.action]} · ${n(d.cluster.alerts.length)} cảnh báo`}
+        label={tx(
+          `${ALERT_ACTION[d.action]} · ${n(d.cluster.alerts.length)} alerts`,
+          `${ALERT_ACTION[d.action]} · ${n(d.cluster.alerts.length)} cảnh báo`,
+        )}
         reason={d.note}
         by=""
         at={d.at}
       />
       {hasNext ? (
         <Button className="w-full" onClick={onNext}>
-          Cảnh báo tiếp
+          {tx("Next alert", "Cảnh báo tiếp")}
           <ArrowRight />
         </Button>
       ) : (
         <p className="text-center text-xs text-muted-foreground">
-          Không còn cảnh báo chờ
+          {tx("No more alerts waiting", "Không còn cảnh báo chờ")}
         </p>
       )}
     </div>
@@ -732,6 +814,7 @@ function ClusterPanel({
   strength: number
   onDecided: (d: Omit<Decided, "cluster">) => void
 }) {
+  const { tx, t } = useI18n()
   const queryClient = useQueryClient()
   const holder = (id: string) => holderOf(c, id)
   // One decision reaches every account of the cluster: the lock's confirmation names them all.
@@ -761,7 +844,10 @@ function ClusterPanel({
     },
     onSuccess: (_, b) => {
       toast.success(
-        `Đã ghi: ${ALERT_ACTION[b.action]} · ${n(c.alerts.length)} cảnh báo`,
+        tx(
+          `Recorded: ${ALERT_ACTION[b.action]} · ${n(c.alerts.length)} alerts`,
+          `Đã ghi: ${ALERT_ACTION[b.action]} · ${n(c.alerts.length)} cảnh báo`,
+        ),
       )
       onDecided({ ...b, at: new Date().toISOString() })
     },
@@ -780,14 +866,17 @@ function ClusterPanel({
   const own = c.reasons.slice(0, 2).map(shortReason)
   const options: DecisionOption<AlertAction>[] = withPresets(ALERT_OPTIONS, {
     watch: own,
-    lock: own.map((r) => `Nghi rửa tiền: ${r}`),
+    lock: own.map((r) => tx(`Suspected AML: ${r}`, `Nghi rửa tiền: ${r}`)),
   }).map((o) =>
     o.destructive && accounts.length > 1
       ? {
           ...o,
           destructive: {
             ...o.destructive,
-            question: `Khoá ${n(accounts.length)} tài khoản?`,
+            question: tx(
+              `Lock ${n(accounts.length)} accounts?`,
+              `Khoá ${n(accounts.length)} tài khoản?`,
+            ),
           },
         }
       : o,
@@ -809,13 +898,19 @@ function ClusterPanel({
             onFocus={() => prefetch(only.case_id)}
             className="inline-flex w-fit items-center gap-1 text-sm text-primary underline-offset-4 hover:text-primary-hover hover:underline"
           >
-            Mở điều tra đầy đủ
+            {tx("Open full investigation", "Mở điều tra đầy đủ")}
             <ArrowRight className="size-3.5" />
           </Link>
         </div>
 
         <dl className="grid grid-cols-3 gap-3 border-y py-3">
-          <Figure label={c.alerts.length === 1 ? "Điểm" : "Điểm cao nhất"}>
+          <Figure
+            label={
+              c.alerts.length === 1
+                ? tx("Score", "Điểm")
+                : tx("Top score", "Điểm cao nhất")
+            }
+          >
             <span className="inline-flex items-center gap-1.5 font-mono">
               <span
                 aria-hidden
@@ -826,11 +921,15 @@ function ClusterPanel({
             </span>
           </Figure>
           {single ? (
-            <Figure label="Đối tác">{n(c.nodes.length - 1)}</Figure>
+            <Figure label={tx("Counterparties", "Đối tác")}>
+              {n(c.nodes.length - 1)}
+            </Figure>
           ) : (
-            <Figure label="Cảnh báo">{n(c.alerts.length)}</Figure>
+            <Figure label={tx("Alerts", "Cảnh báo")}>
+              {n(c.alerts.length)}
+            </Figure>
           )}
-          <Figure label="Tiền qua lại">
+          <Figure label={tx("Money flow", "Tiền qua lại")}>
             {moneyShort(c.amount_usd, c.currency ?? "USD")}
           </Figure>
         </dl>
@@ -841,7 +940,9 @@ function ClusterPanel({
 
         {c.reasons.length > 0 && (
           <section className="flex flex-col gap-2">
-            <h3 className="text-xs text-muted-foreground">Vì sao</h3>
+            <h3 className="text-xs text-muted-foreground">
+              {tx("Why flagged", "Vì sao")}
+            </h3>
             <ul className="flex flex-wrap gap-1.5">
               {reasons.map((r) => {
                 const rule = reasonRefs.get(r.code)
@@ -867,7 +968,12 @@ function ClusterPanel({
                     onClick={() => setAllReasons((x) => !x)}
                     className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
-                    {allReasons ? "Thu gọn" : `+${c.reasons.length - 3} khác`}
+                    {allReasons
+                      ? tx("Show less", "Thu gọn")
+                      : tx(
+                          `+${c.reasons.length - 3} more`,
+                          `+${c.reasons.length - 3} khác`,
+                        )}
                   </button>
                 </li>
               )}
@@ -886,7 +992,7 @@ function ClusterPanel({
         {c.alerts.length > 1 && (
           <section className="flex flex-col gap-1">
             <h3 className="text-xs text-muted-foreground">
-              {single ? "Cảnh báo" : "Tài khoản"}
+              {single ? tx("Alerts", "Cảnh báo") : tx("Accounts", "Tài khoản")}
             </h3>
             <ul className="-mx-2 flex flex-col">
               {c.alerts.map((a) => (
@@ -901,7 +1007,10 @@ function ClusterPanel({
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-sm">
                         {single
-                          ? `Cảnh báo ${day(a.opened_at)}`
+                          ? tx(
+                              `Alert ${day(a.opened_at)}`,
+                              `Cảnh báo ${day(a.opened_at)}`,
+                            )
                           : holder(a.account_id)}
                       </span>
                       {!single && holder(a.account_id) !== a.account_id && (
@@ -926,7 +1035,9 @@ function ClusterPanel({
 
         {traces.length > 0 && (
           <section className="flex flex-col gap-1">
-            <h3 className="text-xs text-muted-foreground">Nhật ký</h3>
+            <h3 className="text-xs text-muted-foreground">
+              {t("nav.activity_log")}
+            </h3>
             <ul className="-mx-2 flex flex-col">
               {traces.map(([id, at]) => (
                 <li key={id}>
@@ -935,7 +1046,9 @@ function ClusterPanel({
                     search={{ trace: id }}
                     className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent/60"
                   >
-                    <span className="flex-1">Lượt kiểm tra {day(at)}</span>
+                    <span className="flex-1">
+                      {tx(`Check run ${day(at)}`, `Lượt kiểm tra ${day(at)}`)}
+                    </span>
                     <ChevronRight className="size-4 text-muted-foreground" />
                   </Link>
                 </li>
@@ -961,11 +1074,17 @@ function ClusterPanel({
         >
           {deciding
             ? c.alerts.length > 1
-              ? `Quyết định cho cả ${n(c.alerts.length)} cảnh báo`
-              : "Quyết định"
+              ? tx(
+                  `Decision for all ${n(c.alerts.length)} alerts`,
+                  `Quyết định cho cả ${n(c.alerts.length)} cảnh báo`,
+                )
+              : tx("Decision", "Quyết định")
             : c.alerts.length > 1
-              ? `Ghi quyết định · ${n(c.alerts.length)} cảnh báo`
-              : "Ghi quyết định"}
+              ? tx(
+                  `Record decision · ${n(c.alerts.length)} alerts`,
+                  `Ghi quyết định · ${n(c.alerts.length)} cảnh báo`,
+                )
+              : tx("Record decision", "Ghi quyết định")}
           <ChevronUp
             className={cn(
               "size-4 shrink-0 transition-transform",
@@ -1066,6 +1185,7 @@ function AgentSummary({
   holder: (id: string) => string
   named: boolean
 }) {
+  const { tx, t } = useI18n()
   const [asked, setAsked] = useState(false)
   const notes = useQueries({
     queries: alerts.map((a) => ({
@@ -1102,7 +1222,7 @@ function AgentSummary({
         onClick={() => setAsked(true)}
       >
         <Sparkles className="size-3.5" />
-        Trợ lý AI tóm tắt
+        {tx("AI summary", "Trợ lý AI tóm tắt")}
       </Button>
     )
   return (
@@ -1122,8 +1242,14 @@ function AgentSummary({
             {subject && <p className="text-xs font-medium">{subject}</p>}
             <p className="text-sm leading-relaxed" role="status">
               {q.isFetching
-                ? "Trợ lý AI đang đọc giao dịch…"
-                : "Trợ lý AI chưa viết được ghi chú. Thử lại sau."}
+                ? tx(
+                    "AI Assistant is reviewing transactions…",
+                    "Trợ lý AI đang đọc giao dịch…",
+                  )
+                : tx(
+                    "AI Assistant could not write a note yet. Please try again.",
+                    "Trợ lý AI chưa viết được ghi chú. Thử lại sau.",
+                  )}
             </p>
           </div>
         )
@@ -1137,7 +1263,7 @@ function AgentSummary({
             for (const q of notes) if (!q.data) q.refetch()
           }}
         >
-          Thử lại
+          {t("common.retry")}
         </Button>
       )}
     </section>
@@ -1155,6 +1281,7 @@ function Flows({
   holder: (id: string) => string
   single: boolean
 }) {
+  const { tx } = useI18n()
   const flows = [...c.edges]
     .sort((a, b) => b.amount_usd - a.amount_usd)
     .slice(0, 6)
@@ -1162,7 +1289,9 @@ function Flows({
   const me = c.alerts[0]?.account_id
   return (
     <section className="flex flex-col gap-1">
-      <h3 className="text-xs text-muted-foreground">Dòng tiền</h3>
+      <h3 className="text-xs text-muted-foreground">
+        {tx("Money flow", "Dòng tiền")}
+      </h3>
       <ul className="flex flex-col">
         {flows.map((e) => {
           const sent = e.source === me
@@ -1176,19 +1305,23 @@ function Flows({
                 <>
                   {sent ? (
                     <ArrowUpRight
-                      aria-label="Gửi"
+                      aria-label={tx("Sent", "Gửi")}
                       className="size-4 shrink-0 text-muted-foreground"
                     />
                   ) : (
                     <ArrowDownLeft
-                      aria-label="Nhận"
+                      aria-label={tx("Received", "Nhận")}
                       className="size-4 shrink-0 text-muted-foreground"
                     />
                   )}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm">{holder(other)}</span>
                     <span className="truncate text-xs text-muted-foreground">
-                      {sent ? "Gửi" : "Nhận"} · {n(e.count)} giao dịch
+                      {sent ? tx("Sent", "Gửi") : tx("Received", "Nhận")} ·{" "}
+                      {tx(
+                        `${n(e.count)} transactions`,
+                        `${n(e.count)} giao dịch`,
+                      )}
                     </span>
                   </span>
                 </>
@@ -1196,7 +1329,7 @@ function Flows({
                 <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
                   <span className="truncate">{holder(e.source)}</span>
                   <ArrowRight
-                    aria-label="chuyển cho"
+                    aria-label={tx("sent to", "chuyển cho")}
                     className="size-3.5 shrink-0 text-muted-foreground"
                   />
                   <span className="truncate">{holder(e.target)}</span>

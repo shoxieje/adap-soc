@@ -84,7 +84,7 @@ describe("mock span shapes and llm usage", () => {
         id: "AML-0001",
         score: 0.81,
         threshold: 0.583,
-        rules: ["Gom tiền"],
+        rules: ["Rapid fan-in"],
         txns: 7,
       },
     ])
@@ -115,7 +115,13 @@ describe("mock span shapes and llm usage", () => {
   })
 
   test("investigatorTrace builds standalone investigator spans for alert detail", () => {
-    const spans = investigatorTrace("AML-0001", 0.81, 0.583, ["Gom tiền"], 7)
+    const spans = investigatorTrace(
+      "AML-0001",
+      0.81,
+      0.583,
+      ["Rapid fan-in"],
+      7,
+    )
     expect(spans[0]?.name).toBe("investigator.run")
     expect(spans[0]?.parent).toBeNull()
   })
@@ -188,7 +194,7 @@ function sampleDetails(): TraceDetail[] {
           id: "AML-0001",
           score: 0.9,
           threshold: 0.583,
-          rules: ["Gom tiền"],
+          rules: ["Rapid fan-in"],
           txns: 5,
         },
       ]),

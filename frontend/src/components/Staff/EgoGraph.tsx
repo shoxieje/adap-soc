@@ -1,5 +1,6 @@
 import type { Transaction } from "@/api/types"
 import { moneyShort } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 
 type Names = Record<string, { holder: string; number: string }>
 
@@ -18,6 +19,7 @@ export function EgoGraph({
   names: Names
   onPick?: (accountId: string) => void
 }) {
+  const { tx } = useI18n()
   const inbound = new Map<string, number>()
   const outbound = new Map<string, number>()
   for (const t of transactions) {
@@ -44,7 +46,9 @@ export function EgoGraph({
   const y = (i: number, n: number) =>
     n <= 1 ? cy : 30 + (i * (H - 60)) / (n - 1)
   const label = (id: string) =>
-    id.startsWith("ext") ? "Ngân hàng khác" : (names[id]?.holder ?? id)
+    id.startsWith("ext")
+      ? tx("External bank", "Ngân hàng khác")
+      : (names[id]?.holder ?? id)
   const currency = transactions[0]?.currency
   const width = (amount: number) => 1 + (amount / max) * 5
 
@@ -102,7 +106,7 @@ export function EgoGraph({
       viewBox={`0 0 ${W} ${H}`}
       className="w-full text-foreground"
       role="img"
-      aria-label="Dòng tiền của tài khoản"
+      aria-label={tx("Account money flow", "Dòng tiền của tài khoản")}
     >
       <defs>
         <marker
@@ -124,7 +128,7 @@ export function EgoGraph({
         textAnchor="middle"
         className="fill-muted-foreground text-[11px]"
       >
-        Tiền vào
+        {tx("Money in", "Tiền vào")}
       </text>
       <text
         x={W - 150}
@@ -132,7 +136,7 @@ export function EgoGraph({
         textAnchor="middle"
         className="fill-muted-foreground text-[11px]"
       >
-        Tiền ra
+        {tx("Money out", "Tiền ra")}
       </text>
       {side(ins, "in")}
       {side(outs, "out")}

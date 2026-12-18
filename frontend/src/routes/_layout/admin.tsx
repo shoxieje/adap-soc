@@ -1,5 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 
 import { type UserPublic, UsersService } from "@/client"
 import AddUser from "@/components/Admin/AddUser"
@@ -12,6 +13,7 @@ import {
 } from "@/components/Data/StaffTable"
 import { Badge } from "@/components/ui/badge"
 import useAuth from "@/hooks/useAuth"
+import { localizedRecord, tx as txLocale, useI18n } from "@/lib/i18n"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -19,14 +21,14 @@ export const Route = createFileRoute("/_layout/admin")({
   component: Admin,
   beforeLoad: requireApp("staff"),
   head: () => ({
-    meta: [{ title: "Nhân viên · Adap SOC" }],
+    meta: [{ title: txLocale("Staff · Adap SOC", "Nhân viên · Adap SOC") }],
   }),
 })
 
-const ROLE_LABEL: Record<Access, string> = {
-  applicant: "Khách hàng",
-  reviewer: "Nhân viên",
-}
+const ROLE_LABEL: Record<Access, string> = localizedRecord<Access>({
+  applicant: ["Customer", "Khách hàng"],
+  reviewer: ["Staff", "Nhân viên"],
+})
 
 const userSource = localSource<UserPublic>(
   async () =>
@@ -37,15 +39,22 @@ const userSource = localSource<UserPublic>(
     facets: [
       {
         id: "role",
-        label: "Vai trò",
+        get label() {
+          return txLocale("Role", "Vai trò")
+        },
         value: (u) => accessOf(u),
         labelOf: (v) => ROLE_LABEL[v as Access] ?? v,
       },
       {
         id: "status",
-        label: "Trạng thái",
+        get label() {
+          return txLocale("Status", "Trạng thái")
+        },
         value: (u) => (u.is_active ? "active" : "inactive"),
-        labelOf: (v) => (v === "active" ? "Đang hoạt động" : "Ngừng hoạt động"),
+        labelOf: (v) =>
+          v === "active"
+            ? txLocale("Active", "Đang hoạt động")
+            : txLocale("Inactive", "Ngừng hoạt động"),
       },
     ],
     sort: {
@@ -57,12 +66,22 @@ const userSource = localSource<UserPublic>(
 )
 
 function Admin() {
+  const { locale, tx } = useI18n()
   const { user: currentUser } = useAuth()
+  const qc = useQueryClient()
+  const prevLocale = useRef(locale)
+
+  useEffect(() => {
+    if (prevLocale.current === locale) return
+    prevLocale.current = locale
+    void qc.invalidateQueries({ queryKey: ["view", "admin-users"] })
+  }, [locale, qc])
+
   const columns = useMemo<Column<UserPublic>[]>(
     () => [
       {
         id: "full_name",
-        label: "Họ tên",
+        label: txLocale("Full name", "Họ tên", locale),
         sortable: true,
         cell: (u) => (
           <div className="flex items-center gap-2">
@@ -76,7 +95,7 @@ function Admin() {
             </span>
             {u.id === currentUser?.id && (
               <Badge variant="outline" className="text-xs">
-                Bạn
+                {txLocale("You", "Bạn", locale)}
               </Badge>
             )}
           </div>
@@ -91,13 +110,13 @@ function Admin() {
       },
       {
         id: "role",
-        label: "Vai trò",
+        label: txLocale("Role", "Vai trò", locale),
         sortable: true,
         cell: (u) => ROLE_LABEL[accessOf(u)],
       },
       {
         id: "status",
-        label: "Trạng thái",
+        label: txLocale("Status", "Trạng thái", locale),
         cell: (u) => (
           <div className="flex items-center gap-2">
             <span
@@ -109,14 +128,16 @@ function Admin() {
               )}
             />
             <span className={u.is_active ? "" : "text-muted-foreground"}>
-              {u.is_active ? "Đang hoạt động" : "Ngừng hoạt động"}
+              {u.is_active
+                ? txLocale("Active", "Đang hoạt động", locale)
+                : txLocale("Inactive", "Ngừng hoạt động", locale)}
             </span>
           </div>
         ),
       },
       {
         id: "actions",
-        label: "Thao tác",
+        label: txLocale("Actions", "Thao tác", locale),
         align: "right",
         cell: (u) => (
           <div className="flex justify-end">
@@ -125,18 +146,18 @@ function Admin() {
         ),
       },
     ],
-    [currentUser?.id],
+    [currentUser?.id, locale],
   )
 
   return (
     <StaffTable
       id="admin-users"
-      title="Nhân viên"
+      title={tx("Staff", "Nhân viên")}
       columns={columns}
       source={userSource}
       rowId={(u) => u.id}
       initialSort={{ id: "full_name", desc: false }}
-      searchHint="Tìm theo họ tên hoặc email"
+      searchHint={tx("Search by name or email", "Tìm theo họ tên hoặc email")}
       toolbar={<AddUser />}
     />
   )

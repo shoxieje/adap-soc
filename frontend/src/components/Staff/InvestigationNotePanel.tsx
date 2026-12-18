@@ -7,15 +7,8 @@ import type {
 } from "@/client"
 import { RefText, RuleRef } from "@/components/References/RefText"
 import type { References } from "@/components/References/references"
+import { useI18n } from "@/lib/i18n"
 import { AiNote, Section } from "./Section"
-
-const numbers = new Intl.NumberFormat("vi-VN")
-const amounts = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 20 })
-const groups = [
-  { direction: null, heading: "Quy tắc được kích hoạt" },
-  { direction: "increase", heading: "Yếu tố làm tăng điểm rủi ro" },
-  { direction: "decrease", heading: "Yếu tố làm giảm điểm rủi ro" },
-] as const
 
 function Totals({
   label,
@@ -24,6 +17,10 @@ function Totals({
   label: string
   totals: InvestigationAmount[]
 }) {
+  const { tx, intlLocale } = useI18n()
+  const amounts = new Intl.NumberFormat(intlLocale, {
+    maximumFractionDigits: 20,
+  })
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -37,7 +34,9 @@ function Totals({
             ))}
           </ul>
         ) : (
-          <span className="text-muted-foreground">Không có giao dịch</span>
+          <span className="text-muted-foreground">
+            {tx("No transactions", "Không có giao dịch")}
+          </span>
         )}
       </dd>
     </div>
@@ -51,6 +50,8 @@ function Reason({
   reason: InvestigationReason
   refs?: References
 }) {
+  const { tx, intlLocale } = useI18n()
+  const numbers = new Intl.NumberFormat(intlLocale)
   const rule = refs?.citedRules?.get(reason.reason_code)
   return (
     <li className="py-2">
@@ -65,7 +66,10 @@ function Reason({
         )}
         {reason.merged > 1 && (
           <span className="text-xs text-muted-foreground">
-            gộp {numbers.format(reason.merged)} yếu tố
+            {tx(
+              `combined ${numbers.format(reason.merged)} factors`,
+              `gộp ${numbers.format(reason.merged)} yếu tố`,
+            )}
           </span>
         )}
       </div>
@@ -85,15 +89,43 @@ export function InvestigationNotePanel({
   refs?: References
   subject?: string
 }) {
+  const { tx, intlLocale } = useI18n()
+  const numbers = new Intl.NumberFormat(intlLocale)
   const { facts, reasons, summary } = note
+  const groups = [
+    {
+      direction: null,
+      heading: tx("Triggered rules", "Quy tắc được kích hoạt"),
+    },
+    {
+      direction: "increase",
+      heading: tx(
+        "Factors increasing risk score",
+        "Yếu tố làm tăng điểm rủi ro",
+      ),
+    },
+    {
+      direction: "decrease",
+      heading: tx(
+        "Factors decreasing risk score",
+        "Yếu tố làm giảm điểm rủi ro",
+      ),
+    },
+  ] as const
   const counts = [
-    ["Giao dịch gửi", facts.sent_count],
-    ["Giao dịch nhận", facts.received_count],
-    ["Đối tác trực tiếp", facts.counterparty_count],
+    [tx("Outgoing transactions", "Giao dịch gửi"), facts.sent_count],
+    [tx("Incoming transactions", "Giao dịch nhận"), facts.received_count],
+    [
+      tx("Direct counterparties", "Đối tác trực tiếp"),
+      facts.counterparty_count,
+    ],
   ] as const
 
   return (
-    <Section title="Ghi chú điều tra" note={subject}>
+    <Section
+      title={tx("Investigation note", "Ghi chú điều tra")}
+      note={subject}
+    >
       {summary && <AiNote text={summary} refs={refs} />}
       <p className="break-all font-mono text-xs text-muted-foreground">
         {facts.account_id}
@@ -109,10 +141,18 @@ export function InvestigationNotePanel({
         ))}
       </dl>
       <dl className="grid grid-cols-2 gap-3">
-        <Totals label="Tổng tiền gửi" totals={facts.sent_totals} />
-        <Totals label="Tổng tiền nhận" totals={facts.received_totals} />
+        <Totals
+          label={tx("Total sent", "Tổng tiền gửi")}
+          totals={facts.sent_totals}
+        />
+        <Totals
+          label={tx("Total received", "Tổng tiền nhận")}
+          totals={facts.received_totals}
+        />
         <div className="col-span-full">
-          <dt className="text-xs text-muted-foreground">Tài khoản liên quan</dt>
+          <dt className="text-xs text-muted-foreground">
+            {tx("Related accounts", "Tài khoản liên quan")}
+          </dt>
           <dd className="mt-1 text-xs">
             {facts.related_accounts.length > 0 ? (
               <ul className="flex flex-wrap gap-x-3 gap-y-1 font-mono">
@@ -123,12 +163,16 @@ export function InvestigationNotePanel({
                 ))}
               </ul>
             ) : (
-              <span className="text-muted-foreground">Không có dữ liệu</span>
+              <span className="text-muted-foreground">
+                {tx("No data", "Không có dữ liệu")}
+              </span>
             )}
             {facts.related_total_paths !== null && (
               <p className="mt-1 text-muted-foreground">
-                Danh sách rút gọn · {numbers.format(facts.related_total_paths)}{" "}
-                đường liên quan
+                {tx(
+                  `Shortened list · ${numbers.format(facts.related_total_paths)} related paths`,
+                  `Danh sách rút gọn · ${numbers.format(facts.related_total_paths)} đường liên quan`,
+                )}
               </p>
             )}
           </dd>
@@ -155,7 +199,10 @@ export function InvestigationNotePanel({
       })}
       {reasons.length === 0 && (
         <p className="border-t pt-3 text-xs text-muted-foreground">
-          Không có lý do từ mô hình tại mốc xem xét.
+          {tx(
+            "No model risk factors at the time of review.",
+            "Không có lý do từ mô hình tại mốc xem xét.",
+          )}
         </p>
       )}
     </Section>

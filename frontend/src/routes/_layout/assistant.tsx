@@ -65,6 +65,7 @@ import {
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import useAuth from "@/hooks/useAuth"
+import { t, useI18n } from "@/lib/i18n"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -75,7 +76,7 @@ export const Route = createFileRoute("/_layout/assistant")({
     q: z.string().optional(),
     id: z.string().min(1).max(64).optional(),
   }),
-  head: () => ({ meta: [{ title: "Trợ lý AML · Adap SOC" }] }),
+  head: () => ({ meta: [{ title: `${t("nav.aml_assistant")} · Adap SOC` }] }),
 })
 
 /** Within this many pixels of the end, the reviewer is reading the latest turn. */
@@ -113,6 +114,7 @@ function useConversation(id: string | undefined) {
 }
 
 function AssistantWorkbench() {
+  const { tx, t, intlLocale: localeTag } = useI18n()
   const { q, id } = Route.useSearch()
   const navigate = Route.useNavigate()
   const queryClient = useQueryClient()
@@ -331,7 +333,9 @@ function AssistantWorkbench() {
     (c) => c.id === sessionId,
   )?.title
   const firstUserTitle =
-    listedTitle ?? turns.find((t) => t.role === "user")?.content ?? "Trợ lý AML"
+    listedTitle ??
+    turns.find((t) => t.role === "user")?.content ??
+    t("nav.aml_assistant")
   const titlePending =
     loading && !stored.isError && !listedTitle && turns.length === 0
   const lastScope = [...turns]
@@ -370,7 +374,7 @@ function AssistantWorkbench() {
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-border-subtle px-3.5">
             <div className="flex items-center gap-2">
               <span className="text-[13px] font-medium text-foreground">
-                Lịch sử
+                {tx("History", "Lịch sử")}
               </span>
               {conversationCount > 0 && (
                 <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
@@ -383,8 +387,8 @@ function AssistantWorkbench() {
               variant="ghost"
               size="icon-sm"
               className="text-muted-foreground hover:text-foreground"
-              aria-label="Thu gọn lịch sử"
-              title="Thu gọn lịch sử"
+              aria-label={tx("Collapse history", "Thu gọn lịch sử")}
+              title={tx("Collapse history", "Thu gọn lịch sử")}
               onClick={() => setSidebarOpen(false)}
             >
               <PanelLeftClose aria-hidden="true" className="size-4" />
@@ -402,7 +406,7 @@ function AssistantWorkbench() {
                 aria-hidden="true"
                 className="size-3.5 text-muted-foreground"
               />
-              Cuộc trò chuyện mới
+              {tx("New conversation", "Cuộc trò chuyện mới")}
             </Button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
@@ -414,9 +418,14 @@ function AssistantWorkbench() {
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
         <SheetContent side="left" className="w-72 gap-0 p-0">
           <SheetHeader className="h-12 justify-center border-b px-4 py-0">
-            <SheetTitle className="text-sm font-medium">Lịch sử</SheetTitle>
+            <SheetTitle className="text-sm font-medium">
+              {tx("History", "Lịch sử")}
+            </SheetTitle>
             <SheetDescription className="sr-only">
-              Các cuộc trò chuyện của bạn với Trợ lý AML
+              {tx(
+                "Your conversations with the AML Assistant",
+                "Các cuộc trò chuyện của bạn với Trợ lý AML",
+              )}
             </SheetDescription>
           </SheetHeader>
           <div className="p-2.5 pb-1">
@@ -434,7 +443,7 @@ function AssistantWorkbench() {
                 aria-hidden="true"
                 className="size-3.5 text-muted-foreground"
               />
-              Cuộc trò chuyện mới
+              {tx("New conversation", "Cuộc trò chuyện mới")}
             </Button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">{history}</div>
@@ -454,7 +463,7 @@ function AssistantWorkbench() {
               variant="ghost"
               size="icon-sm"
               className="-ml-1.5 shrink-0 text-muted-foreground md:hidden"
-              aria-label="Lịch sử"
+              aria-label={tx("History", "Lịch sử")}
               onClick={() => setHistoryOpen(true)}
             >
               <History aria-hidden="true" className="size-4" />
@@ -465,8 +474,8 @@ function AssistantWorkbench() {
                 variant="ghost"
                 size="icon-sm"
                 className="-ml-1.5 hidden shrink-0 text-muted-foreground hover:text-foreground md:inline-flex"
-                aria-label="Mở lịch sử"
-                title="Mở lịch sử"
+                aria-label={tx("Open history", "Mở lịch sử")}
+                title={tx("Open history", "Mở lịch sử")}
                 onClick={() => setSidebarOpen(true)}
               >
                 <PanelLeftOpen aria-hidden="true" className="size-4" />
@@ -474,7 +483,7 @@ function AssistantWorkbench() {
             )}
             {empty ? (
               <span className="truncate text-[13px] font-medium text-muted-foreground">
-                Cuộc trò chuyện mới
+                {tx("New conversation", "Cuộc trò chuyện mới")}
               </span>
             ) : titlePending ? (
               <Skeleton className="h-4 w-48" />
@@ -499,7 +508,7 @@ function AssistantWorkbench() {
                 onClick={startNew}
               >
                 <SquarePen aria-hidden="true" className="size-3.5" />
-                <span className="hidden sm:inline">Mới</span>
+                <span className="hidden sm:inline">{tx("New", "Mới")}</span>
               </Button>
             )}
           </div>
@@ -518,7 +527,7 @@ function AssistantWorkbench() {
                   </span>
                   <div className="flex flex-col">
                     <h1 className="text-xl font-semibold tracking-tight text-foreground">
-                      Trợ lý AML
+                      {t("nav.aml_assistant")}
                     </h1>
                     {contextLine ? (
                       <p className="text-[13px] text-muted-foreground tabular-nums">
@@ -532,15 +541,15 @@ function AssistantWorkbench() {
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-muted/50 px-2.5 py-0.5 text-[11px] text-muted-foreground">
                     <Activity aria-hidden="true" className="size-3" />
-                    Cảnh báo &amp; cụm mạng lưới
+                    {tx("Alerts & network groups", "Cảnh báo & cụm mạng lưới")}
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-muted/50 px-2.5 py-0.5 text-[11px] text-muted-foreground">
                     <ShieldAlert aria-hidden="true" className="size-3" />
-                    33 quy chuẩn AML
+                    {tx("33 AML rules", "33 quy chuẩn AML")}
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-muted/50 px-2.5 py-0.5 text-[11px] text-muted-foreground">
                     <BookOpen aria-hidden="true" className="size-3" />
-                    Văn bản pháp lý PCRT
+                    {tx("AML regulations", "Văn bản pháp lý PCRT")}
                   </span>
                 </div>
               </div>
@@ -557,7 +566,7 @@ function AssistantWorkbench() {
 
               <div className="flex flex-col gap-2">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Gợi ý tra cứu nhanh
+                  {tx("Quick lookups", "Gợi ý tra cứu nhanh")}
                 </span>
                 <ul className="grid gap-2 sm:grid-cols-2">
                   {suggestions.map((s, idx) => (
@@ -582,8 +591,10 @@ function AssistantWorkbench() {
               </div>
 
               <p className="text-xs text-muted-foreground">
-                Trợ lý chỉ tổng hợp số liệu và trích dẫn nguồn; mọi quyết định
-                thẩm định do nhân viên thực hiện.
+                {tx(
+                  "The assistant only summarizes metrics and cites sources; all review decisions are made by staff.",
+                  "Trợ lý chỉ tổng hợp số liệu và trích dẫn nguồn; mọi quyết định thẩm định do nhân viên thực hiện.",
+                )}
               </p>
             </div>
           </div>
@@ -598,7 +609,10 @@ function AssistantWorkbench() {
                   {notFound ? (
                     <div className="flex flex-col items-start gap-3 py-10 text-sm">
                       <p className="text-foreground">
-                        Không tìm thấy cuộc trò chuyện này.
+                        {tx(
+                          "This conversation could not be found.",
+                          "Không tìm thấy cuộc trò chuyện này.",
+                        )}
                       </p>
                       <Button
                         type="button"
@@ -606,19 +620,24 @@ function AssistantWorkbench() {
                         size="sm"
                         onClick={() => navigate({ search: {} })}
                       >
-                        Cuộc trò chuyện mới
+                        {tx("New conversation", "Cuộc trò chuyện mới")}
                       </Button>
                     </div>
                   ) : loading ? (
                     stored.isError ? (
                       <p className="py-10 text-sm text-muted-foreground">
-                        <span>Chưa tải được cuộc trò chuyện. </span>
+                        <span>
+                          {tx(
+                            "Could not load conversation.",
+                            "Chưa tải được cuộc trò chuyện.",
+                          )}{" "}
+                        </span>
                         <button
                           type="button"
                           onClick={() => stored.refetch()}
                           className="text-primary underline underline-offset-4 hover:text-primary-hover"
                         >
-                          Thử lại
+                          {t("common.retry")}
                         </button>
                       </p>
                     ) : (
@@ -684,7 +703,7 @@ function AssistantWorkbench() {
                                       })
                                     }
                                   >
-                                    Thử lại
+                                    {t("common.retry")}
                                   </Button>
                                 )}
                               </div>
@@ -728,7 +747,10 @@ function AssistantWorkbench() {
                             {res.status === "refused" ? (
                               <div className="flex flex-col gap-1.5 rounded-lg border bg-muted/40 px-4 py-3">
                                 <span className="text-xs font-medium text-muted-foreground">
-                                  Ngoài phạm vi hỗ trợ
+                                  {tx(
+                                    "Outside supported scope",
+                                    "Ngoài phạm vi hỗ trợ",
+                                  )}
                                 </span>
                                 {answer}
                               </div>
@@ -795,7 +817,10 @@ function AssistantWorkbench() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  aria-label="Xuống tin nhắn mới nhất"
+                  aria-label={tx(
+                    "Jump to latest message",
+                    "Xuống tin nhắn mới nhất",
+                  )}
                   className="absolute bottom-4 left-1/2 z-10 h-8 -translate-x-1/2 gap-1.5 rounded-full bg-card/95 px-3 text-xs shadow-sm backdrop-blur-xs"
                   onClick={() => {
                     pinned.current = false
@@ -803,7 +828,7 @@ function AssistantWorkbench() {
                   }}
                 >
                   <ArrowDown aria-hidden="true" className="size-3.5" />
-                  Mới nhất
+                  {tx("Latest", "Mới nhất")}
                 </Button>
               )}
             </div>
@@ -820,8 +845,8 @@ function AssistantWorkbench() {
                 />
                 {draft.length > 1600 && (
                   <p className="mt-1.5 text-center text-xs text-muted-foreground tabular-nums">
-                    {draft.length.toLocaleString("vi-VN")}/
-                    {MAX_QUERY_LENGTH.toLocaleString("vi-VN")}
+                    {draft.length.toLocaleString(localeTag)}/
+                    {MAX_QUERY_LENGTH.toLocaleString(localeTag)}
                   </p>
                 )}
               </div>

@@ -8,6 +8,8 @@ import {
   useState,
 } from "react"
 
+import { useI18n } from "@/lib/i18n"
+
 /** The drawn phone: a 390 × 844 screen in a 12 px bezel, and the margin kept around it. */
 const PHONE_W = 390 + 2 * 12
 const PHONE_H = 844 + 2 * 12
@@ -63,6 +65,7 @@ export function PhoneFrame({ children }: { children: ReactNode }) {
 /** The drawn phone's status bar: the time, then signal, Wi-Fi and battery, light or dark
  * against whatever is under it. */
 function StatusBar() {
+  const { intlLocale } = useI18n()
   const now = useNow()
   return (
     <div
@@ -70,7 +73,7 @@ function StatusBar() {
       className="pointer-events-none absolute inset-x-0 top-0 z-[70] hidden h-(--safe-top) items-center justify-between px-8 text-white mix-blend-difference phone-frame:flex"
     >
       <span className="text-[15px] font-semibold">
-        {now.toLocaleTimeString("vi-VN", {
+        {now.toLocaleTimeString(intlLocale, {
           hour: "2-digit",
           minute: "2-digit",
         })}

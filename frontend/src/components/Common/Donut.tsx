@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react"
 
+import { intlLocale, useLocale } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 export interface DonutSegment {
@@ -46,8 +47,8 @@ function place(segments: DonutSegment[]) {
   }
 }
 
-const pct = (share: number) =>
-  `${(share * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`
+const pct = (share: number, loc: string) =>
+  `${(share * 100).toLocaleString(loc, { maximumFractionDigits: 1 })}%`
 
 /** A share-of-total ring with its legend. Hovering or focusing a segment or a legend row brings
  * that segment forward and puts its figure + share in the centre; the legend carries the words
@@ -55,7 +56,7 @@ const pct = (share: number) =>
 export function Donut({
   segments,
   totalLabel,
-  format = (n) => n.toLocaleString("vi-VN"),
+  format,
   label,
   empty,
   compact = false,
@@ -76,6 +77,8 @@ export function Donut({
   /** Optional click handler on segment or legend row. */
   onSelect?: (segment: DonutSegment) => void
 }) {
+  const loc = intlLocale(useLocale())
+  const fmt = format ?? ((n: number) => n.toLocaleString(loc))
   const [hovered, setHovered] = useState<string | null>(null)
   const { placed, total } = place(segments)
   const active = hovered ?? selectedId ?? null
@@ -141,10 +144,10 @@ export function Donut({
               compact ? "text-xl" : "text-2xl",
             )}
           >
-            {format(focus?.value ?? total)}
+            {fmt(focus?.value ?? total)}
           </span>
           <span className="max-w-[78%] truncate text-[11px] text-muted-foreground">
-            {focus ? pct(focus.share) : totalLabel}
+            {focus ? pct(focus.share, loc) : totalLabel}
           </span>
         </div>
       </div>
@@ -169,10 +172,10 @@ export function Donut({
                     {s.name}
                   </span>
                   <span className="shrink-0 font-medium tabular-nums">
-                    {format(s.value)}
+                    {fmt(s.value)}
                   </span>
                   <span className="w-11 shrink-0 text-right tabular-nums text-muted-foreground">
-                    {pct(s.share)}
+                    {pct(s.share, loc)}
                   </span>
                 </span>
                 <span

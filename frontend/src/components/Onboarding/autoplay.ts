@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react"
 
 import { chooseSample, type Sample } from "@/api/ekyc"
 import { LoginService, UsersService } from "@/client"
+import { tx } from "@/lib/i18n"
 import { TOKEN } from "@/lib/role"
 
 /**
@@ -121,7 +122,14 @@ async function openCase(i: number) {
   // upper, lower and digit, as the signup password policy requires
   const password = `Aa1-${crypto.randomUUID()}`
   await UsersService.registerUser({
-    body: { email, password, full_name: `Khách hàng mẫu ${n.slice(-4)}` },
+    body: {
+      email,
+      password,
+      full_name: tx(
+        `Sample customer ${n.slice(-4)}`,
+        `Khách hàng mẫu ${n.slice(-4)}`,
+      ),
+    },
   })
   const token = await LoginService.loginAccessToken({
     body: { username: email, password },

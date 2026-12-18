@@ -9,6 +9,7 @@ import { ChevronLeft } from "lucide-react"
 import { SectionTabs, StaffNav } from "@/components/Common/StaffNav"
 import { useFirstVisitTour } from "@/components/Common/Tour"
 import { Button } from "@/components/ui/button"
+import { useI18n } from "@/lib/i18n"
 import { APP, requireAccount } from "@/lib/role"
 
 export const Route = createFileRoute("/_layout")({
@@ -37,6 +38,7 @@ function StaffLayout() {
 /** The applicant's pages, inside the phone (PhoneFrame). Home draws its own header and tab bar;
  * any other page (settings) gets a way back to it. */
 function ApplicantLayout() {
+  const { tx } = useI18n()
   const onHome = useLocation({ select: (l) => l.pathname === "/home" })
   if (onHome) return <Outlet />
   return (
@@ -45,7 +47,7 @@ function ApplicantLayout() {
         <div className="flex h-12 items-center px-2">
           <Button variant="ghost" size="sm" asChild>
             <Link to="/home">
-              <ChevronLeft className="size-5" /> Trang chủ
+              <ChevronLeft className="size-5" /> {tx("Home", "Trang chủ")}
             </Link>
           </Button>
         </div>

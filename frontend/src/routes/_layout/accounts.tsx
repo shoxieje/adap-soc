@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Lock } from "lucide-react"
+import { useEffect, useRef } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
@@ -30,6 +31,7 @@ import { Section } from "@/components/Staff/Section"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { accountNumber, dateTime, money, vnd } from "@/lib/format"
+import { t, tx, useI18n } from "@/lib/i18n"
 import { MOCK, requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -37,14 +39,8 @@ export const Route = createFileRoute("/_layout/accounts")({
   component: Accounts,
   beforeLoad: requireApp("staff"),
   validateSearch: z.object({ open: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Tài khoản · Adap SOC" }] }),
+  head: () => ({ meta: [{ title: `${t("nav.accounts")} · Adap SOC` }] }),
 })
-
-const STATUS_VALUES = [
-  { value: "alert", label: "Có cảnh báo", count: null },
-  { value: "locked", label: "Hạn chế", count: null },
-  { value: "active", label: "Đang hoạt động", count: null },
-]
 
 const accountSource: Source<AccountSummary> = async (s) => {
   const picked = s.filters.status?.[0] as AccountQuery["status"] | undefined
@@ -62,89 +58,111 @@ const accountSource: Source<AccountSummary> = async (s) => {
     facets: [
       {
         id: "status",
-        label: "Trạng thái",
+        label: tx("Status", "Trạng thái"),
         single: true,
-        values: STATUS_VALUES,
+        values: [
+          {
+            value: "alert",
+            label: tx("Has alerts", "Có cảnh báo"),
+            count: null,
+          },
+          { value: "locked", label: tx("Restricted", "Hạn chế"), count: null },
+          {
+            value: "active",
+            label: tx("Active", "Đang hoạt động"),
+            count: null,
+          },
+        ],
       },
     ],
   }
 }
 
-const COLUMNS: Column<AccountSummary>[] = [
-  {
-    id: "holder",
-    label: "Chủ tài khoản",
-    sortable: true,
-    cell: (a) => <span className="font-medium">{a.holder}</span>,
-  },
-  {
-    id: "number",
-    label: "Số tài khoản",
-    className: "font-mono text-xs text-muted-foreground whitespace-nowrap",
-    cell: (a) => accountNumber(a.number),
-  },
-  {
-    id: "balance",
-    label: "Số dư",
-    sortable: MOCK,
-    align: "right",
-    hidden: !MOCK,
-    cell: (a) => (a.balance !== undefined ? vnd(a.balance) : "—"),
-  },
-  {
-    id: "txn_count",
-    label: "Giao dịch",
-    sortable: MOCK,
-    align: "right",
-    className: "text-muted-foreground",
-    cell: (a) => a.txn_count.toLocaleString("vi-VN"),
-  },
-  {
-    id: "max_score",
-    label: "Điểm cao nhất",
-    sortable: true,
-    align: "right",
-    cell: (a) =>
-      a.max_score !== null ? (
-        <ScoreDot score={a.max_score} alerted={a.open_alerts > 0} />
-      ) : (
-        "—"
-      ),
-  },
-  {
-    id: "status",
-    label: "Trạng thái",
-    cell: (a) => <StatusText a={a} />,
-  },
-  {
-    id: "opened_at",
-    label: "Mở ngày",
-    sortable: true,
-    hidden: true,
-    className: "whitespace-nowrap tabular-nums text-muted-foreground",
-    cell: (a) => (a.opened_at ? dateTime(a.opened_at) : "—"),
-  },
-]
-
-const FILTERS = ["Trạng thái"]
-
 function Accounts() {
+  const { tx, t, locale, intlLocale: localeTag } = useI18n()
   const { open } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const queryClient = useQueryClient()
+  const prevLocale = useRef(locale)
+  useEffect(() => {
+    if (prevLocale.current !== locale) {
+      prevLocale.current = locale
+      void queryClient.invalidateQueries({ queryKey: ["view", "accounts"] })
+    }
+  }, [locale, queryClient])
+
+  const columns: Column<AccountSummary>[] = [
+    {
+      id: "holder",
+      label: tx("Account holder", "Chủ tài khoản"),
+      sortable: true,
+      cell: (a) => <span className="font-medium">{a.holder}</span>,
+    },
+    {
+      id: "number",
+      label: tx("Account number", "Số tài khoản"),
+      className: "font-mono text-xs text-muted-foreground whitespace-nowrap",
+      cell: (a) => accountNumber(a.number),
+    },
+    {
+      id: "balance",
+      label: tx("Balance", "Số dư"),
+      sortable: MOCK,
+      align: "right",
+      hidden: !MOCK,
+      cell: (a) => (a.balance !== undefined ? vnd(a.balance) : "—"),
+    },
+    {
+      id: "txn_count",
+      label: tx("Transactions", "Giao dịch"),
+      sortable: MOCK,
+      align: "right",
+      className: "text-muted-foreground",
+      cell: (a) => a.txn_count.toLocaleString(localeTag),
+    },
+    {
+      id: "max_score",
+      label: tx("Top score", "Điểm cao nhất"),
+      sortable: true,
+      align: "right",
+      cell: (a) =>
+        a.max_score !== null ? (
+          <ScoreDot score={a.max_score} alerted={a.open_alerts > 0} />
+        ) : (
+          "—"
+        ),
+    },
+    {
+      id: "status",
+      label: tx("Status", "Trạng thái"),
+      cell: (a) => <StatusText a={a} />,
+    },
+    {
+      id: "opened_at",
+      label: tx("Opened", "Mở ngày"),
+      sortable: true,
+      hidden: true,
+      className: "whitespace-nowrap tabular-nums text-muted-foreground",
+      cell: (a) => (a.opened_at ? dateTime(a.opened_at) : "—"),
+    },
+  ]
+  const filters = [tx("Status", "Trạng thái")]
 
   return (
     <div className="flex flex-col">
-      <PageHeader title="Tài khoản" meta={<Counts />} />
+      <PageHeader title={t("nav.accounts")} meta={<Counts />} />
       <StaffTable
         id="accounts"
-        columns={COLUMNS}
+        columns={columns}
         source={accountSource}
         rowId={(a) => a.id}
         initialSort={{ id: "max_score", desc: true }}
-        searchHint="Tìm theo tên hoặc số tài khoản"
+        searchHint={tx(
+          "Search by name or account number",
+          "Tìm theo tên hoặc số tài khoản",
+        )}
         refetchInterval={5000}
-        filterLabels={FILTERS}
+        filterLabels={filters}
         onRowPrefetch={(a) => {
           void queryClient.prefetchQuery({
             queryKey: ["account", a.id],
@@ -160,16 +178,16 @@ function Accounts() {
   )
 }
 
-const COUNTED = [
-  { status: "all", label: "tài khoản" },
-  { status: "alert", label: "có cảnh báo" },
-  { status: "locked", label: "hạn chế" },
-] as const
-
 /** How many accounts there are, how many carry an open alert, how many are restricted. */
 function Counts() {
+  const { tx, intlLocale: localeTag } = useI18n()
+  const counted = [
+    { status: "all", label: tx("accounts", "tài khoản") },
+    { status: "alert", label: tx("with alerts", "có cảnh báo") },
+    { status: "locked", label: tx("restricted", "hạn chế") },
+  ] as const
   const counts = useQueries({
-    queries: COUNTED.map((c) => ({
+    queries: counted.map((c) => ({
       queryKey: ["accounts", "count", c.status],
       queryFn: async () =>
         (await getAccounts({ status: c.status, limit: 1 })).total,
@@ -179,25 +197,40 @@ function Counts() {
   if (counts.some((q) => q.isError)) return null
   return (
     <span className="text-[13px] tabular-nums text-muted-foreground">
-      {COUNTED.map(
-        (c, i) => `${(counts[i].data ?? 0).toLocaleString("vi-VN")} ${c.label}`,
-      ).join(" · ")}
+      {counted
+        .map(
+          (c, i) =>
+            `${(counts[i].data ?? 0).toLocaleString(localeTag)} ${c.label}`,
+        )
+        .join(" · ")}
     </span>
   )
 }
 
 function StatusText({ a }: { a: AccountSummary }) {
+  const { tx } = useI18n()
   if (a.status === "locked")
     return (
       <span className="inline-flex items-center gap-1 font-medium">
-        <Lock className="size-3" /> Hạn chế
+        <Lock className="size-3" /> {tx("Restricted", "Hạn chế")}
       </span>
     )
-  if (a.open_alerts > 0) return <span>{a.open_alerts} cảnh báo</span>
-  return <span className="text-muted-foreground">Bình thường</span>
+  if (a.open_alerts > 0)
+    return (
+      <span>
+        {tx(
+          `${a.open_alerts} ${a.open_alerts === 1 ? "alert" : "alerts"}`,
+          `${a.open_alerts} cảnh báo`,
+        )}
+      </span>
+    )
+  return (
+    <span className="text-muted-foreground">{tx("Normal", "Bình thường")}</span>
+  )
 }
 
 function AccountPanel({ id }: { id: string }) {
+  const { tx, t } = useI18n()
   const queryClient = useQueryClient()
   const detail = useQuery({
     queryKey: ["account", id],
@@ -209,7 +242,7 @@ function AccountPanel({ id }: { id: string }) {
   const unlock = useMutation({
     mutationFn: () => unlockAccount(id),
     onSuccess: () => {
-      toast.success("Đã mở khoá tài khoản")
+      toast.success(tx("Account unlocked", "Đã mở khoá tài khoản"))
       queryClient.invalidateQueries()
     },
   })
@@ -217,13 +250,13 @@ function AccountPanel({ id }: { id: string }) {
   if (detail.isError) {
     return (
       <div className="py-12 text-center text-sm text-muted-foreground">
-        <span>Không tải được dữ liệu. </span>
+        <span>{tx("Could not load data.", "Không tải được dữ liệu.")} </span>
         <button
           type="button"
           onClick={() => detail.refetch()}
           className="text-primary underline underline-offset-4 hover:text-primary-hover"
         >
-          Thử lại
+          {t("common.retry")}
         </button>
       </div>
     )
@@ -238,7 +271,10 @@ function AccountPanel({ id }: { id: string }) {
           <Skeleton className="h-4 w-56" />
         </div>
 
-        <Section title="Dòng tiền gần đây" variant="plain">
+        <Section
+          title={tx("Recent money flow", "Dòng tiền gần đây")}
+          variant="plain"
+        >
           <div className="rounded-lg border p-1">
             <div className="grid aspect-[720/220] grid-cols-[1fr_auto_1fr] items-center gap-8 px-8 py-6">
               <div className="flex flex-col items-end gap-4">
@@ -259,7 +295,10 @@ function AccountPanel({ id }: { id: string }) {
           </div>
         </Section>
 
-        <Section title="Giao dịch gần đây" variant="plain">
+        <Section
+          title={tx("Recent transactions", "Giao dịch gần đây")}
+          variant="plain"
+        >
           <ul className="flex flex-col divide-y border-y text-sm">
             {["w-44", "w-36", "w-52", "w-40", "w-48"].map((w) => (
               <li key={w} className="flex items-center gap-3 py-2">
@@ -290,7 +329,7 @@ function AccountPanel({ id }: { id: string }) {
         )}
         {detail.data.account.balance !== undefined && (
           <p className="text-sm text-muted-foreground">
-            {vnd(detail.data.account.balance)} · mở{" "}
+            {vnd(detail.data.account.balance)} · {tx("opened", "mở")}{" "}
             {dateTime(detail.data.account.opened_at)}
           </p>
         )}
@@ -299,7 +338,7 @@ function AccountPanel({ id }: { id: string }) {
       {detail.data.account.status === "locked" && (
         <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm">
           <span className="flex items-center gap-1.5 font-medium">
-            <Lock className="size-4" /> Đang hạn chế
+            <Lock className="size-4" /> {tx("Restricted", "Đang hạn chế")}
           </span>
           {MOCK && (
             <Button
@@ -308,14 +347,14 @@ function AccountPanel({ id }: { id: string }) {
               onClick={() => unlock.mutate()}
               disabled={unlock.isPending}
             >
-              Mở khoá
+              {tx("Unlock", "Mở khoá")}
             </Button>
           )}
         </div>
       )}
 
       {detail.data.alerts.length > 0 && (
-        <Section title="Cảnh báo" variant="plain">
+        <Section title={tx("Alerts", "Cảnh báo")} variant="plain">
           <div className="flex flex-wrap gap-2">
             {detail.data.alerts.map((alertId, i) => (
               <Link
@@ -324,14 +363,17 @@ function AccountPanel({ id }: { id: string }) {
                 params={{ alertId }}
                 className="rounded-full border px-2.5 py-0.5 font-mono text-xs hover:bg-accent"
               >
-                {MOCK ? alertId : `Cảnh báo ${i + 1}`}
+                {MOCK ? alertId : tx(`Alert ${i + 1}`, `Cảnh báo ${i + 1}`)}
               </Link>
             ))}
           </div>
         </Section>
       )}
 
-      <Section title="Dòng tiền gần đây" variant="plain">
+      <Section
+        title={tx("Recent money flow", "Dòng tiền gần đây")}
+        variant="plain"
+      >
         <div className="rounded-lg border p-1">
           <EgoGraph
             center={id}
@@ -342,25 +384,28 @@ function AccountPanel({ id }: { id: string }) {
         </div>
       </Section>
 
-      <Section title="Giao dịch gần đây" variant="plain">
+      <Section
+        title={tx("Recent transactions", "Giao dịch gần đây")}
+        variant="plain"
+      >
         <ul className="flex flex-col divide-y border-y text-sm">
-          {detail.data.transactions.slice(0, 20).map((t) => {
-            const inbound = t.to === id
-            const other = inbound ? t.from : t.to
+          {detail.data.transactions.slice(0, 20).map((txn) => {
+            const inbound = txn.to === id
+            const other = inbound ? txn.from : txn.to
             return (
-              <li key={t.id} className="flex items-center gap-3 py-2">
+              <li key={txn.id} className="flex items-center gap-3 py-2">
                 <span className="w-24 shrink-0 text-xs tabular-nums text-muted-foreground">
-                  {dateTime(t.at)}
+                  {dateTime(txn.at)}
                 </span>
                 <span className="min-w-0 flex-1 truncate">
-                  {inbound ? "từ " : "cho "}
+                  {inbound ? tx("from ", "từ ") : tx("to ", "cho ")}
                   {other
                     ? ((detail.data.names ?? names.data)?.[other]?.holder ??
                       other)
-                    : "ngân hàng khác"}
+                    : tx("external bank", "ngân hàng khác")}
                   <span className="text-xs text-muted-foreground">
                     {" "}
-                    · {CHANNEL[t.channel]}
+                    · {CHANNEL[txn.channel]}
                   </span>
                 </span>
                 <span
@@ -370,7 +415,7 @@ function AccountPanel({ id }: { id: string }) {
                   )}
                 >
                   {inbound ? "+" : "−"}
-                  {money(t.amount, t.currency)}
+                  {money(txn.amount, txn.currency)}
                 </span>
               </li>
             )

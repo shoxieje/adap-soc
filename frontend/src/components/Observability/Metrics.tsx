@@ -5,15 +5,16 @@ import type { AiCall, Overview } from "@/api/types"
 import { AGENT_LABEL, CHECK_LABEL, TOOL_LABEL } from "@/components/Staff/labels"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ms, tokens, usd } from "@/lib/format"
+import { intlLocale, tx, useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 // The observability pieces the AI activity and MLOps pages share: a compact metric table, the
 // share bars, and the AI call outcome pill.
 
-export const count = (n: number) => n.toLocaleString("vi-VN")
+export const count = (n: number) => n.toLocaleString(intlLocale())
 export const percent = (part: number, whole: number) =>
   whole > 0
-    ? `${((part / whole) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`
+    ? `${((part / whole) * 100).toLocaleString(intlLocale(), { maximumFractionDigits: 1 })}%`
     : "—"
 
 /** An onboarding run ends in a verdict or a card retake; every other run is an AI agent's. */
@@ -34,35 +35,42 @@ export function aiHealth(d: Overview) {
 
 const AI_OUTCOME: Record<
   AiCall["outcome"],
-  { label: string; dot: string; pill: string }
+  { en: string; vi: string; dot: string; pill: string }
 > = {
   ok: {
-    label: "Thành công",
+    en: "Succeeded",
+    vi: "Thành công",
     dot: "bg-outcome-green",
     pill: "bg-outcome-green-bg text-outcome-green-fg",
   },
   fallback: {
-    label: "Dự phòng",
+    en: "Fallback",
+    vi: "Dự phòng",
     dot: "bg-outcome-amber",
     pill: "bg-outcome-amber-bg text-outcome-amber-fg",
   },
   blocked: {
-    label: "Bị chặn",
+    en: "Blocked",
+    vi: "Bị chặn",
     dot: "bg-outcome-amber",
     pill: "bg-outcome-amber-bg text-outcome-amber-fg",
   },
   error: {
-    label: "Lỗi",
+    en: "Error",
+    vi: "Lỗi",
     dot: "bg-outcome-red",
     pill: "bg-outcome-red-bg text-outcome-red-fg",
   },
 }
 
-export const aiOutcomeLabel = (v: string) =>
-  AI_OUTCOME[v as AiCall["outcome"]]?.label ?? v
+export const aiOutcomeLabel = (v: string) => {
+  const o = AI_OUTCOME[v as AiCall["outcome"]]
+  return o ? tx(o.en, o.vi) : v
+}
 
 /** An LLM call's outcome: dot + word on a soft pill. */
 export function AiOutcomeBadge({ outcome }: { outcome: AiCall["outcome"] }) {
+  const { tx: tr } = useI18n()
   const o = AI_OUTCOME[outcome]
   return (
     <span
@@ -72,7 +80,7 @@ export function AiOutcomeBadge({ outcome }: { outcome: AiCall["outcome"] }) {
       )}
     >
       <span aria-hidden className={cn("size-1.5 rounded-full", o.dot)} />
-      {o.label}
+      {tr(o.en, o.vi)}
     </span>
   )
 }
@@ -85,6 +93,7 @@ export function StackBar({
   parts: { value: number; cls: string; label: string }[]
   total: number
 }) {
+  useI18n()
   return (
     <span className="inline-flex items-center gap-2.5">
       <span className="flex h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted">
@@ -141,7 +150,7 @@ export function MetricTable<T>({
   columns,
   rows,
   rowKey,
-  empty = "Chưa có dữ liệu",
+  empty,
   loading = false,
   skeletonRows = 4,
   className,
@@ -156,6 +165,8 @@ export function MetricTable<T>({
   skeletonRows?: number
   className?: string
 }) {
+  const { tx: tr } = useI18n()
+  const resolvedEmpty = empty ?? tr("No data yet", "Chưa có dữ liệu")
   return (
     <section
       className={cn(
@@ -235,7 +246,7 @@ export function MetricTable<T>({
                       colSpan={columns.length}
                       className="px-5 py-8 text-center text-muted-foreground"
                     >
-                      {empty}
+                      {resolvedEmpty}
                     </td>
                   </tr>
                 )}
@@ -270,6 +281,7 @@ export function MetricTable<T>({
 type Agent = Overview["agents"][number]
 
 const AgentName = ({ id }: { id: string }) => {
+  useI18n()
   const a = AGENT_LABEL[id]
   const name = (
     <span className="flex flex-col leading-tight">
@@ -288,18 +300,6 @@ const AgentName = ({ id }: { id: string }) => {
   )
 }
 
-const successBar = (a: Agent) => (
-  <StackBar
-    total={a.calls}
-    parts={[
-      { value: a.ok, cls: "bg-outcome-green", label: "Thành công" },
-      { value: a.fallback, cls: "bg-outcome-amber", label: "Dự phòng" },
-      { value: a.blocked, cls: "bg-outcome-amber/50", label: "Bị chặn" },
-      { value: a.error, cls: "bg-outcome-red", label: "Lỗi" },
-    ]}
-  />
-)
-
 const muteZero = (n: number) => (
   <span className={cn(n === 0 && "text-muted-foreground")}>{count(n)}</span>
 )
@@ -314,31 +314,86 @@ export function AgentTable({
   loading?: boolean
   skeletonRows?: number
 }) {
+  const { tx: tr } = useI18n()
+  const successBar = (a: Agent) => (
+    <StackBar
+      total={a.calls}
+      parts={[
+        {
+          value: a.ok,
+          cls: "bg-outcome-green",
+          label: tr("Succeeded", "Thành công"),
+        },
+        {
+          value: a.fallback,
+          cls: "bg-outcome-amber",
+          label: tr("Fallback", "Dự phòng"),
+        },
+        {
+          value: a.blocked,
+          cls: "bg-outcome-amber/50",
+          label: tr("Blocked", "Bị chặn"),
+        },
+        { value: a.error, cls: "bg-outcome-red", label: tr("Error", "Lỗi") },
+      ]}
+    />
+  )
   const columns: MetricColumn<Agent>[] = [
     {
-      label: "Tác tử",
+      label: tr("Agent", "Tác tử"),
       cell: (a) => <AgentName id={a.prompt_id} />,
       skeleton: agentNameSkeleton,
     },
-    { label: "Lượt gọi", align: "right", cell: (a) => count(a.calls) },
     {
-      label: "Thành công",
+      label: tr("Calls", "Lượt gọi"),
+      align: "right",
+      cell: (a) => count(a.calls),
+    },
+    {
+      label: tr("Succeeded", "Thành công"),
       align: "right",
       cell: successBar,
       skeleton: stackBarSkeleton,
     },
-    { label: "Dự phòng", align: "right", cell: (a) => muteZero(a.fallback) },
-    { label: "Bị chặn", align: "right", cell: (a) => muteZero(a.blocked) },
-    { label: "Lỗi", align: "right", cell: (a) => muteZero(a.error) },
-    { label: "Token vào", align: "right", cell: (a) => tokens(a.tokens_in) },
-    { label: "Token ra", align: "right", cell: (a) => tokens(a.tokens_out) },
-    { label: "Chi phí", align: "right", cell: (a) => usd(a.cost_usd) },
+    {
+      label: tr("Fallback", "Dự phòng"),
+      align: "right",
+      cell: (a) => muteZero(a.fallback),
+    },
+    {
+      label: tr("Blocked", "Bị chặn"),
+      align: "right",
+      cell: (a) => muteZero(a.blocked),
+    },
+    {
+      label: tr("Errors", "Lỗi"),
+      align: "right",
+      cell: (a) => muteZero(a.error),
+    },
+    {
+      label: tr("Input tokens", "Token vào"),
+      align: "right",
+      cell: (a) => tokens(a.tokens_in),
+    },
+    {
+      label: tr("Output tokens", "Token ra"),
+      align: "right",
+      cell: (a) => tokens(a.tokens_out),
+    },
+    {
+      label: tr("Cost", "Chi phí"),
+      align: "right",
+      cell: (a) => usd(a.cost_usd),
+    },
     { label: "p95", align: "right", cell: (a) => ms(a.p95_ms) },
   ]
   return (
     <MetricTable
-      title="Tác tử AI"
-      note="Chọn một tác tử để xem từng lượt gọi"
+      title={tr("AI agents", "Tác tử AI")}
+      note={tr(
+        "Select an agent to view individual calls",
+        "Chọn một tác tử để xem từng lượt gọi",
+      )}
       columns={columns}
       rows={agents}
       rowKey={(a) => a.prompt_id}
@@ -362,27 +417,36 @@ export function ModelTable({
   loading?: boolean
   skeletonRows?: number
 }) {
+  const { tx: tr } = useI18n()
   return (
     <MetricTable
-      title="Mô hình ngôn ngữ"
+      title={tr("Language models", "Mô hình ngôn ngữ")}
       className={className}
       columns={[
         {
-          label: "Mô hình",
+          label: tr("Model", "Mô hình"),
           cell: (m) => <span className="font-mono text-xs">{m.model}</span>,
         },
-        { label: "Lượt gọi", align: "right", cell: (m) => count(m.calls) },
         {
-          label: "Token vào",
+          label: tr("Calls", "Lượt gọi"),
+          align: "right",
+          cell: (m) => count(m.calls),
+        },
+        {
+          label: tr("Input tokens", "Token vào"),
           align: "right",
           cell: (m) => tokens(m.tokens_in),
         },
         {
-          label: "Token ra",
+          label: tr("Output tokens", "Token ra"),
           align: "right",
           cell: (m) => tokens(m.tokens_out),
         },
-        { label: "Chi phí", align: "right", cell: (m) => usd(m.cost_usd) },
+        {
+          label: tr("Cost", "Chi phí"),
+          align: "right",
+          cell: (m) => usd(m.cost_usd),
+        },
       ]}
       rows={models}
       rowKey={(m) => m.model}
@@ -406,24 +470,29 @@ export function ToolTable({
   loading?: boolean
   skeletonRows?: number
 }) {
+  const { tx: tr } = useI18n()
   return (
     <MetricTable
-      title="Công cụ"
+      title={tr("Tools", "Công cụ")}
       className={className}
       columns={[
         {
-          label: "Công cụ",
+          label: tr("Tool", "Công cụ"),
           cell: (t) => {
             const name = (TOOL_LABEL[t.tool] ?? t.tool).replace(
-              /^Công cụ: /,
+              /^(?:Công cụ|Tool): /,
               "",
             )
             return name.charAt(0).toUpperCase() + name.slice(1)
           },
         },
-        { label: "Lượt gọi", align: "right", cell: (t) => count(t.calls) },
         {
-          label: "Tỷ lệ lỗi",
+          label: tr("Calls", "Lượt gọi"),
+          align: "right",
+          cell: (t) => count(t.calls),
+        },
+        {
+          label: tr("Error rate", "Tỷ lệ lỗi"),
           align: "right",
           cell: (t) => (
             <span
@@ -457,37 +526,62 @@ export function CheckTable({
   loading?: boolean
   skeletonRows?: number
 }) {
+  const { tx: tr } = useI18n()
   return (
     <MetricTable
-      title="Kiểm tra & bộ phân loại"
-      note="Đạt · cảnh báo · lỗi"
+      title={tr("Checks & classifiers", "Kiểm tra & bộ phân loại")}
+      note={tr("Passed · flagged · error", "Đạt · cảnh báo · lỗi")}
       columns={[
         {
-          label: "Kiểm tra",
+          label: tr("Check", "Kiểm tra"),
           cell: (c) => (
             <span className="font-medium">
               {CHECK_LABEL[c.check] ?? c.check}
             </span>
           ),
         },
-        { label: "Lượt chạy", align: "right", cell: (c) => count(c.runs) },
         {
-          label: "Đạt",
+          label: tr("Runs", "Lượt chạy"),
+          align: "right",
+          cell: (c) => count(c.runs),
+        },
+        {
+          label: tr("Passed", "Đạt"),
           align: "right",
           cell: (c) => (
             <StackBar
               total={c.runs}
               parts={[
-                { value: c.ok, cls: "bg-outcome-green", label: "Đạt" },
-                { value: c.flag, cls: "bg-outcome-amber", label: "Cảnh báo" },
-                { value: c.error, cls: "bg-outcome-red", label: "Lỗi" },
+                {
+                  value: c.ok,
+                  cls: "bg-outcome-green",
+                  label: tr("Passed", "Đạt"),
+                },
+                {
+                  value: c.flag,
+                  cls: "bg-outcome-amber",
+                  label: tr("Flagged", "Cảnh báo"),
+                },
+                {
+                  value: c.error,
+                  cls: "bg-outcome-red",
+                  label: tr("Error", "Lỗi"),
+                },
               ]}
             />
           ),
           skeleton: stackBarSkeleton,
         },
-        { label: "Cảnh báo", align: "right", cell: (c) => muteZero(c.flag) },
-        { label: "Lỗi", align: "right", cell: (c) => muteZero(c.error) },
+        {
+          label: tr("Flagged", "Cảnh báo"),
+          align: "right",
+          cell: (c) => muteZero(c.flag),
+        },
+        {
+          label: tr("Errors", "Lỗi"),
+          align: "right",
+          cell: (c) => muteZero(c.error),
+        },
         { label: "p50", align: "right", cell: (c) => ms(c.p50_ms) },
         { label: "p95", align: "right", cell: (c) => ms(c.p95_ms) },
       ]}

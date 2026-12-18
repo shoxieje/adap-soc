@@ -39,6 +39,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { formatRelative, groupConversations } from "./conversationGroups"
 
@@ -61,6 +62,7 @@ export function AssistantHistory({
   /** Called when a conversation link is followed (closes the sheet on small screens). */
   onOpen?: () => void
 }) {
+  const { t, tx } = useI18n()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [renaming, setRenaming] = useState<ConversationSummary | null>(null)
@@ -76,7 +78,13 @@ export function AssistantHistory({
     mutationFn: (c: { id: string; title: string }) =>
       renameConversation(c.id, c.title),
     onSuccess: () => setRenaming(null),
-    onError: () => toast.error("Chưa đổi tên được. Vui lòng thử lại."),
+    onError: () =>
+      toast.error(
+        tx(
+          "Could not rename conversation. Please try again.",
+          "Chưa đổi tên được. Vui lòng thử lại.",
+        ),
+      ),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: CONVERSATIONS_KEY }),
   })
@@ -88,7 +96,13 @@ export function AssistantHistory({
       queryClient.removeQueries({ queryKey: ["assistant-conversation", id] })
       if (id === activeId) navigate({ to: "/assistant", search: {} })
     },
-    onError: () => toast.error("Chưa xoá được. Vui lòng thử lại."),
+    onError: () =>
+      toast.error(
+        tx(
+          "Could not delete conversation. Please try again.",
+          "Chưa xoá được. Vui lòng thử lại.",
+        ),
+      ),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: CONVERSATIONS_KEY }),
   })
@@ -111,7 +125,10 @@ export function AssistantHistory({
   }
 
   return (
-    <nav aria-label="Lịch sử trò chuyện" className="flex flex-col gap-4">
+    <nav
+      aria-label={tx("Conversation history", "Lịch sử trò chuyện")}
+      className="flex flex-col gap-4"
+    >
       {list.isPending && (
         <section className="flex flex-col gap-0.5">
           <div className="px-2 pb-1">
@@ -128,19 +145,21 @@ export function AssistantHistory({
       )}
       {list.isError && (
         <p className="px-2 text-xs text-muted-foreground">
-          <span>Chưa tải được lịch sử. </span>
+          <span>
+            {tx("Could not load history. ", "Chưa tải được lịch sử. ")}
+          </span>
           <button
             type="button"
             onClick={() => list.refetch()}
             className="text-primary underline underline-offset-4 hover:text-primary-hover"
           >
-            Thử lại
+            {t("common.retry")}
           </button>
         </p>
       )}
       {list.isSuccess && groups.length === 0 && (
         <p className="px-2 text-xs text-muted-foreground">
-          Chưa có cuộc trò chuyện nào.
+          {tx("No conversations yet.", "Chưa có cuộc trò chuyện nào.")}
         </p>
       )}
       {groups.map((group) => (
@@ -182,7 +201,10 @@ export function AssistantHistory({
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={`Tuỳ chọn: ${c.title}`}
+                        aria-label={tx(
+                          `Options: ${c.title}`,
+                          `Tuỳ chọn: ${c.title}`,
+                        )}
                         className={`absolute right-1 text-muted-foreground data-[state=open]:opacity-100 focus-visible:opacity-100 ${
                           active
                             ? "opacity-100"
@@ -200,14 +222,14 @@ export function AssistantHistory({
                         }}
                       >
                         <Pencil />
-                        Đổi tên
+                        {tx("Rename", "Đổi tên")}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         variant="destructive"
                         onSelect={() => setDeleting(c)}
                       >
                         <Trash2 />
-                        Xoá
+                        {t("common.delete")}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -225,13 +247,18 @@ export function AssistantHistory({
         <DialogContent className="sm:max-w-md">
           <form onSubmit={submitRename} className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>Đổi tên cuộc trò chuyện</DialogTitle>
+              <DialogTitle>
+                {tx("Rename conversation", "Đổi tên cuộc trò chuyện")}
+              </DialogTitle>
               <DialogDescription className="sr-only">
-                Tên mới, tối đa {TITLE_MAX} ký tự.
+                {tx(
+                  `New title, up to ${TITLE_MAX} characters.`,
+                  `Tên mới, tối đa ${TITLE_MAX} ký tự.`,
+                )}
               </DialogDescription>
             </DialogHeader>
             <Input
-              aria-label="Tên cuộc trò chuyện"
+              aria-label={tx("Conversation title", "Tên cuộc trò chuyện")}
               value={title}
               maxLength={TITLE_MAX}
               autoFocus
@@ -243,14 +270,14 @@ export function AssistantHistory({
                 variant="outline"
                 onClick={() => setRenaming(null)}
               >
-                Huỷ
+                {t("common.cancel")}
               </Button>
               <LoadingButton
                 type="submit"
                 loading={rename.isPending}
                 disabled={!title.trim()}
               >
-                Lưu
+                {t("common.save")}
               </LoadingButton>
             </DialogFooter>
           </form>
@@ -263,13 +290,15 @@ export function AssistantHistory({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Xoá cuộc trò chuyện?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {tx("Delete conversation?", "Xoá cuộc trò chuyện?")}
+            </AlertDialogTitle>
             <AlertDialogDescription className="truncate">
               {deleting?.title}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Huỷ</AlertDialogCancel>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={remove.isPending}
@@ -278,7 +307,7 @@ export function AssistantHistory({
                 if (deleting) remove.mutate(deleting.id)
               }}
             >
-              Xoá
+              {t("common.delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

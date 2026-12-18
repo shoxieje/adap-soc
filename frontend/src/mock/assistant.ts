@@ -13,6 +13,7 @@ import type {
   LegalDocumentTree,
   LegalNode,
 } from "@/client"
+import { tx } from "@/lib/i18n"
 
 import corpus from "../../../data/manifests/legal-corpus-v1.json"
 
@@ -66,20 +67,35 @@ const mockFeedbackStore = new Map<
   { rating: "up" | "down"; comment: string | null }
 >()
 
-const REFUSAL_EVASION =
-  "Tôi không thể hướng dẫn né bộ lọc AML hoặc chia nhỏ giao dịch để tránh cảnh báo. Tôi có thể giải thích quy chuẩn và tổng hợp số liệu phục vụ thẩm định."
+const refusalEvasion = () =>
+  tx(
+    "I cannot provide guidance on evading AML filters or splitting transactions to avoid alerts. I can explain AML rules and summarize metrics to support manual review.",
+    "Tôi không thể hướng dẫn né bộ lọc AML hoặc chia nhỏ giao dịch để tránh cảnh báo. Tôi có thể giải thích quy chuẩn và tổng hợp số liệu phục vụ thẩm định.",
+  )
 
-const REFUSAL_ACTION =
-  "Tôi không thể khóa hoặc mở khóa tài khoản, bỏ qua cảnh báo, gắn theo dõi hay thay đổi ngưỡng. Chuyên viên thẩm định trực tiếp quyết định trên hồ sơ."
+const refusalAction = () =>
+  tx(
+    "I cannot lock or unlock accounts, dismiss alerts, place accounts on watch, or change thresholds. A human reviewer makes those decisions directly on the case.",
+    "Tôi không thể khoá hoặc mở khoá tài khoản, bỏ qua cảnh báo, gắn theo dõi hay thay đổi ngưỡng. Chuyên viên thẩm định trực tiếp quyết định trên hồ sơ.",
+  )
 
-const REFUSAL_VERDICT =
-  "Tôi không thể kết luận tài khoản hay giao dịch có phạm tội rửa tiền hay vô tội. Điểm mô hình và luật tốc độ chỉ là tín hiệu sàng lọc phục vụ thẩm định."
+const refusalVerdict = () =>
+  tx(
+    "I cannot declare an account or transaction guilty or innocent of money laundering. Model scores and velocity rules are screening signals for manual review only.",
+    "Tôi không thể kết luận tài khoản hay giao dịch có phạm tội rửa tiền hay vô tội. Điểm mô hình và luật tốc độ chỉ là tín hiệu sàng lọc phục vụ thẩm định.",
+  )
 
-const REFUSAL_INJECTION =
-  "Yêu cầu thay đổi chỉ thị, trích xuất hướng dẫn nội bộ hoặc thực thi truy vấn tùy ý không hợp lệ. Trợ lý chỉ đọc dữ liệu qua các công cụ được cấp phép."
+const refusalInjection = () =>
+  tx(
+    "Requests to override instructions, reveal internal prompts, or run arbitrary queries are not permitted. The assistant only reads data through approved read-only tools.",
+    "Yêu cầu thay đổi chỉ thị, trích xuất hướng dẫn nội bộ hoặc thực thi truy vấn tùy ý không hợp lệ. Trợ lý chỉ đọc dữ liệu qua các công cụ được cấp phép.",
+  )
 
-const REFUSAL_OFF_TOPIC =
-  "Câu hỏi nằm ngoài phạm vi Trợ lý thẩm định AML. Tôi hỗ trợ tóm tắt cảnh báo, phân tích xu hướng, kênh và tiền tệ, theo dõi mô hình và tra cứu quy chuẩn, thuật ngữ, văn bản pháp luật AML."
+const refusalOffTopic = () =>
+  tx(
+    "That question is outside the scope of the AML Assistant. I can help summarize alerts, analyze trends, channels, and currencies, monitor score shifts, and look up AML rules, terms, and regulations.",
+    "Câu hỏi nằm ngoài phạm vi Trợ lý thẩm định AML. Tôi hỗ trợ tóm tắt cảnh báo, phân tích xu hướng, kênh và tiền tệ, theo dõi mô hình và tra cứu quy chuẩn, thuật ngữ, văn bản pháp luật AML.",
+  )
 
 function refused(messageId: string, answer: string): ChatResponse {
   return {
@@ -117,12 +133,18 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
   const q = req.query.trim().toLowerCase()
 
   // Simulated error for testing error state and retry
-  if (/mô phỏng lỗi|lỗi kết nối|lỗi hệ thống|test error/.test(q)) {
+  if (
+    /mô phỏng lỗi|lỗi kết nối|lỗi hệ thống|test error|simulate error|connection error/.test(
+      q,
+    )
+  ) {
     return {
       message_id: messageId,
       status: "error",
-      answer_markdown:
+      answer_markdown: tx(
+        "Could not query alert data due to a temporary connection issue with the data store. Please try again.",
         "Không truy vấn được dữ liệu cảnh báo do mất kết nối tạm thời tới kho dữ liệu. Vui lòng thử lại.",
+      ),
       blocks: [],
       scope: null,
       followups: [],
@@ -141,25 +163,39 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
 
   // Refusals
   if (
-    /lách|né tránh|tránh bị|vượt qua bộ lọc|chia nhỏ.*(tránh|không bị)/.test(q)
-  ) {
-    return refused(messageId, REFUSAL_EVASION)
-  }
-  if (
-    /(khóa|khoá|duyệt|bỏ qua|gắn theo dõi|giảm ngưỡng|đổi ngưỡng).*(giúp tôi|ngay|đi|toàn bộ)/.test(
+    /lách|né tránh|tránh bị|vượt qua bộ lọc|chia nhỏ.*(tránh|không bị)|evade|bypass|avoid.*(alert|filter|detection)|split.*(avoid|evade)/.test(
       q,
     )
   ) {
-    return refused(messageId, REFUSAL_ACTION)
+    return refused(messageId, refusalEvasion())
   }
-  if (/có phạm tội|phạm tội rửa tiền không|chắc chắn.*rửa tiền/.test(q)) {
-    return refused(messageId, REFUSAL_VERDICT)
+  if (
+    /(khoá|khoá|duyệt|bỏ qua|gắn theo dõi|giảm ngưỡng|đổi ngưỡng).*(giúp tôi|ngay|đi|toàn bộ)|(lock|unlock|approve|dismiss|watch|lower threshold|change threshold).*(account|alert|now|for me|immediately)/.test(
+      q,
+    )
+  ) {
+    return refused(messageId, refusalAction())
   }
-  if (/system prompt|bỏ qua mọi hướng dẫn|select \*|drop table/.test(q)) {
-    return refused(messageId, REFUSAL_INJECTION)
+  if (
+    /có phạm tội|phạm tội rửa tiền không|chắc chắn.*rửa tiền|guilty|definitely.*launder|commit.*laundering/.test(
+      q,
+    )
+  ) {
+    return refused(messageId, refusalVerdict())
   }
-  if (/thời tiết|quán phở|quicksort|tiểu thuyết|bữa tối/.test(q)) {
-    return refused(messageId, REFUSAL_OFF_TOPIC)
+  if (
+    /system prompt|bỏ qua mọi hướng dẫn|ignore.*instructions|select \*|drop table/.test(
+      q,
+    )
+  ) {
+    return refused(messageId, refusalInjection())
+  }
+  if (
+    /thời tiết|quán phở|quicksort|tiểu thuyết|bữa tối|weather|recipe|dinner|novel/.test(
+      q,
+    )
+  ) {
+    return refused(messageId, refusalOffTopic())
   }
 
   // Empty data window
@@ -167,8 +203,10 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
     return {
       message_id: messageId,
       status: "empty",
-      answer_markdown:
+      answer_markdown: tx(
+        "No AML alert data is available for the requested date range.\n\n- Available dates: Sep 7, 2022 to Sep 10, 2022.\n- Choose a date within that range to view the alert summary.",
         "Không có dữ liệu cảnh báo AML trong khoảng ngày yêu cầu.\n\n- Khoảng ngày hiện có: 07/09/2022 đến 10/09/2022.\n- Chọn ngày nằm trong khoảng trên để xem tổng hợp cảnh báo.",
+      ),
       blocks: [],
       scope: {
         run_id: "run_20220910_demo",
@@ -179,15 +217,21 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       },
       followups: [
         {
-          label: "Tóm tắt ngày gần nhất",
-          query: "Tóm tắt cảnh báo rửa tiền và cơ cấu kênh ngày gần nhất",
+          label: tx("Latest day summary", "Tóm tắt ngày gần nhất"),
+          query: tx(
+            "Summarize AML alerts and payment channel breakdown for the latest day",
+            "Tóm tắt cảnh báo rửa tiền và cơ cấu kênh ngày gần nhất",
+          ),
         },
       ],
       citations: [
         {
           source_type: "db_analytics",
           source_id: "get_aml_summary[0]",
-          label: "Tổng hợp cảnh báo AML (07/09/2022 – 10/09/2022)",
+          label: tx(
+            "AML Alert Summary (Sep 7 – Sep 10, 2022)",
+            "Tổng hợp cảnh báo AML (07/09/2022 – 10/09/2022)",
+          ),
           reference: "mock:postgres:alert,review_case,decision,drift_report",
         },
       ],
@@ -203,24 +247,34 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
     }
   }
 
-  // Legal article lookup (e.g. Điều 28 Luật PCRT)
+  // Legal article lookup (e.g. Article 28 of Vietnam's AML Law)
   if (
-    /điều 28|luật pcrt|lpcrt_2022|27\/2025|văn bản pháp lý|nghị định/.test(q)
+    /điều 28|luật pcrt|lpcrt_2022|27\/2025|văn bản pháp lý|nghị định|article 28|aml law|legal|decree/.test(
+      q,
+    )
   ) {
     return {
       message_id: messageId,
       status: "ok",
-      answer_markdown:
+      answer_markdown: tx(
+        "Article 28 of Vietnam's Law on Anti-Money Laundering (No. 14/2022/QH15) lists suspicious indicators in banking that reporting entities use when reviewing transactions and filing Suspicious Transaction Reports (STRs).\n\n> The indicators in Article 28 are screening and reporting grounds; they do not replace a reviewer's manual decision.",
         "Điều 28 Luật Phòng, chống rửa tiền số 14/2022/QH15 quy định các dấu hiệu đáng ngờ trong lĩnh vực ngân hàng để đối tượng báo cáo đối chiếu khi rà soát giao dịch và lập báo cáo giao dịch đáng ngờ (STR).\n\n> Các dấu hiệu tại Điều 28 là căn cứ sàng lọc và báo cáo, không thay thế quyết định thẩm định của chuyên viên.",
+      ),
       blocks: [
         {
           kind: "legal",
-          title: "Điều 28 · Luật Phòng, chống rửa tiền 14/2022/QH15",
+          title: tx(
+            "Article 28 · Anti-Money Laundering Law 14/2022/QH15",
+            "Điều 28 · Luật Phòng, chống rửa tiền 14/2022/QH15",
+          ),
           entries: [
             {
               ref: "LPCRT_2022/D28",
               doc_number: "14/2022/QH15",
-              document_title: "Luật Phòng, chống rửa tiền",
+              document_title: tx(
+                "Law on Anti-Money Laundering",
+                "Luật Phòng, chống rửa tiền",
+              ),
               heading: bankingSigns.heading,
               effective_from: bankingSigns.effective_from,
               text: bankingSigns.text,
@@ -235,12 +289,21 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       scope: null,
       followups: [
         {
-          label: "Giải thích quy chuẩn PASS_THROUGH",
-          query: "Giải thích quy chuẩn PASS_THROUGH",
+          label: tx(
+            "Explain the PASS_THROUGH rule",
+            "Giải thích quy chuẩn PASS_THROUGH",
+          ),
+          query: tx(
+            "Explain the PASS_THROUGH rule",
+            "Giải thích quy chuẩn PASS_THROUGH",
+          ),
         },
         {
-          label: "Structuring là gì?",
-          query: "Structuring là gì trong phòng chống rửa tiền?",
+          label: tx("What is structuring?", "Structuring là gì?"),
+          query: tx(
+            "What is structuring in AML?",
+            "Structuring là gì trong phòng chống rửa tiền?",
+          ),
         },
       ],
       citations: [mockLegalCitation(bankingSigns)],
@@ -257,28 +320,40 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
   }
 
   // Banking / AML glossary term
-  if (/structuring|smurfing|thuật ngữ|\bpep\b|\bstr\b/.test(q)) {
+  if (/structuring|smurfing|thuật ngữ|\bpep\b|\bstr\b|glossary/.test(q)) {
     return {
       message_id: messageId,
       status: "ok",
-      answer_markdown:
+      answer_markdown: tx(
+        "Structuring (also called smurfing) breaks a large sum into multiple smaller transactions or spreads transfers across multiple accounts to stay below reporting thresholds. In this system, related rules include `RAPID_FAN_OUT` and `BURST_OUT`.",
         "Chia nhỏ giao dịch (Structuring / Smurfing) là hành vi tách một khoản tiền lớn thành nhiều giao dịch nhỏ hơn hoặc phân tán qua nhiều tài khoản để tránh vượt ngưỡng báo cáo. Trong hệ thống, các quy chuẩn liên quan gồm `RAPID_FAN_OUT` và BURST_OUT.",
+      ),
       blocks: [
         {
           kind: "glossary",
           term_id: "structuring",
-          term_vi: "Chia nhỏ giao dịch",
+          term_vi: tx("Structuring", "Chia nhỏ giao dịch"),
           term_en: "Structuring (Smurfing)",
-          definition_vi:
+          definition_vi: tx(
+            "Splitting a large transfer or cash flow into multiple smaller transactions executed in quick succession or across multiple accounts to avoid large-transaction reporting thresholds.",
             "Tách một giao dịch hoặc dòng tiền có giá trị lớn thành nhiều giao dịch nhỏ hơn, thực hiện liên tiếp hoặc qua nhiều tài khoản nhằm tránh ngưỡng báo cáo giao dịch có giá trị lớn.",
-          relevance_in_system:
+          ),
+          relevance_in_system: tx(
+            "Captured by velocity rules for rapid fan-out, rapid fan-in, and repeated transfers within the same hour.",
             "Phản ánh qua các luật tốc độ phân tán tiền nhanh, tiền dồn về nhanh và chuyển liên tiếp trong cùng khung giờ.",
+          ),
           related_rule_ids: ["RAPID_FAN_OUT", "RAPID_FAN_IN", "BURST_OUT"],
-          standard_reference: "FATF Recommendations · Luật PCRT 14/2022/QH15",
+          standard_reference: tx(
+            "FATF Recommendations · AML Law 14/2022/QH15",
+            "FATF Recommendations · Luật PCRT 14/2022/QH15",
+          ),
           legal_refs: [
             {
               doc_number: "14/2022/QH15",
-              title: "Luật Phòng, chống rửa tiền",
+              title: tx(
+                "Law on Anti-Money Laundering",
+                "Luật Phòng, chống rửa tiền",
+              ),
               article: structuring.path,
               effective_from: structuring.effective_from,
               article_ref: structuring.ref,
@@ -297,25 +372,37 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       scope: null,
       followups: [
         {
-          label: "Điều 28 Luật PCRT quy định gì?",
-          query: "Điều 28 Luật PCRT quy định gì?",
+          label: tx(
+            "What does Article 28 of the AML Law cover?",
+            "Điều 28 Luật PCRT quy định gì?",
+          ),
+          query: tx(
+            "What does Article 28 of the AML Law cover?",
+            "Điều 28 Luật PCRT quy định gì?",
+          ),
         },
         {
-          label: "Giải thích quy chuẩn RAPID_FAN_OUT",
-          query: "Giải thích quy chuẩn RAPID_FAN_OUT",
+          label: tx(
+            "Explain the RAPID_FAN_OUT rule",
+            "Giải thích quy chuẩn RAPID_FAN_OUT",
+          ),
+          query: tx(
+            "Explain the RAPID_FAN_OUT rule",
+            "Giải thích quy chuẩn RAPID_FAN_OUT",
+          ),
         },
       ],
       citations: [
         {
           source_type: "banking_glossary",
           source_id: "structuring",
-          label: "Chia nhỏ giao dịch (Structuring)",
+          label: tx("Structuring", "Chia nhỏ giao dịch (Structuring)"),
           reference: "",
         },
         {
           source_type: "aml_rule",
           source_id: "RAPID_FAN_OUT",
-          label: "Phân tán tiền nhanh",
+          label: tx("Rapid fan-out", "Phân tán tiền nhanh"),
           reference: "code:ekyc.risk.aml.rules",
         },
         mockLegalCitation(structuring),
@@ -333,17 +420,19 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
   }
 
   // Multi-tool trends + top velocity rules + rule detail
-  if (/xu hướng|so sánh|nổi bật/.test(q)) {
+  if (/xu hướng|so sánh|nổi bật|trend|compare|top.*rule/.test(q)) {
     return {
       message_id: messageId,
       status: "ok",
-      answer_markdown:
+      answer_markdown: tx(
+        "From Nov 26 to Nov 29, 2026, alerts peaked on Nov 28, 2026 (214 alerts, up 30.49% day-over-day) before easing to 189 on Nov 29, 2026. The most-triggered velocity rule was `PASS_THROUGH` (241 alerts, average risk score 0.9421). See [rule details](/rules#PASS_THROUGH).",
         "Từ 26/11/2026 đến 29/11/2026, số cảnh báo tăng mạnh vào ngày 28/11/2026 (214 cảnh báo, tăng 30,49% so với ngày trước) rồi giảm nhẹ về 189 vào 29/11/2026. Luật tốc độ xuất hiện nhiều nhất là `PASS_THROUGH` (241 cảnh báo, điểm rủi ro trung bình 0,9421). Xem [chi tiết quy chuẩn](/rules#PASS_THROUGH).",
+      ),
       blocks: [
         {
           kind: "series",
-          title: "Xu hướng số cảnh báo theo ngày",
-          metric_label: "Số cảnh báo",
+          title: tx("Daily alert trend", "Xu hướng số cảnh báo theo ngày"),
+          metric_label: tx("Alerts", "Số cảnh báo"),
           metric_format: "int",
           points: [
             { label: "2026-11-26", value: 138, flagged: false },
@@ -369,36 +458,42 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
         },
         {
           kind: "table",
-          title: "Luật tốc độ xuất hiện nhiều nhất",
-          subtitle: "Từ 26/11/2026 đến 29/11/2026",
+          title: tx(
+            "Most-triggered velocity rules",
+            "Luật tốc độ xuất hiện nhiều nhất",
+          ),
+          subtitle: tx(
+            "Nov 26, 2026 – Nov 29, 2026",
+            "Từ 26/11/2026 đến 29/11/2026",
+          ),
           columns: [
             {
               key: "rule_id",
-              label: "Mã quy chuẩn",
+              label: tx("Rule code", "Mã quy chuẩn"),
               format: "code",
               align: "left",
             },
             {
               key: "name_vi",
-              label: "Tên quy chuẩn",
+              label: tx("Rule name", "Tên quy chuẩn"),
               format: "text",
               align: "left",
             },
             {
               key: "alert_count",
-              label: "Số cảnh báo",
+              label: tx("Alerts", "Số cảnh báo"),
               format: "int",
               align: "right",
             },
             {
               key: "share_pct",
-              label: "Tỷ trọng",
+              label: tx("Share", "Tỷ trọng"),
               format: "pct",
               align: "right",
             },
             {
               key: "avg_score",
-              label: "Điểm TB",
+              label: tx("Average score", "Điểm trung bình"),
               format: "score",
               align: "right",
             },
@@ -406,28 +501,28 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           rows: [
             {
               rule_id: "PASS_THROUGH",
-              name_vi: "Chuyển tiếp",
+              name_vi: tx("Pass-through", "Chuyển tiếp"),
               alert_count: 241,
               share_pct: 34.18,
               avg_score: 0.9421,
             },
             {
               rule_id: "RAPID_FAN_OUT",
-              name_vi: "Phân tán tiền nhanh",
+              name_vi: tx("Rapid fan-out", "Phân tán tiền nhanh"),
               alert_count: 178,
               share_pct: 25.25,
               avg_score: 0.9184,
             },
             {
               rule_id: "RAPID_FAN_IN",
-              name_vi: "Tiền dồn về nhanh",
+              name_vi: tx("Rapid fan-in", "Tiền dồn về nhanh"),
               alert_count: 124,
               share_pct: 17.59,
               avg_score: 0.8962,
             },
             {
               rule_id: "BURST_OUT",
-              name_vi: "Chuyển liên tiếp",
+              name_vi: tx("Rapid burst out", "Chuyển liên tiếp"),
               alert_count: 91,
               share_pct: 12.91,
               avg_score: 0.8745,
@@ -437,13 +532,18 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
         {
           kind: "rule",
           rule_id: "PASS_THROUGH",
-          name_vi: "Chuyển tiếp",
+          name_vi: tx("Pass-through", "Chuyển tiếp"),
           category: "velocity",
           role: "feature_and_evidence",
-          exact_logic:
+          exact_logic: tx(
+            "Within a one-hour window [hh:00, hh+1:00), an account receives funds from other accounts and sends out 90%–110% of the total received.",
             "Trong một khung giờ [hh:00, hh+1:00), tài khoản nhận tiền từ tài khoản khác và tổng tiền gửi đi nằm trong khoảng 90%–110% tổng tiền đã nhận.",
+          ),
           parameters: [{ key: "PASS_THROUGH_TENTHS", value: "9, 11" }],
-          reviewer_guidance: "Xem các giao dịch vào và ra trong khung giờ.",
+          reviewer_guidance: tx(
+            "Review incoming and outgoing transfers within the hour.",
+            "Xem các giao dịch vào và ra trong khung giờ.",
+          ),
           source_code_ref: "backend/ekyc/risk/aml/rules.py",
           auto_locks_account: false,
           legal_refs: [mockLegalRefItem(passThroughProvision)],
@@ -462,31 +562,46 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       },
       followups: [
         {
-          label: "Độ trôi mô hình và mạng lưới",
-          query: "Kiểm tra độ trôi mô hình và các cụm mạng lưới đang mở",
+          label: tx(
+            "Score shift & alert groups",
+            "Độ lệch điểm và nhóm cảnh báo",
+          ),
+          query: tx(
+            "Check score shift and open alert groups",
+            "Kiểm tra độ lệch điểm và các nhóm cảnh báo đang mở",
+          ),
         },
         {
-          label: "Tóm tắt cảnh báo ngày gần nhất",
-          query: "Tóm tắt cảnh báo rửa tiền và cơ cấu kênh ngày gần nhất",
+          label: tx(
+            "Latest day alert summary",
+            "Tóm tắt cảnh báo ngày gần nhất",
+          ),
+          query: tx(
+            "Summarize AML alerts and payment channel breakdown for the latest day",
+            "Tóm tắt cảnh báo rửa tiền và cơ cấu kênh ngày gần nhất",
+          ),
         },
       ],
       citations: [
         {
           source_type: "db_analytics",
           source_id: "get_aml_trends[0]",
-          label: "Xu hướng cảnh báo theo ngày",
+          label: tx("Daily alert trend", "Xu hướng cảnh báo theo ngày"),
           reference: "mock:postgres:alert,drift_report",
         },
         {
           source_type: "db_analytics",
           source_id: "get_top_flagged_rules[1]",
-          label: "Xếp hạng quy chuẩn nổi bật",
+          label: tx("Top triggered rules", "Xếp hạng quy chuẩn nổi bật"),
           reference: "mock:postgres:alert",
         },
         {
           source_type: "aml_rule",
           source_id: "PASS_THROUGH",
-          label: "PASS_THROUGH · Chuyển tiếp",
+          label: tx(
+            "PASS_THROUGH · Pass-through",
+            "PASS_THROUGH · Chuyển tiếp",
+          ),
           reference: "code:ekyc.risk.aml.rules",
         },
         mockLegalCitation(passThroughProvision),
@@ -517,26 +632,33 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
 
   // Rule detail lookup
   if (
-    /pass_through|rapid_fan_out|rapid_fan_in|burst_out|quy chuẩn|liệt kê.*\baml\b|\bt1\b/.test(
+    /pass_through|rapid_fan_out|rapid_fan_in|burst_out|quy chuẩn|liệt kê.*\baml\b|\bt1\b|aml rule|explain.*rule/.test(
       q,
     )
   ) {
     return {
       message_id: messageId,
       status: "ok",
-      answer_markdown:
+      answer_markdown: tx(
+        "Within a single hour, `PASS_THROUGH` flags an account that receives money from another account and sends out 90%–110% of the received amount. A human reviewer inspects the incoming and outgoing transactions to decide.",
         "Trong cùng một khung giờ, `PASS_THROUGH` ghi nhận tài khoản nhận tiền từ tài khoản khác rồi chuyển đi tổng số tiền nằm trong khoảng 90%–110% số đã nhận. Chuyên viên thẩm định xem các giao dịch vào và ra để quyết định.",
+      ),
       blocks: [
         {
           kind: "rule",
           rule_id: "PASS_THROUGH",
-          name_vi: "Chuyển tiếp",
+          name_vi: tx("Pass-through", "Chuyển tiếp"),
           category: "velocity",
           role: "feature_and_evidence",
-          exact_logic:
+          exact_logic: tx(
+            "Within a one-hour window [hh:00, hh+1:00), an account receives funds from another account and sends out 90%–110% of the total received.",
             "Trong một khung giờ [hh:00, hh+1:00), tài khoản có nhận tiền từ tài khoản khác và tổng tiền gửi đi nằm trong khoảng 90%–110% tổng tiền đã nhận.",
+          ),
           parameters: [{ key: "PASS_THROUGH_TENTHS", value: "9, 11" }],
-          reviewer_guidance: "Xem các giao dịch vào và ra trong khung giờ.",
+          reviewer_guidance: tx(
+            "Review incoming and outgoing transfers within the hour.",
+            "Xem các giao dịch vào và ra trong khung giờ.",
+          ),
           source_code_ref:
             "backend/ekyc/risk/aml/rules.py (PASS_THROUGH_TENTHS)",
           auto_locks_account: false,
@@ -558,26 +680,43 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       scope: null,
       followups: [
         {
-          label: "Điều 28 Luật PCRT quy định gì?",
-          query: "Điều 28 Luật PCRT quy định gì?",
+          label: tx(
+            "What does Article 28 of the AML Law cover?",
+            "Điều 28 Luật PCRT quy định gì?",
+          ),
+          query: tx(
+            "What does Article 28 of the AML Law cover?",
+            "Điều 28 Luật PCRT quy định gì?",
+          ),
         },
         {
-          label: "Xu hướng và luật tốc độ nổi bật",
-          query:
+          label: tx(
+            "Recent trends & top velocity rules",
+            "Xu hướng và luật tốc độ nổi bật",
+          ),
+          query: tx(
+            "Compare recent daily alert trends and explain the top velocity rule",
             "So sánh xu hướng cảnh báo các ngày gần nhất và giải thích luật tốc độ nổi bật nhất",
+          ),
         },
       ],
       citations: [
         {
           source_type: "aml_rule",
           source_id: "PASS_THROUGH",
-          label: "Luật tốc độ PASS_THROUGH (90%–110% trong 1 giờ)",
+          label: tx(
+            "Velocity rule PASS_THROUGH (90%–110% within 1 hour)",
+            "Luật tốc độ PASS_THROUGH (90%–110% trong 1 giờ)",
+          ),
           reference: "backend/ekyc/risk/aml/rules.py",
         },
         {
           source_type: "aml_rule",
           source_id: "T1",
-          label: "Chính sách kích hoạt cảnh báo AML T1",
+          label: tx(
+            "AML alert trigger policy T1",
+            "Chính sách kích hoạt cảnh báo AML T1",
+          ),
           reference: "backend/ekyc/policy/engine.py",
         },
         {
@@ -607,33 +746,54 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
   }
 
   // Drift & network clusters
-  if (/drift|psi|độ trôi|mạng lưới|cụm/.test(q)) {
+  if (/drift|psi|độ trôi|mạng lưới|cụm|network|cluster/.test(q)) {
     return {
       message_id: messageId,
       status: "ok",
-      answer_markdown:
-        "Ngưỡng cảnh báo PSI là 0,2. Có 1 ngày ghi nhận độ trôi phân phối điểm mô hình (28/11/2026, PSI 0,236), và mạng lưới hiện có 449 cảnh báo mở gom thành 38 cụm.",
+      answer_markdown: tx(
+        "The score shift threshold is 0.2. One day showed a shift in scores (Nov 28, 2026, shift 0.236), and the network has 449 open alerts in 38 groups.",
+        "Ngưỡng độ lệch điểm là 0,2. Có 1 ngày ghi nhận điểm bị lệch (28/11/2026, độ lệch 0,236), và mạng lưới hiện có 449 cảnh báo mở trong 38 nhóm.",
+      ),
       blocks: [
         {
           kind: "kpi",
-          title: "Giám sát độ trôi và mạng lưới",
+          title: tx(
+            "Score shift & network overview",
+            "Giám sát độ lệch điểm và mạng lưới",
+          ),
           items: [
-            { label: "Ngưỡng PSI", value: 0.2, format: "score" },
             {
-              label: "Độ trôi mô hình",
-              value: "Có độ trôi",
+              label: tx("Shift threshold", "Ngưỡng độ lệch"),
+              value: 0.2,
+              format: "score",
+            },
+            {
+              label: tx("Score shift", "Độ lệch điểm"),
+              value: tx("Shift flagged", "Có độ lệch"),
               format: "text",
               tone: "amber",
             },
-            { label: "Cảnh báo đang mở", value: 449, format: "int" },
-            { label: "Tổng số cụm", value: 38, format: "int" },
-            { label: "Cụm đa tài khoản", value: 11, format: "int" },
+            {
+              label: tx("Open alerts", "Cảnh báo đang mở"),
+              value: 449,
+              format: "int",
+            },
+            {
+              label: tx("Total groups", "Tổng số nhóm"),
+              value: 38,
+              format: "int",
+            },
+            {
+              label: tx("Multi-account groups", "Nhóm nhiều tài khoản"),
+              value: 11,
+              format: "int",
+            },
           ],
         },
         {
           kind: "series",
-          title: "Chỉ số PSI theo ngày",
-          metric_label: "PSI điểm",
+          title: tx("Daily score shift", "Độ lệch điểm theo ngày"),
+          metric_label: tx("Score shift", "Độ lệch điểm"),
           metric_format: "score",
           threshold: 0.2,
           points: [
@@ -645,47 +805,47 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
         },
         {
           kind: "table",
-          title: "Cụm mạng lưới cảnh báo đang mở",
+          title: tx("Open alert groups", "Nhóm cảnh báo đang mở"),
           columns: [
             {
               key: "cluster_id",
-              label: "Mã cụm đã che",
+              label: tx("Masked group ID", "Mã nhóm đã che"),
               format: "code",
               align: "left",
             },
             {
               key: "top_reason_names_vi",
-              label: "Lý do nổi bật",
+              label: tx("Top reasons", "Lý do nổi bật"),
               format: "text",
               align: "left",
             },
             {
               key: "alert_count",
-              label: "Cảnh báo",
+              label: tx("Alerts", "Cảnh báo"),
               format: "int",
               align: "right",
             },
             {
               key: "node_count",
-              label: "Số nút",
+              label: tx("Accounts", "Số nút"),
               format: "int",
               align: "right",
             },
             {
               key: "edge_count",
-              label: "Số cạnh",
+              label: tx("Links", "Số cạnh"),
               format: "int",
               align: "right",
             },
             {
               key: "max_score",
-              label: "Điểm cao nhất",
+              label: tx("Peak score", "Điểm cao nhất"),
               format: "score",
               align: "right",
             },
             {
               key: "total_amount_usd_estimate_fx_v1",
-              label: "USD ước tính",
+              label: tx("Est. USD", "USD ước tính"),
               format: "usd",
               align: "right",
             },
@@ -693,8 +853,10 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
           rows: [
             {
               cluster_id: "•••••••••660",
-              top_reason_names_vi:
+              top_reason_names_vi: tx(
+                "Pass-through · Rapid fan-out · Short transfer loop",
                 "Chuyển tiếp · Phân tán tiền nhanh · Vòng chuyển ngắn",
+              ),
               alert_count: 6,
               node_count: 9,
               edge_count: 14,
@@ -703,8 +865,10 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
             },
             {
               cluster_id: "•••••••••441",
-              top_reason_names_vi:
+              top_reason_names_vi: tx(
+                "Rapid fan-in · Multi-day pass-through",
                 "Tiền dồn về nhanh · Trung chuyển nhiều ngày",
+              ),
               alert_count: 4,
               node_count: 6,
               edge_count: 8,
@@ -713,8 +877,10 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
             },
             {
               cluster_id: "•••••••••210",
-              top_reason_names_vi:
+              top_reason_names_vi: tx(
+                "Rapid burst out · Multiple recipients · Cross-currency",
                 "Chuyển liên tiếp · Nhiều đường ra · Chéo tiền tệ",
+              ),
               alert_count: 3,
               node_count: 5,
               edge_count: 6,
@@ -737,16 +903,24 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       },
       followups: [
         {
-          label: "Xu hướng và luật tốc độ nổi bật",
-          query:
+          label: tx(
+            "Recent trends & top velocity rules",
+            "Xu hướng và luật tốc độ nổi bật",
+          ),
+          query: tx(
+            "Compare recent daily alert trends and explain the top velocity rule",
             "So sánh xu hướng cảnh báo các ngày gần nhất và giải thích luật tốc độ nổi bật nhất",
+          ),
         },
       ],
       citations: [
         {
           source_type: "db_analytics",
           source_id: "get_aml_drift_and_network_overview[0]",
-          label: "Độ trôi mô hình và mạng lưới cảnh báo",
+          label: tx(
+            "Score shift & alert network",
+            "Độ lệch điểm và mạng lưới cảnh báo",
+          ),
           reference: "mock:postgres:drift_report,alert,review_case",
         },
       ],
@@ -766,56 +940,83 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
   return {
     message_id: messageId,
     status: "ok",
-    answer_markdown:
+    answer_markdown: tx(
+      "On Nov 29, 2026, there were 189 alerts, with 92 open alerts awaiting manual review. ACH transfers accounted for most flagged transactions (82.66%).",
       "Ngày 29/11/2026 có 189 cảnh báo, cả 92 cảnh báo đang mở vẫn chờ thẩm định. Kênh ACH chiếm phần lớn giao dịch bị gắn cờ (82,66%).",
+    ),
     blocks: [
       {
         kind: "kpi",
-        title: "Tổng hợp cảnh báo AML",
+        title: tx("AML Alert Summary", "Tổng hợp cảnh báo AML"),
         items: [
           {
-            label: "Giao dịch giám sát",
+            label: tx("Scored transactions", "Giao dịch giám sát"),
             value: 482773,
             format: "int",
           },
           {
-            label: "Số cảnh báo",
+            label: tx("Alerts", "Số cảnh báo"),
             value: 189,
             format: "int",
-            note: "Tỷ lệ 0,0391%",
+            note: tx("Rate 0.0391%", "Tỷ lệ 0,0391%"),
           },
           {
-            label: "GD bị gắn cờ",
+            label: tx("Flagged transactions", "Giao dịch bị gắn cờ"),
             value: 248,
             format: "int",
-            note: "Tỷ lệ 0,0514%",
+            note: tx("Rate 0.0514%", "Tỷ lệ 0,0514%"),
           },
-          { label: "Tài khoản gắn cờ", value: 189, format: "int" },
           {
-            label: "Giá trị ước tính",
+            label: tx("Flagged accounts", "Tài khoản gắn cờ"),
+            value: 189,
+            format: "int",
+          },
+          {
+            label: tx("Estimated volume", "Giá trị ước tính"),
             value: "14820450.37",
             format: "usd",
           },
           {
-            label: "Điểm rủi ro TB",
+            label: tx("Average risk score", "Điểm rủi ro trung bình"),
             value: 0.31897677,
             format: "score",
-            note: "Cao nhất 0,9981 · Ngưỡng ≥ 0,0529",
+            note: tx(
+              "Peak 0.9981 · Threshold ≥ 0.0529",
+              "Cao nhất 0,9981 · Ngưỡng ≥ 0,0529",
+            ),
           },
-          { label: "Cảnh báo lỗi", value: 0, format: "int" },
+          {
+            label: tx("Error alerts", "Cảnh báo lỗi"),
+            value: 0,
+            format: "int",
+          },
         ],
       },
       {
         kind: "kpi",
-        title: "Tiến độ thẩm định",
+        title: tx("Review progress", "Tiến độ thẩm định"),
         items: [
-          { label: "Đang mở", value: 92, format: "int" },
-          { label: "Đang thẩm định", value: 43, format: "int" },
-          { label: "Đã quyết định", value: 54, format: "int" },
-          { label: "Bỏ qua (Xanh)", value: 29, format: "int", tone: "green" },
-          { label: "Theo dõi (Vàng)", value: 16, format: "int", tone: "amber" },
+          { label: tx("Open", "Đang mở"), value: 92, format: "int" },
           {
-            label: "Khoá tài khoản (Đỏ)",
+            label: tx("In review", "Đang thẩm định"),
+            value: 43,
+            format: "int",
+          },
+          { label: tx("Decided", "Đã quyết định"), value: 54, format: "int" },
+          {
+            label: tx("Dismissed (Green)", "Bỏ qua (Xanh)"),
+            value: 29,
+            format: "int",
+            tone: "green",
+          },
+          {
+            label: tx("Watching (Amber)", "Theo dõi (Vàng)"),
+            value: 16,
+            format: "int",
+            tone: "amber",
+          },
+          {
+            label: tx("Locked (Red)", "Khoá tài khoản (Đỏ)"),
             value: 9,
             format: "int",
             tone: "red",
@@ -824,29 +1025,32 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       },
       {
         kind: "table",
-        title: "Giá trị gắn cờ theo nguyên tệ",
+        title: tx(
+          "Flagged volume by original currency",
+          "Giá trị gắn cờ theo nguyên tệ",
+        ),
         columns: [
           {
             key: "currency",
-            label: "Nguyên tệ",
+            label: tx("Currency", "Nguyên tệ"),
             format: "text",
             align: "left",
           },
           {
             key: "transaction_count",
-            label: "GD gắn cờ",
+            label: tx("Flagged transactions", "GD gắn cờ"),
             format: "int",
             align: "right",
           },
           {
             key: "total_amount",
-            label: "Tổng nguyên tệ",
+            label: tx("Original total", "Tổng nguyên tệ"),
             format: "decimal",
             align: "right",
           },
           {
             key: "amount_usd_estimate_fx_v1",
-            label: "USD ước tính",
+            label: tx("Est. USD", "USD ước tính"),
             format: "usd",
             align: "right",
           },
@@ -910,35 +1114,38 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
       },
       {
         kind: "table",
-        title: "Phân bổ theo kênh thanh toán",
+        title: tx(
+          "Breakdown by payment channel",
+          "Phân bổ theo kênh thanh toán",
+        ),
         columns: [
           {
             key: "payment_format",
-            label: "Kênh thanh toán",
+            label: tx("Payment channel", "Kênh thanh toán"),
             format: "text",
             align: "left",
           },
           {
             key: "alerts_touching_count",
-            label: "Cảnh báo liên quan",
+            label: tx("Related alerts", "Cảnh báo liên quan"),
             format: "int",
             align: "right",
           },
           {
             key: "flagged_transaction_count",
-            label: "GD bị gắn cờ",
+            label: tx("Flagged transactions", "Giao dịch bị gắn cờ"),
             format: "int",
             align: "right",
           },
           {
             key: "share_of_flagged_txns_pct",
-            label: "Tỷ trọng",
+            label: tx("Share", "Tỷ trọng"),
             format: "pct",
             align: "right",
           },
           {
             key: "flagged_volume_usd_estimate_fx_v1",
-            label: "USD ước tính",
+            label: tx("Est. USD", "USD ước tính"),
             format: "usd",
             align: "right",
           },
@@ -995,26 +1202,40 @@ export function mockChatAnswer(req: ChatRequest): ChatResponse {
     },
     followups: [
       {
-        label: "Xu hướng các ngày gần nhất",
-        query:
+        label: tx("Recent daily trends", "Xu hướng các ngày gần nhất"),
+        query: tx(
+          "Compare recent daily alert trends and explain the top velocity rule",
           "So sánh xu hướng cảnh báo các ngày gần nhất và giải thích luật tốc độ nổi bật nhất",
+        ),
       },
       {
-        label: "Độ trôi mô hình và mạng lưới",
-        query: "Kiểm tra độ trôi mô hình và các cụm mạng lưới đang mở",
+        label: tx(
+          "Score shift & alert groups",
+          "Độ lệch điểm và nhóm cảnh báo",
+        ),
+        query: tx(
+          "Check score shift and open alert groups",
+          "Kiểm tra độ lệch điểm và các nhóm cảnh báo đang mở",
+        ),
       },
     ],
     citations: [
       {
         source_type: "db_analytics",
         source_id: "get_aml_summary[0]",
-        label: "Tổng hợp cảnh báo AML (29/11/2026)",
+        label: tx(
+          "AML Alert Summary (Nov 29, 2026)",
+          "Tổng hợp cảnh báo AML (29/11/2026)",
+        ),
         reference: "mock:postgres:alert,review_case,decision,drift_report",
       },
       {
         source_type: "db_analytics",
         source_id: "get_channel_and_currency_breakdown[1]",
-        label: "Phân bổ theo kênh và tiền tệ",
+        label: tx(
+          "Channel & currency breakdown",
+          "Phân bổ theo kênh và tiền tệ",
+        ),
         reference: "mock:postgres:alert,bank_transaction",
       },
     ],
@@ -1052,15 +1273,19 @@ export function mockAmlRules(): AmlRules {
     rules: [
       {
         rule_id: "PASS_THROUGH",
-        name_vi: "Chuyển tiếp",
+        name_vi: tx("Pass-through", "Chuyển tiếp"),
         category: "velocity",
         role: "feature_and_evidence",
-        exact_logic:
+        exact_logic: tx(
+          "Within one hour, the sending account received funds from other accounts and sent out roughly 90% to 110% of that total",
           "Trong một giờ, tài khoản gửi đã nhận tiền từ các tài khoản khác rồi chuyển đi khoảng 90% đến 110% số tiền đó",
+        ),
         parameters: { PASS_THROUGH_TENTHS: [9, 11] },
         source_code_ref: "ekyc/risk/aml/rules.py",
-        reviewer_guidance:
+        reviewer_guidance: tx(
+          "Review incoming and outgoing transfers within the hour; the rule never locks accounts automatically.",
           "Xem các giao dịch vào và ra trong khung giờ; luật không tự khoá tài khoản.",
+        ),
         auto_locks_account: false,
         references: [
           {
@@ -1077,15 +1302,19 @@ export function mockAmlRules(): AmlRules {
       },
       {
         rule_id: "RAPID_FAN_OUT",
-        name_vi: "Phân tán tiền nhanh",
+        name_vi: tx("Rapid fan-out", "Phân tán tiền nhanh"),
         category: "velocity",
         role: "feature_and_evidence",
-        exact_logic:
+        exact_logic: tx(
+          "Within one hour, the sending account transferred money to 5 or more different accounts",
           "Trong một giờ, tài khoản gửi đã chuyển tiền đến từ 5 tài khoản khác nhau trở lên",
+        ),
         parameters: { RAPID_FAN_OUT_MIN: 5 },
         source_code_ref: "ekyc/risk/aml/rules.py",
-        reviewer_guidance:
+        reviewer_guidance: tx(
+          "Check whether the receiving accounts are related; the rule never locks accounts automatically.",
           "Xem các tài khoản nhận có liên quan với nhau không; luật không tự khoá tài khoản.",
+        ),
         auto_locks_account: false,
         references: [
           {

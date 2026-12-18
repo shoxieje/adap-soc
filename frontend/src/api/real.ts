@@ -21,6 +21,7 @@ import {
   type StandardTransaction,
 } from "@/client"
 import { client } from "@/client/client.gen"
+import { t } from "@/lib/i18n"
 import { sendOnce } from "@/lib/idempotent"
 import { TOKEN } from "@/lib/role"
 import type {
@@ -82,7 +83,9 @@ export async function getQueue(): Promise<QueueItem[]> {
         subtitle:
           q.decision?.label ||
           q.subtitle ||
-          (q.case.kind === "onboarding" ? "Mở tài khoản" : "Cảnh báo rửa tiền"),
+          (q.case.kind === "onboarding"
+            ? t("api.onboarding")
+            : t("api.aml_alert")),
         outcome:
           q.case.kind === "onboarding" ? (q.decision?.outcome ?? null) : null,
         decided_by:
@@ -100,17 +103,19 @@ export async function getQueue(): Promise<QueueItem[]> {
     .sort((a, b) => b.opened_at.localeCompare(a.opened_at))
 }
 
-const IMAGE_LABEL: Record<string, string> = {
-  card_front: "Mặt trước CCCD",
-  card_back: "Mặt sau CCCD",
-  face: "Ảnh khuôn mặt",
+function imageLabels(): Record<string, string> {
+  return {
+    card_front: t("api.card_front"),
+    card_back: t("api.card_back"),
+    face: t("api.face_photo"),
+  }
 }
 
 async function images(caseId: string): Promise<CaseImage[]> {
   const base = client.getConfig().baseURL ?? ""
   const r = await CasesService.readCaseImages({ path: { case_id: caseId } })
   const got = new Map(r.data.images.map((i) => [i.kind, `${base}${i.url}`]))
-  return Object.entries(IMAGE_LABEL).map(([kind, label]) => ({
+  return Object.entries(imageLabels()).map(([kind, label]) => ({
     label,
     src: got.get(kind as "card_front") ?? null,
   }))
@@ -540,15 +545,17 @@ export async function takeSampleStep(
 
 // ------------------------------------------------------------------ the bank
 
-/** IBM AML payment formats, in the words a Vietnamese bank customer uses. */
-const FORMAT: Record<string, string> = {
-  ACH: "Chuyển khoản",
-  Wire: "Điện chuyển tiền",
-  Cheque: "Séc",
-  "Credit Card": "Thẻ tín dụng",
-  Cash: "Tiền mặt",
-  Reinvestment: "Tái đầu tư",
-  Bitcoin: "Bitcoin",
+/** IBM AML payment formats in plain customer-friendly labels. */
+function formatLabels(): Record<string, string> {
+  return {
+    ACH: t("api.format.ACH"),
+    Wire: t("api.format.Wire"),
+    Cheque: t("api.format.Cheque"),
+    "Credit Card": t("api.format.Credit Card"),
+    Cash: t("api.format.Cash"),
+    Reinvestment: t("api.format.Reinvestment"),
+    Bitcoin: t("api.format.Bitcoin"),
+  }
 }
 const CHANNEL: Record<string, Transaction["channel"]> = {
   "Credit Card": "card",
@@ -564,7 +571,7 @@ function bankTransaction(t: StandardTransaction): Transaction {
     amount: Number(t.amount_usd),
     currency: "USD",
     channel: CHANNEL[t.format] ?? "transfer",
-    note: FORMAT[t.format] ?? t.format,
+    note: formatLabels()[t.format] ?? t.format,
   }
 }
 

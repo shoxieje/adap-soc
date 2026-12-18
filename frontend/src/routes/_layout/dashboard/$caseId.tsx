@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { dateTime, score } from "@/lib/format"
+import { localizedRecord, useI18n } from "@/lib/i18n"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
@@ -49,54 +50,85 @@ export const Route = createFileRoute("/_layout/dashboard/$caseId")({
   }),
 })
 
-const OPTIONS: DecisionOption<ReviewAction>[] = [
-  {
-    action: "approve",
-    label: "Duyệt",
-    hint: "Mở tài khoản cho khách",
-    presets: ["Ảnh và thông tin trên thẻ khớp nhau"],
-  },
-  {
-    action: "request_documents",
-    label: "Yêu cầu thêm giấy tờ",
-    hint: "Khách chụp lại",
-    needsReason: true,
-    presets: [
-      "Ảnh thẻ mờ hoặc loá, cần chụp lại",
-      "Ảnh khuôn mặt chưa rõ, cần quay lại",
-    ],
-  },
-  {
-    action: "reject",
-    label: "Từ chối",
-    hint: "Khách không mở được tài khoản",
-    destructive: {
-      question: "Từ chối hồ sơ này?",
-      consequence:
-        "Khách không mở được tài khoản với hồ sơ này. Quyết định đã ghi thì không sửa được.",
+function buildOptions(
+  tx: (en: string, vi: string) => string,
+): DecisionOption<ReviewAction>[] {
+  return [
+    {
+      action: "approve",
+      label: tx("Approve", "Duyệt"),
+      hint: tx("Open the account for this customer", "Mở tài khoản cho khách"),
+      presets: [
+        tx(
+          "Photos and ID card details match",
+          "Ảnh và thông tin trên thẻ khớp nhau",
+        ),
+      ],
     },
-    presets: ["Giấy tờ không hợp lệ"],
-  },
-]
+    {
+      action: "request_documents",
+      label: tx("Request more documents", "Yêu cầu thêm giấy tờ"),
+      hint: tx("Ask customer to retake photos", "Khách chụp lại"),
+      needsReason: true,
+      presets: [
+        tx(
+          "ID card photo is blurry or has glare, retake needed",
+          "Ảnh thẻ mờ hoặc loá, cần chụp lại",
+        ),
+        tx(
+          "Face photo is unclear, retake needed",
+          "Ảnh khuôn mặt chưa rõ, cần quay lại",
+        ),
+      ],
+    },
+    {
+      action: "reject",
+      label: tx("Reject", "Từ chối"),
+      hint: tx(
+        "Customer cannot open an account",
+        "Khách không mở được tài khoản",
+      ),
+      destructive: {
+        question: tx("Reject this application?", "Từ chối hồ sơ này?"),
+        consequence: tx(
+          "The customer will not be able to open an account with this application. Once recorded, this decision cannot be changed.",
+          "Khách không mở được tài khoản với hồ sơ này. Quyết định đã ghi thì không sửa được.",
+        ),
+      },
+      presets: [tx("Invalid document", "Giấy tờ không hợp lệ")],
+    },
+  ]
+}
 
 /** A RED case: the policy's refusal comes first, and approving overrides it, so it needs a
  * written reason and a confirmation, as a refusal does. */
-const RED_OPTIONS: DecisionOption<ReviewAction>[] = [
-  OPTIONS[2],
-  OPTIONS[1],
-  {
-    ...OPTIONS[0],
-    label: "Duyệt, bỏ qua kết quả Đỏ",
-    presets: [],
-    destructive: {
-      question: "Duyệt hồ sơ chính sách đã chặn?",
-      consequence:
-        "Chính sách xếp hồ sơ này Đỏ. Khách sẽ được mở tài khoản và lý do của bạn được ghi vào nhật ký kiểm toán.",
+function buildRedOptions(
+  tx: (en: string, vi: string) => string,
+): DecisionOption<ReviewAction>[] {
+  const base = buildOptions(tx)
+  return [
+    base[2],
+    base[1],
+    {
+      ...base[0],
+      label: tx("Approve, override Red outcome", "Duyệt, bỏ qua kết quả Đỏ"),
+      presets: [],
+      destructive: {
+        question: tx(
+          "Approve an application blocked by policy?",
+          "Duyệt hồ sơ chính sách đã chặn?",
+        ),
+        consequence: tx(
+          "Policy rated this application Red. The customer's account will be opened and your reason will be recorded in the activity log.",
+          "Chính sách xếp hồ sơ này Đỏ. Khách sẽ được mở tài khoản và lý do của bạn được ghi vào nhật ký kiểm toán.",
+        ),
+      },
     },
-  },
-]
+  ]
+}
 
 function CaseView() {
+  const { tx, t } = useI18n()
   const { caseId } = Route.useParams()
   const queryClient = useQueryClient()
   const { next } = useNeighbours(caseId)
@@ -118,7 +150,12 @@ function CaseView() {
     onSuccess: (c, b) => {
       queryClient.setQueryData(["case", caseId], c)
       queryClient.invalidateQueries({ queryKey: ["queue"] })
-      toast.success(`Đã ghi: ${REVIEW_ACTION[b.action]}`)
+      toast.success(
+        tx(
+          `Recorded: ${REVIEW_ACTION[b.action]}`,
+          `Đã ghi: ${REVIEW_ACTION[b.action]}`,
+        ),
+      )
     },
   })
 
@@ -127,13 +164,13 @@ function CaseView() {
       <div className="flex flex-col gap-6">
         <Header caseId={caseId} hideTitle />
         <p className="py-12 text-center text-sm text-muted-foreground">
-          <span>Không tải được dữ liệu. </span>
+          <span>{tx("Could not load data.", "Không tải được dữ liệu.")} </span>
           <button
             type="button"
             onClick={() => query.refetch()}
             className="text-primary underline underline-offset-4 hover:text-primary-hover"
           >
-            Thử lại
+            {t("common.retry")}
           </button>
         </p>
       </div>
@@ -148,11 +185,16 @@ function CaseView() {
   const [front, back, face] = c.images
   // The case's own reasons first: its flags for a refusal, an edited field for a retake.
   const options = withPresets(
-    c.decision.outcome === "RED" ? RED_OPTIONS : OPTIONS,
+    c.decision.outcome === "RED" ? buildRedOptions(tx) : buildOptions(tx),
     {
       reject: c.decision.flags.map((f) => FLAG_LABEL[f]),
       request_documents: c.fields.some((f) => f.value !== f.read)
-        ? ["Thông tin khách sửa khác với thẻ"]
+        ? [
+            tx(
+              "Customer-edited details differ from ID card",
+              "Thông tin khách sửa khác với thẻ",
+            ),
+          ]
         : [],
     },
   )
@@ -167,7 +209,7 @@ function CaseView() {
         <div className="flex min-w-0 flex-col gap-8">
           <section className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-base font-medium">Ảnh</h2>
+              <h2 className="text-base font-medium">{tx("Photos", "Ảnh")}</h2>
               {faceMatch && (
                 <span className="flex items-center gap-3 text-xs text-muted-foreground">
                   {CHECK_LABEL.face_match}
@@ -182,7 +224,9 @@ function CaseView() {
           </section>
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-base font-medium">Thông tin trên thẻ</h2>
+            <h2 className="text-base font-medium">
+              {tx("ID card details", "Thông tin trên thẻ")}
+            </h2>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t pt-4 lg:grid-cols-3">
               {c.fields.map((f) => (
                 <div
@@ -197,7 +241,10 @@ function CaseView() {
                     {f.value}
                     {f.value !== f.read && (
                       <span className="mt-0.5 block text-xs text-outcome-amber-fg">
-                        Khách sửa · thẻ đọc{" "}
+                        {tx(
+                          "Edited by customer · card read",
+                          "Khách sửa · thẻ đọc",
+                        )}{" "}
                         <span className="line-through">{f.read}</span>
                       </span>
                     )}
@@ -210,7 +257,7 @@ function CaseView() {
           {spans.length > 0 && (
             <details className="group border-t pt-4">
               <summary className="flex cursor-pointer list-none items-baseline gap-2 text-base font-medium">
-                Các bước xử lý
+                {tx("Processing steps", "Các bước xử lý")}
                 <span className="text-xs font-normal tabular-nums text-muted-foreground">
                   {duration(traceDuration)}
                 </span>
@@ -233,7 +280,9 @@ function CaseView() {
         <aside className="flex flex-col gap-6 xl:sticky xl:top-19 xl:max-h-[calc(100dvh-5.5rem)] xl:overflow-y-auto xl:overscroll-contain">
           <div>
             <div className="rounded-lg border bg-card p-5">
-              <h2 className="pb-4 text-base font-medium">Quyết định</h2>
+              <h2 className="pb-4 text-base font-medium">
+                {tx("Decision", "Quyết định")}
+              </h2>
               {c.reviewer_decision ? (
                 <div className="flex flex-col gap-3">
                   <DecisionRecord
@@ -248,13 +297,16 @@ function CaseView() {
                         to="/dashboard/$caseId"
                         params={{ caseId: next.id }}
                       >
-                        Hồ sơ tiếp
+                        {tx("Next application", "Hồ sơ tiếp")}
                         <ArrowRight />
                       </Link>
                     </Button>
                   ) : (
                     <p className="text-center text-xs text-muted-foreground">
-                      Không còn hồ sơ chờ
+                      {tx(
+                        "No more applications waiting",
+                        "Không còn hồ sơ chờ",
+                      )}
                     </p>
                   )}
                 </div>
@@ -273,9 +325,12 @@ function CaseView() {
 
           <section className="flex flex-col gap-2">
             <h2 className="flex items-baseline gap-2 text-base font-medium">
-              Kiểm tra
+              {tx("Checks", "Kiểm tra")}
               <span className="text-xs font-normal tabular-nums text-muted-foreground">
-                {passed.length}/{c.results.length} đạt
+                {tx(
+                  `${passed.length}/${c.results.length} passed`,
+                  `${passed.length}/${c.results.length} đạt`,
+                )}
               </span>
             </h2>
             <ul className="flex flex-col divide-y border-y">
@@ -304,6 +359,7 @@ function Photos({
   front?: CaseImage
   back?: CaseImage
 }) {
+  const { tx } = useI18n()
   const images = [face, front, back].filter((x): x is CaseImage => !!x)
   const zoomable = images.filter((x) => Boolean(x.src))
   const [at, setAt] = useState<number | null>(null)
@@ -326,7 +382,10 @@ function Photos({
                 <button
                   type="button"
                   onClick={() => setAt(idx)}
-                  aria-label={`Phóng to ${img.label}`}
+                  aria-label={tx(
+                    `Zoom in on ${img.label}`,
+                    `Phóng to ${img.label}`,
+                  )}
                   className="flex aspect-[4/3] cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <img
@@ -338,7 +397,7 @@ function Photos({
               ) : (
                 <div className="flex aspect-[4/3] items-center justify-center rounded-lg border bg-muted">
                   <span className="text-xs text-muted-foreground">
-                    Chưa có ảnh
+                    {tx("No photo", "Chưa có ảnh")}
                   </span>
                 </div>
               )}
@@ -366,7 +425,12 @@ function Photos({
           >
             <DialogHeader>
               <DialogTitle>
-                {compare ? `${shown.label} và ${compare.label}` : shown.label}
+                {compare
+                  ? tx(
+                      `${shown.label} and ${compare.label}`,
+                      `${shown.label} và ${compare.label}`,
+                    )
+                  : shown.label}
               </DialogTitle>
             </DialogHeader>
             <div className={cn("grid gap-3", compare && "grid-cols-2")}>
@@ -389,13 +453,16 @@ function Photos({
             {zoomable.length > 1 && (
               <DialogFooter className="items-center sm:justify-between">
                 <span className="text-xs tabular-nums text-muted-foreground">
-                  {(at ?? 0) + 1} / {zoomable.length} · ← → để chuyển ảnh
+                  {tx(
+                    `${(at ?? 0) + 1} / ${zoomable.length} · ← → to switch photos`,
+                    `${(at ?? 0) + 1} / ${zoomable.length} · ← → để chuyển ảnh`,
+                  )}
                 </span>
                 <span className="flex gap-2">
                   <Button
                     variant="outline"
                     size="icon-sm"
-                    aria-label="Ảnh trước"
+                    aria-label={tx("Previous photo", "Ảnh trước")}
                     onClick={() => step(-1)}
                   >
                     <ChevronLeft />
@@ -403,7 +470,7 @@ function Photos({
                   <Button
                     variant="outline"
                     size="icon-sm"
-                    aria-label="Ảnh sau"
+                    aria-label={tx("Next photo", "Ảnh sau")}
                     onClick={() => step(1)}
                   >
                     <ChevronRight />
@@ -421,6 +488,7 @@ function Photos({
 /** The case at a glance: the AI's reading, and the checks counted in words, the ones that did
  * not pass named. */
 function Summary({ c }: { c: ReviewCase }) {
+  const { tx } = useI18n()
   const counts = STATUS_ORDER.flatMap((status) => {
     const n = c.results.filter((r) => r.status === status).length
     return n > 0
@@ -449,7 +517,10 @@ function Summary({ c }: { c: ReviewCase }) {
         <p className="text-sm text-muted-foreground">{c.decision.label}</p>
       )}
       <div className="flex flex-col gap-2 text-[13px]">
-        <ShareBar label="Kiểm tra theo kết quả" segments={counts} />
+        <ShareBar
+          label={tx("Checks by result", "Kiểm tra theo kết quả")}
+          segments={counts}
+        />
         {flagged.length > 0 && (
           <ul className="flex flex-col gap-0.5 text-muted-foreground">
             {flagged.map((r) => (
@@ -480,17 +551,20 @@ const STATUS_COLOR: Record<CheckResult["status"], string> = {
   hard_fail: "var(--outcome-red)",
   error: "var(--data-other)",
 }
-const STATUS_WORD: Record<CheckResult["status"], string> = {
-  pass: "đạt",
-  grey: "vùng xám",
-  fail: "không đạt",
-  hard_fail: "chặn",
-  error: "không chạy được",
-}
+const STATUS_WORD: Record<CheckResult["status"], string> = localizedRecord<
+  CheckResult["status"]
+>({
+  pass: ["passed", "đạt"],
+  grey: ["borderline", "vùng xám"],
+  fail: ["failed", "không đạt"],
+  hard_fail: ["blocked", "chặn"],
+  error: ["could not run", "không chạy được"],
+})
 
 /** A check in the side column: passed ones are one quiet line; the rest say why, with the
  * score against its threshold. */
 function CheckRow({ r }: { r: CheckResult }) {
+  useI18n()
   const name = CHECK_LABEL[r.check] ?? r.check
   if (r.status === "pass")
     return (
@@ -523,6 +597,7 @@ function CheckRow({ r }: { r: CheckResult }) {
 }
 
 function CaseSkeleton({ caseId }: { caseId: string }) {
+  const { tx } = useI18n()
   return (
     <div className="flex flex-col gap-6">
       <Header caseId={caseId} />
@@ -542,7 +617,7 @@ function CaseSkeleton({ caseId }: { caseId: string }) {
         <div className="flex min-w-0 flex-col gap-8">
           <section className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-base font-medium">Ảnh</h2>
+              <h2 className="text-base font-medium">{tx("Photos", "Ảnh")}</h2>
               <Skeleton className="h-5 w-36 rounded-full" />
             </div>
             <div className="grid grid-cols-3 gap-3">
@@ -558,7 +633,9 @@ function CaseSkeleton({ caseId }: { caseId: string }) {
           </section>
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-base font-medium">Thông tin trên thẻ</h2>
+            <h2 className="text-base font-medium">
+              {tx("ID card details", "Thông tin trên thẻ")}
+            </h2>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t pt-4 lg:grid-cols-3">
               {[
                 { id: "f1", l: "w-16", v: "w-36" },
@@ -585,7 +662,9 @@ function CaseSkeleton({ caseId }: { caseId: string }) {
 
         <aside className="flex flex-col gap-6">
           <div className="rounded-lg border p-5">
-            <h2 className="pb-4 text-base font-medium">Quyết định</h2>
+            <h2 className="pb-4 text-base font-medium">
+              {tx("Decision", "Quyết định")}
+            </h2>
             <div className="flex flex-col gap-3.5">
               <div className="flex flex-col gap-1.5">
                 {["o1", "o2", "o3"].map((k) => (
@@ -611,7 +690,7 @@ function CaseSkeleton({ caseId }: { caseId: string }) {
 
           <section className="flex flex-col gap-2">
             <h2 className="flex items-baseline gap-2 text-base font-medium">
-              Kiểm tra
+              {tx("Checks", "Kiểm tra")}
               <Skeleton className="h-3.5 w-14" />
             </h2>
             <ul className="flex flex-col divide-y border-y">
@@ -645,6 +724,7 @@ function Header({
   c?: ReviewCase
   hideTitle?: boolean
 }) {
+  const { tx, t } = useI18n()
   const { open, at, prev, next } = useNeighbours(caseId)
   const queryClient = useQueryClient()
   const prefetch = (targetId: string) => {
@@ -663,12 +743,15 @@ function Header({
           className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
         >
           <ChevronLeft className="size-4" />
-          Mở tài khoản
+          {t("nav.onboarding")}
         </Link>
         <span className="flex items-center gap-2">
           {at >= 0 && (
             <span className="tabular-nums text-muted-foreground">
-              {at + 1} / {open.length} đang chờ
+              {tx(
+                `${at + 1} / ${open.length} waiting`,
+                `${at + 1} / ${open.length} đang chờ`,
+              )}
             </span>
           )}
           <Button
@@ -676,13 +759,15 @@ function Header({
             size="icon-sm"
             asChild={!!prev}
             disabled={!prev}
-            aria-label={!prev ? "Hồ sơ trước" : undefined}
+            aria-label={
+              !prev ? tx("Previous application", "Hồ sơ trước") : undefined
+            }
           >
             {prev ? (
               <Link
                 to="/dashboard/$caseId"
                 params={{ caseId: prev.id }}
-                aria-label="Hồ sơ trước"
+                aria-label={tx("Previous application", "Hồ sơ trước")}
                 onMouseEnter={() => prefetch(prev.id)}
                 onFocus={() => prefetch(prev.id)}
               >
@@ -697,13 +782,15 @@ function Header({
             size="icon-sm"
             asChild={!!next}
             disabled={!next}
-            aria-label={!next ? "Hồ sơ tiếp" : undefined}
+            aria-label={
+              !next ? tx("Next application", "Hồ sơ tiếp") : undefined
+            }
           >
             {next ? (
               <Link
                 to="/dashboard/$caseId"
                 params={{ caseId: next.id }}
-                aria-label="Hồ sơ tiếp"
+                aria-label={tx("Next application", "Hồ sơ tiếp")}
                 onMouseEnter={() => prefetch(next.id)}
                 onFocus={() => prefetch(next.id)}
               >
@@ -736,7 +823,10 @@ function Header({
               <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
                 <span className="font-mono text-xs">{c.id}</span>
                 <span className="font-mono text-xs">
-                  CCCD {c.applicant.masked_id}
+                  {tx(
+                    `ID ${c.applicant.masked_id}`,
+                    `CCCD ${c.applicant.masked_id}`,
+                  )}
                 </span>
                 <span>{c.applicant.email}</span>
                 <span className="tabular-nums">{dateTime(c.opened_at)}</span>
@@ -745,7 +835,7 @@ function Header({
             {c.decision.trace_id && (
               <Button variant="outline" size="sm" asChild>
                 <Link to="/log" search={{ trace: c.decision.trace_id }}>
-                  Xem lượt chạy
+                  {tx("View run", "Xem lượt chạy")}
                 </Link>
               </Button>
             )}

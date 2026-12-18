@@ -41,6 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { formatIsoDay } from "@/lib/format"
+import { getLocale, intlLocale, useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import {
   buildLegalQuery,
@@ -147,12 +148,16 @@ function KpiBlockCard({ block, refs }: BlockProps<ChatKpiBlock>) {
   )
 }
 
-const shortDay = (iso: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(iso)
-    ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
-    : iso
+function shortDay(iso: string): string {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) return iso
+  if (getLocale() === "vi") return `${m[3]}/${m[2]}`
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return d.toLocaleDateString(intlLocale(), { month: "short", day: "numeric" })
+}
 
 function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
+  const { tx } = useI18n()
   const fmt = (block.metric_format ?? "int") as CellFormat
 
   if (block.points.length === 0) {
@@ -164,7 +169,7 @@ function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
           </h3>
         </div>
         <p className="px-4 pb-4 text-xs text-muted-foreground">
-          Không có điểm dữ liệu.
+          {tx("No data points.", "Không có điểm dữ liệu.")}
         </p>
       </section>
     )
@@ -185,7 +190,8 @@ function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
           </h3>
           {block.threshold !== null && block.threshold !== undefined && (
             <span className="text-xs tabular-nums text-muted-foreground">
-              Ngưỡng {formatCellValue(block.threshold, fmt)}
+              {tx("Threshold", "Ngưỡng")}{" "}
+              {formatCellValue(block.threshold, fmt)}
             </span>
           )}
         </div>
@@ -258,7 +264,7 @@ function SeriesBlockCard({ block, refs }: BlockProps<ChatSeriesBlock>) {
         <span className="text-xs tabular-nums text-muted-foreground">
           <RefText text={block.metric_label} refs={refs} />
           {block.threshold !== null && block.threshold !== undefined
-            ? ` · Ngưỡng ${formatCellValue(block.threshold, fmt)}`
+            ? ` · ${tx("Threshold", "Ngưỡng")} ${formatCellValue(block.threshold, fmt)}`
             : ""}
         </span>
       </div>
@@ -361,6 +367,7 @@ const REASON_PREVIEW = 3
 
 /** A reasons cell as a short list: each family once with its first values, the rest on demand. */
 function ReasonList({ text, refs }: { text: string; refs: References }) {
+  const { tx } = useI18n()
   const [all, setAll] = useState(false)
   const groups = groupReasons(text)
   const shown = all ? groups : groups.slice(0, REASON_PREVIEW)
@@ -393,7 +400,7 @@ function ReasonList({ text, refs }: { text: string; refs: References }) {
             onClick={() => setAll(true)}
             className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
-            Xem thêm {hidden}
+            {tx(`Show ${hidden} more`, `Xem thêm ${hidden}`)}
           </button>
         </li>
       )}
@@ -404,6 +411,7 @@ function ReasonList({ text, refs }: { text: string; refs: References }) {
 const TABLE_PREVIEW_ROWS = 5
 
 function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
+  const { tx, intlLocale } = useI18n()
   const headingId = useId()
   const [expanded, setExpanded] = useState(false)
   const hidden = expanded
@@ -425,7 +433,10 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
           )}
         </div>
         <span className="tabular-nums text-muted-foreground">
-          {block.rows.length.toLocaleString("vi-VN")} dòng
+          {tx(
+            `${block.rows.length.toLocaleString(intlLocale)} ${block.rows.length === 1 ? "row" : "rows"}`,
+            `${block.rows.length.toLocaleString(intlLocale)} dòng`,
+          )}
         </span>
       </div>
       <div className="overflow-x-auto">
@@ -453,7 +464,7 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
                   colSpan={Math.max(1, block.columns.length)}
                   className="px-3 py-4 text-center text-xs text-muted-foreground"
                 >
-                  Không có dữ liệu.
+                  {tx("No data.", "Không có dữ liệu.")}
                 </TableCell>
               </TableRow>
             ) : (
@@ -516,8 +527,11 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
           className="w-full border-t px-4 py-2 text-left text-xs text-muted-foreground hover:bg-muted/30 hover:text-foreground"
         >
           {expanded
-            ? "Thu gọn"
-            : `Xem thêm ${hidden.toLocaleString("vi-VN")} dòng`}
+            ? tx("Show less", "Thu gọn")
+            : tx(
+                `Show ${hidden.toLocaleString(intlLocale)} more ${hidden === 1 ? "row" : "rows"}`,
+                `Xem thêm ${hidden.toLocaleString(intlLocale)} dòng`,
+              )}
         </button>
       )}
     </section>
@@ -525,6 +539,7 @@ function TableBlockCard({ block, refs }: BlockProps<ChatTableBlock>) {
 }
 
 function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
+  const { tx } = useI18n()
   const legalBasis = buildLegalMap(
     (block.legal_refs ?? []).flatMap((ref) =>
       ref.article_ref && ref.url
@@ -573,7 +588,9 @@ function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
       </p>
       {legalBasis.size > 0 && (
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t pt-2 text-xs">
-          <span className="text-muted-foreground">Căn cứ pháp lý:</span>
+          <span className="text-muted-foreground">
+            {tx("Legal basis:", "Căn cứ pháp lý:")}
+          </span>
           {[...legalBasis.values()].map((legal) => (
             <span key={legal.ref}>
               <LegalRef legal={legal} />
@@ -583,7 +600,9 @@ function RuleBlockCard({ block, refs }: BlockProps<ChatRuleBlock>) {
       )}
       {readMore.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-2 text-xs">
-          <span className="text-muted-foreground">Đọc thêm:</span>
+          <span className="text-muted-foreground">
+            {tx("Read more:", "Đọc thêm:")}
+          </span>
           {readMore.map((ref) => (
             <a
               key={ref.href}
@@ -656,6 +675,7 @@ function LegalEntryCard({
   refs: References
   highlights: ReadonlySet<string>
 }) {
+  const { tx } = useI18n()
   const legal = refs.citedLegal?.get(entry.ref.toLowerCase())
   const [docId] = entry.ref.split("/")
   const shouldLoad = Boolean(legal && entry.parts?.length)
@@ -700,7 +720,10 @@ function LegalEntryCard({
           <p className="text-xs tabular-nums text-muted-foreground">
             {entry.document_title ?? humanizeLegalRef(entry.doc_number)}
             {entry.effective_from &&
-              ` · Hiệu lực từ ${formatIsoDay(entry.effective_from)}`}
+              tx(
+                ` · Effective ${formatIsoDay(entry.effective_from)}`,
+                ` · Hiệu lực từ ${formatIsoDay(entry.effective_from)}`,
+              )}
           </p>
         </div>
         {legal && <LegalSourceLink legal={legal} className="text-xs" />}
@@ -741,8 +764,10 @@ function LegalEntryCard({
           params={{ docId: legal.ref.split("/")[0] }}
           hash={legal.ref}
         >
-          Xem toàn bộ{" "}
-          {articleLabel ?? (provision?.label.toLowerCase() || "điều khoản")}
+          {tx(
+            `View full ${articleLabel ?? (provision?.label.toLowerCase() || "provision")}`,
+            `Xem toàn bộ ${articleLabel ?? (provision?.label.toLowerCase() || "điều khoản")}`,
+          )}
         </Link>
       )}
     </article>
@@ -777,6 +802,7 @@ function GlossaryBlockCard({
 }: BlockProps<ChatGlossaryBlock> & {
   onAsk: (q: string) => void
 }) {
+  const { tx } = useI18n()
   const safeExternalRefs = (block.external_refs ?? [])
     .map((ref) => {
       const checked = safeExternalUrl(ref.url)
@@ -801,13 +827,17 @@ function GlossaryBlockCard({
       </p>
       {block.relevance_in_system && (
         <p className="text-xs leading-relaxed text-muted-foreground">
-          <span className="font-medium text-foreground">Trong hệ thống: </span>
+          <span className="font-medium text-foreground">
+            {tx("In this system: ", "Trong hệ thống: ")}
+          </span>
           <RefText text={block.relevance_in_system} refs={refs} />
         </p>
       )}
       {block.related_rule_ids && block.related_rule_ids.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-muted-foreground">Quy chuẩn liên quan:</span>
+          <span className="text-muted-foreground">
+            {tx("Related rules:", "Quy chuẩn liên quan:")}
+          </span>
           {block.related_rule_ids.map((rid) => (
             <RefText key={rid} text={rid} refs={refs} />
           ))}
@@ -835,7 +865,10 @@ function GlossaryBlockCard({
                     label
                   )}
                   {ref.effective_from
-                    ? ` (hiệu lực ${formatIsoDay(ref.effective_from)})`
+                    ? tx(
+                        ` (effective ${formatIsoDay(ref.effective_from)})`,
+                        ` (hiệu lực ${formatIsoDay(ref.effective_from)})`,
+                      )
                     : ""}
                 </span>
                 {id && (
@@ -844,7 +877,7 @@ function GlossaryBlockCard({
                     onClick={() => onAsk(buildLegalQuery(id))}
                     className="text-xs underline underline-offset-4 hover:text-foreground"
                   >
-                    Hỏi Trợ lý
+                    {tx("Ask Assistant", "Hỏi Trợ lý")}
                   </button>
                 )}
               </div>
@@ -855,7 +888,7 @@ function GlossaryBlockCard({
       {safeExternalRefs.length > 0 && (
         <div className="flex flex-col gap-1 border-t pt-2 text-xs">
           <div className="font-medium text-muted-foreground">
-            Tài liệu tham chiếu
+            {tx("Reference documents", "Tài liệu tham chiếu")}
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {safeExternalRefs.map((ref) => (

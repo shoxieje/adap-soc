@@ -10,6 +10,7 @@ import type {
   ConversationList,
   ConversationSummary,
 } from "@/client"
+import { tx } from "@/lib/i18n"
 import { mockChatAnswer } from "./assistant"
 
 interface StoredConversation extends Conversation {
@@ -53,8 +54,14 @@ const summary = (row: StoredConversation): ConversationSummary => ({
 function seed(owner: string, rows: StoredConversation[]) {
   if (rows.some((row) => row.owner === owner)) return rows
   const older = [
-    { query: "Giải thích quy chuẩn PASS_THROUGH", ageDays: 3 },
-    { query: "Smurfing là gì?", ageDays: 21 },
+    {
+      query: tx(
+        "Explain the PASS_THROUGH rule",
+        "Giải thích quy chuẩn PASS_THROUGH",
+      ),
+      ageDays: 3,
+    },
+    { query: tx("What is smurfing?", "Smurfing là gì?"), ageDays: 21 },
   ]
   return [
     ...rows,

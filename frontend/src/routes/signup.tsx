@@ -4,6 +4,7 @@ import {
   Link as RouterLink,
   redirect,
 } from "@tanstack/react-router"
+import { useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { AuthLayout } from "@/components/Common/AuthLayout"
@@ -21,6 +22,7 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
 import { emailSchema } from "@/lib/emailValidation"
+import { type Locale, t as tLocale, tx as txLocale, useI18n } from "@/lib/i18n"
 import {
   fullNameSchema,
   MAX_PASSWORD_LENGTH,
@@ -28,25 +30,47 @@ import {
 } from "@/lib/passwordValidation"
 import { APP, HOME } from "@/lib/role"
 
-const formSchema = z
-  .object({
-    email: emailSchema(),
-    full_name: fullNameSchema({ required: true }),
-    password: newPasswordSchema(),
-    confirm_password: z
-      .string()
-      .min(1, { message: "Nhập lại mật khẩu" })
-      .max(MAX_PASSWORD_LENGTH, {
-        message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
+function buildFormSchema(locale: Locale) {
+  return z
+    .object({
+      email: emailSchema(),
+      full_name: fullNameSchema({ required: true }),
+      password: newPasswordSchema(),
+      confirm_password: z
+        .string()
+        .min(1, {
+          message: txLocale(
+            "Confirm your password",
+            "Nhập lại mật khẩu",
+            locale,
+          ),
+        })
+        .max(MAX_PASSWORD_LENGTH, {
+          message: tLocale(
+            "validation.password.too_long",
+            { max: MAX_PASSWORD_LENGTH },
+            locale,
+          ),
+        }),
+      terms: z.literal(true, {
+        message: txLocale(
+          "You must agree to continue",
+          "Cần đồng ý để tiếp tục",
+          locale,
+        ),
       }),
-    terms: z.literal(true, { message: "Cần đồng ý để tiếp tục" }),
-  })
-  .refine((data) => data.password === data.confirm_password, {
-    message: "Hai mật khẩu chưa khớp",
-    path: ["confirm_password"],
-  })
+    })
+    .refine((data) => data.password === data.confirm_password, {
+      message: txLocale(
+        "Passwords do not match",
+        "Hai mật khẩu chưa khớp",
+        locale,
+      ),
+      path: ["confirm_password"],
+    })
+}
 
-type FormData = z.infer<typeof formSchema>
+type FormData = z.infer<ReturnType<typeof buildFormSchema>>
 
 export const Route = createFileRoute("/signup")({
   component: SignUp,
@@ -62,14 +86,19 @@ export const Route = createFileRoute("/signup")({
   head: () => ({
     meta: [
       {
-        title: "Mở tài khoản · Adap SOC",
+        title: txLocale(
+          "Open an account · Adap SOC",
+          "Mở tài khoản · Adap SOC",
+        ),
       },
     ],
   }),
 })
 
 function SignUp() {
+  const { locale, t, tx } = useI18n()
   const { signUpMutation } = useAuth()
+  const formSchema = useMemo(() => buildFormSchema(locale), [locale])
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     mode: "onSubmit",
@@ -100,10 +129,13 @@ function SignUp() {
         >
           <div className="flex flex-col gap-1.5">
             <h1 className="text-3xl font-semibold tracking-[-0.03em]">
-              Mở tài khoản
+              {tx("Open an account", "Mở tài khoản")}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Sau đó bạn chụp căn cước và quay khuôn mặt, khoảng hai phút.
+              {tx(
+                "Next, you will scan your ID card and complete a short face check—about two minutes.",
+                "Sau đó bạn chụp căn cước và quay khuôn mặt, khoảng hai phút.",
+              )}
             </p>
           </div>
 
@@ -113,11 +145,14 @@ function SignUp() {
               name="full_name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Họ và tên</FormLabel>
+                  <FormLabel>{tx("Full name", "Họ và tên")}</FormLabel>
                   <FormControl>
                     <Input
                       data-testid="full-name-input"
-                      placeholder="Như trên căn cước"
+                      placeholder={tx(
+                        "As shown on your ID card",
+                        "Như trên căn cước",
+                      )}
                       type="text"
                       {...field}
                     />
@@ -136,7 +171,7 @@ function SignUp() {
                   <FormControl>
                     <Input
                       data-testid="email-input"
-                      placeholder="ban@example.com"
+                      placeholder={tx("you@example.com", "ban@example.com")}
                       type="email"
                       {...field}
                     />
@@ -151,11 +186,14 @@ function SignUp() {
               name="password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Mật khẩu</FormLabel>
+                  <FormLabel>{tx("Password", "Mật khẩu")}</FormLabel>
                   <FormControl>
                     <PasswordInput
                       data-testid="password-input"
-                      placeholder="Ít nhất 8 ký tự"
+                      placeholder={tx(
+                        "At least 8 characters",
+                        "Ít nhất 8 ký tự",
+                      )}
                       {...field}
                     />
                   </FormControl>
@@ -169,11 +207,13 @@ function SignUp() {
               name="confirm_password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Nhập lại mật khẩu</FormLabel>
+                  <FormLabel>
+                    {tx("Confirm password", "Nhập lại mật khẩu")}
+                  </FormLabel>
                   <FormControl>
                     <PasswordInput
                       data-testid="confirm-password-input"
-                      placeholder="Nhập lại mật khẩu"
+                      placeholder={tx("Confirm password", "Nhập lại mật khẩu")}
                       {...field}
                     />
                   </FormControl>
@@ -197,17 +237,36 @@ function SignUp() {
                       />
                     </FormControl>
                     <FormLabel className="block text-sm leading-5 font-normal text-muted-foreground">
-                      Tôi đồng ý với điều khoản sử dụng và cho phép dùng ảnh căn
-                      cước, video khuôn mặt của tôi để xác minh danh tính (
-                      <a
-                        href="/privacy"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="underline underline-offset-2"
-                      >
-                        quyền riêng tư
-                      </a>
-                      ).
+                      {locale === "vi" ? (
+                        <>
+                          Tôi đồng ý với điều khoản sử dụng và cho phép dùng ảnh
+                          căn cước, video khuôn mặt của tôi để xác minh danh
+                          tính (
+                          <a
+                            href="/privacy"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline underline-offset-2"
+                          >
+                            quyền riêng tư
+                          </a>
+                          ).
+                        </>
+                      ) : (
+                        <>
+                          I agree to the terms of use and consent to using my ID
+                          card photos and face video for identity verification (
+                          <a
+                            href="/privacy"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline underline-offset-2"
+                          >
+                            privacy policy
+                          </a>
+                          ).
+                        </>
+                      )}
                     </FormLabel>
                   </div>
                   <FormMessage />
@@ -220,17 +279,17 @@ function SignUp() {
               className="w-full"
               loading={signUpMutation.isPending}
             >
-              Tiếp tục
+              {t("common.continue")}
             </LoadingButton>
           </div>
 
           <div className="text-sm text-muted-foreground">
-            Đã có tài khoản?{" "}
+            {tx("Already have an account?", "Đã có tài khoản?")}{" "}
             <RouterLink
               to="/login"
               className="font-medium text-foreground underline underline-offset-4"
             >
-              Đăng nhập
+              {tx("Sign in", "Đăng nhập")}
             </RouterLink>
           </div>
         </form>

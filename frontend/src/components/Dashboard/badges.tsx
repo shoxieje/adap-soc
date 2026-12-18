@@ -1,19 +1,17 @@
 import type { CheckStatus, Outcome } from "@/api/types"
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
-const OUTCOME: Record<Outcome, { label: string; dot: string; pill: string }> = {
+const OUTCOME_STYLE: Record<Outcome, { dot: string; pill: string }> = {
   GREEN: {
-    label: "Xanh",
     dot: "bg-outcome-green",
     pill: "bg-outcome-green-bg text-outcome-green-fg",
   },
   AMBER: {
-    label: "Vàng",
     dot: "bg-outcome-amber",
     pill: "bg-outcome-amber-bg text-outcome-amber-fg",
   },
   RED: {
-    label: "Đỏ",
     dot: "bg-outcome-red",
     pill: "bg-outcome-red-bg text-outcome-red-fg",
   },
@@ -21,7 +19,8 @@ const OUTCOME: Record<Outcome, { label: string; dot: string; pill: string }> = {
 
 /** The policy outcome: dot + word on a soft tinted pill. Never colour alone. */
 export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
-  const o = OUTCOME[outcome]
+  const { t } = useI18n()
+  const o = OUTCOME_STYLE[outcome]
   return (
     <span
       className={cn(
@@ -30,37 +29,42 @@ export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
       )}
     >
       <span aria-hidden className={cn("size-1.5 rounded-full", o.dot)} />
-      {o.label}
+      {t(`outcome.${outcome}`)}
     </span>
   )
 }
 
-const STATUS: Record<
+const STATUS_STYLE: Record<
   CheckStatus,
-  { label: string; dot: string; pill: string }
+  { en: string; vi: string; dot: string; pill: string }
 > = {
   pass: {
-    label: "Đạt",
+    en: "Passed",
+    vi: "Đạt",
     dot: "bg-outcome-green",
     pill: "bg-outcome-green-bg text-outcome-green-fg",
   },
   grey: {
-    label: "Vùng xám",
+    en: "Needs review",
+    vi: "Vùng xám",
     dot: "bg-outcome-amber",
     pill: "bg-outcome-amber-bg text-outcome-amber-fg",
   },
   fail: {
-    label: "Không đạt",
+    en: "Failed",
+    vi: "Không đạt",
     dot: "bg-outcome-red",
     pill: "bg-outcome-red-bg text-outcome-red-fg",
   },
   hard_fail: {
-    label: "Chặn",
+    en: "Blocked",
+    vi: "Chặn",
     dot: "bg-destructive-foreground",
     pill: "bg-destructive text-destructive-foreground",
   },
   error: {
-    label: "Lỗi",
+    en: "Error",
+    vi: "Lỗi",
     dot: "bg-muted-foreground",
     pill: "bg-muted text-muted-foreground line-through",
   },
@@ -68,7 +72,8 @@ const STATUS: Record<
 
 /** A check's status as a dot + word pill. */
 export function StatusBadge({ status }: { status: CheckStatus }) {
-  const s = STATUS[status]
+  const { tx } = useI18n()
+  const s = STATUS_STYLE[status]
   return (
     <span
       className={cn(
@@ -77,7 +82,7 @@ export function StatusBadge({ status }: { status: CheckStatus }) {
       )}
     >
       <span aria-hidden className={cn("size-1.5 rounded-full", s.dot)} />
-      {s.label}
+      {tx(s.en, s.vi)}
     </span>
   )
 }

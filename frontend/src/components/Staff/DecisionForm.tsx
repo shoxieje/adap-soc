@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Textarea } from "@/components/ui/textarea"
 import { dateTime } from "@/lib/format"
+import { t, tx, useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 /** The API stores the reason as the decision's reason code (`DecisionIn.reason_code`, at most
@@ -37,27 +38,62 @@ export interface DecisionOption<A extends string> {
 export const ALERT_OPTIONS: DecisionOption<AlertAction>[] = [
   {
     action: "dismiss",
-    label: "Bỏ qua",
-    hint: "Giao dịch bình thường",
-    presets: ["Giao dịch phù hợp hoạt động thường ngày"],
+    get label() {
+      return t("action.dismiss")
+    },
+    get hint() {
+      return tx("Normal transaction activity", "Giao dịch bình thường")
+    },
+    get presets() {
+      return [
+        tx(
+          "Activity matches normal customer behavior",
+          "Giao dịch phù hợp hoạt động thường ngày",
+        ),
+      ]
+    },
   },
   {
     action: "watch",
-    label: "Theo dõi",
-    hint: "Chưa chắc, xem tiếp",
+    get label() {
+      return t("action.watch")
+    },
+    get hint() {
+      return tx("Uncertain — keep monitoring", "Chưa chắc, xem tiếp")
+    },
     needsReason: true,
-    presets: ["Cần xem thêm giao dịch các ngày tới", "Chưa rõ nguồn tiền"],
+    get presets() {
+      return [
+        tx(
+          "Monitor transactions over the next few days",
+          "Cần xem thêm giao dịch các ngày tới",
+        ),
+        tx("Source of funds unclear", "Chưa rõ nguồn tiền"),
+      ]
+    },
   },
   {
     action: "lock",
-    label: "Khoá tài khoản",
-    hint: "Khách không giao dịch được",
-    destructive: {
-      question: "Khoá tài khoản này?",
-      consequence:
-        "Chủ tài khoản không chuyển hay nhận tiền được nữa. Quyết định đã ghi thì không sửa được.",
+    get label() {
+      return t("action.lock")
     },
-    presets: ["Dấu hiệu rửa tiền rõ ràng"],
+    get hint() {
+      return tx("Customer cannot transact", "Khách không giao dịch được")
+    },
+    get destructive() {
+      return {
+        question: tx("Lock this account?", "Khoá tài khoản này?"),
+        consequence: tx(
+          "The account holder will no longer be able to send or receive money. Once recorded, this decision cannot be edited.",
+          "Chủ tài khoản không chuyển hay nhận tiền được nữa. Quyết định đã ghi thì không sửa được.",
+        ),
+      }
+    },
+    get presets() {
+      return [
+        tx("Clear signs of money laundering", "Dấu hiệu rửa tiền rõ ràng"),
+      ]
+    },
   },
 ]
 
@@ -87,6 +123,7 @@ export function DecisionForm<A extends string>({
   /** Shown in the confirmation under the consequence, e.g. the accounts a lock reaches. */
   confirmDetail?: ReactNode
 }) {
+  const { t: tr, tx: trInline } = useI18n()
   const id = useId()
   const [action, setAction] = useState<A | null>(null)
   const [reason, setReason] = useState("")
@@ -95,9 +132,12 @@ export function DecisionForm<A extends string>({
   const needsReason = !!chosen && (chosen.needsReason || chosen.destructive)
   const ready = !!chosen && (!needsReason || reason.trim().length > 0)
   const blocked = !chosen
-    ? "Chọn một quyết định"
+    ? trInline("Select a decision", "Chọn một quyết định")
     : !ready
-      ? "Cần lý do để ghi quyết định"
+      ? trInline(
+          "A reason is required to record this decision",
+          "Cần lý do để ghi quyết định",
+        )
       : null
 
   return (
@@ -111,7 +151,7 @@ export function DecisionForm<A extends string>({
       }}
     >
       <RadioGroup.Root
-        aria-label="Quyết định"
+        aria-label={trInline("Decision", "Quyết định")}
         value={action ?? ""}
         onValueChange={(v) => setAction(v as A)}
         className="flex flex-col gap-1.5"
@@ -168,7 +208,9 @@ export function DecisionForm<A extends string>({
       {chosen && (
         <div className="grid gap-1.5">
           <Label htmlFor={id} className="text-xs text-muted-foreground">
-            Lý do{needsReason ? "" : " (không bắt buộc)"}
+            {needsReason
+              ? trInline("Reason", "Lý do")
+              : trInline("Reason (optional)", "Lý do (không bắt buộc)")}
           </Label>
           {chosen.presets && chosen.presets.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
@@ -205,7 +247,7 @@ export function DecisionForm<A extends string>({
         loading={pending}
         aria-describedby={blocked ? `${id}-blocked` : undefined}
       >
-        Ghi quyết định
+        {trInline("Record decision", "Ghi quyết định")}
       </LoadingButton>
       {blocked && (
         <p
@@ -226,7 +268,9 @@ export function DecisionForm<A extends string>({
             </AlertDialogHeader>
             {confirmDetail}
             <AlertDialogFooter>
-              <AlertDialogCancel disabled={pending}>Huỷ</AlertDialogCancel>
+              <AlertDialogCancel disabled={pending}>
+                {tr("common.cancel")}
+              </AlertDialogCancel>
               <AlertDialogAction
                 variant="destructive"
                 disabled={pending}
@@ -256,6 +300,7 @@ export function DecisionRecord({
   by: string
   at: string
 }) {
+  useI18n()
   return (
     <div className="flex flex-col gap-1 rounded-md border px-4 py-3 text-sm">
       <p>

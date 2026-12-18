@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
@@ -19,21 +19,29 @@ import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { useI18n } from "@/lib/i18n"
 import { fullNameSchema } from "@/lib/passwordValidation"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 
-const formSchema = z.object({
-  full_name: fullNameSchema({ required: false }),
-})
+function buildFormSchema() {
+  return z.object({
+    full_name: fullNameSchema({ required: false }),
+  })
+}
 
-type FormData = z.infer<typeof formSchema>
+type FormData = z.infer<ReturnType<typeof buildFormSchema>>
 
 const UserInformation = () => {
+  const { locale, t, tx } = useI18n()
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const [editMode, setEditMode] = useState(false)
   const { user: currentUser } = useAuth()
+  const formSchema = useMemo(() => {
+    void locale
+    return buildFormSchema()
+  }, [locale])
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -52,7 +60,7 @@ const UserInformation = () => {
     mutationFn: (data: UserUpdateMe) =>
       UsersService.updateUserMe({ body: data }),
     onSuccess: () => {
-      showSuccessToast("Đã lưu thông tin")
+      showSuccessToast(tx("Profile saved", "Đã lưu thông tin"))
       toggleEditMode()
     },
     onError: handleError.bind(showErrorToast),
@@ -81,7 +89,9 @@ const UserInformation = () => {
 
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="text-base font-medium">Thông tin cá nhân</h2>
+      <h2 className="text-base font-medium">
+        {tx("Personal details", "Thông tin cá nhân")}
+      </h2>
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
@@ -93,7 +103,7 @@ const UserInformation = () => {
             render={({ field }) =>
               editMode ? (
                 <FormItem>
-                  <FormLabel>Họ và tên</FormLabel>
+                  <FormLabel>{tx("Full name", "Họ và tên")}</FormLabel>
                   <FormControl>
                     <Input type="text" {...field} />
                   </FormControl>
@@ -101,14 +111,14 @@ const UserInformation = () => {
                 </FormItem>
               ) : (
                 <FormItem>
-                  <FormLabel>Họ và tên</FormLabel>
+                  <FormLabel>{tx("Full name", "Họ và tên")}</FormLabel>
                   <p
                     className={cn(
                       "truncate text-sm",
                       !field.value && "text-muted-foreground",
                     )}
                   >
-                    {field.value || "Chưa có"}
+                    {field.value || tx("Not set", "Chưa có")}
                   </p>
                 </FormItem>
               )
@@ -120,7 +130,10 @@ const UserInformation = () => {
             <p className="truncate text-sm">{currentUser?.email}</p>
             {editMode && (
               <p className="text-xs text-muted-foreground">
-                Email đăng nhập không thể tự thay đổi.
+                {tx(
+                  "Sign-in email cannot be changed here.",
+                  "Email đăng nhập không thể tự thay đổi.",
+                )}
               </p>
             )}
           </div>
@@ -133,7 +146,7 @@ const UserInformation = () => {
                   loading={mutation.isPending}
                   disabled={!form.formState.isDirty}
                 >
-                  Lưu
+                  {t("common.save")}
                 </LoadingButton>
                 <Button
                   type="button"
@@ -141,12 +154,12 @@ const UserInformation = () => {
                   onClick={onCancel}
                   disabled={mutation.isPending}
                 >
-                  Huỷ
+                  {t("common.cancel")}
                 </Button>
               </>
             ) : (
               <Button type="button" onClick={toggleEditMode}>
-                Sửa
+                {t("common.edit")}
               </Button>
             )}
           </div>

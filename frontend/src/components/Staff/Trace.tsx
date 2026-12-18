@@ -2,17 +2,18 @@ import { ArrowRight, ChevronRight } from "lucide-react"
 import { Fragment, useState } from "react"
 
 import type { LiveSpan, Span, SpanKind } from "@/api/types"
+import { intlLocale, useI18n } from "@/lib/i18n"
 import { unionMs } from "@/lib/spans"
 import { cn } from "@/lib/utils"
 import { attrLabel, attrValue, spanLabel } from "./labels"
 
 type AnySpan = Span | LiveSpan
 
-/** 1840 → "1,8 s", 42 → "42 ms" */
+/** 1840 → "1.8 s" (en) / "1,8 s" (vi), 42 → "42 ms" */
 export const duration = (ms: number) =>
   ms < 1000
     ? `${Math.round(ms)} ms`
-    : `${(ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s`
+    : `${(ms / 1000).toLocaleString(intlLocale(), { maximumFractionDigits: 1 })} s`
 
 export const traceEnd = (spans: AnySpan[]) =>
   Math.max(0, ...spans.map((s) => s.start_ms + s.dur_ms))
@@ -149,6 +150,7 @@ export function AgentLoop({
   durationMs: number
   llmMs?: number
 }) {
+  const { tx } = useI18n()
   const loop = agentLoopSummary(spans, durationMs, llmMs)
   if (!loop || loop.steps.length === 0) return null
 
@@ -181,7 +183,10 @@ export function AgentLoop({
       </div>
       {loop.llmCalls > 0 && (
         <p className="text-xs text-muted-foreground tabular-nums">
-          {loop.llmCalls} lượt gọi AI chiếm {loop.llmPct}% thời gian chạy
+          {tx(
+            `${loop.llmCalls} AI ${loop.llmCalls === 1 ? "call" : "calls"} (${loop.llmPct}% of runtime)`,
+            `${loop.llmCalls} lượt gọi AI chiếm ${loop.llmPct}% thời gian chạy`,
+          )}
         </p>
       )}
     </div>
@@ -227,6 +232,7 @@ export function Trace({
   selectedId?: string | null
   onSelect?: (id: string | null) => void
 }) {
+  const { tx } = useI18n()
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const [internalOpen, setInternalOpen] = useState<string | null>(null)
   const controlled = selectedId !== undefined
@@ -299,7 +305,11 @@ export function Trace({
               >
                 {hasKids ? (
                   <ChevronRight
-                    aria-label={closed.has(s.id) ? "Mở" : "Thu gọn"}
+                    aria-label={
+                      closed.has(s.id)
+                        ? tx("Expand", "Mở")
+                        : tx("Collapse", "Thu gọn")
+                    }
                     onClick={(e) => {
                       e.stopPropagation()
                       toggle(s.id)

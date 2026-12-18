@@ -81,7 +81,7 @@
   "models": [
     {
       "id": "rules",
-      "name": "Quy tắc tốc độ",
+      "name": "Velocity rules",
       "recall": 22.5,
       "far": 12.4,
       "ap": null
@@ -99,7 +99,7 @@
     }
   ],
   "gain": {
-    "against": "Cùng mô hình, dữ liệu một ngày",
+    "against": "Same model, single-day data",
     "base_recall": 58.2,
     "base_ap": 0.573,
     "recall": 3.0,
@@ -119,13 +119,13 @@
   "reasons": {
     "codes": 20,
     "groups": [
-      "Tốc độ",
-      "Hình thức thanh toán",
-      "Tiền tệ",
-      "Đối tác",
-      "Số giao dịch",
-      "Số tiền",
-      "Mạng lưới"
+      "Velocity",
+      "Payment method",
+      "Currency",
+      "Counterparties",
+      "Transaction count",
+      "Amount",
+      "Network"
     ]
   }
 }

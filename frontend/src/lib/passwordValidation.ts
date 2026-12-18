@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { t } from "./i18n"
+
 export const MIN_PASSWORD_LENGTH = 8
 export const MAX_PASSWORD_LENGTH = 128
 export const MAX_FULL_NAME_LENGTH = 255
@@ -31,15 +33,16 @@ export type PasswordErrorCode =
   | "too_common"
   | "weak_complexity"
 
-const DEFAULT_MESSAGES: Record<PasswordErrorCode, string> = {
-  required: "Mật khẩu không được để trống hoặc chỉ chứa dấu cách",
-  edge_whitespace: "Mật khẩu không được có dấu cách ở đầu hoặc cuối",
-  control_char: "Mật khẩu chứa ký tự không hợp lệ",
-  too_short: `Mật khẩu cần ít nhất ${MIN_PASSWORD_LENGTH} ký tự`,
-  too_long: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
-  too_common: "Mật khẩu quá phổ biến hoặc dễ đoán",
-  weak_complexity:
-    "Mật khẩu phải gồm ít nhất 1 chữ hoa, 1 chữ thường và 1 chữ số",
+function defaultMessages(): Record<PasswordErrorCode, string> {
+  return {
+    required: t("validation.password.required"),
+    edge_whitespace: t("validation.password.edge_whitespace"),
+    control_char: t("validation.password.control_char"),
+    too_short: t("validation.password.too_short", { min: MIN_PASSWORD_LENGTH }),
+    too_long: t("validation.password.too_long", { max: MAX_PASSWORD_LENGTH }),
+    too_common: t("validation.password.too_common"),
+    weak_complexity: t("validation.password.weak_complexity"),
+  }
 }
 
 export function checkNewPassword(raw: string): PasswordErrorCode | null {
@@ -65,10 +68,10 @@ export function checkNewPassword(raw: string): PasswordErrorCode | null {
 export function newPasswordSchema(
   messages: Partial<Record<PasswordErrorCode, string>> = {},
 ) {
-  const text = { ...DEFAULT_MESSAGES, ...messages }
   return z.string().superRefine((value, ctx) => {
     const err = checkNewPassword(value)
     if (err) {
+      const text = { ...defaultMessages(), ...messages }
       ctx.addIssue({ code: "custom", message: text[err] })
     }
   })
@@ -78,7 +81,6 @@ export function newPasswordSchema(
 export function optionalNewPasswordSchema(
   messages: Partial<Record<PasswordErrorCode, string>> = {},
 ) {
-  const text = { ...DEFAULT_MESSAGES, ...messages }
   return z
     .string()
     .optional()
@@ -86,6 +88,7 @@ export function optionalNewPasswordSchema(
       if (!value) return
       const err = checkNewPassword(value)
       if (err) {
+        const text = { ...defaultMessages(), ...messages }
         ctx.addIssue({ code: "custom", message: text[err] })
       }
     })
@@ -95,9 +98,9 @@ export function optionalNewPasswordSchema(
 export function existingPasswordSchema() {
   return z
     .string()
-    .min(1, { message: "Nhập mật khẩu" })
+    .min(1, { message: t("validation.password.enter") })
     .max(MAX_PASSWORD_LENGTH, {
-      message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
+      message: t("validation.password.too_long", { max: MAX_PASSWORD_LENGTH }),
     })
 }
 
@@ -107,16 +110,16 @@ export function fullNameSchema(options: { required?: boolean } = {}) {
     return z
       .string()
       .trim()
-      .min(1, { message: "Nhập họ và tên" })
+      .min(1, { message: t("validation.name.required") })
       .max(MAX_FULL_NAME_LENGTH, {
-        message: `Họ và tên tối đa ${MAX_FULL_NAME_LENGTH} ký tự`,
+        message: t("validation.name.too_long", { max: MAX_FULL_NAME_LENGTH }),
       })
   }
   return z
     .string()
     .trim()
     .max(MAX_FULL_NAME_LENGTH, {
-      message: `Họ và tên tối đa ${MAX_FULL_NAME_LENGTH} ký tự`,
+      message: t("validation.name.too_long", { max: MAX_FULL_NAME_LENGTH }),
     })
     .optional()
 }

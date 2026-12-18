@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Pencil } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
 import { loginEmailSchema } from "@/lib/emailValidation"
+import { type Locale, t as tLocale, tx as txLocale, useI18n } from "@/lib/i18n"
 import {
   fullNameSchema,
   MAX_PASSWORD_LENGTH,
@@ -38,27 +39,40 @@ import {
 import { handleError } from "@/utils"
 import { AccessField, accessOf, fromAccess } from "./access"
 
-const formSchema = z
-  .object({
-    // syntax only here: the API checks a new address against the domain rules
-    email: loginEmailSchema(),
-    full_name: fullNameSchema({ required: false }),
-    password: optionalNewPasswordSchema(),
-    confirm_password: z
-      .string()
-      .max(MAX_PASSWORD_LENGTH, {
-        message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự`,
-      })
-      .optional(),
-    access: z.enum(["applicant", "reviewer"]),
-    is_active: z.boolean().optional(),
-  })
-  .refine((data) => !data.password || data.password === data.confirm_password, {
-    message: "The passwords don't match",
-    path: ["confirm_password"],
-  })
+function buildFormSchema(locale: Locale) {
+  return z
+    .object({
+      // syntax only here: the API checks a new address against the domain rules
+      email: loginEmailSchema(),
+      full_name: fullNameSchema({ required: false }),
+      password: optionalNewPasswordSchema(),
+      confirm_password: z
+        .string()
+        .max(MAX_PASSWORD_LENGTH, {
+          message: tLocale(
+            "validation.password.too_long",
+            { max: MAX_PASSWORD_LENGTH },
+            locale,
+          ),
+        })
+        .optional(),
+      access: z.enum(["applicant", "reviewer"]),
+      is_active: z.boolean().optional(),
+    })
+    .refine(
+      (data) => !data.password || data.password === data.confirm_password,
+      {
+        message: txLocale(
+          "Passwords do not match",
+          "Hai mật khẩu chưa khớp",
+          locale,
+        ),
+        path: ["confirm_password"],
+      },
+    )
+}
 
-type FormData = z.infer<typeof formSchema>
+type FormData = z.infer<ReturnType<typeof buildFormSchema>>
 
 interface EditUserProps {
   user: UserPublic
@@ -66,9 +80,11 @@ interface EditUserProps {
 }
 
 const EditUser = ({ user, onSuccess }: EditUserProps) => {
+  const { locale, t, tx } = useI18n()
   const [isOpen, setIsOpen] = useState(false)
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
+  const formSchema = useMemo(() => buildFormSchema(locale), [locale])
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -86,7 +102,9 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
     mutationFn: (data: UserUpdate) =>
       UsersService.updateUser({ path: { user_id: user.id }, body: data }),
     onSuccess: () => {
-      showSuccessToast("User updated successfully")
+      showSuccessToast(
+        tx("User updated successfully", "Đã cập nhật người dùng thành công"),
+      )
       setIsOpen(false)
       onSuccess()
     },
@@ -119,15 +137,18 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
         onClick={() => setIsOpen(true)}
       >
         <Pencil />
-        Edit User
+        {tx("Edit user", "Sửa người dùng")}
       </DropdownMenuItem>
       <DialogContent className="sm:max-w-md">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)}>
             <DialogHeader>
-              <DialogTitle>Edit User</DialogTitle>
+              <DialogTitle>{tx("Edit user", "Sửa người dùng")}</DialogTitle>
               <DialogDescription>
-                Update the user details below.
+                {tx(
+                  "Update the user details below.",
+                  "Cập nhật thông tin người dùng bên dưới.",
+                )}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
@@ -157,9 +178,13 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 name="full_name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Full Name</FormLabel>
+                    <FormLabel>{tx("Full name", "Họ và tên")}</FormLabel>
                     <FormControl>
-                      <Input placeholder="Full name" type="text" {...field} />
+                      <Input
+                        placeholder={tx("Full name", "Họ và tên")}
+                        type="text"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -171,10 +196,10 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 name="password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Set Password</FormLabel>
+                    <FormLabel>{tx("Set password", "Đặt mật khẩu")}</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Password"
+                        placeholder={tx("Password", "Mật khẩu")}
                         type="password"
                         {...field}
                       />
@@ -189,10 +214,12 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 name="confirm_password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Confirm Password</FormLabel>
+                    <FormLabel>
+                      {tx("Confirm password", "Xác nhận mật khẩu")}
+                    </FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Password"
+                        placeholder={tx("Password", "Mật khẩu")}
                         type="password"
                         {...field}
                       />
@@ -215,7 +242,9 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                         onCheckedChange={field.onChange}
                       />
                     </FormControl>
-                    <FormLabel className="font-normal">Is active?</FormLabel>
+                    <FormLabel className="font-normal">
+                      {tx("Active account", "Đang hoạt động")}
+                    </FormLabel>
                   </FormItem>
                 )}
               />
@@ -224,11 +253,11 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
             <DialogFooter>
               <DialogClose asChild>
                 <Button variant="outline" disabled={mutation.isPending}>
-                  Cancel
+                  {t("common.cancel")}
                 </Button>
               </DialogClose>
               <LoadingButton type="submit" loading={mutation.isPending}>
-                Save
+                {t("common.save")}
               </LoadingButton>
             </DialogFooter>
           </form>

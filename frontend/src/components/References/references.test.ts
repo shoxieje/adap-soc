@@ -1,14 +1,19 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import type { ChatCitation } from "@/client"
+import { setLocale } from "@/lib/i18n"
 import {
   buildCitedLegalMap,
   buildCitedRuleMap,
   buildLegalMap,
   buildRuleMap,
+  humanizeLegalRef,
+  legalRefLabel,
   tokenizeLegalRefs,
   tokenizeRefs,
   tokenizeRuleRefs,
 } from "./references"
+
+afterEach(() => setLocale("en"))
 
 const refs = {
   citedRules: buildRuleMap([{ ruleId: "PASS_THROUGH", nameVi: "Chuyển tiếp" }]),
@@ -280,5 +285,34 @@ describe("cited legal refs", () => {
         },
       ]).size,
     ).toBe(0)
+  })
+
+  test("resolves English legal mentions and localizes ref labels", () => {
+    for (const text of [
+      "Article 28, Clause 1 of AML Law 2022",
+      "AML Law 2022, Article 28, Clause 1",
+      "Clause 1, Article 28",
+    ]) {
+      expect(tokenizeLegalRefs(text, refs)).toEqual([
+        {
+          kind: "legalRef",
+          value: text,
+          legal: refs.get("lpcrt_2022/d28/k1")!,
+        },
+      ])
+    }
+    expect(humanizeLegalRef("LPCRT_2022/D28/K1")).toBe(
+      "AML Law 2022, Article 28, Clause 1",
+    )
+    expect(legalRefLabel("LPCRT_2022/D28/K1")).toBe(
+      "Article 28, Clause 1, AML Law 2022",
+    )
+    setLocale("vi")
+    expect(humanizeLegalRef("LPCRT_2022/D28/K1")).toBe(
+      "Luật PCRT 2022, Điều 28, Khoản 1",
+    )
+    expect(legalRefLabel("LPCRT_2022/D28/K1")).toBe(
+      "Điều 28 khoản 1 Luật PCRT 2022",
+    )
   })
 })

@@ -4,6 +4,7 @@
 // under a censor bar: no faces, real or generated.
 
 import type { CardField } from "@/api/types"
+import { getLocale, tx } from "@/lib/i18n"
 
 const cache = new Map<string, string>()
 const W = 720
@@ -179,20 +180,42 @@ function card(key: string, side: "front" | "back", fields: CardField[]) {
   if (side === "front") {
     g.fillStyle = "#1f4f57"
     g.font = `700 15px ${SANS}`
-    g.fillText("THẺ CĂN CƯỚC MẪU", 28, 40)
+    g.fillText(tx("SPECIMEN IDENTITY CARD", "THẺ CĂN CƯỚC MẪU"), 28, 40)
     g.fillStyle = "#5d6668"
     g.font = `11px ${SANS}`
-    g.fillText("Specimen identity card · synthetic data", 28, 58)
+    g.fillText(
+      tx(
+        "Specimen identity card · sample data",
+        "Specimen identity card · synthetic data",
+      ),
+      28,
+      58,
+    )
     censoredPhoto(g, 28, 84, 128, 166)
     const x = 182
     const max = cw - x - 28
-    field(g, "Số định danh", v("id_number"), x, 96, max, 22)
-    field(g, "Họ và tên", v("full_name"), x, 148, max)
-    field(g, "Ngày sinh", v("date_of_birth"), x, 196, 140)
-    field(g, "Giới tính", v("sex"), x + 170, 196, 100)
-    field(g, "Quê quán", v("home"), x, 244, max)
-    field(g, "Nơi thường trú", v("address"), x, 292, max)
-    field(g, "Có giá trị đến", v("expiry"), 28, 292, 130, 14)
+    field(g, tx("ID Number", "Số định danh"), v("id_number"), x, 96, max, 22)
+    field(g, tx("Full Name", "Họ và tên"), v("full_name"), x, 148, max)
+    field(g, tx("Date of Birth", "Ngày sinh"), v("date_of_birth"), x, 196, 140)
+    field(g, tx("Sex", "Giới tính"), v("sex"), x + 170, 196, 100)
+    field(g, tx("Place of Origin", "Quê quán"), v("home"), x, 244, max)
+    field(
+      g,
+      tx("Place of Residence", "Nơi thường trú"),
+      v("address"),
+      x,
+      292,
+      max,
+    )
+    field(
+      g,
+      tx("Date of Expiry", "Có giá trị đến"),
+      v("expiry"),
+      28,
+      292,
+      130,
+      14,
+    )
   } else {
     // chip
     const chip = g.createLinearGradient(30, 34, 100, 90)
@@ -210,8 +233,16 @@ function card(key: string, side: "front" | "back", fields: CardField[]) {
     g.lineTo(104, 64)
     g.stroke()
     qr(g, cw - 150, 30, 118, rand)
-    field(g, "Ngày cấp", "01/01/2024", 32, 130, 200, 15)
-    field(g, "Đặc điểm nhận dạng", "Không", 32, 178, 260, 15)
+    field(g, tx("Date of Issue", "Ngày cấp"), "01/01/2024", 32, 130, 200, 15)
+    field(
+      g,
+      tx("Personal Identification", "Đặc điểm nhận dạng"),
+      tx("None", "Không"),
+      32,
+      178,
+      260,
+      15,
+    )
     g.fillStyle = "rgba(255,255,255,0.55)"
     g.fillRect(0, ch - 112, cw, 112)
     g.fillStyle = "#1d2324"
@@ -269,11 +300,12 @@ export function specimen(
   kind: "front" | "back" | "selfie",
   fields: CardField[],
 ) {
-  const hit = cache.get(key)
+  const cacheKey = `${key}:${getLocale()}`
+  const hit = cache.get(cacheKey)
   if (hit) return hit
   try {
     const url = kind === "selfie" ? selfie() : card(key, kind, fields)
-    cache.set(key, url)
+    cache.set(cacheKey, url)
     return url
   } catch {
     return null

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
 import { Wizard } from "@/components/Onboarding/Wizard"
+import { tx } from "@/lib/i18n"
 import { requireAccount, requireApp } from "@/lib/role"
 
 // Full bleed: outside `_layout`, so no top bar. Its own account check, as `_layout` does.
@@ -10,5 +11,14 @@ export const Route = createFileRoute("/onboarding")({
     await requireApp("applicant")()
     await requireAccount()
   },
-  head: () => ({ meta: [{ title: "Xác minh danh tính · Adap SOC" }] }),
+  head: () => ({
+    meta: [
+      {
+        title: tx(
+          "Identity verification · Adap SOC",
+          "Xác minh danh tính · Adap SOC",
+        ),
+      },
+    ],
+  }),
 })

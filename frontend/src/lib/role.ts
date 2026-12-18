@@ -1,6 +1,7 @@
 import { redirect } from "@tanstack/react-router"
 
 import { type UserPublic, UsersService } from "@/client"
+import { t } from "@/lib/i18n"
 
 /**
  * One host, two apps (D-037): the applicant app (sign-up, onboarding) and the staff app (review
@@ -53,9 +54,10 @@ export function belongsHere(user: UserPublic): boolean {
 
 /** What a login from the other app is told. */
 export const WRONG_APP_MESSAGE =
-  APP === "staff"
-    ? "Đây là tài khoản khách hàng. Chọn Khách hàng ở trên."
-    : "Đây là tài khoản nhân viên. Chọn Nhân viên ở trên."
+  APP === "staff" ? t("role.wrong_app_staff") : t("role.wrong_app_applicant")
+
+export const wrongAppMessage = () =>
+  APP === "staff" ? t("role.wrong_app_staff") : t("role.wrong_app_applicant")
 
 // The signed-in user, asked once per token and page load: route guards run on every
 // navigation, and waiting for /users/me each time held every page blank for a round trip.

@@ -2,6 +2,7 @@ import { ChevronLeft, X } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
 
 import { Button } from "@/components/ui/button"
+import { useI18n } from "@/lib/i18n"
 
 /**
  * A layer over the app inside the phone (it is `fixed`, and the drawn phone's screen holds
@@ -22,6 +23,7 @@ export function Sheet({
   footer?: ReactNode
   children: ReactNode
 }) {
+  const { t } = useI18n()
   const layer = useRef<HTMLDivElement>(null)
   useEffect(() => layer.current?.focus(), [])
   useEffect(() => {
@@ -45,7 +47,7 @@ export function Sheet({
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Quay lại"
+              aria-label={t("common.back")}
               onClick={onBack}
             >
               <ChevronLeft className="size-6" />
@@ -64,7 +66,7 @@ export function Sheet({
     <div className="fixed inset-0 z-40 flex flex-col justify-end">
       <button
         type="button"
-        aria-label="Đóng"
+        aria-label={t("common.close")}
         tabIndex={-1}
         className="absolute inset-0 bg-black/40 duration-200 animate-in fade-in-0"
         onClick={onBack}
@@ -82,7 +84,7 @@ export function Sheet({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Đóng"
+            aria-label={t("common.close")}
             onClick={onBack}
           >
             <X className="size-5" />

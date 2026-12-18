@@ -6,12 +6,13 @@ import { sampleFrames, sampleImage, takeSampleStep } from "@/api/ekyc"
 import type { CardCapturePublic } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { useI18n } from "@/lib/i18n"
 import { AutoplayBar } from "./AutoplayBar"
 import { AUTO_FPS, HOLD_MS, isRunning, useAutoplay } from "./autoplay"
 import {
   type CaptureStepProps,
-  FLASH_WARNING,
   FlashCover,
+  flashWarning,
   ShutterButton,
   StepHeader,
 } from "./CaptureStep"
@@ -35,6 +36,7 @@ export function SampleStep(
     onReview?: (captureId: string) => void
   },
 ) {
+  const { tx } = useI18n()
   const [state, setState] = useState<
     "idle" | "recording" | "flashing" | "sending"
   >("idle")
@@ -115,7 +117,7 @@ export function SampleStep(
           ) : card ? (
             <img
               src={card}
-              alt="Ảnh mẫu căn cước"
+              alt={tx("Sample ID card", "Ảnh mẫu căn cước")}
               className="h-auto max-h-full w-auto max-w-[min(100%,28rem)] rounded-lg border-2 border-white"
             />
           ) : (
@@ -125,18 +127,22 @@ export function SampleStep(
         <div className="flex flex-col items-center gap-3 text-center">
           {state === "flashing" && !colour && (
             <p aria-live="polite" className="max-w-sm text-sm text-white/80">
-              Giữ yên, nhìn vào màn hình.
+              {tx(
+                "Hold still and look at the screen.",
+                "Giữ yên, nhìn vào màn hình.",
+              )}
             </p>
           )}
           {(state === "recording" || state === "flashing") && (
             <p className="flex items-center gap-2 text-xs text-white/70">
               <span className="size-2 animate-pulse rounded-full bg-white" />{" "}
-              Đang quay
+              {tx("Recording", "Đang quay")}
             </p>
           )}
           {state === "sending" && (
             <p className="flex items-center gap-2 text-sm text-white/80">
-              <Spinner className="size-4" /> Đang kiểm tra ảnh…
+              <Spinner className="size-4" />{" "}
+              {tx("Checking photo…", "Đang kiểm tra ảnh…")}
             </p>
           )}
           {admission && (
@@ -153,12 +159,15 @@ export function SampleStep(
             <>
               <p className="max-w-sm text-sm text-white/80">
                 {error || frames.isError
-                  ? "Chưa gửi được. Thử lại."
+                  ? tx(
+                      "Couldn't send. Please try again.",
+                      "Chưa gửi được. Thử lại.",
+                    )
                   : props.instruction}
               </p>
               {props.step === "selfie" && (
                 <p className="max-w-sm text-xs text-white/60">
-                  {FLASH_WARNING}
+                  {flashWarning()}
                 </p>
               )}
               {props.step === "selfie" ? (
@@ -170,7 +179,7 @@ export function SampleStep(
                     frames.isError ? frames.refetch() : setState("recording")
                   }
                 >
-                  <Video /> Quay video
+                  <Video /> {tx("Record video", "Quay video")}
                 </Button>
               ) : (
                 <ShutterButton onClick={send} disabled={false} />
@@ -236,6 +245,7 @@ function FacePlayer({
   fps: number
   onEnd: () => void
 }) {
+  const { tx } = useI18n()
   const [at, setAt] = useState(0)
   const end = useRef(onEnd)
   end.current = onEnd
@@ -259,7 +269,7 @@ function FacePlayer({
     <div className="aspect-[3/4] w-[min(18rem,calc(var(--screen-w)*0.72),calc(var(--screen-h)*0.45))] overflow-hidden rounded-[50%] border-2 border-white">
       <img
         src={urls[at]}
-        alt="Ảnh mẫu khuôn mặt"
+        alt={tx("Sample face photo", "Ảnh mẫu khuôn mặt")}
         className="size-full object-cover"
       />
     </div>

@@ -27,24 +27,27 @@ import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { moneyShort, usd } from "@/lib/format"
+import { intlLocale, t, tx, useI18n } from "@/lib/i18n"
 import { requireApp } from "@/lib/role"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/overview")({
   component: Overview,
   beforeLoad: requireApp("staff"),
-  head: () => ({ meta: [{ title: "Tổng quan · Adap SOC" }] }),
+  head: () => ({ meta: [{ title: `${t("nav.overview")} · Adap SOC` }] }),
 })
 
 const TOP = 5
 const RANK: Record<Outcome, number> = { RED: 0, AMBER: 1, GREEN: 2 }
 
-/** How long a case has waited since `since` (ms): "40 phút", "5 giờ", "3 ngày". */
+/** How long a case has waited since `since` (ms): "40 min", "5 hr", "3 days". */
 function waited(since: number, now = Date.now()) {
   const m = Math.max(0, Math.round((now - since) / 60_000))
-  if (m < 60) return `${m} phút`
+  if (m < 60) return tx(`${m} min`, `${m} phút`)
   const h = Math.round(m / 60)
-  return h < 24 ? `${h} giờ` : `${Math.round(h / 24)} ngày`
+  if (h < 24) return tx(`${h} hr`, `${h} giờ`)
+  const d = Math.round(h / 24)
+  return tx(d === 1 ? "1 day" : `${d} days`, `${d} ngày`)
 }
 
 /** RED first, then AMBER, then the rest; within each, the longest wait first. */
@@ -54,11 +57,12 @@ const byUrgency = (a: QueueItem, b: QueueItem) =>
 
 const byScore = (a: Cluster, b: Cluster) => (b.score ?? -1) - (a.score ?? -1)
 
-/** "$0,0853": three significant digits, the exact sum in the title. */
+/** "$0.0853": three significant digits, the exact sum in the title. */
 const usdShort = (n: number) =>
-  `$${n.toLocaleString("vi-VN", { maximumSignificantDigits: 3 })}`
+  `$${n.toLocaleString(intlLocale(), { maximumSignificantDigits: 3 })}`
 
 function Overview() {
+  const { tx, t } = useI18n()
   const queue = useQuery({ queryKey: ["queue"], queryFn: getQueue })
   const network = useQuery({ queryKey: ["network"], queryFn: getNetwork })
   const open = useMemo(
@@ -74,7 +78,10 @@ function Overview() {
   )
 
   const [windowDays, setWindowDays] = useState<7 | 30>(30)
-  const windowLabel = windowDays === 7 ? "7 ngày qua" : "30 ngày qua"
+  const windowLabel =
+    windowDays === 7
+      ? tx("Last 7 days", "7 ngày qua")
+      : tx("Last 30 days", "30 ngày qua")
 
   // Runs over the selected window: onboarding outcomes, AI activity, automated checks.
   const from = useMemo(
@@ -89,9 +96,9 @@ function Overview() {
   return (
     <div className="flex flex-col">
       <PageHeader
-        title="Tổng quan"
+        title={t("nav.overview")}
         actions={
-          <ButtonGroup aria-label="Khoảng thời gian">
+          <ButtonGroup aria-label={tx("Time range", "Khoảng thời gian")}>
             {([7, 30] as const).map((days) => (
               <Button
                 key={days}
@@ -103,7 +110,7 @@ function Overview() {
                   windowDays === days && "bg-accent hover:bg-accent",
                 )}
               >
-                {days} ngày
+                {tx(`${days} days`, `${days} ngày`)}
               </Button>
             ))}
           </ButtonGroup>
@@ -112,7 +119,7 @@ function Overview() {
       <div className="flex flex-col gap-8">
         <div className="grid gap-4 lg:grid-cols-3">
           <ChartPanel
-            title="Mở tài khoản"
+            title={t("nav.onboarding")}
             note={windowLabel}
             to="/dashboard"
             failed={week.isError}
@@ -121,16 +128,22 @@ function Overview() {
             {week.data && (
               <Donut
                 compact
-                label={`Kết quả mở tài khoản trong ${windowLabel}`}
+                label={tx(
+                  `Onboarding outcomes in ${windowLabel}`,
+                  `Kết quả mở tài khoản trong ${windowLabel}`,
+                )}
                 segments={outcomeSegments(week.data)}
-                totalLabel="lượt mở"
-                empty="Chưa có lượt mở tài khoản"
+                totalLabel={tx("applications", "lượt mở")}
+                empty={tx(
+                  "No onboarding runs yet",
+                  "Chưa có lượt mở tài khoản",
+                )}
               />
             )}
           </ChartPanel>
           <ChartPanel
-            title="Cảnh báo rửa tiền"
-            note="theo kiểu rửa tiền"
+            title={tx("AML Alerts", "Cảnh báo rửa tiền")}
+            note={tx("by pattern", "theo kiểu rửa tiền")}
             to="/network"
             failed={network.isError}
             retry={() => void network.refetch()}
@@ -138,15 +151,18 @@ function Overview() {
             {clusters && network.data && (
               <Donut
                 compact
-                label="Cảnh báo rửa tiền đang mở theo kiểu rửa tiền"
+                label={tx(
+                  "Open AML alerts by pattern",
+                  "Cảnh báo rửa tiền đang mở theo kiểu rửa tiền",
+                )}
                 segments={typologySegments(clusters)}
-                totalLabel="cảnh báo mở"
-                empty="Không có cảnh báo đang mở"
+                totalLabel={tx("open alerts", "cảnh báo mở")}
+                empty={tx("No open alerts", "Không có cảnh báo đang mở")}
               />
             )}
           </ChartPanel>
           <ChartPanel
-            title="Hoạt động AI"
+            title={t("nav.ai_activity")}
             note={windowLabel}
             to="/ai-usage"
             failed={week.isError}
@@ -157,15 +173,17 @@ function Overview() {
         </div>
 
         <section className="flex flex-col gap-3.5">
-          <h2 className="text-base font-medium">Cần xử lý ngay</h2>
+          <h2 className="text-base font-medium">
+            {tx("Needs attention now", "Cần xử lý ngay")}
+          </h2>
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <WorkList
-              title="Hồ sơ chờ duyệt"
+              title={tx("Applications awaiting review", "Hồ sơ chờ duyệt")}
               to="/dashboard"
               total={open?.length}
               failed={queue.isError}
               retry={() => void queue.refetch()}
-              empty="Không có hồ sơ chờ"
+              empty={tx("No applications waiting", "Không có hồ sơ chờ")}
             >
               {open?.slice(0, TOP).map((q) => (
                 <li key={q.id}>
@@ -186,19 +204,22 @@ function Overview() {
                       </span>
                     </span>
                     <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
-                      chờ {waited(Date.parse(q.opened_at))}
+                      {tx("waiting", "chờ")} {waited(Date.parse(q.opened_at))}
                     </span>
                   </Link>
                 </li>
               ))}
             </WorkList>
             <WorkList
-              title="Cụm tài khoản rủi ro nhất"
+              title={tx(
+                "Highest-risk account groups",
+                "Cụm tài khoản rủi ro nhất",
+              )}
               to="/network"
               total={clusters?.length}
               failed={network.isError}
               retry={() => void network.refetch()}
-              empty="Không có cảnh báo đang mở"
+              empty={tx("No open alerts", "Không có cảnh báo đang mở")}
             >
               {clusters?.slice(0, TOP).map((c) => (
                 <li key={c.id}>
@@ -216,12 +237,14 @@ function Overview() {
                         {lead(c)}
                       </span>
                       <span className="truncate text-[13px] text-muted-foreground">
-                        {c.reasons[0]?.label ?? "Điểm mô hình cao"}
+                        {c.reasons[0]?.label ??
+                          tx("High model score", "Điểm mô hình cao")}
                       </span>
                     </span>
                     <span className="shrink-0 text-right text-[13px] tabular-nums text-muted-foreground">
                       {count(new Set(c.alerts.map((a) => a.account_id)).size)}{" "}
-                      TK · {moneyShort(c.amount_usd, c.currency ?? "USD")}
+                      {tx("accounts", "tài khoản")} ·{" "}
+                      {moneyShort(c.amount_usd, c.currency ?? "USD")}
                     </span>
                   </Link>
                 </li>
@@ -267,6 +290,7 @@ function WorkList({
   empty: string
   children: ReactNode
 }) {
+  const { tx, t } = useI18n()
   return (
     <Panel
       title={title}
@@ -277,7 +301,7 @@ function WorkList({
             to={to}
             className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
           >
-            Xem tất cả {count(total)}
+            {tx(`View all ${count(total)}`, `Xem tất cả ${count(total)}`)}
           </Link>
         )
       }
@@ -285,13 +309,13 @@ function WorkList({
     >
       {failed ? (
         <p className="py-6 text-center text-sm text-muted-foreground">
-          Không tải được dữ liệu.{" "}
+          {tx("Could not load data.", "Không tải được dữ liệu.")}{" "}
           <button
             type="button"
             onClick={retry}
             className="text-primary underline underline-offset-4 hover:text-primary-hover"
           >
-            Thử lại
+            {t("common.retry")}
           </button>
         </p>
       ) : total === undefined ? (
@@ -334,6 +358,7 @@ function ChartPanel({
   retry: () => void
   children: ReactNode
 }) {
+  const { tx } = useI18n()
   return (
     <Panel
       title={title}
@@ -343,7 +368,7 @@ function ChartPanel({
           to={to}
           className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
         >
-          Xem →
+          {tx("View →", "Xem →")}
         </Link>
       }
     >
@@ -357,15 +382,16 @@ function ChartPanel({
 }
 
 function Failed({ retry }: { retry: () => void }) {
+  const { tx, t } = useI18n()
   return (
     <p className="py-6 text-center text-sm text-muted-foreground">
-      Không tải được dữ liệu.{" "}
+      {tx("Could not load data.", "Không tải được dữ liệu.")}{" "}
       <button
         type="button"
         onClick={retry}
         className="text-primary underline underline-offset-4 hover:text-primary-hover"
       >
-        Thử lại
+        {t("common.retry")}
       </button>
     </p>
   )
@@ -400,7 +426,8 @@ const DATA = [
 function typologySegments(clusters: Cluster[]): DonutSegment[] {
   const by = new Map<string, number>()
   for (const c of clusters) {
-    const label = c.reasons[0]?.label ?? "Điểm mô hình cao"
+    const label =
+      c.reasons[0]?.label ?? tx("High model score", "Điểm mô hình cao")
     by.set(label, (by.get(label) ?? 0) + c.alerts.length)
   }
   const ranked = [...by].sort((a, b) => b[1] - a[1])
@@ -414,7 +441,12 @@ function typologySegments(clusters: Cluster[]): DonutSegment[] {
   return rest > 0
     ? [
         ...top,
-        { id: "other", name: "Khác", value: rest, color: "var(--data-other)" },
+        {
+          id: "other",
+          name: tx("Other", "Khác"),
+          value: rest,
+          color: "var(--data-other)",
+        },
       ]
     : top
 }
@@ -427,21 +459,28 @@ const dayMonth = (day: string) => {
 
 /** Runs per day as bars, and the four figures that say whether the AI is healthy. */
 function AiWeek({ d }: { d: OverviewData }) {
+  const { tx } = useI18n()
   const h = aiHealth(d)
   const figures = [
-    { label: "Lượt chạy", value: count(d.traces) },
+    { label: tx("Runs", "Lượt chạy"), value: count(d.traces) },
     {
-      label: "Có trả lời",
+      label: tx("Answered", "Có trả lời"),
       value: percent(h.answered, h.calls),
-      title: `${count(h.answered)} / ${count(h.calls)} lượt gọi AI`,
+      title: tx(
+        `${count(h.answered)} / ${count(h.calls)} AI calls`,
+        `${count(h.answered)} / ${count(h.calls)} lượt gọi AI`,
+      ),
     },
     {
-      label: "Bản soạn sẵn",
+      label: tx("Templates", "Bản soạn sẵn"),
       value: percent(h.fallback, h.runs),
-      title: `${count(h.fallback)} / ${count(h.runs)} lượt chạy tác tử AI dùng bản soạn sẵn`,
+      title: tx(
+        `${count(h.fallback)} / ${count(h.runs)} AI runs used a standard template`,
+        `${count(h.fallback)} / ${count(h.runs)} lượt chạy tác tử AI dùng bản soạn sẵn`,
+      ),
     },
     {
-      label: "Chi phí",
+      label: tx("Cost", "Chi phí"),
       value: d.cost_usd === null ? "—" : usdShort(d.cost_usd),
       title: usd(d.cost_usd),
     },
@@ -461,12 +500,12 @@ function AiWeek({ d }: { d: OverviewData }) {
         ))}
       </div>
       <SparkArea
-        label="Lượt chạy AI theo ngày"
+        label={tx("Daily AI runs", "Lượt chạy AI theo ngày")}
         points={d.by_day.slice(-14).map((x) => ({
           key: x.day,
           label: dayMonth(x.day),
           value: x.traces,
-          shown: `${count(x.traces)} lượt`,
+          shown: tx(`${count(x.traces)} runs`, `${count(x.traces)} lượt`),
           sub: x.cost_usd !== null ? usdShort(x.cost_usd) : undefined,
         }))}
       />
@@ -486,16 +525,20 @@ function ChecksPanel({
   failed: boolean
   retry: () => void
 }) {
+  const { tx } = useI18n()
   return (
     <Panel
-      title="Kiểm tra tự động"
-      note={`${windowLabel} · đạt, cảnh báo, lỗi`}
+      title={tx("Automated checks", "Kiểm tra tự động")}
+      note={tx(
+        `${windowLabel} · passed, flagged, error`,
+        `${windowLabel} · đạt, cảnh báo, lỗi`,
+      )}
       actions={
         <Link
           to="/ai-usage"
           className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
         >
-          Xem →
+          {tx("View →", "Xem →")}
         </Link>
       }
     >
@@ -505,7 +548,7 @@ function ChecksPanel({
         <Skeleton className="h-32 w-full" />
       ) : checks.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">
-          Chưa có lượt kiểm tra
+          {tx("No checks yet", "Chưa có lượt kiểm tra")}
         </p>
       ) : (
         <ul className="grid grid-cols-1 gap-x-10 gap-y-2.5 md:grid-cols-2">
@@ -515,14 +558,26 @@ function ChecksPanel({
                 {CHECK_LABEL[c.check] ?? c.check}
               </span>
               <span className="hidden w-16 text-right tabular-nums text-muted-foreground sm:block">
-                {count(c.runs)} lượt
+                {tx(`${count(c.runs)} runs`, `${count(c.runs)} lượt`)}
               </span>
               <StackBar
                 total={c.runs}
                 parts={[
-                  { value: c.ok, cls: "bg-outcome-green", label: "Đạt" },
-                  { value: c.flag, cls: "bg-outcome-amber", label: "Cảnh báo" },
-                  { value: c.error, cls: "bg-outcome-red", label: "Lỗi" },
+                  {
+                    value: c.ok,
+                    cls: "bg-outcome-green",
+                    label: tx("Passed", "Đạt"),
+                  },
+                  {
+                    value: c.flag,
+                    cls: "bg-outcome-amber",
+                    label: tx("Flagged", "Cảnh báo"),
+                  },
+                  {
+                    value: c.error,
+                    cls: "bg-outcome-red",
+                    label: tx("Error", "Lỗi"),
+                  },
                 ]}
               />
             </li>

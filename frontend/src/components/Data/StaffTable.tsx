@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { type LocalQuery, queryRows } from "@/hooks/useTableQuery"
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 // One table for every staff list (traces, accounts, transactions, cases, people), shaped like
@@ -89,7 +90,7 @@ export function StaffTable<T>({
   openId,
   onOpenChange,
   detailById,
-  searchHint = "Tìm",
+  searchHint,
   initialSort = null,
   initialFilters = {},
   toolbar,
@@ -120,6 +121,8 @@ export function StaffTable<T>({
   /** Prefetch a row's detail on hover/focus. */
   onRowPrefetch?: (row: T) => void
 }) {
+  const { t, tx } = useI18n()
+  const resolvedSearchHint = searchHint ?? tx("Search", "Tìm")
   const [q, setQ] = useState("")
   const [query, setQuery] = useState("")
   const [filters, setFilters] =
@@ -202,7 +205,7 @@ export function StaffTable<T>({
           className="border-b border-border px-3 py-2"
           search={q}
           onSearch={setQ}
-          searchHint={searchHint}
+          searchHint={resolvedSearchHint}
           filters={
             facets.length > 0
               ? facets
@@ -321,13 +324,18 @@ export function StaffTable<T>({
                       colSpan={visible.length}
                       className="px-3 py-10 text-center text-muted-foreground"
                     >
-                      <span>Không tải được dữ liệu. </span>
+                      <span>
+                        {tx(
+                          "Could not load data. ",
+                          "Không tải được dữ liệu. ",
+                        )}
+                      </span>
                       <button
                         type="button"
                         onClick={() => data.refetch()}
                         className="text-primary underline underline-offset-4 hover:text-primary-hover"
                       >
-                        Thử lại
+                        {t("common.retry")}
                       </button>
                     </td>
                   </tr>
@@ -338,7 +346,7 @@ export function StaffTable<T>({
                       colSpan={visible.length}
                       className="px-3 py-12 text-center text-muted-foreground"
                     >
-                      Không có dòng nào
+                      {tx("No rows found", "Không có dòng nào")}
                     </td>
                   </tr>
                 )}
@@ -432,10 +440,16 @@ export function StaffTable<T>({
           className="w-full gap-0 sm:max-w-[52rem]"
         >
           <div className="flex h-12 shrink-0 items-center justify-between border-b px-3">
-            <SheetTitle className="sr-only">Chi tiết</SheetTitle>
+            <SheetTitle className="sr-only">
+              {tx("Details", "Chi tiết")}
+            </SheetTitle>
             <span />
             <SheetClose asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="Đóng">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("common.close")}
+              >
                 <X className="size-4" />
               </Button>
             </SheetClose>
@@ -458,12 +472,13 @@ function ColumnChooser<T>({
   shown: Set<string>
   onChange: (s: Set<string>) => void
 }) {
+  const { tx } = useI18n()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm">
           <Columns3 className="size-3.5" />
-          Cột{" "}
+          {tx("Columns", "Cột")}{" "}
           <span className="text-muted-foreground tabular-nums">
             {shown.size}/{columns.length}
           </span>
@@ -502,10 +517,13 @@ function Pager({
   onPage: (p: number) => void
   onSize: (s: number) => void
 }) {
+  const { tx } = useI18n()
   return (
     <div className="flex flex-wrap items-center justify-end gap-4 border-t border-border px-3 py-2 text-xs">
       <div className="flex items-center gap-2">
-        <span className="text-muted-foreground">Số dòng mỗi trang</span>
+        <span className="text-muted-foreground">
+          {tx("Rows per page", "Số dòng mỗi trang")}
+        </span>
         <Select value={String(size)} onValueChange={(v) => onSize(Number(v))}>
           <SelectTrigger size="sm" className="h-7 w-20 text-xs">
             <SelectValue />
@@ -520,15 +538,15 @@ function Pager({
         </Select>
       </div>
       <span className="tabular-nums text-muted-foreground">
-        Trang {page + 1} / {pages}
+        {tx(`Page ${page + 1} of ${pages}`, `Trang ${page + 1} / ${pages}`)}
       </span>
       <div className="flex gap-1">
         {(
           [
-            [ChevronsLeft, 0, "Trang đầu"],
-            [ChevronLeft, page - 1, "Trang trước"],
-            [ChevronRight, page + 1, "Trang sau"],
-            [ChevronsRight, pages - 1, "Trang cuối"],
+            [ChevronsLeft, 0, tx("First page", "Trang đầu")],
+            [ChevronLeft, page - 1, tx("Previous page", "Trang trước")],
+            [ChevronRight, page + 1, tx("Next page", "Trang sau")],
+            [ChevronsRight, pages - 1, tx("Last page", "Trang cuối")],
           ] as const
         ).map(([Icon, to, label]) => (
           <Button

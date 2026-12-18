@@ -1,4 +1,6 @@
+import { useI18n } from "@/lib/i18n"
 import { AuthField } from "./AuthField"
+import { LanguageToggle } from "./LanguageToggle"
 import { Wordmark } from "./Wordmark"
 
 /* A soft field of colour behind the dot grid: peach, pink and sky. */
@@ -13,10 +15,11 @@ const FIELD = [
  * product's story in dots (AuthField) in a colour panel on the right. Always the whole window,
  * never inside the drawn phone (see __root). */
 export function AuthLayout({ children }: { children: React.ReactNode }) {
+  const { tx } = useI18n()
   return (
     <div className="grid min-h-svh bg-background lg:grid-cols-[minmax(440px,1fr)_minmax(0,1.2fr)]">
       <div className="flex min-h-svh flex-col px-6 sm:px-12">
-        <header className="py-6">
+        <header className="flex items-center justify-between py-6">
           {/* the landing page; a full load, as the landing page is the same in both apps */}
           <a
             href="/"
@@ -24,14 +27,18 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
           >
             <Wordmark asLink={false} />
           </a>
+          <LanguageToggle />
         </header>
         <main className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[23rem]">{children}</div>
         </main>
         <footer className="py-6 text-xs text-muted-foreground">
-          Bản thử nghiệm, chỉ dùng dữ liệu mẫu.{" "}
+          {tx(
+            "Demo environment using sample data only.",
+            "Bản thử nghiệm, chỉ dùng dữ liệu mẫu.",
+          )}{" "}
           <a href="/privacy" className="underline underline-offset-2">
-            Quyền riêng tư
+            {tx("Privacy", "Quyền riêng tư")}
           </a>
         </footer>
       </div>
@@ -44,9 +51,9 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
         >
           <AuthField />
           <p className="absolute top-12 left-12 text-[clamp(28px,2.6vw,44px)] leading-[1.06] font-semibold tracking-[-0.03em] text-[#151515]">
-            Xác minh đúng người.
+            {tx("Verify every identity.", "Xác minh đúng người.")}
             <br />
-            Theo sát dòng tiền.
+            {tx("Follow every flow.", "Theo sát dòng tiền.")}
           </p>
         </div>
       </div>

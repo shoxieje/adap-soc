@@ -1,15 +1,17 @@
 import type { ReactNode } from "react"
 
+import { LanguageToggle } from "@/components/Common/LanguageToggle"
 import { UserMenu } from "@/components/Common/UserMenu"
 import { Wordmark } from "@/components/Common/Wordmark"
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 /** The applicant's steps, as the header names them. */
 export const STEP_NAMES = [
-  "Mặt trước",
-  "Mặt sau",
-  "Thông tin",
-  "Khuôn mặt",
+  "Front of ID",
+  "Back of ID",
+  "Details",
+  "Live check",
 ] as const
 
 /**
@@ -28,6 +30,7 @@ export function OnboardingShell({
   lede?: string
   children: ReactNode
 }) {
+  const { tx } = useI18n()
   const of = STEP_NAMES.length
   return (
     <div className="flex min-h-(--screen-h) flex-col bg-background">
@@ -36,12 +39,13 @@ export function OnboardingShell({
           <Wordmark asLink={false} />
           <span />
           <div className="flex items-center justify-end gap-1">
+            <LanguageToggle />
             <UserMenu />
           </div>
         </div>
         <div
           role="progressbar"
-          aria-label="Tiến độ"
+          aria-label={tx("Progress", "Tiến độ")}
           aria-valuemin={1}
           aria-valuemax={of}
           aria-valuenow={at + 1}

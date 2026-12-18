@@ -1,6 +1,7 @@
 import { useState } from "react"
 
 import type { DonutSegment } from "@/components/Common/Donut"
+import { intlLocale, useLocale } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 /** A share-of-total as one segmented bar with its legend underneath. Hovering a segment or a
@@ -10,7 +11,7 @@ import { cn } from "@/lib/utils"
 export function ShareBar({
   segments,
   label,
-  format = (n) => n.toLocaleString("vi-VN"),
+  format,
   className,
 }: {
   segments: DonutSegment[]
@@ -19,6 +20,8 @@ export function ShareBar({
   format?: (n: number) => string
   className?: string
 }) {
+  const loc = intlLocale(useLocale())
+  const fmt = format ?? ((n: number) => n.toLocaleString(loc))
   const [active, setActive] = useState<string | null>(null)
   const total = segments.reduce((a, s) => a + s.value, 0)
   const fade = (id: string) => (active && active !== id ? 0.3 : 1)
@@ -26,7 +29,7 @@ export function ShareBar({
     <div className={cn("flex min-w-0 flex-col gap-3", className)}>
       <div
         role="img"
-        aria-label={`${label}: ${segments.map((s) => `${s.name} ${format(s.value)}`).join(", ")}`}
+        aria-label={`${label}: ${segments.map((s) => `${s.name} ${fmt(s.value)}`).join(", ")}`}
         className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted"
       >
         {total > 0 &&
@@ -70,7 +73,7 @@ export function ShareBar({
             />
             <span className="truncate">{s.name}</span>
             <span className="tabular-nums text-muted-foreground">
-              {format(s.value)}
+              {fmt(s.value)}
             </span>
           </li>
         ))}

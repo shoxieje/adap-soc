@@ -5,6 +5,7 @@
 // landmarks in the (unmirrored) video image, so "left" always means the applicant's own left.
 // The thresholds are initial guesses to tune with the dev overlay; UX settings, not policy.
 
+import { localizedRecord } from "@/lib/i18n"
 import type { Point, Rect } from "./pixels"
 
 export type FaceHint =
@@ -26,24 +27,42 @@ export type FaceHint =
   | "hold_still"
 
 // Fixed templates (D-033). The preview is mirrored; directions are the applicant's own.
-export const FACE_HINT_TEXT: Record<FaceHint, string> = {
-  no_face: "Chưa thấy khuôn mặt. Hãy nhìn vào camera.",
-  many_faces: "Chỉ một mình bạn trong khung hình.",
-  too_dark: "Tối quá. Quay mặt về phía đèn hoặc cửa sổ.",
-  backlit: "Đèn đang ở sau lưng. Quay mặt về phía đèn.",
-  side_light: "Ánh sáng lệch một bên. Quay về phía ánh sáng.",
-  too_bright: "Sáng quá. Tránh ánh sáng chiếu thẳng.",
-  too_far: "Lại gần hơn.",
-  too_close: "Lùi ra một chút.",
-  centre: "Đưa khuôn mặt vào giữa khung.",
-  look_straight: "Nhìn thẳng vào camera.",
-  head_level: "Giữ đầu thẳng.",
-  remove_glasses: "Vui lòng bỏ kính.",
-  remove_mask: "Vui lòng không che mặt.",
-  open_eyes: "Mở mắt.",
-  neutral: "Ngậm miệng, thả lỏng khuôn mặt.",
-  hold_still: "Giữ yên.",
-}
+export const FACE_HINT_TEXT: Record<FaceHint, string> = localizedRecord({
+  no_face: [
+    "No face detected. Look at the camera.",
+    "Chưa thấy khuôn mặt. Hãy nhìn vào camera.",
+  ],
+  many_faces: [
+    "Only your face should be in frame.",
+    "Chỉ một mình bạn trong khung hình.",
+  ],
+  too_dark: [
+    "Too dark. Face a lamp or window.",
+    "Tối quá. Quay mặt về phía đèn hoặc cửa sổ.",
+  ],
+  backlit: [
+    "Light is behind you. Turn toward the light.",
+    "Đèn đang ở sau lưng. Quay mặt về phía đèn.",
+  ],
+  side_light: [
+    "Uneven light. Turn toward the light.",
+    "Ánh sáng lệch một bên. Quay về phía ánh sáng.",
+  ],
+  too_bright: [
+    "Too bright. Avoid direct light.",
+    "Sáng quá. Tránh ánh sáng chiếu thẳng.",
+  ],
+  too_far: ["Move closer.", "Lại gần hơn."],
+  too_close: ["Move back a little.", "Lùi ra một chút."],
+  centre: ["Center your face in the frame.", "Đưa khuôn mặt vào giữa khung."],
+  look_straight: ["Look straight at the camera.", "Nhìn thẳng vào camera."],
+  head_level: ["Keep your head level.", "Giữ đầu thẳng."],
+  remove_glasses: ["Please remove your glasses.", "Vui lòng bỏ kính."],
+  remove_mask: ["Please uncover your face.", "Vui lòng không che mặt."],
+  open_eyes: ["Open your eyes.", "Mở mắt."],
+  neutral: ["Close your mouth and relax.", "Ngậm miệng, thả lỏng khuôn mặt."],
+  hold_still: ["Hold still.", "Giữ yên."],
+})
 
 export const FACE_THRESHOLDS = {
   minWidth: 0.55, // face width / oval width
